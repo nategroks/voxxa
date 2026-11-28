@@ -1,7 +1,8 @@
 //! What reaches the audience screen: `voxxa_lib::drive` with fake presenters
 //! that record every call (Q2-19). Covers the toggle-blank inversion (Q2-03,
-//! audit 2), keys typed into Voxxa's own window (Q2-04, audit 3) and the
-//! setlist-global Goto index (Q2-05, audit 4).
+//! audit 2), keys typed into Voxxa's own window (Q2-04, audit 3), the
+//! setlist-global Goto index (Q2-05, audit 4) and the per-key position with
+//! its `position_uncertain` flag (ADR-025 § 2, S-10, V8-lite).
 
 use async_trait::async_trait;
 use std::sync::Mutex;
@@ -20,6 +21,9 @@ struct Fake {
     /// black). The toggle blacks out and back; while black, any key only
     /// ends the black.
     screen: Mutex<(i64, bool)>,
+    /// Keys pressed since `fail_key`, and which one (1-based) the app
+    /// refuses: a key that never reaches the screen (ADR-025 § 2).
+    keys: Mutex<(usize, Option<usize>)>,
 }
 
 impl Fake {
@@ -30,7 +34,12 @@ impl Fake {
             presentation: Mutex::new(None),
             calls: Mutex::new(Vec::new()),
             screen: Mutex::new((0, false)),
+            keys: Mutex::new((0, None)),
         }
+    }
+    /// The `n`-th key from now fails, once, before it reaches the screen.
+    fn fail_key(&self, n: usize) {
+        *self.keys.lock().unwrap() = (0, Some(n));
     }
     /// The default Keystroke driver: '.' toggles blank, no goto.
     fn toggle() -> Self {
@@ -43,6 +52,14 @@ impl Fake {
         f
     }
     fn log(&self, call: String) -> Result<(), CtlError> {
+        if matches!(call.as_str(), "next" | "prev") {
+            let mut keys = self.keys.lock().unwrap();
+            keys.0 += 1;
+            if keys.1 == Some(keys.0) {
+                keys.1 = None;
+                return Err(CtlError::Other("key refused".into()));
+            }
+        }
         let mut screen = self.screen.lock().unwrap();
         match call.as_str() {
             "blank" | "unblank" => screen.1 = !screen.1,
@@ -198,14 +215,10 @@ async fn keystrokes_are_refused_while_voxxa_has_focus() {
         .await
         .unwrap();
     assert_eq!(p.take(), Vec::<String>::new(), "no key may reach Voxxa");
+    // Stepping drivers record the song too since Q9W (ADR-019 § 3).
     assert_eq!(
-        sent,
-        Sent {
-            global: Some(0),
-            // Stepping drivers record the song too since Q9W (ADR-019 § 3).
-            song: Some(0),
-            blank: false
-        }
+        (sent.global, sent.song, sent.blank),
+        (Some(0), Some(0), false)
     );
     // Not focused: keys go out as normal.
     drive(&p, &mut sent, &goto(0, 1), false, true)
@@ -417,4 +430,120 @@ async fn a_prev_below_the_first_song_keeps_the_deck_position_known() {
     }
     assert_eq!(p.screen.lock().unwrap().0, 4, "Be Thou My Vision slide 0");
     assert_eq!(p.take(), ["prev", "next", "next", "next", "next", "next"]);
+}
+
+#[tokio::test]
+async fn partial_key_sequence_updates_sent_per_key_and_flags_uncertain() {
+    // ADR-025 § 2 (S-10): four Rights to the next song, the third refused.
+    // Before V8-lite `sent.global` was written after the loop, so the error
+    // left it at 0 while the app showed slide 2, and every later move was 2 off.
+    let p = Fake::toggle();
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 0)).await.unwrap();
+    assert!(!sent.position_uncertain());
+    // A first key that fails sent nothing (the WorshipTools guard's amber ask,
+    // Q9W): not part-way, so the position stays certain and unchanged, and
+    // the conductor resumes by itself once the app is in front.
+    p.fail_key(1);
+    assert!(auto(&p, &mut sent, goto(0, 1)).await.is_err());
+    assert_eq!((p.take(), sent.global), (vec![], Some(0)));
+    assert!(!sent.position_uncertain(), "nothing went: still certain");
+    auto(&p, &mut sent, goto(0, 0)).await.unwrap();
+    assert_eq!(p.take(), Vec::<String>::new(), "already on slide 0");
+    p.fail_key(3);
+    let err = auto(&p, &mut sent, goto(1, 0)).await.unwrap_err();
+    assert!(err.to_string().contains("key refused"), "{err}");
+    assert_eq!(p.take(), ["next", "next"], "stopped at the failed key");
+    assert_eq!(sent.global, Some(2), "start + 2: counted per key");
+    // The song is the target's, as `step_from` records a passed blank: the
+    // count is in the target song's slots (tests/worshiptools.rs pins why).
+    assert_eq!(sent.song, Some(1), "the song follows the key too");
+    assert!(sent.position_uncertain());
+    // The next automatic Goto sends nothing and says why: a refusal like the
+    // focus guard's, which the caller logs.
+    let err = auto(&p, &mut sent, goto(1, 1)).await.unwrap_err();
+    assert!(err.to_string().contains("Next or Back"), "{err}");
+    assert_eq!(p.take(), Vec::<String>::new(), "nothing is sent");
+    assert_eq!(
+        (sent.global, sent.song),
+        (Some(2), Some(1)),
+        "nothing recorded"
+    );
+    assert!(sent.position_uncertain());
+    // The conductor's Blank moves no slide, so it still goes through.
+    auto(&p, &mut sent, Action::Blank).await.unwrap();
+    assert_eq!(p.take(), ["blank"]);
+    assert!(sent.position_uncertain());
+}
+
+#[tokio::test]
+async fn operator_confirm_clears_position_uncertain_and_the_next_goto_is_sent() {
+    // The confirm is the existing manual step: the operator looks at the app
+    // and presses Next or Back (button, HTTP; with a song active that is a
+    // conductor Goto which `commands::manual_step` clears for, untestable
+    // here without an AppHandle; with none it is a raw key, `step`) or the
+    // song chip, which `drive` sees as an operator Goto.
+    let p = Fake::toggle();
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 0)).await.unwrap();
+    p.fail_key(3);
+    assert!(auto(&p, &mut sent, goto(1, 0)).await.is_err());
+    p.take();
+    assert!(sent.position_uncertain());
+    // An operator Goto (the song chip) to slide 3 from the per-key position 2.
+    drive(&p, &mut sent, &goto(0, 3), false, true)
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["next"]);
+    assert!(!sent.position_uncertain());
+    assert_eq!((sent.global, sent.song), (Some(3), Some(0)));
+    // Automatic moves flow again.
+    auto(&p, &mut sent, goto(1, 0)).await.unwrap();
+    assert_eq!(p.take(), ["next"]);
+    assert_eq!((sent.global, sent.song), (Some(4), Some(1)));
+    // With no song active the operator's raw Next is the confirm too.
+    p.fail_key(2);
+    assert!(auto(&p, &mut sent, goto(2, 0)).await.is_err());
+    assert_eq!(p.take(), ["next"]);
+    assert_eq!((sent.global, sent.song), (Some(5), Some(2)));
+    assert!(sent.position_uncertain());
+    // A raw step that is itself lost confirms nothing.
+    p.fail_key(1);
+    assert!(step(&p, &mut sent, 1, false).await.is_err());
+    assert!(sent.position_uncertain(), "a lost step confirms nothing");
+    assert_eq!(sent.global, Some(5));
+    step(&p, &mut sent, 1, false).await.unwrap();
+    assert!(!sent.position_uncertain());
+    assert_eq!(sent.global, Some(6));
+    auto(&p, &mut sent, goto(2, 0)).await.unwrap();
+    assert_eq!(p.take(), ["next", "next", "next"]);
+    assert_eq!((sent.global, sent.song), (Some(8), Some(2)));
+}
+
+#[tokio::test]
+async fn an_uncertain_position_holds_every_driver_until_the_operator_moves() {
+    // V8b's verify and V13s's hold set the same flag through its one setter;
+    // the hold is in `drive` before any driver path, so a goto driver is held
+    // like a stepping one. An operator Blank is not a confirm: it says
+    // nothing about where the app is.
+    let p = Fake::goto("Amazing Grace");
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    assert_eq!(p.take(), ["goto 1"]);
+    sent.mark_position_uncertain();
+    let err = auto(&p, &mut sent, goto(0, 2)).await.unwrap_err();
+    assert!(err.to_string().contains("Next or Back"), "{err}");
+    drive(&p, &mut sent, &Action::Blank, false, true)
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["blank"]);
+    assert!(sent.position_uncertain(), "a Blank is not a confirm");
+    assert_eq!((sent.global, sent.song), (Some(1), Some(0)));
+    drive(&p, &mut sent, &goto(0, 2), false, true)
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["goto 2", "unblank"]);
+    assert!(!sent.position_uncertain());
+    auto(&p, &mut sent, goto(0, 3)).await.unwrap();
+    assert_eq!(p.take(), ["goto 3"]);
 }

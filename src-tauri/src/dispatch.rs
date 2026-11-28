@@ -4,7 +4,7 @@
 //! (`tests/dispatch.rs`); `commands::dispatch` wires it to the app.
 
 use crate::aligner::Action::{self, Blank, Unblank};
-use crate::presenters::CtlError::{self, Unsupported};
+use crate::presenters::CtlError::{self, Other, Unsupported};
 use crate::presenters::{step_from, PresentationController, PresenterKind};
 use std::time::Duration;
 
@@ -20,9 +20,36 @@ pub struct Sent {
     pub song: Option<usize>,
     /// Voxxa last sent a blank. Toggle drivers depend on this being right.
     pub blank: bool,
+    /// A move did not land where it was sent (a key failed part-way through
+    /// a sequence), so where the app is is unknown (ADR-025 § 2). Private:
+    /// written only by [`Sent::mark_position_uncertain`] (the one setter) and
+    /// [`Sent::confirm_position`] (the one clearer); read by
+    /// [`Sent::position_uncertain`].
+    position_uncertain: bool,
+}
+
+impl Sent {
+    /// The one setter (ADR-025 § 2): the stepping loop on a failed key; V8b's
+    /// verify and V13s's hold call it too. While set, `drive` sends no
+    /// conductor move.
+    pub fn mark_position_uncertain(&mut self) {
+        self.position_uncertain = true;
+    }
+    /// The one clearer: the operator moved (Next, Back, a song chip), so the
+    /// app is where they see it.
+    pub fn confirm_position(&mut self) {
+        self.position_uncertain = false;
+    }
+    /// Is the app's position uncertain? V14 shows it; V13s's `/state` reports it.
+    pub fn position_uncertain(&self) -> bool {
+        self.position_uncertain
+    }
 }
 
 pub const FOCUS_MSG: &str = "focus your presentation app: Voxxa's own window has the keyboard";
+/// The refusal of a conductor move while the position is uncertain, logged by
+/// the caller like the focus guard's (`presenter-error`; voxxad's `error` line).
+pub const UNCERTAIN_MSG: &str = "a key failed part-way: press Next or Back to confirm the slide";
 
 /// Drivers whose unblank presses the same toggle as blank.
 fn is_toggle(kind: PresenterKind) -> bool {
@@ -113,6 +140,9 @@ pub async fn drive(
             let want = matches!(action, Blank);
             return set_blank(p, sent, want, voxxa_focused).await;
         }
+        // ADR-025 § 2: after a move that did not land, nothing automatic moves
+        // until the operator does. A Blank or Unblank (above) moves no slide.
+        _ if sent.position_uncertain() && !operator => return Err(Other(UNCERTAIN_MSG.into())),
         Action::Goto {
             song_index,
             slide_in_song,
@@ -126,6 +156,12 @@ pub async fn drive(
             song_title.as_str(),
         ),
     };
+    // The operator's own move is the confirm (a Blank is not); a key that
+    // fails part-way below sets the flag again. The manual step's Next and
+    // Back come in as conductor Gotos and confirm in `commands::manual_step`.
+    if operator {
+        sent.confirm_position();
+    }
     // Focus is checked only where a key is really pressed: a Goto that sends
     // nothing must still record where the screen is.
     // A toggle driver unblanks before it steps: in PowerPoint and Keynote any
@@ -153,7 +189,7 @@ pub async fn drive(
         // With nothing sent yet the position is unknown, so nothing is pressed,
         // except where songs open on a blank (WorshipTools Presenter: see
         // `step_from`, which also asks for the song changes keys can't make).
-        let delta = target - cur;
+        let (delta, fwd) = (target - cur, target > cur);
         if delta != 0 {
             refuse_if_focused(p, voxxa_focused)?;
         }
@@ -164,11 +200,18 @@ pub async fn drive(
             if i > 0 {
                 tokio::time::sleep(Duration::from_millis(60)).await;
             }
-            if delta > 0 {
-                p.next_slide().await?;
-            } else {
-                p.prev_slide().await?;
-            }
+            // Counted per key (ADR-025 § 2): a key that fails part-way leaves
+            // the position at the last key that went, flagged uncertain. A
+            // first key that fails sent nothing (the guard's refusal): certain.
+            let key = if fwd { p.next_slide() } else { p.prev_slide() };
+            key.await.inspect_err(|_| {
+                if i > 0 {
+                    sent.mark_position_uncertain()
+                }
+            })?;
+            // The song too: `cur` counts in the target song's slots (a passed
+            // WorshipTools blank, `step_from`), so the pair stays consistent.
+            (sent.global, sent.song) = (Some(cur + (i as i64 + 1) * delta.signum()), Some(song));
         }
     }
     // Every driver records the song, the stepping ones too (ADR-019 § 3).
@@ -201,5 +244,7 @@ pub async fn step(
     if let Some(g) = sent.global.as_mut() {
         *g += delta as i64;
     }
+    // The operator's own key is the confirm (ADR-025 § 2).
+    sent.confirm_position();
     Ok(())
 }

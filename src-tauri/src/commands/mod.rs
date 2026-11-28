@@ -597,7 +597,11 @@ pub async fn manual_step(
             .map_err(|e| e.to_string());
     }
     // Next/Prev do not confirm that the app shows a new song; only the song
-    // chip does (see dispatch::drive).
+    // chip does (see dispatch::drive). They do confirm the slide (ADR-025 § 2):
+    // the operator's own move, cleared before `drive` would hold its Goto; a
+    // key that fails part-way sets the flag again. The raw step above clears
+    // itself once its key went.
+    state.sent.lock().await.confirm_position();
     dispatch(app, action, total, false).await
 }
 
