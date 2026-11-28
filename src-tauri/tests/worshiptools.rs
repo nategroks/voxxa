@@ -348,10 +348,8 @@ async fn the_song_change_ask_tells_the_gui_and_the_guards_refusal_does_not() {
     assert_eq!(p.take(), Vec::<&str>::new());
     // A refusal that changed only the blank (a goto driver's "select …"
     // blanks first) tells nothing.
-    let blanked = Sent {
-        blank: true,
-        ..sent
-    };
+    let mut blanked = sent;
+    blanked.blank = true;
     assert!(!tell_gui(false, sent, blanked));
 }
 
