@@ -24,6 +24,9 @@ struct Fake {
     /// Presenter is not in front: next and prev refuse with the guard's
     /// sentence, as the real driver does, and press nothing.
     behind: AtomicBool,
+    /// Keys until one is lost: `Some(2)` fails the second key from now with
+    /// an error back and nothing pressed (ADR-025 § 2).
+    lost: Mutex<Option<usize>>,
 }
 
 impl Fake {
@@ -40,11 +43,23 @@ impl Fake {
             blanks: real.songs_open_on_blank(),
             calls: Mutex::new(Vec::new()),
             behind: AtomicBool::new(false),
+            lost: Mutex::new(None),
         }
+    }
+    fn lose_key(&self, nth: usize) {
+        *self.lost.lock().unwrap() = Some(nth);
     }
     fn log(&self, call: &'static str) -> Result<(), CtlError> {
         if self.behind.load(Ordering::SeqCst) && matches!(call, "next" | "prev") {
             return Err(CtlError::Other(FRONT.into()));
+        }
+        if matches!(call, "next" | "prev") {
+            let mut lost = self.lost.lock().unwrap();
+            if *lost == Some(1) {
+                *lost = None;
+                return Err(CtlError::Other("key lost".into()));
+            }
+            *lost = lost.map(|n| n - 1);
         }
         self.calls.lock().unwrap().push(call);
         Ok(())
@@ -365,6 +380,37 @@ async fn the_operators_raw_next_and_prev_are_unchanged() {
     step(&p, &mut sent, -1, false).await.unwrap();
     assert_eq!(p.take(), ["next", "prev"]);
     assert_eq!(sent.global, Some(3));
+}
+
+/// ADR-025 § 2 on Presenter's blanks (#183): a key lost part-way through a
+/// song change leaves `sent` on the key that went, counted in the target
+/// song's slots as `step_from` records a blank, so the blank is passed once.
+/// With the song left stale the next run would pass it again: one key too many.
+#[tokio::test]
+async fn a_lost_key_in_a_song_change_keeps_the_blank_count() {
+    let p = worship().await;
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 0)).await.unwrap();
+    auto(&p, &mut sent, goto(0, 3)).await.unwrap();
+    p.take();
+    // Song A's last slide -> Song B's first: Right to B's blank, Right to B 0;
+    // the second is lost. The screen is on B's blank: (B's first global - 1, B).
+    p.lose_key(2);
+    assert!(auto(&p, &mut sent, goto(1, 0)).await.is_err());
+    assert_eq!(p.take(), ["next"]);
+    assert_eq!((sent.global, sent.song), (Some(3), Some(1)));
+    assert!(sent.position_uncertain());
+    // Held: the next line of Song B presses nothing.
+    assert!(auto(&p, &mut sent, goto(1, 1)).await.is_err());
+    assert_eq!(p.take(), Vec::<&str>::new());
+    // The operator's Next: B's blank -> B 0, confirmed. B 1 is then one Right,
+    // not two.
+    step(&p, &mut sent, 1, false).await.unwrap();
+    assert!(!sent.position_uncertain());
+    assert_eq!((sent.global, sent.song), (Some(4), Some(1)));
+    auto(&p, &mut sent, goto(1, 1)).await.unwrap();
+    assert_eq!(p.take(), ["next", "next"]);
+    assert_eq!((sent.global, sent.song), (Some(5), Some(1)));
 }
 
 #[tokio::test]

@@ -207,7 +207,9 @@ pub async fn drive(
                     sent.mark_position_uncertain()
                 }
             })?;
-            sent.global = Some(cur + (i as i64 + 1) * delta.signum());
+            // The song too: `cur` counts in the target song's slots (a passed
+            // WorshipTools blank, `step_from`), so the pair stays consistent.
+            (sent.global, sent.song) = (Some(cur + (i as i64 + 1) * delta.signum()), Some(song));
         }
     }
     // Every driver records the song, the stepping ones too (ADR-019 § 3).

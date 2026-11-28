@@ -455,7 +455,9 @@ async fn partial_key_sequence_updates_sent_per_key_and_flags_uncertain() {
     assert!(err.to_string().contains("key refused"), "{err}");
     assert_eq!(p.take(), ["next", "next"], "stopped at the failed key");
     assert_eq!(sent.global, Some(2), "start + 2: counted per key");
-    assert_eq!(sent.song, Some(0), "the new song was never reached");
+    // The song is the target's, as `step_from` records a passed blank: the
+    // count is in the target song's slots (tests/worshiptools.rs pins why).
+    assert_eq!(sent.song, Some(1), "the song follows the key too");
     assert!(sent.position_uncertain());
     // The next automatic Goto sends nothing and says why: a refusal like the
     // focus guard's, which the caller logs.
