@@ -71,8 +71,6 @@
     const r = runState(s), p = s.pos;
     $("s-light").className = `s-light ${r.light}`;
     put($("s-sentence"), r.sentence);
-    $("run-card").dataset.shadow = String(s.shadow); // shadow (FA-52): the card shows one line and nothing else
-    $("run-shadow").hidden = !s.shadow;
     put($("run-song"), `Song ${p.song} of ${p.songs} · ${p.title}`);
     $("run-badge").className = `run-badge chip-${r.chip}`;
     put($("run-badge-symbol"), BADGE[r.badge][0]);
@@ -86,8 +84,9 @@
     put($("run-next-line"), np ? line(s.global + 1) : "");
     put($("run-reason"), reasonLine(s));
     $("run-hold").setAttribute("aria-pressed", String(s.holding));
-    $("run-keys-note").hidden = s.tier !== "B";
     $("run-stop").disabled = s.stopped;
+    for (const el of $("run-card").children) el.hidden = el.id === "run-shadow" ? !s.shadow : s.shadow; // shadow (FA-52): one line, nothing else
+    $("run-keys-note").hidden = s.shadow || s.tier !== "B";
     renderStrip(r);
   }
   listen("slide-advanced", (e) => { s.global = e.payload.slide_index; s.pos = songPosition(SONGS, s.global); renderRun(); });
