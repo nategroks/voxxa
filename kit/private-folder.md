@@ -31,6 +31,7 @@ replay) go into `<church_root>\sessions\`.
   .ignore                       one line: *   (code-search tools skip this folder)
   README.md                     "Private. Never leaves this PC." and the backup rule
   church-profile.json           intake answers (from templates/church-profile.template.json)
+  rota.csv                      the minder rota (from templates/rota.template.csv)                 NAMES, never leaves this PC
   songs\
     <slug>.txt                  one song's words, one slide per paragraph          LYRICS
   songs.csv                     licence register, one row per .txt                 no lyrics
