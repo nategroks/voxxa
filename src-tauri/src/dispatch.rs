@@ -4,7 +4,7 @@
 //! (`tests/dispatch.rs`); `commands::dispatch` wires it to the app.
 
 use crate::aligner::Action::{self, Blank, Unblank};
-use crate::presenters::CtlError::{self, Unsupported};
+use crate::presenters::CtlError::{self, Other, Unsupported};
 use crate::presenters::{step_from, PresentationController, PresenterKind};
 use std::time::Duration;
 
@@ -140,6 +140,9 @@ pub async fn drive(
             let want = matches!(action, Blank);
             return set_blank(p, sent, want, voxxa_focused).await;
         }
+        // ADR-025 § 2: after a move that did not land, nothing automatic moves
+        // until the operator does. A Blank or Unblank (above) moves no slide.
+        _ if sent.position_uncertain() && !operator => return Err(Other(UNCERTAIN_MSG.into())),
         Action::Goto {
             song_index,
             slide_in_song,
@@ -153,12 +156,11 @@ pub async fn drive(
             song_title.as_str(),
         ),
     };
-    // ADR-025 § 2: after a move that did not land, nothing automatic moves
-    // until the operator does; their own move is the confirm (a Blank is not).
+    // The operator's own move is the confirm (a Blank is not); a key that
+    // fails part-way below sets the flag again. The manual step's Next and
+    // Back come in as conductor Gotos and confirm in `commands::manual_step`.
     if operator {
         sent.confirm_position();
-    } else if sent.position_uncertain() {
-        return Err(CtlError::Other(UNCERTAIN_MSG.into()));
     }
     // Focus is checked only where a key is really pressed: a Goto that sends
     // nothing must still record where the screen is.

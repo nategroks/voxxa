@@ -466,7 +466,7 @@ async fn partial_key_sequence_updates_sent_per_key_and_flags_uncertain() {
     assert_eq!(p.take(), Vec::<String>::new(), "nothing is sent");
     assert_eq!(
         (sent.global, sent.song),
-        (Some(2), Some(0)),
+        (Some(2), Some(1)),
         "nothing recorded"
     );
     assert!(sent.position_uncertain());
@@ -479,8 +479,10 @@ async fn partial_key_sequence_updates_sent_per_key_and_flags_uncertain() {
 #[tokio::test]
 async fn operator_confirm_clears_position_uncertain_and_the_next_goto_is_sent() {
     // The confirm is the existing manual step: the operator looks at the app
-    // and presses Next or Back (button, pedal, HTTP). With a song active the
-    // conductor hands it in as an operator Goto; with none it is a raw key.
+    // and presses Next or Back (button, HTTP; with a song active that is a
+    // conductor Goto which `commands::manual_step` clears for, untestable
+    // here without an AppHandle; with none it is a raw key, `step`) or the
+    // song chip, which `drive` sees as an operator Goto.
     let p = Fake::toggle();
     let mut sent = Sent::default();
     auto(&p, &mut sent, goto(0, 0)).await.unwrap();
@@ -488,7 +490,7 @@ async fn operator_confirm_clears_position_uncertain_and_the_next_goto_is_sent() 
     assert!(auto(&p, &mut sent, goto(1, 0)).await.is_err());
     p.take();
     assert!(sent.position_uncertain());
-    // Operator Next: the conductor's manual step from slide 2 is Goto 3.
+    // An operator Goto (the song chip) to slide 3 from the per-key position 2.
     drive(&p, &mut sent, &goto(0, 3), false, true)
         .await
         .unwrap();
@@ -503,8 +505,13 @@ async fn operator_confirm_clears_position_uncertain_and_the_next_goto_is_sent() 
     p.fail_key(2);
     assert!(auto(&p, &mut sent, goto(2, 0)).await.is_err());
     assert_eq!(p.take(), ["next"]);
-    assert_eq!(sent.global, Some(5));
+    assert_eq!((sent.global, sent.song), (Some(5), Some(2)));
     assert!(sent.position_uncertain());
+    // A raw step that is itself lost confirms nothing.
+    p.fail_key(1);
+    assert!(step(&p, &mut sent, 1, false).await.is_err());
+    assert!(sent.position_uncertain(), "a lost step confirms nothing");
+    assert_eq!(sent.global, Some(5));
     step(&p, &mut sent, 1, false).await.unwrap();
     assert!(!sent.position_uncertain());
     assert_eq!(sent.global, Some(6));
