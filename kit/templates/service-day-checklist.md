@@ -2,7 +2,8 @@
 
 Date: __________  Operator: ______________  Plan: `services\__________.service.json`
 
-Minder: ____  Tapper: ____  Manual song: ____  (the minder is today's name on the rota; the tapper taps the recording afterwards, one Sunday in four; the manual song is the plan position of the song you run by hand this month, not its title)
+Minder: ____  Tapper: ____  Manual song: ____  
+The minder is today's name on the rota; the tapper is the consented volunteer who taps the recording afterwards (one Sunday in four, else blank); the manual song is the plan position of the song run by hand this month, a number, not a title.
 
 ## The plan and the app
 - [ ] Today's plan is loaded in voxxa (not last week's)

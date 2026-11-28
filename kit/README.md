@@ -102,7 +102,7 @@ kit/
     agent-settings.example.md    agent permissions for church setup
     lab/pyproject.template.toml  optional private lab for recordings and evaluation
     incident.template.md         draft for step V13s: a one-paragraph incident note, numbers and labels only
-    minder-role-card.md          v0 (V18 slice 1): the minder's one-page card for WorshipTools Presenter; v1 comes with V14
+    minder-role-card.md          v0 (V18 slice 1): the minder's one-page card for WorshipTools Presenter; v1 (FreeShow) comes with V14
     repertoire-inventory.template.csv
                                  draft for step V17: columns for the song inventory before a migration
     rota.template.csv            v0 (V18 slice 1): eight placeholder Sundays, "Name 1" to "Name 3"; rules in rota.README.md beside it
