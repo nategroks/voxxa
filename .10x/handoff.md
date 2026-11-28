@@ -98,6 +98,50 @@
   compiling, not running, and identically named test binaries collide; `-j 2`, one cargo command at a time.
 - **Next after V2: V8-lite**, then V13a, V10 mock, V18 slice 1; V8c still waits on the founder's probe line (task 0). **FA-78 and FA-79 are open.**
 
+## V8-lite (2026-11-28; `v8l/final`, the comparator's merge of `v8l/10x` and `v8l/ponytail` off 82ddbf0): what V8b, V11, V13a, V13s and V14 now have
+
+- **Records:** `reviews/2026-11-28-v8-lite-comparator.md` (the three rulings, base and grafts, gates, the scan counts), beside the lane
+  records `reviews/2026-11-28-v8-lite-10x.md` and `reviews/2026-11-28-ponytail-v8-lite.md`; `reviews/2026-11-28-v8-lite-tickets.md`
+  (plan V8 steps 2–4 as V8L-01 … V8L-03 for the FA-02 batch, not filed); `decisions/sde/church-autoadvance.md` and
+  `decisions/security/church-autoadvance.md` ("V8-lite"); ADR-025 Accepted for §§ 1–4 and § 6 with a dated status note (§ 5 deferred
+  per FA-33 (a); § 7 Proposed). Commits: d2eb6b9 (the 10x lane's code and tests), 55ac7bd (the song per key, from the ponytail lane),
+  21e2638 (the manual step's confirm, from the ponytail lane; the hold as a match arm), 35209c6 (ADR-025 and the tickets), e911cf7 (the
+  two merged with the ponytail lane's citations and paths), then the records commit.
+- **The flag (ADR-025 § 2):** `Sent::position_uncertain` is a **private** field (`src-tauri/src/dispatch.rs:28`), read with
+  `sent.position_uncertain()` (`:44`). **One setter:** `Sent::mark_position_uncertain()` (`:35`), called at `:209` (a key that fails
+  after one went). **One clearer:** `Sent::confirm_position()` (`:40`), called at `:163` (an operator Goto: the song chip), `:248` (the
+  raw key with no song active) and `src-tauri/src/commands/mod.rs:604` (`manual_step`: the operator's Next or Back with a song active,
+  which the buttons and the HTTP API reach, before its conductor-path Goto is dispatched). Nothing else can write it: a `Sent { .. }`
+  literal outside `dispatch.rs` no longer compiles; build one with `Sent::default()` and the public fields.
+- **While set:** `drive` holds a conductor Goto (`dispatch.rs:145`, a guarded match arm after the Blank and Unblank arms) with
+  `CtlError::Other(UNCERTAIN_MSG)` (`:52`): the GUI shows it as the red "didn't take the last slide change: …" sentence
+  (`src/simple/logic.js:23-27`), voxxad logs an `error` line; `sent` does not move; nothing is sent. A conductor Blank or Unblank moves
+  no slide and goes through; operator actions pass (an operator Goto clears, an operator Blank does not).
+- **Per key:** `(sent.global, sent.song)` follow each key that went (`:214`): the song in the target song's slots, so `step_from`'s
+  WorshipTools blank count holds after a lost key (`tests/worshiptools.rs`, `a_lost_key_in_a_song_change_keeps_the_blank_count`). A
+  first key that fails sent nothing (the guard's pre-send refusal) and keeps the position certain: Q9W's amber flow is unchanged.
+- **V8b has:** call `sent.mark_position_uncertain()` after a verify mismatch or timeout (ADR-032 Decision 7) from `drive`'s goto
+  branch; the hold and the refusal exist, before any driver path, so a goto driver is held like a stepping one
+  (`an_uncertain_position_holds_every_driver_until_the_operator_moves`). ADR-025 § 6's "stay blank if any step fails" is V8b's own
+  trailing unblank, not built here.
+- **V13a has:** `holding` and `following_stopped` go beside it with the same shape (a private field, one setter, one clearer, a
+  reader); `/state`'s `position_uncertain` is `sent.position_uncertain()`; hotkeys whose Next and Back route through
+  `commands::manual_step` (as the buttons and the HTTP API do) already confirm.
+- **V13s has:** the watchdog's hold calls the setter or its own flag beside it (ADR-034 §§ 2–3).
+- **V14 has:** the badge and "Not sure. Holding slide n of m." (FA-62) read `sent.position_uncertain()`; the Resume card (ADR-025 § 2)
+  becomes the clearer's next caller; it may list `UNCERTAIN_MSG` in `AMBER_ASKS` (`logic.js:11`). `tell_gui` (`dispatch.rs:120-122`)
+  still tells the GUI the Goto's target after a partial run.
+- **V11 has:** Tier B steps run through the same loop; nothing to add.
+- **Budget after V8-lite** (tokei 15.0.0): wiring 1,288 → **1,308 / 1,438** (+20, the ceiling to the line: `dispatch.rs` 147 → 166,
+  `commands/mod.rs` 744 → 745; 130 left); no other row moved; no cap raised; no dependency. The row table below is updated and
+  V8-lite's ceiling row is spent.
+- **Tests:** `cargo test --features cli` 286 → **290 passed, 0 failed, 1 ignored** (`tests/dispatch.rs` 13 → 16: the two named tests
+  and the goto-driver hold; `tests/worshiptools.rs` + 1). Replay byte-identical (the eval step exit 0, the eight numbers and the nine
+  columns identical).
+- **Next after V8-lite: V13a** (hotkeys and routes; its flags `holding` and `following_stopped` sit beside this flag with the same
+  one-setter-one-clearer shape), then V10 mock, V18 slice 1; V8c still waits on the founder's probe line (task 0). **FA-78 and FA-79
+  are open.**
+
 ## User decisions for Q10 (2026-11-23)
 - **Stop at a DRAFT release.** Tag builds create drafts only; the founder publishes the real release by hand, soon after. Agents never publish a draft.
 - **Signing secrets:** the founder is still working on them. Build so that everything works without them and lights up when they are added; list exactly which secrets and variables to add (`docs/RELEASING.md` § 1; `status.md`, founder items).
@@ -218,7 +262,7 @@ Replay, exit 0: 21 of 21 hits, precision and recall 1.00, 0 false and 0 double a
 | Row | Used / cap | Left |
 |---|---|---|
 | everything else in src-tauri/src (`lib.rs`, `main.rs`, `audio/`, `diagnostics/`, `help/`, `hymnary/`, `net_stats/`, `tray/`) | 894 / 904 | **10** (V5a's `Slide::new` in `hymnary/` gave 6 back; 4 are still the `lib.rs` `mod` lines for `input`, `position`, `readiness`, `practice`) |
-| wiring (`dispatch.rs`, `listen.rs`, `http_api/`, `commands/`; new in V7, FA-10: measured 1,288 + 150) | 1,288 / 1,438 | **150** (ceilings below) |
+| wiring (`dispatch.rs`, `listen.rs`, `http_api/`, `commands/`; new in V7, FA-10: measured 1,288 + 150) | 1,308 / 1,438 | **130** (V8-lite done at +20, 2026-11-28; ceilings below) |
 | updater (`src/updater/`) | 98 / 150 | 52 |
 | discovery (`src/discovery/`) | 223 / 250 | 27 |
 | conductor (`aligner/`, without `evidence/` and `onset/`) | 1,169 / 1,200 | 31 (V5a done at −4: `Slide.kind` 2, `Slide::new` 9, its test literals −15 · V11 20 + `pub mod onset;` 1) |
@@ -235,11 +279,11 @@ Replay, exit 0: 21 of 21 hits, precision and recall 1.00, 0 false and 0 double a
 | Simple mode (`src/simple/*`) | 450 / 600 | 150 (V9 5 · V14 60 · V13s 10) |
 | health check (`src/health/`; new in V7, estimate 150 × 3, FA-54; V13s) | 0 / 450 | 450 |
 
-Wiring-row ceilings (the prompt pack's "How to use" table plus the two steps it predates; ADR-028 amendment 1 § 5). They sum to 170 against 150 left, so they are ceilings, not allocations: the row is spent in merge order, and a step starts only if its ceiling fits what `loc_budget.py` shows left, or records a smaller share with the logic moved into its own row behind one call line.
+Wiring-row ceilings (the prompt pack's "How to use" table plus the two steps it predates; ADR-028 amendment 1 § 5). They summed to 170 against 150 left; after V8-lite (spent at 20, 2026-11-28) the seven open ceilings (V13a 40, V8b 30, V8c 20, V11 20, V3b task 6 15, V13s 15, V9 10) sum to 150 against 130 left, so they are ceilings, not allocations: the row is spent in merge order, and a step starts only if its ceiling fits what `loc_budget.py` shows left, or records a smaller share with the logic moved into its own row behind one call line.
 
 | Step | Wiring lines | Ceiling |
 |---|---|---|
-| V8-lite | `position_uncertain` flag, setter, per-key clear | ≤ 20 |
+| V8-lite | `position_uncertain` flag, setter, per-key clear | ≤ 20 · **done at 20** (2026-11-28; `dispatch.rs` +19, `commands/mod.rs` +1) |
 | V8c | `PositionSource` polled by dispatch, `reanchor` call, config field | ≤ 20 |
 | V8b | `select_presentation` first; consume the verify result | ≤ 30 |
 | V3b task 6 | input config field, the chain call, the `level` emission, `Event::Trace` + `Trace` enum | ≤ 15 |
