@@ -22,11 +22,11 @@ number, yes / no or a key name. Never a reply, an id, a name, a word or a screen
 | FS4 | Probe rows `A_index_1`, `index_0`, `A_index_2` (C2) | `index: 1` shows the first slide yes / no  `index: 0` shows nothing yes / no  `slide_index` after `index: 2` ____ |
 | FS5 | Probe `get_output` rows; add the screen check by eye after every move | key names listed: `slide` yes / no, `id` yes / no, `layout` yes / no, `index` yes / no  `slide_index` equals the slide FreeShow shows on ____ of 10 moves  median ____ ms  p95 ____ ms (the summary line) |
 | FS6 | Probe rows `group_chorus` (start inside the chorus) and `group_verse_1` (C3) | chorus lands on the next chorus yes / no  `verse 1` moves nothing yes / no |
-| FS7 | One `index_select_slide` call naming the show and layout, to a repeated chorus's slide, then `get_output` | repeated by one call yes / no  ids confirm yes / no |
-| FS8 | Presenter open; FreeShow on the booth monitor with a video; `voxxad --shadow --model small` on a public-domain fixture; then FreeShow closed | with: ____ MiB  GPU ____ %  CPU ____ %  pass median ____ s  p95 ____ s  baseline: ____ MiB  ____ %  ____ %  ____ s  ____ s |
+| FS7 | After the probe, put a later verse on the output by hand; then one `index_select_slide` call naming the show and layout back to the chorus's slide, read back with `get_output` (the checklist's row 4b) | repeated by one call yes / no  ids confirm (`verified`) yes / no |
+| FS8 | Presenter open; FreeShow on the booth monitor with a video; `voxxad --shadow --model small` on a public-domain fixture; then FreeShow closed | with: ____ MiB  GPU ____ %  CPU ____ %  pass median ____ s  p95 ____ s  baseline: ____ MiB  ____ %  ____ %  ____ s  ____ s (voxxad prints no pass time yet: write "not available") |
 | FS9 | Import the three public-domain hymn `.txt` files; compare with `songs.csv` | song 1 slides ____ groups ____ csv ____  song 2 ____ ____ ____  song 3 ____ ____ ____  group names match yes / no  every slide once yes / no |
 | FS10 | Skipped (FA-53 dropped 2026-11-27) | skipped |
-| FS11 | 10 minutes on the booth monitor with a video while `voxxad --shadow` runs | stutter yes / no  dropped hops ____ |
+| FS11 | 10 minutes on the booth monitor with a video while `voxxad --shadow` runs | stutter yes / no  dropped hops ____ (voxxad reports none yet: "not available") |
 | FS12 | The output style's text transition | ____ ms  0 ms settable yes / no |
 | FS13 | Which output FreeShow offers toward the Blackmagic chain (NDI, second display, key/alpha) and which input Presenter uses today; FreeShow's lower third on the booth monitor only (FA-75) | FreeShow offers: NDI yes / no, second display yes / no, key/alpha yes / no  Presenter input: HDMI / NDI / other  lower third matches yes / no |
 | FS14 | Compare voxxa's keys (F14 Back one, F15 HOLD, F20 STOP FOLLOWING) with FreeShow's and Presenter's shortcut lists (FA-58) | collisions: F14 yes / no  F15 yes / no  F20 yes / no |

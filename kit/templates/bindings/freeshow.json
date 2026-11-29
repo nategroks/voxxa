@@ -37,7 +37,7 @@
   },
   "identity_note": "get_shows answers with the list of shows. The driver keeps show ids and a count only. For a song change (V8b) it compares show names in memory with the setlist's own titles, then sends name_select_show and accepts the change only when get_output shows the show id get_shows gave for that title; a show name is never logged, printed or stored. UNVERIFIED live.",
   "goto_scope": "unique_layout",
-  "goto_scope_note": "V3e (2026-11-29): a goto is index_select_slide with showId and layoutId, into a layout that lists each slide once, so the layout index is voxxa's slide index. The value is new to the vocabulary (steps_only, presentation, set); V8b's loader accepts it. A jump that names no show and layout is never sent.",
+  "goto_scope_note": "V3e (2026-11-29): a goto is index_select_slide with showId and layoutId, into a layout that lists each slide once, so the layout index is voxxa's slide index. The value is new to the vocabulary (steps_only, presentation, set); no loader reads goto_scope yet, so V8b's loader must accept it. A jump that names no show and layout is never sent.",
   "layout_rule": "unique",
   "layout_note": "FA-56. A followed song's FreeShow layout lists each slide once; a repeated chorus is shown again by jumping back to its slide (test card FS7), not by a second copy in the layout. Then FreeShow's layout index equals voxxa's slide index, and songs.csv `presenter_slides` counts both (FS9, FS15). A song whose layout lists a slide twice fails FS15 and is not followed in v1; a per-song resolver for repeated slides comes later with Q12.",
   "output_style": {
