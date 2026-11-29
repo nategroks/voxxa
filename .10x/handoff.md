@@ -26,6 +26,10 @@
   **FA-78 open** (the follower row's cap).
 - **Pre-existing names in this file and `status.md`** (the pilot church and the test song in older sections) stay per FA-12 (c); new text uses
   "the pilot church" and "P1". The lane scan runs on staged files only.
+- **V3e, agent half (2026-11-29; `v3e/build` off 17468f8, draft PR): V8b, V3b task 5, V3d task 5 and V17 read `reviews/2026-11-29-v3e-freeshow.md`.** It holds the
+  body shape, the index base and the key paths as (cited) source facts (`reviews/2026-11-26-freeshow-source-notes.md`, commit `c84386f3`), the founder checklist,
+  the lab edit list, and the FS1–FS14 and LR1 rows, **all "not run"**: the verdict is **pending the founder's rows**, so the "V3e go / no-go" line and the verify latency
+  V8b needs are not yet in. Scripts: `scripts/lab/freeshow_probe.py` and `freeshow_out.py` (249 of 250 lines, self-tests in CI); sheet `kit/templates/presenter-test-card-fs.md`.
 
 
 ## V5a (2026-11-27/28; lanes `v5a/10x` and `v5a/ponytail` off 54d841e; final `v5a/final` off 3ff5302): what V3d, V11, V17 and V18 slice 1 now have
