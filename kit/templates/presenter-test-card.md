@@ -65,6 +65,9 @@ Rules for every FreeShow row:
 
 ### After voxxa's FreeShow driver ships (FS13–FS15, step V8b)
 
+(The V3e probe sheet, `presenter-test-card-fs.md`, uses FS13 and FS14 for the stream-path and hotkey rows; the two
+checks below are its FS2.)
+
 | # | What to do | What to record |
 |---|---|---|
 | FS13 | In FreeShow, Settings → Connections: check the API password is set; send one request without it | password set: yes / no  401 without it: yes / no |

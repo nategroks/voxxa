@@ -155,6 +155,13 @@ jobs:
         with:
           tool: tokei@15.0.0  # pinned (R13): scripts/loc_budget.py budgets depend on tokei's counting
       - run: python3 scripts/loc_budget.py
+      # V3e: the FreeShow probe and verify helper against their built-in fake servers
+      # (127.0.0.1, made-up key and text; standard library only, a few seconds).
+      - name: FreeShow lab script self-tests
+        timeout-minutes: 1  # about 3 s; the hard bound if a fake ever stalls
+        run: |
+          python3 scripts/lab/freeshow_probe.py --self-test
+          python3 scripts/lab/freeshow_out.py --self-test
       # Q10 / ADR-020 § 6: the release helpers (latest.json, the winget manifest);
       # standard library only, no network.
       - name: Release script tests
