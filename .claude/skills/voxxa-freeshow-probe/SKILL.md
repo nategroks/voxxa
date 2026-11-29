@@ -5,7 +5,7 @@ description: How to build on, self-test and (for the founder) run voxxa's FreeSh
 
 # FreeShow probe (V3e)
 
-Two stdlib Python scripts in `scripts/lab/` (PEP 723, no dependency, uncounted by `loc_budget.py`; 149 + 100 lines, cap 250):
+Two stdlib Python scripts in `scripts/lab/` (PEP 723, no dependency, uncounted by `loc_budget.py`; 150 + 100 lines, cap 250):
 `freeshow_probe.py` (the fixed probe sequence) and `freeshow_out.py` (`FreeShowOut.goto(index) -> (ok, how)` for the
 private lab helper; it imports `freeshow_probe`, so keep the two together).
 

@@ -4,11 +4,11 @@
 # ///
 """V3e FreeShow probe (numbers only). Booth PC, weekday, FreeShow's output NOT on the projector or the stream.
   VOXXA_FS_KEY=<env only, never an argument or file> uv run --no-project freeshow_probe.py [--port 5505]
-  [--show-id ID --layout-id ID] [--record DIR] | --self-test
-Fixed sequence to 127.0.0.1 only, then exit. Prints status, ms and, for getters, key names plus slide.id/layout/index;
+  [--show-id ID --layout-id ID] [--record DIR] [--pause S] | --self-test
+Fixed sequence to 127.0.0.1 only (no proxy, no redirect), a --pause between moves, then exit. Prints status, ms and, for getters, key names plus slide.id/layout/index;
 every other value shows as its type and length (redacted at the parse step: no text, name, path, lyrics, words or
 value field is ever printed, recorded or logged). The key goes in Authorization only."""
-import argparse, io, json, os, re, statistics, sys, time, urllib.error, urllib.request
+import argparse, http.client, io, json, os, re, statistics, sys, time
 from contextlib import redirect_stdout
 
 KEEP = {"slide.id", "slide.layout", "slide.index"}   # the only values that may be shown
@@ -33,21 +33,20 @@ def dig(d, *path):
 
 
 def post(port, key, body, timeout=3.0):
-    """One POST to 127.0.0.1 only. Returns (status, ms, parsed JSON or None). The key goes in Authorization only."""
+    """One POST to 127.0.0.1 only: http.client uses no proxy and follows no redirect, so the key cannot leave the PC.
+    Returns (status, ms, parsed JSON or None). The key goes in Authorization only."""
     h = {"Content-Type": "application/json", **({"Authorization": "Bearer " + key} if key else {})}
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/", json.dumps(body).encode(), h, method="POST")
-    t = time.perf_counter()
+    t, c = time.perf_counter(), http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            code, raw = r.status, r.read()
-    except urllib.error.HTTPError as e:
-        code, raw = e.code, e.read()
+        c.request("POST", "/", json.dumps(body).encode(), h)
+        r = c.getresponse()
+        code, raw, ms = r.status, r.read(), round((time.perf_counter() - t) * 1000)
     except Exception as e:                                  # timeout, refused: the type name only
         return type(e).__name__, round((time.perf_counter() - t) * 1000), None
     try:
-        return code, round((time.perf_counter() - t) * 1000), json.loads(raw) if raw else None
+        return code, ms, json.loads(raw) if raw else None
     except ValueError:
-        return code, round((time.perf_counter() - t) * 1000), None
+        return code, ms, None
 
 
 def run(a):
@@ -59,9 +58,10 @@ def run(a):
         row = {"step": label, "status": code, "ms": ms}
         if getter:
             row["reply"] = shape(rep) if rep is not None else None
-            ms_out.append(ms)
-            if body["action"] == "get_output":
-                row["slide_index"] = (dig(rep, "data", "slide") or {}).get("index")
+            if body["action"] == "get_output":               # the verify latency is get_output's alone
+                i = dig(rep, "data", "slide", "index")
+                row["slide_index"] = i if type(i) is int else None   # an int or nothing, never a reply string
+                ms_out.append(ms)
         if want is not None:
             row["match"] = row["slide_index"] == want
         rec.append(row)
@@ -72,14 +72,15 @@ def run(a):
     if code != 401:                                          # FA-55 (a): refuse an API without a password
         sys.exit(f"stopped: the no-key request got {code}, not 401 (not reachable, or no API password set in FreeShow)")
     shows = step("get_shows", {"action": "get_shows"}, getter=True)
-    cur = dig(step("get_output", {"action": "get_output"}, getter=True), "data", "slide") or {}
-    ids = {"showId": a.show_id or cur.get("id"), "layoutId": a.layout_id or cur.get("layout")}
+    cur = dig(step("get_output", {"action": "get_output"}, getter=True), "data", "slide")
+    ids = {"showId": a.show_id, "layoutId": a.layout_id} if a.show_id or a.layout_id else {"showId": dig(cur, "id"), "layoutId": dig(cur, "layout")}
     if not all(isinstance(v, str) and ID.match(v) for v in ids.values()):
         sys.exit("no show on the output: put the test show's first slide on the output, or pass --show-id and --layout-id")
 
     def move(label, body, want=None):
         step(label, body)
         step(label + "+get_output", {"action": "get_output"}, getter=True, want=want)
+        time.sleep(a.pause)                                  # time to check the booth monitor by eye (FS5)
 
     for i in (1, 2, 3):
         move(f"A_index_{i}", {"action": "index_select_slide", **ids, "index": i}, want=i - 1)
@@ -90,7 +91,7 @@ def run(a):
     for act in ("next_slide", "previous_slide", "restore_output"):
         move(act, {"action": act})
     sm = sorted(ms_out)
-    rec.append({"summary": True, "getter_calls": len(sm), "median_ms": statistics.median(sm),
+    rec.append({"summary": True, "get_output_calls": len(sm), "median_ms": statistics.median(sm),
                 "p95_ms": sm[min(len(sm) - 1, int(len(sm) * 0.95))], "shows": shape(dig(shows, "data"))})
     print(json.dumps(rec[-1]))
     if a.record:
@@ -126,9 +127,9 @@ def self_test():
 
     srv = http.server.HTTPServer(("127.0.0.1", 0), Fake)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    os.environ["VOXXA_FS_KEY"], d, buf = SECRET, tempfile.mkdtemp(), io.StringIO()
-    with redirect_stdout(buf):
-        run(argparse.Namespace(port=srv.server_address[1], auth_env="VOXXA_FS_KEY", show_id=None, layout_id=None, record=d))
+    os.environ["VOXXA_FS_KEY"], os.environ["HTTP_PROXY"], d, buf = SECRET, "http://proxy.invalid:9", tempfile.mkdtemp(), io.StringIO()
+    with redirect_stdout(buf):                               # a set proxy must not be used (the run would stop)
+        run(argparse.Namespace(port=srv.server_address[1], auth_env="VOXXA_FS_KEY", show_id=None, layout_id=None, record=d, pause=0))
     srv.shutdown()
     rec = open(os.path.join(d, "probe.jsonl")).read()
     rows = list(map(json.loads, rec.splitlines()))
@@ -144,6 +145,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=5505), ap.add_argument("--auth-env", default="VOXXA_FS_KEY")
     ap.add_argument("--show-id"), ap.add_argument("--layout-id"), ap.add_argument("--record")
-    ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--pause", type=float, default=3.0), ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     self_test() if a.self_test else run(a)

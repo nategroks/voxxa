@@ -5,9 +5,9 @@
 """V3e verify helper for the lab: move FreeShow's output to a slide and read it back. Needs freeshow_probe.py beside it.
   from freeshow_out import FreeShowOut; out = FreeShowOut("http://127.0.0.1:5505"); ok, how = out.goto(3)
 `goto(index)`: voxxa's 0-based index, sent 1-based as `index_select_slide` shape A (top-level fields, showId and
-layoutId from the last get_output), then get_output is polled every 50 ms for up to timeout_s: (True, "verified") |
-(False, "mismatch" | "timeout" | "no_target"). Never retries the jump; logs only ids, indices and ms; reads no other
-reply field. The key comes from the environment only."""
+layoutId from the first get_output or select_show; never one without the other), then get_output is polled every 50 ms
+for up to timeout_s: (True, "verified") | (False, "mismatch" | "timeout" | "no_target" | "send_failed": the jump got no
+204). Never retries the jump; logs only ids, indices and ms; reads no other reply field. Key from the environment only."""
 import os, sys, time, urllib.parse
 from freeshow_probe import ID, dig, post
 
@@ -29,23 +29,21 @@ class FreeShowOut:
         ok = lambda v: v if isinstance(v, str) and ID.match(v) else None
         return (ok(s.get("id")), ok(s.get("layout")), s.get("index") if isinstance(s.get("index"), int) else None), ms
 
-    def select_show(self, show_id, layout_id=None):
-        if not ID.match(show_id) or (layout_id and not ID.match(layout_id)):
-            raise ValueError("ids only")
+    def select_show(self, show_id, layout_id):
+        if not (ID.match(show_id) and ID.match(layout_id)):
+            raise ValueError("a show id and a layout id")
         self.show, self.layout = show_id, layout_id
 
     def goto(self, index):
         if self.show is None:                       # first call: aim at whatever show is on the output
             self.show, self.layout = (self._out()[0] or (None, None))[:2]
-        if self.show is None: return self._done(index, False, "no_target", 0)
-        body = {"action": "index_select_slide", "showId": self.show, "index": index + 1}
-        self.layout and body.update(layoutId=self.layout)
+        if not (self.show and self.layout): return self._done(index, False, "no_target", 0)
+        body = {"action": "index_select_slide", "showId": self.show, "layoutId": self.layout, "index": index + 1}
         t, got = time.perf_counter(), None
-        post(self.port, self.key, body, self.timeout_s)
+        if post(self.port, self.key, body, self.timeout_s)[0] != 204: return self._done(index, False, "send_failed", t)
         while time.perf_counter() - t < self.timeout_s:
             got = self._out()[0] or got
-            if got and got[0] == self.show and got[2] == index and self.layout in (None, got[1]):
-                self.layout = got[1] or self.layout
+            if got == (self.show, self.layout, index):
                 return self._done(index, True, "verified", t)
             time.sleep(0.05)
         return self._done(index, False, "mismatch" if got else "timeout", t)
@@ -87,8 +85,10 @@ def self_test():
         res.append(out.goto(4))
         st["stuck"], st["slow"] = False, 1.0
         res.append(out.goto(1))
+        out.key = "wrong-key-for-the-test"               # the jump gets 401, not 204
+        res.append(out.goto(3))
     srv.shutdown()
-    assert res == [(True, "verified"), (True, "verified"), (False, "mismatch"), (False, "timeout")], res
+    assert res == [(True, "verified"), (True, "verified"), (False, "mismatch"), (False, "timeout"), (False, "send_failed")], res
     assert WORD not in buf.getvalue() and KEY not in buf.getvalue(), "a text field or the key leaked"
     try:
         FreeShowOut("http://localhost:5505") and sys.exit("a non-loopback host was accepted")
