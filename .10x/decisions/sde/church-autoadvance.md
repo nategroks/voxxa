@@ -982,4 +982,4 @@ Merged `q10/10x` with `--no-ff` (b5d8df0), then one commit each:
 
 **Tech debt and hand-offs:** `HELD_MSG` is one placeholder sentence (FA-62's two need slide numbers, V14); `index.html:350` lists the old endpoints (GUI 0 here); the re-arm clears at every Songs start until V13s adds the health gate; HOLD is not cleared by Off then Songs (ADR-034 § 2); the route handlers cannot be run without an `AppHandle`, so the guard and the body are tested apart and the handlers by source.
 
-**SDE position: ready for the review transaction; not for merge until it passes and CI is green.** Next: V10 mock, V18 slice 2, V13s; V8c waits on the founder's probe line; FA-78 and FA-79 open.
+**SDE position: ready for the review transaction; not for merge until it passes and CI is green.** Next: V18 slice 2 and V14 (once the approved words exist), V13s; V8c waits on the founder's probe line; FA-78 and FA-79 answered (batch 9).
