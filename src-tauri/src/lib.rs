@@ -26,9 +26,9 @@ pub use audio::{choose_config, AudioEngine, Resampler};
 pub use commands::{gui_event, gui_sink, presenter_error, GuiEvent, Sessions};
 pub use diagnostics::{init_logger, recent_log};
 pub use dispatch::{drive, step, tell_gui, Sent};
-pub use http_api::{authorize, resolve_token};
+pub use http_api::{authorize, resolve_token, state_json};
 pub use presenters::{
-    make_controller, Capabilities, CtlError, KeystrokeProfile, PresentationController,
+    hotkeys, make_controller, Capabilities, CtlError, KeystrokeProfile, PresentationController,
     PresenterConfig, PresenterKind, PresenterState,
 };
 pub use transcription::{download_and_load, download_file, TranscriptionEngine, WhisperModel};

@@ -44,6 +44,7 @@ pub fn step_from(
 }
 
 pub mod freeshow;
+pub mod hotkeys;
 pub mod keystroke;
 pub mod openlp_v2;
 pub mod opensong;

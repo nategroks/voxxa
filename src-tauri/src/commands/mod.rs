@@ -7,7 +7,8 @@ use crate::listen::{self, DetectionRow, Event, Input};
 use crate::net_stats::{self, NetworkStats};
 use crate::planning_center::{PcoClient, PcoPlan, PcoServiceType};
 use crate::presenters::{
-    make_controller, Capabilities, KeystrokeProfile, PresenterConfig, PresenterKind, PresenterState,
+    hotkeys, make_controller, Capabilities, KeystrokeProfile, PresenterConfig, PresenterKind,
+    PresenterState,
 };
 use crate::transcription::{Rolling, WhisperModel};
 use crate::AppState;
@@ -228,6 +229,9 @@ pub async fn start_listening_with_state(
             .sessions
             .begin(|| audio.start().map_err(|e| e.to_string()))?
     };
+    // Off then Songs re-arms a STOP FOLLOWING (ADR-034 § 2) and binds the keys.
+    set_following(app, 4, 2).await;
+    hotkeys::bind(app);
 
     let vad = state.vad.clone();
     let transcription = state.transcription.clone();
@@ -263,6 +267,7 @@ pub async fn start_listening_with_state(
             // A newer session started meanwhile; this one's end is not news.
             return;
         }
+        hotkeys::unbind(&app);
         let _ = app.emit(
             "listening-stopped",
             serde_json::json!({ "disconnected": disconnected }),
@@ -340,6 +345,25 @@ pub async fn blank_output(app: &tauri::AppHandle) -> Result<(), String> {
         c.notify_external_blank();
     }
     Ok(())
+}
+
+/// Milliseconds since the epoch: the `t` of `/state` and of the `operator` trace.
+pub fn now_ms() -> u64 {
+    (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as u64
+}
+
+/// HOLD, Resume, STOP FOLLOWING or the re-arm (`Sent::follow`'s codes; 0 toggles
+/// HOLD) from a key (`source` 0), the HTTP API (1) or the screen (2). Each change
+/// is a numbers-only `trace` of `kind: operator`; the GUI keeps no session log,
+/// so it goes out as the `trace` event. Listening is never touched.
+pub async fn set_following(app: &tauri::AppHandle, op: u8, source: u8) {
+    use tauri::Manager;
+    let state = app.state::<AppState>();
+    let op = state.sent.lock().await.follow(op);
+    let _ = app.emit(
+        "trace",
+        json!({ "kind": "operator", "t": now_ms(), "kind_code": op, "source": source }),
+    );
 }
 
 /// The single listening session. Each session has its own run flag: stop
@@ -602,7 +626,9 @@ pub async fn manual_step(
     // key that fails part-way sets the flag again. The raw step above clears
     // itself once its key went.
     state.sent.lock().await.confirm_position();
-    dispatch(app, action, total, false).await
+    // Under HOLD or STOP the move passes `drive`'s fire-time check as the operator's.
+    let held = state.sent.lock().await.following() > 0;
+    dispatch(app, action, total, held).await
 }
 
 /// With the keystroke driver, refuse an operator step while Voxxa has the

@@ -11,6 +11,7 @@
 //! Stream Deck plugins, Loupedeck profiles, foot pedals, MIDI controllers,
 //! and arbitrary shell scripts are the use cases.
 
+use crate::dispatch::Sent;
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
@@ -18,6 +19,7 @@ use axum::{
     Json, Router,
 };
 use serde::Serialize;
+use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -78,6 +80,9 @@ impl HttpApiServer {
             .route("/api/v1/next", post(post_next))
             .route("/api/v1/prev", post(post_prev))
             .route("/api/v1/blank", post(post_blank))
+            .route("/api/v1/pause", post(|s: Ctx, h| follow(s, h, 1)))
+            .route("/api/v1/resume", post(|s: Ctx, h| follow(s, h, 2)))
+            .route("/api/v1/panic", post(|s: Ctx, h| follow(s, h, 3)))
             .route("/api/v1/listen/start", post(post_listen_start))
             .route("/api/v1/listen/stop", post(post_listen_stop))
             .with_state(ctx);
@@ -109,15 +114,20 @@ impl HttpApiServer {
     }
 }
 
-#[derive(Serialize)]
-struct ApiState {
-    is_running: bool,
-    current_slide: usize,
-    total_slides: usize,
-    song_title: Option<String>,
-    machine_state: Option<String>,
-    is_blank: bool,
+/// `GET /api/v1/state` (ADR-034 § 1): numbers and codes only, no text field.
+/// `following` 0 following, 1 holding, 2 stopped; `song` and `slide` the
+/// conductor's song and setlist-global slide, -1 with no setlist or song;
+/// `position_uncertain` 0 or 1; `health` 0 unknown (V13s fills 1 to 3);
+/// `t` milliseconds since the epoch.
+pub fn state_json(sent: &Sent, song: Option<usize>, slide: Option<usize>, t: u64) -> Value {
+    let n = |v: Option<usize>| v.map_or(-1, |v| v as i64);
+    let (following, uncertain) = (sent.following(), sent.position_uncertain());
+    json!({ "following": following, "song": n(song), "slide": n(slide),
+        "position_uncertain": u8::from(uncertain), "health": 0, "t": t })
 }
+
+type Reply = Result<StatusCode, (StatusCode, Json<ApiError>)>;
+type Ctx = State<ApiContext>;
 
 #[derive(Serialize)]
 struct ApiError {
@@ -187,29 +197,25 @@ fn check_token(ctx: &ApiContext, headers: &HeaderMap) -> Result<(), (StatusCode,
 async fn get_state(
     State(ctx): State<ApiContext>,
     headers: HeaderMap,
-) -> Result<Json<ApiState>, (StatusCode, Json<ApiError>)> {
+) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
     check_token(&ctx, &headers)?;
     use tauri::Manager;
     let app_state = ctx.app.state::<crate::AppState>();
-    let conductor = app_state.conductor.lock().await;
-    let (current_slide, total_slides, machine_state, is_blank, song_title) = match &*conductor {
-        Some(c) => (
-            c.current_index(),
-            c.total_slides(),
-            Some(format!("{:?}", c.state())),
-            c.is_blank(),
-            c.current_song_title().map(String::from),
-        ),
-        None => (0, 0, None, true, None),
+    let (song, slide) = match &*app_state.conductor.lock().await {
+        Some(c) => (c.current_song(), Some(c.current_index())),
+        None => (None, None),
     };
-    Ok(Json(ApiState {
-        is_running: app_state.sessions.is_running(),
-        current_slide,
-        total_slides,
-        song_title,
-        machine_state,
-        is_blank,
-    }))
+    let sent = *app_state.sent.lock().await;
+    let t = crate::commands::now_ms();
+    Ok(Json(state_json(&sent, song, slide, t)))
+}
+
+/// HOLD (`/pause`), Resume (`/resume`) and STOP FOLLOWING (`/panic`): the
+/// flags only, never the listening session (ADR-034 § 1).
+async fn follow(State(ctx): State<ApiContext>, headers: HeaderMap, op: u8) -> Reply {
+    check_token(&ctx, &headers)?;
+    crate::commands::set_following(&ctx.app, op, 1).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn post_next(
