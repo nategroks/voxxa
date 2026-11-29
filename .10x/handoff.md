@@ -142,6 +142,45 @@
   one-setter-one-clearer shape), then V10 mock, V18 slice 1; V8c still waits on the founder's probe line (task 0). **FA-78 and FA-79
   are open.**
 
+## V18 slice 1 (2026-11-28; `v18/final` off 155180e, the comparator's merge of `v18/10x` 72b1405 and `v18/ponytail` 0d7602f off 82ddbf0; kit and docs only): what V10, V14, V18 slice 2, V13s, V5b and F6 now have
+
+- **Records:** `reviews/2026-11-28-v18-slice1-comparator.md` (the six rulings, base and grafts with hashes, word counts, gates, the scan counts per
+  file per commit, open points), beside the lane records `reviews/2026-11-28-v18-slice1-10x.md` and `reviews/2026-11-28-ponytail-v18-slice1.md`;
+  "V18 slice 1" entries in `decisions/product-manager`, `decisions/qa` and `decisions/security` (+ their indexes). Commits: d7c5f24 (the ponytail
+  kit commit 2aeb3ad cherry-picked), 64a1bc2 (the grafts and rulings), then the records commit. The V5a line above ("V18 slice 1 has … columns
+  only") is superseded by this section.
+- **The kit has:** `kit/templates/minder-role-card.md` card v0 (45 lines, 350 words on the prose lines; WorshipTools Presenter; today's product:
+  Simple mode's light, Presenter in front, no controls before V13a); `kit/templates/rota.template.csv` (6 columns, 8 placeholder Sundays from
+  2026-12-06) and `kit/templates/rota.README.md` (5 lines); `kit/templates/service-day-checklist.md:5-7` the Minder / Tapper / Manual song line
+  and its note; `kit/README.md:105` and `:108` the two tree entries; `kit/private-folder.md:34` the private `rota.csv`.
+- **V10 (the mock, the approved words) has:** card v0's light lines (`minder-role-card.md:16-19`) as the volunteer-facing baseline for the four
+  colours on Presenter, written from `docs/quick-start.md` § 3 and the runbook's two amber asks; the card quotes no app sentence, so V10 may change
+  the app's sentences without a card edit. When V10 approves the health-check and badge words (FA-62), card v1 takes them word for word; v0 is
+  retired with V14, never edited to match.
+- **V14 (card v1, FreeShow, the Run screen) has:** the card's shape to keep (the print comment, the two blanks, Before / During / After, the pitch,
+  the rule of the room, the notes table, the tech-lead blank, the foot note) and the lines to replace: `:10-11` become the health check's top line
+  and HOLD's test press; `:23-25` become HOLD, Back one, STOP FOLLOWING and the badge's three phrases (44 § 2.5, FA-58, FA-61); `:45` (the foot
+  note) goes. v0 stays in the kit beside v1 for Presenter churches until the FreeShow switch. The checklist line stays.
+- **V18 slice 2 has:** the rota README's rules to carry into prompts 05/06/07 (who presses record: that Sunday's minder on rota, `pressed_record`;
+  the guest rule as `pressed_record` = no; the consented tapper one Sunday in four; the manual song of the month as a plan position). **Prompt
+  06's morning-change rule must match card rule 3 (`minder-role-card.md:25`):** a song added on the morning is left **out** of voxxa's list and run by
+  hand; when it ends the minder clicks the next song in Presenter on its blank and voxxa carries on (43 § 3 row 13 is the double press if it stays
+  in). Also slice 2's: the README's "founder's week" section (task 9; FA-69, FA-71: 90 min per scored Sunday, 4 h per week), the tree lines for the
+  new templates (session, drill, leader card, prompt 10, the sixth skill), `kit/README.md:4`'s "AI agent" wording (tech-lead text; FA-70 is about
+  volunteer-facing text), card v1, the founder checklist (two volunteers pass v0). No congregation notice (FA-70).
+- **V13s (and V13a) have:** `service-day-checklist.md:26` (a pedal or Stream Deck with F13, F14, F15) and `:46-48` (Pause, Resume, Off mid-song)
+  describe controls that do not exist before V13a and contradict card v0's "hands off the keys"; V13s's checklist rewrite (layout § 3.3) settles
+  them; until then the tech lead strikes those lines on the printed copy. Both lanes flagged it.
+- **V5b has:** `rota.csv` as a church file name for `.gitignore`, the media-guard list and `kit_check` (not added here: kit and docs only; both
+  lanes flagged it).
+- **F6 has:** the rota's `manual_song` column (a plan position, one Sunday a month: rows 3 and 7 of the template) and the checklist's "Manual song"
+  blank as the place the manual song of the month is noted; the `notes` column's `song n slide m` form for the drill paragraph; the card's
+  blameless line (`:39`).
+- **Process:** the two lanes shared one session scratchpad and one lane's scratch file was overwritten from outside (10x record § 6.11); the
+  comparator used its own subfolder. Give each lane its own scratch folder, as `process.md` § 3 does for target directories.
+- **Next after V18 slice 1: V13a** (hotkeys and routes), then V10 mock; **V18 slice 2 after V10's approved words**; V8c still waits on the founder's
+  probe line (task 0). **FA-78 and FA-79 are open.**
+
 ## User decisions for Q10 (2026-11-23)
 - **Stop at a DRAFT release.** Tag builds create drafts only; the founder publishes the real release by hand, soon after. Agents never publish a draft.
 - **Signing secrets:** the founder is still working on them. Build so that everything works without them and lights up when they are added; list exactly which secrets and variables to add (`docs/RELEASING.md` § 1; `status.md`, founder items).

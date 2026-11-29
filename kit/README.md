@@ -102,10 +102,10 @@ kit/
     agent-settings.example.md    agent permissions for church setup
     lab/pyproject.template.toml  optional private lab for recordings and evaluation
     incident.template.md         draft for step V13s: a one-paragraph incident note, numbers and labels only
-    minder-role-card.md          draft v0 for step V18: the minder's one-page card
+    minder-role-card.md          v0 (V18 slice 1): the minder's one-page card for WorshipTools Presenter; v1 (FreeShow) comes with V14
     repertoire-inventory.template.csv
                                  draft for step V17: columns for the song inventory before a migration
-    rota.template.csv            draft for step V18: columns only, no names
+    rota.template.csv            v0 (V18 slice 1): eight placeholder Sundays, "Name 1" to "Name 3"; rules in rota.README.md beside it
   prompts/01-…08-…md             what an agent runs, in order
   skills/<name>/SKILL.md         five skills that wrap the prompts
   tools/                         songcheck.py, kit_check.py (built in step V5b; not in kit-v0.1.0)
