@@ -5,7 +5,7 @@ Local HTTP API**). With it on, anything that can fire an HTTP request
 can drive Voxxa: Stream Decks, Bitfocus Companion, foot pedals,
 QLab cues, shell scripts, MIDI-to-HTTP bridges, the works.
 
-The API is intentionally tiny — six endpoints — so a 20-line
+The API is intentionally tiny — nine endpoints — so a 20-line
 integration is realistic.
 
 ## Endpoint reference
@@ -14,10 +14,13 @@ Base URL: `http://127.0.0.1:<port>` (default `7575`, configurable).
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/v1/state` | Returns the conductor snapshot |
+| GET | `/api/v1/state` | Numbers and codes only: following state, song, slide |
 | POST | `/api/v1/next` | Manual next slide |
 | POST | `/api/v1/prev` | Manual previous slide |
 | POST | `/api/v1/blank` | Blank audience output |
+| POST | `/api/v1/pause` | HOLD: pause following; the slide stays |
+| POST | `/api/v1/resume` | Resume following |
+| POST | `/api/v1/panic` | STOP FOLLOWING for the rest of the session |
 | POST | `/api/v1/listen/start` | Start auto-advance |
 | POST | `/api/v1/listen/stop` | Stop auto-advance |
 
@@ -29,18 +32,13 @@ Requests from a web browser are refused (see Security notes).
 ### `GET /api/v1/state`
 
 ```json
-{
-  "is_running": true,
-  "current_slide": 4,
-  "total_slides": 27,
-  "song_title": "Amazing Grace",
-  "machine_state": "Singing",
-  "is_blank": false
-}
+{ "following": 0, "song": 1, "slide": 7, "position_uncertain": 0, "health": 0, "t": 1764000000000 }
 ```
 
-`machine_state` is one of `Listening`, `Singing`, `InterVerseSilence`,
-or `BlankHold` (see §4.3 of the project plan).
+Every value is a number. `following` is 0 following, 1 holding, 2 stopped.
+`song` and `slide` are the song and the setlist-wide slide index, -1 when none.
+`position_uncertain` is 0 or 1. `health` is 0 until the Sunday health check
+fills it (1 green, 2 amber, 3 red). `t` is milliseconds since the epoch.
 
 ### Write endpoints
 
@@ -68,8 +66,8 @@ the key just fires.
 
 ### Path B — Bitfocus Companion (stream-deck.com)
 
-For visual feedback (current song title, slide counter, BLANK indicator)
-use Companion as the middleware. Companion has a Generic HTTP module
+For visual feedback (HOLD state, slide number)
+use Companion as the middleware (the recipe below). Companion has a Generic HTTP module
 that does GET + POST against arbitrary URLs and can store the JSON
 response into variables.
 
@@ -78,15 +76,39 @@ Setup sketch:
 ```text
 1. Add a Connection → Generic HTTP, set Base URL = http://127.0.0.1:7575
 2. Create a feedback that polls /api/v1/state every 500 ms and stores:
-     internal:voxxa_song    = data.song_title
-     internal:voxxa_state   = data.machine_state
-     internal:voxxa_blank   = data.is_blank
+     internal:voxxa_following = data.following
+     internal:voxxa_slide     = data.slide
 3. Add a Button → Action → HTTP POST to /api/v1/next
-4. Add a Button → Feedback → "Background red when $(voxxa:voxxa_blank) = true"
+4. Add a Button → Feedback → "Background amber when $(voxxa:voxxa_following) = 1"
 ```
 
 Once that's wired, you get a real Voxxa control surface with live
 status feedback on every key.
+
+## Companion / Stream Deck recipe: HOLD and STOP FOLLOWING
+
+Three buttons and one poll. Nothing here is voxxa code.
+
+1. In Companion add a **Generic HTTP** connection: base URL
+   `http://127.0.0.1:7575`, header `Authorization: Bearer <your-token>`.
+2. Add three buttons, each an HTTP POST with no body:
+
+   | Button | Path | What it does |
+   |---|---|---|
+   | HOLD | `/api/v1/pause` | voxxa stops moving slides; the slide stays; listening and the log go on |
+   | RESUME | `/api/v1/resume` | voxxa follows again |
+   | STOP FOLLOWING | `/api/v1/panic` | no more moves this session; listening and the log go on; only Off, then Songs, clears it |
+
+3. Colour each button from `GET /api/v1/state`, polled every second:
+   `following` 0 green, 1 amber, 2 red.
+4. No hardware: open Companion's own buttons page (the Emulator) in a phone
+   browser on the booth network. The phone talks to Companion; voxxa stays on
+   `127.0.0.1` and refuses browsers.
+5. Keys instead: while Songs is on, voxxa binds F15 (HOLD, toggle), F20
+   (STOP FOLLOWING), F14 (Back) and F13 (Next); a pedal or a Companion
+   keyboard action can send them. Escape is never bound.
+
+FreeShow's own output lock is the panic that works without voxxa.
 
 ## Foot pedals
 
