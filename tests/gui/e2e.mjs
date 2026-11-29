@@ -40,6 +40,14 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": MIME[".js"] });
     return res.end(fs.readFileSync(path.join(ROOT, "tests/gui/mock-tauri.js")));
   }
+  // The V10 Run-screen mock (tests/gui/run-mock/, never shipped), under the same CSP; its page loads ../mock-tauri.js.
+  if (url.startsWith("/__mock/run-mock/")) {
+    const dir = path.join(ROOT, "tests/gui/run-mock");
+    const file = path.join(dir, url.slice("/__mock/run-mock/".length));
+    if (!file.startsWith(dir) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", ...(file.endsWith(".html") ? { "Content-Security-Policy": CSP } : {}) });
+    return res.end(fs.readFileSync(file));
+  }
   const file = path.join(DIST, url === "/" ? "index.html" : url);
   if (!file.startsWith(DIST) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
   let body = fs.readFileSync(file);
@@ -691,6 +699,50 @@ try {
   check("stage page loads under the CSP", await waitFor(`return !!document.getElementById("stage-current-text") && !!window.__mock`, 5000));
   await sleep(500);
   await shot("40-stage-under-csp");
+
+  // 10. The V10 Run-screen mock (tests/gui/run-mock/; plan V10, Phase 3): the page loads under the mocked backend
+  // and the app's CSP, its stylesheet's copied tokens equal the shipped ones, and the walkthrough reaches every
+  // scripted state with the words the record lists (reviews/2026-11-28-v10-run-mock.md); a screenshot per state.
+  const tokensOf = (file) => Object.fromEntries([...fs.readFileSync(path.join(ROOT, file), "utf8").matchAll(/^\s*(--[a-z0-9-]+):\s*([^;]+);/gm)].map((m) => [m[1], m[2].trim()]));
+  const shippedTokens = tokensOf("src/styles/main.css"), mockTokens = tokensOf("tests/gui/run-mock/run-mock.css");
+  const tokenDiff = Object.keys(shippedTokens).filter((k) => mockTokens[k] !== shippedTokens[k]);
+  check("run mock: the copied tokens equal main.css's", Object.keys(shippedTokens).length >= 11 && tokenDiff.length === 0, tokenDiff.join(" "));
+  await send("Emulation.setDeviceMetricsOverride", { width: 1120, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: APP + "__mock/run-mock/index.html" });
+  check("run mock loads under the mocked backend", await waitFor(`return !!window.__runMock && !!window.__mock && document.body.dataset.step === "0"`, 5000));
+  const nStates = await ev(`return window.__runMock.steps.length`);
+  check("run mock: 26 scripted states", nStates === 26, String(nStates));
+  const seenText = () => ev(`return document.getElementById("rm-window").innerText + "\\n" + document.getElementById("stage-strip").innerText`);
+  const probe = (sel, prop) => ev(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).${prop}`);
+  for (let i = 0; i < nStates; i++) {
+    const st = await ev(`const st = window.__runMock.steps[${i}]; return { id: st.id, expect: st.expect, hidden: st.hidden || [], nextIs: st.nextIs ?? null, holdPressed: st.holdPressed ?? null, noFocus: !!st.noFocus, startDisabled: st.startDisabled ?? null, strip: st.strip ?? null }`);
+    if (i > 0) await click("#rm-next");
+    const reached = await waitFor(`return document.body.dataset.step === "${i}"`, 3000);
+    const text = await seenText();
+    const detail = [...st.expect.filter((t) => !text.includes(t)).map((t) => "missing: " + t), ...st.hidden.filter((t) => text.includes(t)).map((t) => "shown: " + t)];
+    if (st.nextIs !== null && (await ev(`return document.getElementById("run-next-pos").textContent`)) !== st.nextIs) detail.push(`NEXT is not ${st.nextIs}`);
+    if (st.holdPressed !== null && (await ev(`return document.getElementById("run-hold").getAttribute("aria-pressed")`)) !== String(st.holdPressed)) detail.push(`HOLD pressed is not ${st.holdPressed}`);
+    if (st.noFocus && !(await ev(`return document.activeElement === document.body`))) detail.push("a card button has focus (S-14: no default)");
+    if (st.startDisabled !== null && (await ev(`return document.getElementById("health-start").disabled`)) !== st.startDisabled) detail.push(`Start Songs disabled is not ${st.startDisabled}`);
+    if (st.strip !== null && (await ev(`return document.getElementById("stage-chip").textContent`)) !== st.strip) detail.push(`strip is not ${st.strip}`);
+    check(`run mock state ${i + 1} (${st.id})`, reached && detail.length === 0, detail.join(" | "));
+    await shot(`run-mock-${String(i + 1).padStart(2, "0")}-${st.id}`);
+  }
+  // 44 F8: dark text on the amber and green chips, white 20 px bold on red; the two new tokens at their corrected values.
+  await ev(`await window.__runMock.go(0); return true`);
+  check("run mock: the green chip is dark text on --success", (await probe("#run-badge", "backgroundColor")) === "rgb(34, 197, 94)" && (await probe("#run-badge", "color")) === "rgb(10, 10, 15)");
+  check("run mock: STOP FOLLOWING is white 20 px bold on --danger", (await probe("#run-stop", "backgroundColor")) === "rgb(239, 68, 68)" && (await probe("#run-stop", "color")) === "rgb(255, 255, 255)" && (await probe("#run-stop", "fontSize")) === "20px" && Number(await probe("#run-stop", "fontWeight")) >= 700);
+  check("run mock: the selected mode uses the corrected --accent-strong", (await probe('[data-mode="songs"]', "backgroundColor")) === "rgb(84, 87, 232)");
+  check("run mock: the live controls are at least 44 px tall", await ev(`return ["run-hold", "run-back", "run-next-btn", "run-stop"].every((id) => document.getElementById(id).getBoundingClientRect().height >= 44)`));
+  check("run mock: the window is 420 px wide", (await ev(`return document.getElementById("rm-window").getBoundingClientRect().width`)) === 420);
+  await ev(`await window.__runMock.go(2); return true`);
+  check("run mock: the amber chip is dark text on amber", (await probe("#run-badge", "backgroundColor")) === "rgb(245, 158, 11)" && (await probe("#run-badge", "color")) === "rgb(10, 10, 15)");
+  await ev(`await window.__runMock.go(12); return true`);
+  check("run mock: the Resume card's field uses the corrected --field-border", (await probe("#resume-a-n", "borderTopColor")) === "rgb(102, 102, 128)");
+  const badges = await ev(`const seen = new Set(); for (let i = 0; i < window.__runMock.steps.length; i++) { await window.__runMock.go(i); seen.add(document.getElementById("run-badge-word").textContent); } return [...seen].sort()`);
+  check("run mock: the badge phrases are exactly the three (FA-61)", JSON.stringify(badges) === JSON.stringify(["You move it", "voxxa moves it", "voxxa suggests"]), badges.join(" | "));
+  check("run mock: no \"AI\" anywhere on the page (FA-70)", !(await ev(`return /\\bAI\\b/.test(document.body.innerText)`)));
+  await send("Emulation.setDeviceMetricsOverride", { width: 420, height: 600, deviceScaleFactor: 1, mobile: false });
 
   // The detector bites: a planted inline style is refused and counted, then left out of the total.
   const before = csp.length;
