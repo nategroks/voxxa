@@ -28,6 +28,16 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Answers recorded (founder, 2026-11-29, batch 9: FA-78, FA-79, FA-80)
+
+| FA | Answer | Effect on the plan |
+|---|---|---|
+| FA-78 | **(c).** | The follower row is 1.3 × the measured port (about 1,120), and the `evidence/` row retires once the follower's default becomes `Some`; the core sum stays inside the 3,000 bound. V11's Phase 2 check applies FA-74 (b) again only if the count still overruns 1,120. |
+| FA-79 | **(c).** | `--service-report` is deferred to V13s; V13s's Phase 2 check proposes its row together with the `readiness` row (ADR-034 § 11). The voxxa-eval row stays at 600. |
+| FA-80 (process, new) | **Answered.** | For this wave each step runs as ONE 10x build lane plus ONE review transaction (ponytail-review + the built-in code review + a security review + the QA gates) before merge, instead of two independent lanes and a comparator. Documentation beyond a prompt's exit criteria is deferred until the product is finalised. Also in `process.md` § 2 (dated line). |
+
+**Open after this batch:** none of FA-78 … FA-80. FA-76 stays parked. The V10 mock's questions (FA-17, FA-21, FA-58, FA-60, FA-61, FA-62, FA-07 b) wait for the founder's walkthrough: `reviews/2026-11-29-v10-run-mock.md` § 5.
+
 ## Answers recorded (founder, 2026-11-26, batch 1: FA-10, FA-38 … FA-49)
 
 The founder's answers, kept to their wording and intent. Items not listed here stay open. Two answers (FA-38, FA-39)
@@ -236,7 +246,7 @@ FA-72 are deferred by the founder; FA-71 raises a cap with the number still to c
 | FA-72 deferrals | V13b (cue engine), V5b/V5c (second-church kit tools), V8 steps 2–4 (burst keys, per-app key profiles) and the product aligner: **as recommended** (after the first autonomous Sunday; V8 steps 2–4 after V8c proves re-anchor; the aligner lab-first, product only on a measured pass). **V16 (rename and icon): do it now.** | V16 moves into the current wave as a small step (installer, updater and docs touched); the others stay deferred with their triggers. |
 | FA-71 | **90 min per scored Sunday, 4 h per week.** | V15's close line and the kit's "founder's week" use these numbers. |
 
-**Two items are open: FA-78 and FA-79 (batches 7 and 8, below).** Every FA from FA-01 to FA-77 is answered or closed; FA-76 (voxxa's own licence) is parked by the
+**FA-78 and FA-79 (batches 7 and 8, below) were both answered (c) on 2026-11-29: batch 9, above.** Every FA from FA-01 to FA-77 is answered or closed; FA-76 (voxxa's own licence) is parked by the
 founder's choice. The commit gate in `process.md` is now the founder's "go" on committing the round-3 outputs.
 
 **Lab report (same day, numbers in `reviews/2026-11-27-lab-r14-reanchor-lag.md`).** The R14 fixes, the re-anchor hook
