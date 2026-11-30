@@ -239,6 +239,32 @@
   own row, 58 / 174 (estimate 58 × 3); presenters 1,397 / 1,942 (the cap down by 58); wiring 1,334 / 1,438. V13s and V14 build on main's flags
   and routes; V14's per-key sentence lands in the `hotkeys` row and reports past its 58 estimate.
 
+## V19a (2026-11-30; `v19a/build` off 3ef43e6, brought to 9ef2401, one 10x build lane; the review transaction runs after it; `tests/gui/` and records only): what V19b, V14, V13s and V16 now have
+
+- **Records:** `reviews/2026-11-30-v19a-interface-audit.md` (verdicts per screen, Cat-A 0 / B 12 / C 11 with `file:line`, the Quick Scan and
+  the 29 Ship Audit rows, the sentence table S1–S8 with the founder's cells empty, the N/A list, the `ui-consistency` reading, line counts,
+  what was not tested); `reviews/2026-11-30-v19a-tickets.md` (T-01 … T-17, drafted, not filed); `specs/2026-11-30-interface-overhaul.md` (the
+  gap map, tokens v2, states, Law Pass, motion, flows, storage); `specs/2026-11-30-prompts-v19.md` (V19a word for word with the FA-80 lane note,
+  and the V19b block); ADR-037 (Proposed); "V19a" entries in `decisions/product-manager`, `decisions/qa`, `decisions/security`.
+- **Waiting for the founder:** FA-81 (accent: A, B or C, all from the circle logo; B recommended), FA-82 (light theme; no recommended),
+  FA-83 (rows S1–S8), FA-84 (V19b slice 1 before V14, the rest after; recommended), FA-85 (approve the spec and ADR-037). V19b does not start
+  before all five. He compares the looks by opening `tests/gui/overhaul-mock/index.html` (accent picker on the right) beside
+  `tests/gui/run-mock/index.html`.
+- **V14 has (read before it starts):** the token names and values of the spec § 3.1 in place of V10's `--accent-strong` (→ `--accent` +
+  `--on-accent`) and `--field-border` (→ `--border-strong`); the Run card CSS between the `@run-card` markers of
+  `tests/gui/overhaul-mock/overhaul.css` (29 lines against V10's 31: the Run card estimate becomes 204); HOLD 48 px, STOP 56 px full width in a
+  fixed place; `tabular-nums` on "slide n of m"; **no fade on the stage strip** (constant tier, instant: this replaces r2-44 § 2.4's 300 ms);
+  Call for help not red. T-08 (the tray's "Start / Stop listening", a second Off, `src-tauri/src/tray/mod.rs:14`) is V14's or V13s's (Rust).
+- **V13s has:** the same tokens for the health page (19 lines in the mock against V10's 20); text never dimmed by opacity (T-06).
+- **V16 has:** the accent derives from the circle logo (`Downloads\voxxa_logo_circle.png`); V16 ships the logo as the icon; 25 GUI lines still
+  write "Voxxa" (C-11, the lower-case rename is V16's).
+- **Tests:** `npm run test:gui` 20 → **25 passed** (`tests/gui/overhaul_tokens.test.mjs`: hex matches its OKLCH source, every contrast pair,
+  the accents not red and apart from `--danger` under protanopia and deuteranopia, alpha borders, the concentric switch, no motion in the constant
+  tier); `npm run test:gui:e2e` 247 → **280 passed, 0 failed**, 0 CSP violations (section 11: the overhaul mock's 26 states, tabular numbers,
+  three accents, reduced motion, controls ≥ 44 px). The scratch build was not run (no build slot).
+- **Budget:** no row touched; GUI 2,860 / 3,000, Simple mode 450 / 600; the mock and the test are in `tests/gui/` (uncounted, 425 lines).
+- **Next after V19a:** the founder's FA-81 … FA-85; then V19b slice 1 (tokens and reduced motion, GUI about −7, Simple 0) before V14 if FA-84 is (a).
+
 ## User decisions for Q10 (2026-11-23)
 - **Stop at a DRAFT release.** Tag builds create drafts only; the founder publishes the real release by hand, soon after. Agents never publish a draft.
 - **Signing secrets:** the founder is still working on them. Build so that everything works without them and lights up when they are added; list exactly which secrets and variables to add (`docs/RELEASING.md` § 1; `status.md`, founder items).

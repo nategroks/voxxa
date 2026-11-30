@@ -589,3 +589,20 @@ Record: `reviews/2026-11-29-v10-comparator.md` § 4; the mock record `reviews/20
 - **Tested (measured, V3e lane, 2026-11-29):** `freeshow_probe.py --self-test` against a built-in fake on 127.0.0.1 (shape A moves, shape B does not, the no-key request reports 401, a planted text field, name, path and dict key and a made-up key reach neither stdout nor the record, the key is only in `Authorization`); `freeshow_out.py --self-test` (`verified`, `verified` on a backward move, `mismatch` against a stuck fake, `timeout` against a fake slower than `timeout_s`, no leak, a non-loopback host refused). Both run in CI's `budgets` job on ubuntu (about 2 s locally). `loc_budget.py` exit 0, no row moved.
 - **Not tested, by design:** everything against a real FreeShow: FS1–FS14 and LR1 are "not run" and the verdict is pending the founder's rows (`reviews/2026-11-29-v3e-freeshow.md`). The fake's 204-for-everything and 401 shapes come from the source (`src/electron/utils/api.ts:135-156`), not from a live reply. Windows and macOS CI do not run the two scripts.
 - **Open for QA:** the checklist's FS6 depends on the test show's third slide being a chorus slide; FS9 needs the three public-domain hymn `.txt` files, which are not in this checkout (one `.txt` is committed).
+
+## 2026-11-30 — V19a (build lane, `v19a/build`): the audit's measurements, the token test, the overhaul mock in the e2e
+Record: `reviews/2026-11-30-v19a-interface-audit.md` §§ 1, 3, 5, 11–13.
+- **Method (measured, Windows 11, Node 24.22.1, Edge headless; no cargo):** a scratch copy of `tests/gui/e2e.mjs` (never committed) walked the
+  shipped GUI on the mock at 420 × 600 and at 200 % (210 CSS px at scale 2) and measured, after every screenshot, each visible text's size and
+  composited contrast, each control's box, horizontal overflow, and the Tab order on two views. 46 screenshots per size, 44 states.
+- **Numbers:** 21 distinct elements under AA (white on the accent 4.467; opacity-dimmed text 2.71–3.84); 18 controls under 24 px, 26 under 44;
+  at 200 %, 8 controls unreachable and horizontal overflow on 21 of 44 states; Tab order in Simple mode Off → Songs → Call for help → Advanced
+  with the UA's ring; 0 reduced-motion rules; 14 + 2 motion lines (the prompt's grep counts confirmed).
+- **Tests added:** `tests/gui/overhaul_tokens.test.mjs` (5 cases, all three CI systems): every colour token's hex equals its OKLCH source within
+  1/255; text, muted text, the field border and the focus ring on all four surfaces; on-accent text for A, B, C and their hover; chips; accents
+  not red, OKLab distance to `--danger` for normal vision, protanopia and deuteranopia (Machado 2009); alpha borders; the concentric switch; no
+  motion in the constant tier; nothing under 14 px. `test:gui` 20 → **25 passed**. e2e section 11 walks the overhaul mock: 26 states with V10's
+  words, nothing moving (also under emulated reduced motion), controls ≥ 44 px, tabular numbers, three accents; e2e 247 → **280 passed, 0 failed**,
+  0 CSP violations. One fault caught while building: the Resume card's number field was 4ch wide (under 44 px); fixed with `min-width`.
+- **Not tested:** the guarded scratch build (no build slot this run): the real webview's zoom, the tray, the stage on a second display; macOS
+  and Linux webviews (the floor table is cited); a screen reader; 4× CPU; messy input; a volunteer.

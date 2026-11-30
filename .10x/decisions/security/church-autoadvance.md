@@ -216,3 +216,20 @@ Details: `reviews/2026-11-29-v13a-10x.md` §§ 1, 4, 5; code `src-tauri/src/disp
 - **Open:** FreeShow's output lock remains the external panic that works without voxxa; V13s adds the health gate on the re-arm and the watchdog's hold; the operator trace is not yet a session-log line (V13A-02).
 - **Lane scans per commit on `v13a/10x`:** scan 1 (the private terms) and scan 2 (the layout § 4.4 regex) 0 in every added line of every commit, the loopback address aside (counts in the lane record § 7). Review recount: commit 46f5a90 has one scan-2 hit, the wildcard address in the test that forbids binding it (not a private address).
 - **Safety in this run:** no microphone, no audio device, no Presenter, FreeShow, voxxa GUI or installed app started; no key registered or pressed (F13, F14, F15 and F20 are only strings in the tests; the plugin's `on_shortcuts` ran nowhere); no HTTP server started; the only drivers were fakes; `voxxa-eval` ran on committed public fixtures; the private scan-terms file was read by `grep -f` only; no recording, lyric or heard word read or written (placeholder words in the loop test); cargo one command at a time at `-j 2` in `C:\dev\v13a-10x-target`; no cap raised; no dependency; the pre-approved `gh` steps (push `v13a/10x`, one draft PR) follow the records commit and nothing else is pushed; no secret handled.
+
+## 2026-11-30 — V19a (build lane, `v19a/build`): the interface audit's security and privacy notes
+Record: `reviews/2026-11-30-v19a-interface-audit.md`; spec § 9.
+- **CSP unchanged and proven on the new page:** the overhaul mock loads under the app's CSP (no inline style or script; its picker is an
+  external file); e2e 0 violations on every page, the planted-style detector still bites. No analytics, error-reporting service, remote font,
+  CDN, runtime dependency or framework (override 4); `package.json` keeps no runtime dependency.
+- **Storage:** eight `voxxa.*` keys, no `clear()` anywhere; `voxxa.recentSetlists` still holds whole setlists with slide text in the webview's
+  storage (ADR-018 § 2 leaves it out of the help bundle). The overhaul adds no key; a theme choice, if FA-82 is yes, is a plain string.
+- **Raw error text** reaches five sentences (`help.js:81`, `firstrun.js:126`, `main.js:312`, `:1316`, `:1505`): a backend error string could
+  carry a path or a host. Proposed rows S4–S6 keep the error in the log only (founder cells, FA-83).
+- **ADR-034 § 1 drift:** the tray's "Start / Stop listening" (`src-tauri/src/tray/mod.rs:14`) is a second Off outside the mode switch, one
+  click, no confirm (T-08, Rust, V13s or V14).
+- **Screenshots and records:** titles only (public-domain hymn titles, placeholder slide words); no lyric, slide text or heard word; the logo's
+  path written as `Downloads\voxxa_logo_circle.png`, never a profile path; the PNG is not copied (V16 owns it). Lane scans per commit in the
+  final message.
+- **Safety in this run:** no microphone, no audio device, no Presenter, FreeShow, voxxa GUI or installed app started; no cargo; headless Edge
+  and Node started and stopped by the harness; nothing left running.
