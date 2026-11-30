@@ -26,9 +26,30 @@ pub struct Sent {
     /// [`Sent::confirm_position`] (the one clearer); read by
     /// [`Sent::position_uncertain`].
     position_uncertain: bool,
+    /// HOLD (ADR-034 § 2): no conductor move is sent. Private: written only
+    /// by [`Sent::follow`], set by 1 and cleared by 2 (a second HOLD, `/resume`).
+    holding: bool,
+    /// STOP FOLLOWING: no conductor move is sent for the rest of the session.
+    /// Private: written only by [`Sent::follow`], set by 3 and cleared by 4
+    /// (Off then Songs).
+    stopped: bool,
 }
 
 impl Sent {
+    /// The one writer of `holding` and `stopped` (ADR-034 § 1): 1 HOLD on,
+    /// 2 HOLD off, 0 HOLD toggled, 3 STOP FOLLOWING, 4 re-arm; the two flags
+    /// are independent. Returns the code applied, the `kind_code` of the
+    /// `operator` trace.
+    pub fn follow(&mut self, op: u8) -> u8 {
+        let op = op + u8::from(op == 0) * (2 - u8::from(!self.holding));
+        self.holding = op == 1 || (self.holding && op != 2);
+        self.stopped = op == 3 || (self.stopped && op != 4);
+        op
+    }
+    /// 0 following, 1 holding, 2 stopped (a stop outranks a hold): `/state`.
+    pub fn following(&self) -> u8 {
+        u8::from(self.holding).max(2 * u8::from(self.stopped))
+    }
     /// The one setter (ADR-025 § 2): the stepping loop on a failed key; V8b's
     /// verify and V13s's hold call it too. While set, `drive` sends no
     /// conductor move.
@@ -50,6 +71,8 @@ pub const FOCUS_MSG: &str = "focus your presentation app: Voxxa's own window has
 /// The refusal of a conductor move while the position is uncertain, logged by
 /// the caller like the focus guard's (`presenter-error`; voxxad's `error` line).
 pub const UNCERTAIN_MSG: &str = "a key failed part-way: press Next or Back to confirm the slide";
+/// The refusal while HOLD or STOP FOLLOWING (FA-62's words land with V10 and V14).
+pub const HELD_MSG: &str = "voxxa is holding: press HOLD again, or Off then Songs after a stop";
 
 /// Drivers whose unblank presses the same toggle as blank.
 fn is_toggle(kind: PresenterKind) -> bool {
@@ -132,6 +155,10 @@ pub async fn drive(
 ) -> Result<(), CtlError> {
     let (song, slide, target, title) = match action {
         Action::Noop => return Ok(()),
+        // ADR-022 § 4, ADR-034 § 2: the fire-time re-check. A move the conductor
+        // fires under HOLD or STOP is cancelled here, a Blank included; the
+        // operator's own actions pass and neither flag moves.
+        _ if sent.following() > 0 && !operator => return Err(Other(HELD_MSG.into())),
         // A blank the driver cannot do: the conductor's is skipped, so a prayer
         // raises no red error; the operator's is refused (ADR-019 § 4).
         Blank | Unblank if !p.capabilities().can_blank && !operator => return Ok(()),

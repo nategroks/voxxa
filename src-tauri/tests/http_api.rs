@@ -2,7 +2,7 @@
 //! rebinding) and always needs a bearer token.
 
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use voxxa_lib::{authorize, resolve_token};
+use voxxa_lib::{authorize, resolve_token, state_json, Sent};
 
 const PORT: u16 = 7575;
 const TOKEN: &str = "0123456789abcdef0123456789abcdef";
@@ -68,6 +68,83 @@ fn browser_requests_are_forbidden_even_with_the_token() {
     );
     assert_eq!(
         check(&[host, ("origin", "null"), auth]),
+        Err(StatusCode::FORBIDDEN)
+    );
+}
+
+#[test]
+fn state_route_is_numbers_only() {
+    // V13a, ADR-034 § 1: `/state` is six numbers and no text, whatever the
+    // flags, the song or the setlist: a Companion button colours from it.
+    let mut sent = Sent::default();
+    let keys = [
+        "following",
+        "health",
+        "position_uncertain",
+        "slide",
+        "song",
+        "t",
+    ];
+    let t = 1_764_000_000_000;
+    for (song, slide) in [(None, None), (Some(2), Some(9)), (Some(0), None)] {
+        for op in [0, 3, 4, 1, 2] {
+            sent.follow(op);
+            let v = state_json(&sent, song, slide, t);
+            let object = v.as_object().unwrap();
+            let mut names: Vec<_> = object.keys().map(String::as_str).collect();
+            names.sort();
+            assert_eq!(names, keys);
+            for (name, value) in object {
+                assert!(value.is_number(), "{name} is {value}");
+            }
+        }
+    }
+    // The codes: 0 following, 1 holding, 2 stopped; no setlist is -1.
+    let at = |s: &Sent| state_json(s, None, None, t);
+    let mut sent = Sent::default();
+    assert_eq!(at(&sent)["following"], 0);
+    assert_eq!(at(&sent)["song"], -1);
+    sent.follow(1);
+    assert_eq!(at(&sent)["following"], 1);
+    sent.follow(3);
+    assert_eq!(at(&sent)["following"], 2);
+    sent.mark_position_uncertain();
+    assert_eq!(
+        state_json(&sent, Some(1), Some(5), t)["position_uncertain"],
+        1
+    );
+    assert_eq!(state_json(&sent, Some(1), Some(5), t)["slide"], 5);
+    assert_eq!(at(&sent)["health"], 0, "V13s fills the health code");
+}
+
+#[test]
+fn the_new_routes_need_the_token_and_stay_on_loopback() {
+    // Every handler opens with `check_token` (the guard above, shared by all
+    // routes), so the pause, resume, panic and state routes answer 401 without
+    // the token, 403 to a browser and 204 or 200 with it. The listener binds
+    // 127.0.0.1 only; the server code names no other address.
+    let src = include_str!("../src/http_api/mod.rs");
+    for handler in ["async fn get_state(", "async fn follow("] {
+        let body = &src[src.find(handler).unwrap()..];
+        let first = body
+            .lines()
+            .position(|l| l.contains("check_token"))
+            .unwrap();
+        assert!(first <= 4, "{handler} checks the token first");
+    }
+    assert!(src.contains("SocketAddr::from(([127, 0, 0, 1], port))"));
+    let code = src.lines().filter(|l| !l.trim_start().starts_with("//"));
+    assert!(code.clone().all(|l| !l.contains("0.0.0.0")));
+    let bearer = format!("Bearer {TOKEN}");
+    let host = ("host", "127.0.0.1:7575");
+    assert_eq!(check(&[host]), Err(StatusCode::UNAUTHORIZED));
+    assert_eq!(check(&[host, ("authorization", &bearer)]), Ok(()));
+    assert_eq!(
+        check(&[
+            host,
+            ("origin", "https://evil.example"),
+            ("authorization", &bearer)
+        ]),
         Err(StatusCode::FORBIDDEN)
     );
 }

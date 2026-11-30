@@ -1,6 +1,6 @@
 # ADR-028: Line budgets for the follower increment: a recorded "wiring" row ends the "everything else" wall; new code lands in new rows; no existing cap is raised
 
-**Status:** Accepted (2026-11-27; FA-10 approved 2026-11-26, FA-54 and FA-65 answered 2026-11-27, FA-74 and FA-77 answered 2026-11-27) · **Date:** 2026-11-24 (Proposed); 2026-11-27 (Accepted with amendment 1, V7) · **Feature:** church-autoadvance · **Reversibility:** Easy (caps in one script) · **Owner:** nategroks · **Author:** 10x-Team synthesiser (Engineering Manager + Staff Engineer), from review 21 § 4.3 and drafts 10–14
+**Status:** Accepted (2026-11-27; FA-10 approved 2026-11-26, FA-54 and FA-65 answered 2026-11-27, FA-74 and FA-77 answered 2026-11-27) · **Date:** 2026-11-24 (Proposed); 2026-11-27 (Accepted with amendment 1, V7); 2026-11-30 (amendment 2, the `hotkeys` row, V13A-01 (b)) · **Feature:** church-autoadvance · **Reversibility:** Easy (caps in one script) · **Owner:** nategroks · **Author:** 10x-Team synthesiser (Engineering Manager + Staff Engineer), from review 21 § 4.3 and drafts 10–14
 
 Follows the precedent of ADR-019 § 10 (discovery row) and ADR-020 § 5 (updater row).
 
@@ -153,3 +153,21 @@ Recorded in ADR-003 amendment 1 (the protocol ADR carries the text) with a cross
 **Review trigger (added):** a tripled row passes its original estimate (onset 250, input chain 200, position 300, health check 150): the step reports what the extra lines hold before merging. The 95 % trigger stands.
 
 **Founder's quality bar for V7 (FA-54).** Every row above carries its path, language, estimate, cap, owner, step, the measured number at merge and the reason for its headroom; the two questions the pack left open at V7 (the lab scripts row; V8c's and V3b's wiring shares) are decided here, not later.
+
+## Amendment 2 (Accepted 2026-11-30, V13a; founder answer V13A-01 (b))
+
+**What the founder decided.** V13A-01 (`reviews/2026-11-29-v13a-tickets.md`), answered **(b)** on 2026-11-30: the operator hotkeys get a new recorded row at 3 × the measured size (FA-54's rule), through this ADR. Recorded as batch 10 in `specs/2026-11-24-founder-action-items.md`.
+
+| Row (label in `loc_budget.py`) | Path | Language | Estimate | Cap (× 3) | Used at merge | Owner | Step |
+|---|---|---|---|---|---|---|---|
+| `hotkeys (src-tauri/src/presenters/hotkeys.rs)` | `src-tauri/src/presenters/hotkeys.rs` (bind and unbind through the global-shortcut plugin, the key-to-command handler, the modifier wait and its Windows probe; ADR-024 § 6, ADR-034 § 1) | Rust | 58 (measured at V13a, tokei 15.0.0) | **174** | 58 | V13a's senior engineer (V14 next, for the per-key sentence) | V13a |
+
+**Why.** V13a's wiring ceiling in § 5 is 40. The flags, the four routes, `set_following` and the `/state` rewrite took 26 of it. The key layer is 58 more lines, and about 32 of those are wiring by § 5's own list ("the hotkey registration call sites"), so the step could not fit (the review transaction's ruling 1, `reviews/2026-11-29-ponytail-v13a.md` § 4). The cap is never raised (§ 5), and the presenters row is the driver layer, which this file is not. § 5 lets a step move logic out of wiring "into the step's own row behind one call line". This amendment gives V13a that row. The call sites in wiring are `hotkeys::bind` and `hotkeys::unbind` in `commands/mod.rs`.
+
+**Effect on the other rows (measured 2026-11-30, tokei 15.0.0, `loc_budget.py` exit 0):**
+- The presenters row and the per-driver check stop counting `hotkeys.rs`. Presenters goes 1,455 / 2,000 → **1,397 / 1,942**: main's 1,396 plus the file's `pub mod hotkeys;` line in `presenters/mod.rs`. As the ticket's option (b) says, its cap goes down by the same 58 lines, so its headroom stays 545 (V8b 150 and V8c 30 still fit).
+- "Everything else" no longer counts the file either: 894 / 904, unchanged.
+- Wiring stays **1,334 / 1,438**: V13a's share is 26 of its 40, and the open ceilings are unchanged.
+- No cap is raised; caps still only go down. The new row's cap is FA-54's × 3 on the measured 58. The path is a single file so that a later driver in `presenters/` is never counted here.
+
+**Review trigger.** The row passes its 58 estimate: the step that adds lines (V14's per-key sentence is the expected one) reports what they hold before merging. The 95 % trigger stands.
