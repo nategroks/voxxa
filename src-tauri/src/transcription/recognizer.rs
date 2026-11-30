@@ -3,8 +3,38 @@
 //! window decoded every 1 s of audio.
 
 use anyhow::Result;
+use serde::Serialize;
 use std::sync::Arc;
+use std::time::Instant;
 use tokio::sync::Mutex;
+
+/// A session whose p95 pass time is over this many ms is amber (ADR-021 § 2).
+pub const SLOW_PASS_MS: u32 = 1000;
+
+/// Wall-clock ms per decoder pass over a session, by nearest rank. whisper-rs
+/// 0.13 exposes no encode or decode time and no fallback count: not measured.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct PassTimes {
+    pub n: usize,
+    pub median: u32,
+    pub p95: u32,
+    pub max: u32,
+}
+
+impl PassTimes {
+    /// Sorts `v` in place.
+    pub fn of(v: &mut [u32]) -> Self {
+        v.sort_unstable();
+        // Rank ceil(q n / 100); no pass is 0.
+        let at = |q: usize| (v.get((v.len() * q).div_ceil(100).wrapping_sub(1))).map_or(0, |&m| m);
+        PassTimes {
+            n: v.len(),
+            median: at(50),
+            p95: at(95),
+            max: at(100),
+        }
+    }
+}
 
 /// Samples per second of the stream every recogniser is fed.
 pub const RATE: u64 = 16_000;
@@ -180,6 +210,8 @@ pub struct Rolling<D> {
     fed: u64,
     next_hop: u64,
     open: bool,
+    /// Wall-clock ms of every decoder pass so far.
+    pub pass_ms: Vec<u32>,
 }
 
 impl<D: Decode> Rolling<D> {
@@ -195,6 +227,7 @@ impl<D: Decode> Rolling<D> {
             fed: 0,
             next_hop: 0,
             open: true,
+            pass_ms: Vec::new(),
         }
     }
 
@@ -231,7 +264,12 @@ impl<D: Decode> Recognizer for Rolling<D> {
         let start = (self.fed - self.window.len() as u64) as f32 / RATE as f32;
         let end = self.fed as f32 / RATE as f32;
         let prompt = self.prompt.as_deref().filter(|_| self.bias_enabled);
-        let hypothesis = match self.decode.decode(&self.window, prompt) {
+        let began = Instant::now();
+        let decoded = self.decode.decode(&self.window, prompt);
+        let ms = began.elapsed().as_millis() as u32;
+        log::info!("Pass {ms} ms");
+        self.pass_ms.push(ms);
+        let hypothesis = match decoded {
             Ok(words) if words.is_empty() => return Vec::new(),
             Ok(words) => Hypothesis {
                 // Whisper's token times are a heuristic: late tokens can
