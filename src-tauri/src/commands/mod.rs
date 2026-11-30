@@ -602,18 +602,22 @@ pub async fn manual_step(
     delta: i32,
 ) -> Result<(), String> {
     refuse_keys_from_voxxa(state, app).await?;
+    // Under HOLD or STOP the follower keeps aligning ahead of the screen, so the
+    // operator's key is the raw step below, from the slide on screen: no slide
+    // or song the follower picked goes out (ADR-022 § 4, ADR-034 § 2).
+    let held = state.sent.lock().await.following() > 0;
     let (action, total) = {
         let mut c = state.conductor.lock().await;
         match c.as_mut() {
-            Some(cd) => (
+            Some(cd) if !held => (
                 cd.manual_step(delta, Instant::now()),
                 Some(cd.total_slides()),
             ),
-            None => (Action::Noop, None),
+            _ => (Action::Noop, None),
         }
     };
     if matches!(action, Action::Noop) {
-        // No active song: one raw key, recorded in `sent` (dispatch::step).
+        // No active song, or held: one raw key, recorded in `sent` (dispatch::step).
         let p = state.presenter.lock().await;
         let mut sent = state.sent.lock().await;
         return dispatch::step(p.as_ref(), &mut sent, delta, voxxa_focused(app))
@@ -626,9 +630,7 @@ pub async fn manual_step(
     // key that fails part-way sets the flag again. The raw step above clears
     // itself once its key went.
     state.sent.lock().await.confirm_position();
-    // Under HOLD or STOP the move passes `drive`'s fire-time check as the operator's.
-    let held = state.sent.lock().await.following() > 0;
-    dispatch(app, action, total, held).await
+    dispatch(app, action, total, false).await
 }
 
 /// With the keystroke driver, refuse an operator step while Voxxa has the

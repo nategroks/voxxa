@@ -660,8 +660,9 @@ impl Recognizer for Says {
 /// `drive` as the GUI's sink does. `at_heard(n, sent)` runs when the n-th
 /// hypothesis (1-based) is reported, before the conductor gets it: where a key
 /// or a route flips a flag. Returns the hypotheses heard, the calls the fake
-/// driver got and the length of that list at each hypothesis.
-fn listen_through(at_heard: impl Fn(usize, &mut Sent)) -> (usize, Vec<String>, Vec<usize>) {
+/// driver got, the length of that list at each hypothesis, the slide voxxa
+/// sent last and the conductor (the follower) where it ended.
+fn listen_through(at_heard: impl Fn(usize, &mut Sent)) -> Through {
     let song: Song = serde_json::from_value(serde_json::json!({
         "title": "Alpha Hymn",
         "slides": [
@@ -710,8 +711,11 @@ fn listen_through(at_heard: impl Fn(usize, &mut Sent)) -> (usize, Vec<String>, V
     let run = AtomicBool::new(true);
     listen::run(rx, &run, &vad, &conductor, &mut { says }, clock, sink);
     let calls = p.calls.lock().unwrap().clone();
-    (heard, calls, marks)
+    let follower = conductor.into_inner().unwrap();
+    (heard, calls, marks, sent, follower)
 }
+
+type Through = (usize, Vec<String>, Vec<usize>, Sent, Conductor);
 
 #[test]
 fn panic_stops_dispatch_keeps_listening() {
@@ -719,13 +723,13 @@ fn panic_stops_dispatch_keeps_listening() {
     // Goto or Blank after it, while the loop goes on hearing, aligning and
     // reporting (the `hypothesis` lines keep flowing). The control run, with
     // no panic, shows the same words would have moved the screen.
-    let (heard, calls, _) = listen_through(|_, _| {});
+    let (heard, calls, ..) = listen_through(|_, _| {});
     assert!(heard >= 3, "the loop heard {heard} hypotheses");
     assert!(
         calls.len() >= 2,
         "the control run moved the screen: {calls:?}"
     );
-    let (panicked, after, marks) = listen_through(|n, sent| {
+    let (panicked, after, marks, ..) = listen_through(|n, sent| {
         if n == 2 {
             sent.follow(3);
         }
@@ -734,4 +738,44 @@ fn panic_stops_dispatch_keeps_listening() {
     assert_eq!(after.len(), marks[1], "nothing was sent after the panic");
     assert!(after.len() < calls.len(), "{after:?} against {calls:?}");
     assert!(after.iter().all(|c| c.starts_with("goto")), "{after:?}");
+}
+
+#[test]
+fn a_held_operator_step_moves_from_the_screen_not_the_follower() {
+    // ADR-022 § 4 (operator wins), ADR-034 § 2: under HOLD the follower keeps
+    // aligning, so it runs ahead of the slide on screen. The operator's Next or
+    // Back then steps from the screen: `commands::manual_step` takes the raw
+    // step while a flag is set. A step from the follower's slide would land
+    // past the screen (a Back going forward) and could carry its song.
+    let (_, _, _, mut sent, mut follower) = listen_through(|n, sent| {
+        if n == 3 {
+            sent.follow(1);
+        }
+    });
+    let screen = sent.global.unwrap();
+    let ahead = follower.current_index() as i64;
+    assert!(
+        ahead > screen,
+        "the follower ran ahead: {ahead} against {screen}"
+    );
+    let Action::Goto { global_index, .. } = follower.manual_step(-1, Instant::now()) else {
+        panic!("the follower's Back is a Goto")
+    };
+    assert!(global_index as i64 > screen - 1, "not the screen's Back");
+    let p = Fake::goto("Alpha Hymn");
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    rt.block_on(step(&p, &mut sent, -1, false)).unwrap();
+    assert_eq!(p.take(), ["prev"]);
+    assert_eq!((sent.global, sent.following()), (Some(screen - 1), 1));
+    // `manual_step` reads the flag before it asks the follower, and its
+    // conductor path is never sent as the operator's.
+    let src = include_str!("../src/commands/mod.rs");
+    let body = &src[src.find("pub async fn manual_step(").unwrap()..];
+    let body = &body[..body.find("\n}").unwrap()];
+    let read = body.find("following() > 0").unwrap();
+    assert!(read < body.find("cd.manual_step(").unwrap());
+    assert!(body.contains("Some(cd) if !held"));
+    assert!(body.contains("dispatch(app, action, total, false)"));
 }

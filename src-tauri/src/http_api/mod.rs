@@ -207,7 +207,7 @@ async fn get_state(
     };
     let sent = *app_state.sent.lock().await;
     let t = crate::commands::now_ms();
-    Ok(Json(state_json(&sent, song, slide, t)))
+    Ok(Json(state_json(&sent, song, song.and(slide), t)))
 }
 
 /// HOLD (`/pause`), Resume (`/resume`) and STOP FOLLOWING (`/panic`): the
