@@ -2,7 +2,8 @@
 //! Uses only `voxxa_lib`, so `tests/voxxad_events.rs` includes this file
 //! and tests the wiring without a Whisper model.
 
-use voxxa_lib::transcription::{Decode, Rolling};
+use std::str::FromStr;
+use voxxa_lib::transcription::{Decode, DecoderSettings, Rolling};
 
 #[derive(Default)]
 pub struct Args {
@@ -19,7 +20,14 @@ pub struct Args {
     pub model: Option<String>,
     pub log_dir: Option<String>,
     pub bias: bool,
+    pub decoder: DecoderSettings,
     pub help: bool,
+}
+
+/// `text` as a `T` that passes `ok`, or an error naming the flag.
+fn num<T: FromStr>(flag: &str, text: String, ok: fn(&T) -> bool) -> Result<Option<T>, String> {
+    let n = text.parse().ok().filter(ok);
+    n.map(Some).ok_or(format!("{flag}: not a valid value"))
 }
 
 pub fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -39,6 +47,14 @@ pub fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> 
             "--realtime" => a.realtime = true,
             "--shadow" => a.shadow = true,
             "--bias" => a.bias = true,
+            "--reuse-state" => a.decoder.reuse_state = true,
+            "--max-tokens" => a.decoder.max_tokens = num(&flag, value()?, |&n| n > 0)?,
+            "--n-threads" => a.decoder.n_threads = num(&flag, value()?, |&n| n > 0)?,
+            "--audio-ctx" => a.decoder.audio_ctx = num(&flag, value()?, |&n| n > 0)?,
+            "--temperature-inc" => {
+                a.decoder.temperature_inc =
+                    num(&flag, value()?, |t: &f32| t.is_finite() && *t >= 0.0)?
+            }
             "--list-devices" => a.list_devices = true,
             "--help" | "-h" => a.help = true,
             _ => return Err(format!("unknown argument {flag}; see voxxad --help")),
