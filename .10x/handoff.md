@@ -235,6 +235,9 @@
   (b) a `hotkeys` row at 174 by an ADR-028 amendment, (c) ADR-028's `layout` row early); then mark #199 ready and merge. Review fixes on the branch:
   a held Next or Back is one raw key from the slide on screen (`commands/mod.rs:605-626`), `/state` `slide` -1 with no song, the docs change
   reverted (V13A-05); V13A-06 records the held step's follower re-anchor (V8c) and `/state`'s follower-vs-screen question (V14).
+- **V13A-01 answered (b), 2026-11-30 (batch 10): the `hotkeys` row (ADR-028 amendment 2); PR #199 merged.** `presenters/hotkeys.rs` counts in its
+  own row, 58 / 174 (estimate 58 × 3); presenters 1,397 / 1,942 (the cap down by 58); wiring 1,334 / 1,438. V13s and V14 build on main's flags
+  and routes; V14's per-key sentence lands in the `hotkeys` row and reports past its 58 estimate.
 
 ## User decisions for Q10 (2026-11-23)
 - **Stop at a DRAFT release.** Tag builds create drafts only; the founder publishes the real release by hand, soon after. Agents never publish a draft.
@@ -367,7 +370,8 @@ Replay, exit 0: 21 of 21 hits, precision and recall 1.00, 0 false and 0 double a
 | position (`src-tauri/src/position/`; new in V7, estimate 300 × 3, ADR-036 Decision 10, FA-77; V8c) | 0 / 900 | 900 |
 | voxxad (`src/cli/voxxad/`) | 552 / 600 | 48 (V12 20 · V8b 10 · V13s 8 · V3b `Kind::Trace` 4) |
 | voxxa-eval (`src/cli/voxxa-eval/`) | 594 / 600 | 6 (V2 done: columns, `--actions`, `--truth-from-screen`; `--service-report` about 50 measured, FA-79 → V13s task 7) |
-| presenters (`keystroke.rs` 396 / 400; V13a's `hotkeys.rs` 58, see V13A-01) | 1,455 / 2,000 | 545 (V8b 150 · V8c 30) |
+| presenters (`keystroke.rs` 396 / 400; cap 2,000 → 1,942 when `hotkeys.rs` left for its own row, ADR-028 amendment 2) | 1,397 / 1,942 | 545 (V8b 150 · V8c 30) |
+| hotkeys (`src-tauri/src/presenters/hotkeys.rs`; new 2026-11-30, estimate 58 × 3, V13A-01 (b), ADR-028 amendment 2; V13a, then V14) | 58 / 174 | 116 |
 | importers + planning_center | 1,373 / 1,600 | 227 (V5a done at −13: `txt.rs` +11, `Slide::new` at 8 sites −24) |
 | GUI (without `src/simple/` and `src/health/`) | 2,860 / 3,000 | 140 (V14 net +15) |
 | Simple mode (`src/simple/*`) | 450 / 600 | 150 (V9 5 · V14 60 · V13s 10) |

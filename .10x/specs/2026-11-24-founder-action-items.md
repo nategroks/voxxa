@@ -28,6 +28,14 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Answers recorded (founder, 2026-11-30, batch 10: V13A-01)
+
+| Item | Answer | Effect on the plan |
+|---|---|---|
+| V13A-01 (the `hotkeys` row; `reviews/2026-11-29-v13a-tickets.md`) | **(b).** | A new recorded row `hotkeys (src-tauri/src/presenters/hotkeys.rs)`: estimate 58 (measured at V13a), cap **174** (FA-54's × 3), owner V13a's senior engineer, step V13a; ADR-028 amendment 2. The presenters row and the per-driver check stop counting the file, and its cap goes down by the same 58 (presenters 1,455 / 2,000 → 1,397 / 1,942, 545 left as before); wiring stays 1,334 / 1,438. This clears the review transaction's ruling 1 ("blocked: wiring row"), so PR #199 merges when its CI is green. |
+
+**Open after this batch:** V13A-02 … V13A-06 (drafted tickets for the FA-02 batch); FA-76 stays parked.
+
 ## Answers recorded (founder, 2026-11-29, batch 9: FA-78, FA-79, FA-80)
 
 | FA | Answer | Effect on the plan |
