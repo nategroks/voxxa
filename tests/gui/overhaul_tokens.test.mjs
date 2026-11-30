@@ -1,7 +1,8 @@
 // The V19a overhaul mock's tokens v2 (tests/gui/overhaul-mock/overhaul.css): each colour ships as hex and matches
 // its OKLCH source comment; every text-on-surface pair, field border, focus ring and chip meets WCAG 2.2 AA with the
-// numbers in .10x/reviews/2026-11-30-v19a-interface-audit.md § 5; the accent candidates are not red and stay apart
-// from --danger, also under protanopia and deuteranopia (Machado 2009, severity 1); borders are alpha; the switch's
+// numbers in .10x/reviews/2026-11-30-v19a-interface-audit.md § 8; the accent candidates are not red, stay apart from
+// --danger in normal vision, and their distances under protanopia and deuteranopia (Machado 2009, severity 1) are
+// pinned, not bounded (C is 0.098 under protanopia: it relies on shape and words); borders are alpha; the switch's
 // corners are concentric; the constant tier has no motion. Runs on all three CI systems (no browser).
 // Run: node --test tests/gui/overhaul_tokens.test.mjs
 import test from "node:test";
@@ -103,5 +104,5 @@ test("borders are alpha, corners are concentric, numbers are tabular, the consta
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after \{ animation-duration: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; \} \}/);
   const shipped = css.slice(css.indexOf("/* Simple mode"), css.indexOf("/* The walkthrough harness"));
   assert.doesNotMatch(shipped, /transition|animation|@keyframes/, "Simple mode, the Run card, the health page and the strip do not animate");
-  for (const m of shipped.matchAll(/font-size: (\d+)px/g)) assert.ok(Number(m[1]) >= 14, `font-size ${m[1]}px`);
+  for (const m of css.slice(0, css.indexOf("/* The walkthrough harness")).matchAll(/font(?:-size)?:[^;]*?(\d+)px/g)) assert.ok(Number(m[1]) >= 14, `font size ${m[1]}px`);
 });

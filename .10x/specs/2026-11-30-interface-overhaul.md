@@ -87,8 +87,11 @@ Elevation is lightness (P8): `--bg` → surface 1 → 2 → 3, each about +0.035
 
 The logo's teals, read by eye from the image (opinion; the pixel sampler was refused by the permission layer): ring
 top ≈ `#13c9cf` oklch(0.76 0.127 199), ring bottom ≈ `#0b9ea6` (0.64 0.107 201), contour light ≈ `#55d4de`
-(0.80 0.111 203), contour shadow ≈ `#3a9fbf` (0.66 0.103 223). **The accent derives from the circle logo; V16 ships
-the logo as the icon.**
+(0.80 0.111 203), contour shadow ≈ `#3a9fbf` (0.66 0.103 223). Sampled by the review transaction (measured, 13-pixel
+patches of the 6,250 px PNG; contour as the 10th and 90th lightness percentiles of 772 points in the disc): ring top
+`#04d1d6` (0.781 0.133 198), ring bottom `#019faa` (0.640 0.109 204), contour light `#58d7df` (0.812 0.111 201), contour
+shadow `#3c9ab2` (0.641 0.094 218): the eye readings hold within 0.021 L and 0.009 C. **The accent derives from the
+circle logo; V16 ships the logo as the icon.**
 
 | | A "contour cyan" | **B "ring teal" (proposed)** | C "deep teal" | today's indigo |
 |---|---|---|---|---|
@@ -113,7 +116,7 @@ the ring's own teal, with dark text; A is louder than the status colours in a di
 4. `button, input, select, textarea { font: inherit; }` (controls render in the UA font at 13.33 px today, audit C-02).
 5. `user-select: none` moves from `body` to `button`. 6. The raw colours become tokens: `#fff`/`white` on accent →
    `--on-accent`; `#818cf8`, `rgba(99,102,241,…)` → accent tokens; `#f59e0b`, `#6b7280` in `simple.css` → `--warn`,
-   `--idle`; red tints → `--danger`. 7. The 12 motion lines and 3 keyframes of § 7 go.
+   `--idle`; red tints → `--danger`. 7. The 13 motion lines and 3 keyframes of § 7 go.
 
 ### 3.4 A light theme, costed and not built (FA-82)
 
@@ -129,10 +132,12 @@ any case. Recommendation (opinion): no light theme now; the booth is dim and the
 |---|---|---|---|---|---|---|
 | Windows | WebView2 evergreen, `webviewInstallMode` embedBootstrapper (`tauri.conf.json:72`) | yes | yes | yes | yes | yes |
 | macOS | `minimumSystemVersion` 10.15 (`tauri.conf.json:64`): WKWebView of Safari 13 (first Catalina) to 15.6 (last) | **no** before Safari 15.4 | **no** (Safari 16.2) | **no** before 15.4 | **no** (17.5) | yes (10.1) |
-| Linux | `libwebkit2gtk-4.1` (`ci.yml:65`, `build.yml:178`); WebKitGTK 2.36 or later | not on every 4.1 build (inferred) | not before 2.40 (inferred) | yes | no | yes |
+| Linux | `libwebkit2gtk-4.1` (`ci.yml:65`, `build.yml:178`); WebKitGTK 2.38 or later (cited: wry 0.57.2 builds `webkit2gtk` with feature `v2_38`, whose `system-deps` floor is 2.38) | not on every 4.1 build (inferred) | not before 2.40 (inferred) | yes | no | yes |
 
 Engine versions per feature are cited from the agent's knowledge of the engines' release notes, not re-checked online
-this run; V19b slice 1 re-checks them. **Consequence:** every colour ships as hex (the OKLCH value stays in this spec),
+this run; V19b slice 1 re-checks them. Review transaction (offline): `oklch()` from Safari 15.4 is (cited) by esbuild
+0.25.12's compat table (it lowers `oklch()` to hex for `safari15.3` and keeps it for `safari15.4`); the other engine
+versions stay (unverified). **Consequence:** every colour ships as hex (the OKLCH value stays in this spec),
 no `color-mix()`, no `text-wrap` (a no-op on two engines; not worth its line), `:focus-visible` with a `:focus`
 fallback. Also found: flex `gap` (used by `#simple`) needs Safari 14.1; on a Catalina machine that never updated, the
 Simple column loses its spacing (audit C-07, not tested: no Mac).
@@ -206,7 +211,7 @@ iteration; the state still changes.
 | `main.css:580` | edit hint fade 0.15 s on hover | feedback / many times | keep, `--dur-fast` |
 | `main.css:876`, `:888`, keyframes `:890`, `:894` | toast in 0.2 s ease-out, out 0.3 s ease-in | orientation / occasional | keep, `--dur-base` and `--ease-out` / `--ease-in` |
 
-Twelve lines and three keyframes go; three stay with tokens. No new motion is added anywhere.
+Thirteen lines and three keyframes go; three stay with tokens. No new motion is added anywhere.
 
 ## 8. App flow: navigation, Back and recovery
 
@@ -255,7 +260,7 @@ costly to reverse.
 - [x] Quality attributes ranked with numbers: read state < 1 s (US-UI-01); text ≥ 4.5:1 and UI ≥ 3:1 (§ 3.1); live
   controls ≥ 44 px, HOLD 48, STOP 56; 0 CSP violations; 0 animations in the constant tier; GUI and Simple rows net ≤ 0.
 - [x] Every screen lists the eight states or N/A with a reason (§ 4); copy is the shipped and V10 words, with the
-  changes proposed only in the sentence table (rows S1–S9) (audit § 6; founder cells empty).
+  changes proposed only in the sentence table (rows S1–S9) (audit § 7; founder cells empty).
 - [x] Every screen has passed the Law Pass (§ 6).
 - [x] Every Must story traces launch → success → back out, with a failure path (§ 8).
 - [x] Every table has an access rule; mutations idempotent: N/A for the interface (no new command, endpoint or table;

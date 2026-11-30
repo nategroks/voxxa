@@ -58,7 +58,7 @@
 body { font-family: var(--font); background: var(--surface-2); color: var(--text); font-size: var(--fs-body); line-height: 1.45; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; user-select: none; }
-kbd { font: 600 12px/1 var(--font); opacity: 0.8; border: 1px solid currentColor; border-radius: 4px; padding: 2px 4px; margin-left: 4px; vertical-align: middle; }
+kbd { font: 600 var(--fs-small)/1 var(--font); border: 1px solid currentColor; border-radius: 4px; padding: 2px 4px; margin-left: 4px; vertical-align: middle; }
 :focus { outline: 2px solid var(--focus); outline-offset: 2px; }
 :focus:not(:focus-visible) { outline: none; }
 .num, #s-sentence, .run-box-pos, .run-reason, .stage-pos, .health-today { font-variant-numeric: tabular-nums; }

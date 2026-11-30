@@ -259,7 +259,7 @@
 - **V16 has:** the accent derives from the circle logo (`Downloads\voxxa_logo_circle.png`); V16 ships the logo as the icon; 25 GUI lines still
   write "Voxxa" (C-11, the lower-case rename is V16's).
 - **Tests:** `npm run test:gui` 20 → **25 passed** (`tests/gui/overhaul_tokens.test.mjs`: hex matches its OKLCH source, every contrast pair,
-  the accents not red and apart from `--danger` under protanopia and deuteranopia, alpha borders, the concentric switch, no motion in the constant
+  the accents not red and apart from `--danger` in normal vision, their protanopia and deuteranopia distances pinned (C 0.098), alpha borders, the concentric switch, no motion in the constant
   tier); `npm run test:gui:e2e` 247 → **280 passed, 0 failed**, 0 CSP violations (section 11: the overhaul mock's 26 states, tabular numbers,
   three accents, reduced motion, controls ≥ 44 px). The scratch build was not run (no build slot).
 - **Budget:** no row touched; GUI 2,860 / 3,000, Simple mode 450 / 600; the mock and the test are in `tests/gui/` (uncounted, 425 lines).

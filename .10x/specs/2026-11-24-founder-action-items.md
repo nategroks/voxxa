@@ -46,7 +46,7 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 **Open after this batch:** none of FA-78 … FA-80. FA-76 stays parked. The V10 mock's questions (FA-17, FA-21, FA-58, FA-60, FA-61, FA-62, FA-07 b) wait for the founder's walkthrough: `reviews/2026-11-29-v10-run-mock.md` § 5.
 
-## Open items (2026-11-30, from V19a): FA-81 … FA-85, the interface overhaul
+## Open items (2026-11-30, batch 11, from V19a): FA-81 … FA-85, the interface overhaul
 
 Asked with the screenshots in front of the founder: open `tests/gui/overhaul-mock/index.html` (the accent picker is on
 the right) beside `tests/gui/run-mock/index.html` (today's look). Records: `specs/2026-11-30-interface-overhaul.md`,

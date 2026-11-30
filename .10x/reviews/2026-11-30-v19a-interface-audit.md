@@ -54,6 +54,10 @@ ticket or "accepted, reason".
 
 ## 3. Screenshots by state (PNG; not committed: `tests/gui/` keeps no screenshots, so they stay in the lane's scratch folder)
 
+screenshots: C:\dev\v19a-screenshots (local only). The review transaction copied the four sets there (`shots-420` 46,
+`shots-200` 46, `shots-e2e-base` 66, `shots-e2e-final` 101 PNG) and opened 12 of them, at least one from each set:
+placeholder words and public-domain hymn titles only, no lyric, slide text or heard word.
+
 Every screenshot was checked for words: the mock's slide lines are placeholder words ("alpha bravo …"), the titles are
 public-domain hymn titles or "Alpha/Bravo/Charlie Hymn"; no lyric, slide text or heard word (ADR-011).
 
@@ -130,7 +134,7 @@ public-domain hymn titles or "Alpha/Bravo/Charlie Hymn"; no lyric, slide text or
 |---|---|---|---|
 | B-01 | Stock indigo accent; white on it fails AA for normal text on six controls | `main.css:8`; `simple.css:9` (selected mode), `main.css:84` (active tab), `:108` (file button), `:390` (`.primary-btn`), `:748` (`.song-chip.active`): white on `#6366f1` 4.467 | T-01 |
 | B-02 | No reduced-motion rule; three animations run as long as the state lasts | `main.css:60` (badge pulse), `:239` (Listen ring), `stage.css:73` (BLANK blink, at its low 2.065:1) | T-02 |
-| B-03 | Text cannot be resized in the app (px units; Tauri zoom hotkeys are off by default (cited)); at 200 % 8 controls cannot be reached | unreachable: `#s-simple`, `#s-guide` (Advanced header under `body{overflow:hidden}`), `#fr-next`, `#fr-skip`, the 20-second test, `#help-cancel`, `#next-btn`, a song chip; overflow on 21 of 44 states | T-03 |
+| B-03 | Text cannot be resized in the app (px units; Tauri zoom hotkeys are off by default: (cited) `tauri-utils` 2.10.2 `src/config.rs:2196-2197` `#[serde(default)]` and `:2450` `false`, wry 0.57.2 `src/webview2/mod.rs:650`, and `tauri.conf.json` sets no zoom); at 200 % 8 controls cannot be reached | unreachable: `#s-simple`, `#s-guide` (Advanced header under `body{overflow:hidden}`), `#fr-next`, `#fr-skip`, the 20-second test, `#help-cancel`, `#next-btn`, a song chip; overflow on 21 of 44 states | T-03 |
 | B-04 | Targets under 24 px and under 44 px | links 16 px tall (`simple.css:21`; `#s-advanced` 56 × 16, `#fr-skip` 62 × 16), Export 34 × 15, help summaries 20 px, checkboxes 13–16 px, sliders 16 px, song chips 19 px; tabs 32, primary buttons 32–34, selects 36 | T-04 |
 | B-05 | Red means four things | Simple rows 1, 5, 6 (`simple.css:15`); Listening (`main.css:56-61` badge, `:235` Listen button); Call for help's outline (`simple.css:19`); the stage's `blank_hold` (`stage.css:56`) | T-05 |
 | B-06 | Text under 4.5:1 by opacity | `.helper-sub` op 0.7: 3.12–3.32 (`main.css:107`); `.slide-card.next` op 0.6: 2.71 (`:150`); stage NEXT op 0.7: 3.84 at 18 px/600 (`stage.css:110`, `:133`) and its 11 px labels (`:112`) | T-06 |
@@ -151,7 +155,7 @@ public-domain hymn titles or "Alpha/Bravo/Charlie Hymn"; no lyric, slide text or
 | C-04 | Dark only, no `color-scheme` | — | FA-82 |
 | C-05 | 47 font sizes at 10–13 px | § 4 small-text | T-15 |
 | C-06 | `user-select: none` on the body: an error sentence cannot be copied | `main.css:22-23`, `stage.css:26` | T-01 (slice 1) |
-| C-07 | flex `gap` needs Safari 14.1; macOS floor is 10.15 | `simple.css:6`; not tested (no Mac) | T-16 |
+| C-07 | flex `gap` and `inset` need Safari 14.1 (`inset` (cited): esbuild 0.25.12 lowers it for `safari14`, keeps it for `safari14.1`; `gap` unverified); macOS floor is 10.15; Vite's target is `esnext`, so nothing is lowered | `simple.css:6` (`gap`), `simple.css:25` and `main.css:594` (`inset`; the mock's `.card-overlay` and `.health` too); not tested (no Mac) | T-16 |
 | C-08 | The mic meter's gradient runs green → indigo → red in sRGB | `main.css:696` | T-01 (slice 1) |
 | C-09 | The first run has no Back and restarts at step 1 after a quit | `src/simple/firstrun.js` | T-17 |
 | C-10 | `100vh` | `main.css:29`, `simple.css:6` | **accepted**: desktop webview, no browser bars (override 7) |
@@ -224,8 +228,9 @@ hooks are off on this lane, root `CLAUDE.md` § Plugins).
 | Run card CSS in the mock (V14's estimate) | 31 (V10) | 29 | the v2 rules are 2 lines shorter; the token block is 35 tokens against 17 |
 
 V19b slice estimates (inferred, counted line by line against `main` 3ef43e6): slice 1 GUI about −7 (tokens +13,
-reduced motion +1, focus +2, `font: inherit` +1, user-select −1; 12 motion lines and 11 keyframe lines go, the glow
-−1), Simple mode 0. The prompt pack addendum carries the full sizing.
+reduced motion +1, focus +2, `font: inherit` +1, user-select −1; 13 motion lines (spec § 7) and 11 keyframe lines go, the glow
+−1), Simple mode 0. Review transaction recount (inferred): the parts listed sum to −9, so "about −7" is a conservative
+hand count; either way slice 1 is net ≤ 0. The prompt pack addendum carries the full sizing.
 
 ## 12. Not tested, and why
 
@@ -234,7 +239,8 @@ reduced motion +1, focus +2, `font: inherit` +1, user-select −1; 12 motion lin
   display, and the CSP in the real app are not measured here.
 - **macOS and Linux webviews:** not run (no machines); the floor table in spec § 3.5 is cited, not measured.
 - **A screen reader, a 4× CPU recording, messy input, a volunteer:** not run.
-- **The logo's palette:** read by eye from the image (opinion); the pixel sampler was refused by the permission layer.
+- **The logo's palette:** read by eye from the image by this lane (opinion; the pixel sampler was refused by the
+  permission layer); sampled by the review transaction (spec § 3.2, measured): the eye readings hold within 0.021 L.
 
 ## 13. Gates (measured, this branch)
 
