@@ -224,8 +224,8 @@ Record: `reviews/2026-11-30-v19a-interface-audit.md`; spec § 9.
   CDN, runtime dependency or framework (override 4); `package.json` keeps no runtime dependency.
 - **Storage:** eight `voxxa.*` keys, no `clear()` anywhere; `voxxa.recentSetlists` still holds whole setlists with slide text in the webview's
   storage (ADR-018 § 2 leaves it out of the help bundle). The overhaul adds no key; a theme choice, if FA-82 is yes, is a plain string.
-- **Raw error text** reaches five sentences (`help.js:81`, `firstrun.js:126`, `main.js:312`, `:1316`, `:1505`): a backend error string could
-  carry a path or a host. Proposed rows S4–S6 keep the error in the log only (founder cells, FA-83).
+- **Raw error text** reaches seven sentences (`help.js:81`, `firstrun.js:126`, `:136`, `:162`, `main.js:312`, `:1316`, `:1505`): a backend error
+  string could carry a path or a host. Proposed rows S4–S6 and S9 keep the error in the log only (founder cells, FA-83).
 - **ADR-034 § 1 drift:** the tray's "Start / Stop listening" (`src-tauri/src/tray/mod.rs:14`) is a second Off outside the mode switch, one
   click, no confirm (T-08, Rust, V13s or V14).
 - **Screenshots and records:** titles only (public-domain hymn titles, placeholder slide words); no lyric, slide text or heard word; the logo's

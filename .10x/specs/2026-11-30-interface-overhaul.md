@@ -145,7 +145,7 @@ means the state exists in the shipped code with its own words; the gap column is
 | Screen | Default | Loading | Empty | No results | Error | Offline | Partial | Success | Gap |
 |---|---|---|---|---|---|---|---|---|---|
 | S-01 Simple mode | row 4 grey | the switch's `pending` (≤ 3 polls) | row 2 grey + "No song on screen yet" | N/A: no search | rows 1, 5, 6 red + "What to do" | N/A: no network use; an unreachable app is row 6 | row 9 "Following the song." after a reload | row 9 green | none in states; the look (§ 3) |
-| S-02 First run | step 1 device list | discovery 2.5 s; download progress; the 20 s count | no device → Default; no app → "arrow keys" | = empty (no app found) | verdict fail rows; "didn't start" | the model download fails with the main window's toast (not designed in the card) | model downloaded, not loaded → "Use it" | "You're ready" | T-03 offline download sentence; B-03 reach at 200 % |
+| S-02 First run | step 1 device list | discovery 2.5 s; download progress; the 20 s count | no device → Default; no app → "arrow keys" | = empty (no app found) | verdict fail rows; "didn't start" | the download fails: "That didn't work: <err>" (`firstrun.js:162`, raw) | model downloaded, not loaded → "Use it" | "You're ready" | S5, S9 sentences; B-03 reach at 200 %; T-17 Back |
 | S-03 Call for help | file list | "Getting the files ready…" | no words file → "found no record" | N/A | save or mail failed (raw `err`, S4) | N/A: no network | words left out | "Saved …" | S3, S4 sentences |
 | S-04 Advanced · Slides | loader | Planning Center and Hymnary fetches | loader (no setlist) | Hymnary search with no hit | import toast "file: err" (S6 class) | Hymnary / Planning Center fail as a toast | reload mid-song | listening | B-07 the current-slide card collapses at 420 × 600 |
 | S-05 Advanced · Models | list | download progress | none downloaded | N/A | download failed toast | download fails (toast) | downloaded, not loaded ("Use") | "In use" | C-05 12 px buttons |
@@ -255,7 +255,7 @@ costly to reverse.
 - [x] Quality attributes ranked with numbers: read state < 1 s (US-UI-01); text ≥ 4.5:1 and UI ≥ 3:1 (§ 3.1); live
   controls ≥ 44 px, HOLD 48, STOP 56; 0 CSP violations; 0 animations in the constant tier; GUI and Simple rows net ≤ 0.
 - [x] Every screen lists the eight states or N/A with a reason (§ 4); copy is the shipped and V10 words, with the
-  changes proposed only in the sentence table (audit § 6; founder cells empty).
+  changes proposed only in the sentence table (rows S1–S9) (audit § 6; founder cells empty).
 - [x] Every screen has passed the Law Pass (§ 6).
 - [x] Every Must story traces launch → success → back out, with a failure path (§ 8).
 - [x] Every table has an access rule; mutations idempotent: N/A for the interface (no new command, endpoint or table;

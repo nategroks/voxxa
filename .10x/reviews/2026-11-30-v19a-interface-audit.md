@@ -72,7 +72,7 @@ public-domain hymn titles or "Alpha/Bravo/Charlie Hymn"; no lyric, slide text or
 | placeholder | 0 | — (the field hint "e.g. Amazing Grace", `index.html:57`, is a public-domain title as an example) |
 | small-text | 47 (44 in `main.css`/`stage.css`, 3 in `simple.css`) | slice 3 (Simple, first run: 3) and slice 4 (Advanced: 41); stage labels slice 1 |
 | spinners | 0 | — |
-| raw-errors | 5 (`help.js:81`, `firstrun.js:126`, `main.js:312`; `:1333` and `:1627` are comments) + `main.js:1316`, `:1505` ("Failed: " + err) | sentence rows S4–S6 (§ 7), founder cells |
+| raw-errors | 5 (`help.js:81`, `firstrun.js:126`, `main.js:312`; `:1333` and `:1627` are comments) + 4 the regex misses (string concatenation): `main.js:1316`, `:1505` ("Failed: " + err), `firstrun.js:136` ("Couldn't connect: " + err), `:162` ("That didn't work: " + err) | sentence rows S4–S6 and S9 (§ 7), founder cells |
 | prefs-wipe | 0 | — |
 | hardcoded-colors | 1 (`simple.css:9` `#fff`) + `white` ×5 in `main.css` | slice 1 (`--on-accent`) |
 | focus killed | 1 (`main.css:317`, replaced by a border colour at `:320`) | slice 1 (the ring) |
@@ -96,7 +96,7 @@ public-domain hymn titles or "Alpha/Bravo/Charlie Hymn"; no lyric, slide text or
 | 4 | Keyboard covers input | **N/A**: desktop window (override 7) |
 | 5 | 200 % text | **Fail** (B-03): 8 controls unreachable, horizontal overflow on 21 of 44 states |
 | 6 | Light/dark contrast | **Fail**: dark only (C-04); 21 distinct elements under AA in dark (B-01, B-06); the overhaul mock passes every pair (token test) |
-| 7 | Offline mid-action | **Partial**: presenter refusal (row 5) and mic lost (row 1) tested; the first run's model download offline has no designed sentence (T-17) |
+| 7 | Offline mid-action | **Partial**: presenter refusal (row 5) and mic lost (row 1) tested; the first run's failed model download shows "That didn't work: <err>" (`firstrun.js:162`, row S9) |
 | 8 | Prefs survive an update | **Pass by code reading**: no `clear()`; eight plain keys (spec § 9); not run against a real update |
 | 9 | Focus within 100 ms, keyboard reach | **Partial**: Tab order Simple = Off → Songs → Call for help → Advanced (measured); Advanced = Set-up guide → Simple mode → tabs → Export → chips; the ring is the UA's `outline: auto 1px` (no designed ring, B-11); the mock passes with a 2 px token ring |
 | 10 | Targets ≥ 44 | **Fail** (B-04): 18 distinct controls under 24 px, 26 under 44 px at 420; the mock: 0 under 44 in all 26 states (e2e) |
@@ -136,7 +136,7 @@ public-domain hymn titles or "Alpha/Bravo/Charlie Hymn"; no lyric, slide text or
 | B-06 | Text under 4.5:1 by opacity | `.helper-sub` op 0.7: 3.12–3.32 (`main.css:107`); `.slide-card.next` op 0.6: 2.71 (`:150`); stage NEXT op 0.7: 3.84 at 18 px/600 (`stage.css:110`, `:133`) and its 11 px labels (`:112`) | T-06 |
 | B-07 | The current-slide card collapses to its label at the shipped 420 × 600 | `main.css:143-149` (`flex: 1; min-height: 0`), screenshot `22-advanced-slides` | T-07 |
 | B-08 | The tray's "Start / Stop listening" is a second Off, without a confirm or a state | `src-tauri/src/tray/mod.rs:14`; ADR-034 § 1 "Off only in the mode switch" | T-08 |
-| B-09 | Raw error text in sentences | `help.js:81`, `firstrun.js:126`, `main.js:312`, `:1316`, `:1505` | T-09 (rows S4–S6) |
+| B-09 | Raw error text in sentences | `help.js:81`, `firstrun.js:126`, `:136`, `:162`, `main.js:312`, `:1316`, `:1505` | T-09 (rows S4–S6, S9) |
 | B-10 | Icon-only buttons named by their glyph | `index.html:148` ◀, `:156` ▶, `:161` ?, `:373` × (a `title` only) | T-10 |
 | B-11 | No designed focus ring | 0 `:focus-visible` rules; buttons show the UA ring `outline: auto 1px` (measured); fields `outline: none` with a border change (`main.css:317`, `:320`) | T-11 |
 | B-12 | The stage says "Holding" for the pause between verses; HOLD is now the minder's control | `src/stage.js:25` (FA-58) | T-12 (row S1) |
@@ -172,6 +172,7 @@ rules 13 and 15. V10's table (R1–R57) is not repeated; its notes on R29, R32, 
 | S6 | Settings, `main.js:1316`, `:1505`; import, `:312` | Failed: <err> · <file>: <err> | Couldn't connect. Check the host and the port. · Couldn't read <file>. Check that it is a setlist. | raw error, no next step (tech-lead panels) | |
 | S7 | Models heading, `index.html:168` | Whisper Models | Voice models | the first run calls it "voice model"; one name per thing (L10) | |
 | S8 | tray, `tray/mod.rs:14` | Start / Stop listening | Show voxxa (and the listening item removed) | a second Off outside the mode switch (ADR-034 § 1); a behaviour change, Rust, so T-08 decides | |
+| S9 | first run, `firstrun.js:136`, `:162` | Couldn't connect: <err> · That didn't work: <err> | Couldn't connect. Check that it is open, then pick it again. · The download didn't finish. Check the internet connection, then press Download again. | raw error, no next step; the second is the first run's only offline sentence (spec § 4, S-02) | |
 
 ## 8. Contrast: today's failing pairs and the v2 numbers
 

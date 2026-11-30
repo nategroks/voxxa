@@ -63,7 +63,7 @@ Records: `reviews/2026-11-30-v19a-interface-audit.md`, `specs/2026-11-30-interfa
 - **Product calls proposed (each the founder's):** the accent from the circle logo, B "ring teal" (FA-81); dark only, a light theme costed at
   about 40 GUI lines (FA-82); red only for stop and problems, so Listening and Call for help lose their red (US-UI-04); Call for help gets the
   secondary look, a findability trade-off recorded in spec § 6 (revisit if volunteers miss it in the ten-minute session).
-- **Words:** no sentence changed. Eight rows (S1–S8) wait for the founder's cells (FA-83): the stage's "Holding" (collides with HOLD) and
-  "Blank — no match", raw error text in three help and first-run sentences and in Settings, "Whisper Models", the tray item.
+- **Words:** no sentence changed. Eight rows (S1–S9) wait for the founder's cells (FA-83): the stage's "Holding" (collides with HOLD) and
+  "Blank — no match", raw error text in four help and first-run sentences and in Settings, "Whisper Models", the tray item.
 - **Order (FA-84, recommended (a)):** V19b slice 1 (tokens and reduced motion) before V14, so V14 builds the Run card once on final tokens;
   slices 2–5 after V14; slice 5 (the stage) only if V14 has not taken the strip.

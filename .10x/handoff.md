@@ -242,12 +242,12 @@
 ## V19a (2026-11-30; `v19a/build` off 3ef43e6, brought to 9ef2401, one 10x build lane; the review transaction runs after it; `tests/gui/` and records only): what V19b, V14, V13s and V16 now have
 
 - **Records:** `reviews/2026-11-30-v19a-interface-audit.md` (verdicts per screen, Cat-A 0 / B 12 / C 11 with `file:line`, the Quick Scan and
-  the 29 Ship Audit rows, the sentence table S1–S8 with the founder's cells empty, the N/A list, the `ui-consistency` reading, line counts,
+  the 29 Ship Audit rows, the sentence table S1–S9 with the founder's cells empty, the N/A list, the `ui-consistency` reading, line counts,
   what was not tested); `reviews/2026-11-30-v19a-tickets.md` (T-01 … T-17, drafted, not filed); `specs/2026-11-30-interface-overhaul.md` (the
   gap map, tokens v2, states, Law Pass, motion, flows, storage); `specs/2026-11-30-prompts-v19.md` (V19a word for word with the FA-80 lane note,
   and the V19b block); ADR-037 (Proposed); "V19a" entries in `decisions/product-manager`, `decisions/qa`, `decisions/security`.
 - **Waiting for the founder:** FA-81 (accent: A, B or C, all from the circle logo; B recommended), FA-82 (light theme; no recommended),
-  FA-83 (rows S1–S8), FA-84 (V19b slice 1 before V14, the rest after; recommended), FA-85 (approve the spec and ADR-037). V19b does not start
+  FA-83 (rows S1–S9), FA-84 (V19b slice 1 before V14, the rest after; recommended), FA-85 (approve the spec and ADR-037). V19b does not start
   before all five. He compares the looks by opening `tests/gui/overhaul-mock/index.html` (accent picker on the right) beside
   `tests/gui/run-mock/index.html`.
 - **V14 has (read before it starts):** the token names and values of the spec § 3.1 in place of V10's `--accent-strong` (→ `--accent` +
