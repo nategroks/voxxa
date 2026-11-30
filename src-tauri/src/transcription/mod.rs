@@ -52,12 +52,27 @@ impl WhisperModel {
     }
 }
 
+/// Decoder settings (ADR-021 § 2). The default (`false`, `None`) leaves
+/// whisper.cpp's own value, which is what every build before V3 ran.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct DecoderSettings {
+    /// Keep one `WhisperState` for every window instead of making one per window.
+    pub reuse_state: bool,
+    pub temperature_inc: Option<f32>,
+    pub max_tokens: Option<u16>,
+    pub n_threads: Option<u16>,
+    /// Encoder context; the run picks it for the model it loads.
+    pub audio_ctx: Option<u16>,
+}
+
 /// Manages Whisper model loading and transcription.
 pub struct TranscriptionEngine {
     model_dir: PathBuf,
     current_model: Option<WhisperModel>,
     ctx: Option<whisper_rs::WhisperContext>,
     language: Option<String>,
+    decoder: DecoderSettings,
+    state: Option<whisper_rs::WhisperState>,
 }
 
 impl Default for TranscriptionEngine {
@@ -82,7 +97,13 @@ impl TranscriptionEngine {
             current_model: None,
             ctx: None,
             language: None,
+            decoder: DecoderSettings::default(),
+            state: None,
         }
+    }
+
+    pub fn set_decoder(&mut self, decoder: DecoderSettings) {
+        self.decoder = decoder;
     }
 
     /// Get the directory where models are stored.
@@ -157,6 +178,7 @@ impl TranscriptionEngine {
         };
 
         self.ctx = Some(ctx);
+        self.state = None;
         self.current_model = Some(model.clone());
         log::info!("Loaded Whisper model: {}", model.display_name());
         Ok(())
@@ -171,14 +193,15 @@ impl TranscriptionEngine {
     /// start in seconds from the window's start (token timestamps) and the
     /// mean probability of its tokens. `prompt` becomes Whisper's
     /// `initial_prompt`.
-    pub fn words(&self, samples: &[f32], prompt: Option<&str>) -> Result<Vec<Word>> {
+    pub fn words(&mut self, samples: &[f32], prompt: Option<&str>) -> Result<Vec<Word>> {
         let ctx = self
             .ctx
             .as_ref()
             .context("No model loaded. Call load_model first.")?;
-        let mut state = ctx
-            .create_state()
-            .context("Failed to create Whisper state")?;
+        let mut state = match self.state.take() {
+            Some(state) => state,
+            None => ctx.create_state().context("Failed to create state")?,
+        };
 
         let mut params =
             whisper_rs::FullParams::new(whisper_rs::SamplingStrategy::Greedy { best_of: 1 });
@@ -196,6 +219,19 @@ impl TranscriptionEngine {
         params.set_single_segment(true);
         params.set_no_context(true);
         params.set_token_timestamps(true);
+        let d = &self.decoder;
+        if let Some(t) = d.temperature_inc {
+            params.set_temperature_inc(t);
+        }
+        if let Some(n) = d.max_tokens {
+            params.set_max_tokens(n.into());
+        }
+        if let Some(n) = d.n_threads {
+            params.set_n_threads(n.into());
+        }
+        if let Some(n) = d.audio_ctx {
+            params.set_audio_ctx(n.into());
+        }
         // A NUL would panic in whisper-rs; slide text never needs one.
         let prompt = prompt.map(|p| p.replace('\0', ""));
         if let Some(prompt) = &prompt {
@@ -224,6 +260,7 @@ impl TranscriptionEngine {
             let text = state.full_get_segment_text_lossy(seg)?;
             words.extend(recognizer::words_from_tokens(&text, &tokens));
         }
+        self.state = self.decoder.reuse_state.then_some(state);
         Ok(words)
     }
 }

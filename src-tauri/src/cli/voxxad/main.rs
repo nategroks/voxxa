@@ -20,6 +20,7 @@ use time::{OffsetDateTime, UtcOffset};
 use tokio::runtime::Runtime;
 use tokio::sync::Mutex;
 use voxxa_lib::listen::{self, check_setlist, Event};
+use voxxa_lib::transcription::recognizer::{PassTimes, SLOW_PASS_MS};
 use voxxa_lib::{
     drive, make_controller, AudioEngine, Conductor, KeystrokeProfile, PresentationController,
     PresenterConfig, PresenterKind, Sent, Setlist, SmartConfig, Song, TranscriptionEngine,
@@ -40,6 +41,8 @@ options:
               (default: the smallest downloaded model)
   --log-dir <dir>  session logs (default <data dir>/voxxa/sessions)
   --bias      bias Whisper towards the slides around the current one
+  --reuse-state --temperature-inc <f> --max-tokens <n> --n-threads <n> --audio-ctx <n>
+              Whisper decoder (default: whisper.cpp's own; the start line logs them)
 The WAV must be 16 kHz mono, 16-bit PCM or 32-bit float. It is read at file
 speed (t is audio time) unless --realtime is given.";
 
@@ -76,7 +79,8 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         &args.model,
         &args.log_dir,
     ];
-    let flags = args.shadow || args.bias || args.port.is_some();
+    let flags =
+        args.shadow || args.bias || args.port.is_some() || args.decoder != Default::default();
     let live = flags || live.iter().any(|o| o.is_some());
     if args.replay.is_some() && live {
         return Err("--replay takes only --setlist; see voxxad --help".into());
@@ -113,6 +117,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     let rt = Runtime::new().map_err(|e| e.to_string())?;
     let presenter = connect_presenter(&args, &rt)?;
     let mut engine = TranscriptionEngine::new();
+    engine.set_decoder(args.decoder.clone());
     let model = pick_model(&engine, args.model.as_deref())?;
     engine.load_model(&model).map_err(|e| e.to_string())?;
     let (path, mut log) = open_session(args.log_dir.as_deref(), offset)?;
@@ -121,7 +126,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     let driving = presenter.as_ref().and(args.presenter.as_deref());
     let info = json!({
         "mode": mode, "shadow": args.shadow, "model": model.filename(), "presenter": driving,
-        "bias": args.bias,
+        "bias": args.bias, "decoder": args.decoder,
         "setlist": fingerprint(&songs), "config": config,
         "log": path.display().to_string(), "version": env!("CARGO_PKG_VERSION"),
     });
@@ -167,7 +172,9 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         (_, true) => "end_of_audio",
         _ => "stopped",
     };
-    let info = Some(json!({ "reason": reason }));
+    let passes = PassTimes::of(&mut hop.pass_ms);
+    let amber = passes.p95 > SLOW_PASS_MS;
+    let info = Some(json!({ "reason": reason, "passes": passes, "amber": amber }));
     emit(&mut log, &Line::new(recorder.last_t, status("stop", info)));
     Ok(())
 }

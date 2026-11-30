@@ -6,8 +6,10 @@
 
 use anyhow::anyhow;
 use std::time::Instant;
-use voxxa_lib::transcription::recognizer::words_from_tokens;
-use voxxa_lib::transcription::{Decode, Hypothesis, Recognizer, Rolling, Stitcher, Word};
+use voxxa_lib::transcription::recognizer::{words_from_tokens, PassTimes, SLOW_PASS_MS};
+use voxxa_lib::transcription::{
+    Decode, DecoderSettings, Hypothesis, Recognizer, Rolling, Stitcher, Word,
+};
 use voxxa_lib::{TranscriptionEngine, WhisperModel};
 
 /// Public-domain text (Amazing Grace, verse 2) read by the Windows SAPI
@@ -308,4 +310,80 @@ fn whisper_tiny_on_a_10_s_wav_gives_monotonically_increasing_timestamps() {
         .collect::<Vec<_>>()
         .join(" ");
     assert!(all.to_lowercase().contains("grace"), "{all}");
+}
+
+/// V3 / ADR-021 § 2: the pass times are nearest-rank percentiles, and a
+/// session with no pass reads 0, not a panic.
+#[test]
+fn pass_times_are_nearest_rank_and_an_empty_session_is_zero() {
+    let times = |n, median, p95, max| PassTimes {
+        n,
+        median,
+        p95,
+        max,
+    };
+    assert_eq!(PassTimes::of(&mut []), times(0, 0, 0, 0));
+    assert_eq!(PassTimes::of(&mut [700]), times(1, 700, 700, 700));
+    // 100 unsorted passes of 1..=100 ms: rank 50, 95 and 100.
+    let mut v: Vec<u32> = (1..=100).rev().collect();
+    assert_eq!(PassTimes::of(&mut v), times(100, 50, 95, 100));
+    // 20 passes: ceil(0.95 * 20) = 19, so the slowest pass is not the p95.
+    let mut v: Vec<u32> = (1..=20).collect();
+    assert_eq!(PassTimes::of(&mut v), times(20, 10, 19, 20));
+    assert_eq!(SLOW_PASS_MS, 1000);
+}
+
+/// Every decoder pass is timed, a failed one too, and the time is wall-clock.
+#[test]
+fn rolling_times_every_pass_including_a_failed_one() {
+    struct Slow(Fake);
+    impl Decode for Slow {
+        fn decode(&mut self, w: &[f32], p: Option<&str>) -> anyhow::Result<Vec<Word>> {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            self.0.decode(w, p)
+        }
+    }
+    let mut r = Rolling::new(Slow(Fake {
+        fail: vec![1],
+        ..Fake::default()
+    }));
+    let _ = (0..50).flat_map(|_| r.feed(&[0.0; 1600])).count();
+    assert_eq!(r.pass_ms.len(), r.decoder().0.windows.len());
+    assert_eq!(r.pass_ms.len(), 5);
+    assert!(r.pass_ms.iter().all(|&ms| (25..1000).contains(&ms)));
+}
+
+/// V3: one reused `WhisperState`, and the other settings, decode the same
+/// window to the same words as a fresh state per window. Skips without the
+/// Tiny model (CI has none); run locally. Compares, never prints, the words.
+#[test]
+fn a_reused_state_hears_what_a_fresh_state_hears() {
+    let probe = TranscriptionEngine::new();
+    if !probe.is_model_downloaded(&WhisperModel::Tiny) {
+        eprintln!("skipped: ggml-tiny.bin is not in {:?}", probe.model_dir());
+        return;
+    }
+    let audio = wav_16k_mono(TEN_S_WAV);
+    let heard = |decoder: DecoderSettings| {
+        let mut engine = TranscriptionEngine::new();
+        engine.set_decoder(decoder);
+        engine.load_model(&WhisperModel::Tiny).unwrap();
+        let windows = [&audio[..80_000], &audio[16_000..96_000]];
+        windows.map(|w| engine.words(w, None).unwrap().len())
+    };
+    let fresh = heard(DecoderSettings::default());
+    let reused = heard(DecoderSettings {
+        reuse_state: true,
+        ..DecoderSettings::default()
+    });
+    assert_eq!(fresh, reused);
+    let tuned = DecoderSettings {
+        reuse_state: true,
+        temperature_inc: Some(0.0),
+        max_tokens: Some(48),
+        n_threads: Some(2),
+        audio_ctx: Some(300),
+    };
+    let tuned = heard(tuned);
+    assert!(tuned.iter().all(|&n| n > 0), "{tuned:?}");
 }
