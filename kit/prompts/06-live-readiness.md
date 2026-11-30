@@ -25,6 +25,7 @@
 >    -20 to -6 dBFS; the quiet level is at least 30 dB below them (no hum) [est.]; the voice is on the channel
 >    found at setup; a vocal-only feed is present (if not, the onset trigger stays off and voxxa waits for words,
 >    as before). For a keys-only app (a `keystroke.*` profile): the presentation app's window is in front.
+>    A full mix is the degraded mode and is supported; with the input chain on, the session log's `level` line says `degraded`.
 > 3. From `songs.csv`, list today's songs whose licence is amber or red and the reason; list the Creative Commons
 >    songs whose credit must show in the app, so the operator can tick each one.
 > 4. If the church streams or records and a CC BY-ND song is in the plan, say so first: the operator decides with

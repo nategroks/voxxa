@@ -84,3 +84,4 @@ ffmpeg -hide_banner -f dshow -i audio="<desk feed input name>" -t 20 -af astats 
       isolated connection above
 - [ ] Channel the voice is on: ____ (1 left, 2 right, or both). If one side only, send the voice to both
       sides at the desk
+- [ ] Feed: vocal-only or a full mix ____ (both work; the mix is the degraded mode: words alone move the slide)
