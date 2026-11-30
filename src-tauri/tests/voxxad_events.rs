@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use time::{Date, Month};
 use tokio::sync::Mutex;
 use voxxa_lib::listen::{self, Event, Input};
-use voxxa_lib::transcription::{Decode, Hypothesis, Recognizer, Rolling, Word};
+use voxxa_lib::transcription::{Decode, DecoderSettings, Hypothesis, Recognizer, Rolling, Word};
 use voxxa_lib::{Action, Conductor, MachineState, Setlist, SmartConfig, Song, VadEngine};
 
 /// The binary is built only with `--features cli`. Cargo sets `CARGO_BIN_EXE_voxxad`
@@ -1746,4 +1746,83 @@ fn voxxad_biases_whisper_only_with_the_bias_flag() {
     assert!(!cli::recognizer(&plain, Silent).bias_enabled);
     let biased = args(&["--setlist", SETLIST, "--bias"]);
     assert!(cli::recognizer(&biased, Silent).bias_enabled);
+}
+
+/// V3 / ADR-021 § 2: every decoder flag parses, no flag keeps what Whisper
+/// ran before V3, and a bad value is refused (named, never a panic).
+#[test]
+fn decoder_flags_parse_and_default_to_what_whisper_ran_before() {
+    let parse = |flags: &[&str]| cli::parse_args(flags.iter().map(|f| f.to_string()));
+    let none = DecoderSettings::default();
+    assert_eq!(parse(&["--shadow"]).unwrap().decoder, none);
+    let wire = json!({ "reuse_state": false, "temperature_inc": null, "max_tokens": null,
+        "n_threads": null, "audio_ctx": null });
+    assert_eq!(serde_json::to_value(&none).unwrap(), wire);
+    let all = parse(&[
+        "--reuse-state",
+        "--temperature-inc",
+        "0",
+        "--max-tokens",
+        "48",
+        "--n-threads",
+        "2",
+        "--audio-ctx",
+        "300",
+    ]);
+    let want = DecoderSettings {
+        reuse_state: true,
+        temperature_inc: Some(0.0),
+        max_tokens: Some(48),
+        n_threads: Some(2),
+        audio_ctx: Some(300),
+    };
+    assert_eq!(all.unwrap().decoder, want);
+    for one in [
+        ["--max-tokens", "0"],
+        ["--n-threads", "x"],
+        ["--audio-ctx", "-1"],
+        ["--audio-ctx", "70000"],
+        ["--temperature-inc", "-0.1"],
+        ["--temperature-inc", "nan"],
+        ["--temperature-inc", "inf"],
+        ["--temperature-inc", "x"],
+    ] {
+        let err = parse(&one).err().unwrap_or_default();
+        assert!(err.starts_with(one[0]), "{one:?}: {err:?}");
+    }
+    assert_eq!(
+        parse(&["--n-threads"]).err().unwrap(),
+        "--n-threads needs a value"
+    );
+}
+
+/// A replay takes no decoder flag, like `--shadow` and `--bias`.
+#[test]
+fn replay_refuses_the_decoder_flags() {
+    for flags in [&["--reuse-state"][..], &["--max-tokens", "48"]] {
+        let mut args = vec!["--replay", SESSION, "--setlist", SETLIST];
+        args.extend(flags);
+        let (stdout, ok) = voxxad(&args);
+        assert!(!ok && stdout.contains("--replay takes only"), "{stdout}");
+    }
+}
+
+/// The new `decoder` key on the start line and the `passes` and `amber` keys
+/// on the stop line change nothing a replay does: the committed logs have
+/// none of them and replay unchanged, and a log with them replays the same.
+#[test]
+fn replay_ignores_the_decoder_and_pass_keys_of_the_start_and_stop_lines() {
+    let log = std::fs::read_to_string(SESSION).unwrap();
+    let (first, rest) = log.split_once('\n').unwrap();
+    let mut start: serde_json::Value = serde_json::from_str(first).unwrap();
+    assert!(start["info"].get("decoder").is_none(), "a pre-V3 log");
+    start["info"]["decoder"] = serde_json::to_value(DecoderSettings::default()).unwrap();
+    let passes = json!({ "n": 40, "median": 410, "p95": 1180, "max": 1300 });
+    let stop = status("stop", Some(json!({ "passes": passes, "amber": true })));
+    let stop = Line::new(99_000, stop).to_json();
+    let with = format!("{start}\n{}\n{stop}\n", rest.trim_end());
+    assert_eq!(
+        replay(&with, songs()).unwrap(),
+        replay(&log, songs()).unwrap()
+    );
 }
