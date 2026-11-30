@@ -31,6 +31,7 @@
   the lab edit list, and the FS1–FS14 and LR1 rows, **all "not run"**: the verdict is **pending the founder's rows**, so the "V3e go / no-go" line and the verify latency
   V8b needs are not yet in. Scripts: `scripts/lab/freeshow_probe.py` and `freeshow_out.py` (250 of 250 lines after the review, self-tests in CI); sheet `kit/templates/presenter-test-card-fs.md`.
 - **V3e review transaction (2026-11-29): `reviews/2026-11-29-ponytail-v3e.md`; PR #198 merged to main when its six CI jobs were green.** V8b reads its ticket 2 row (an operator's song change: compare the show on the output before each jump) and keeps `get_show` parsed-only pending the founder (deviation 5).
+- **Look-back review (2026-11-29): `reviews/2026-11-29-build-process-review.md`.** Until its § 5 edits land, lanes run the lane scan from a script file (typed inline it loses the path and IP checks, § 2 P7) and start review sessions inside the worktree (§ 2 P6); FA-87 … FA-96 are provisional and open for the founder.
 
 
 ## V5a (2026-11-27/28; lanes `v5a/10x` and `v5a/ponytail` off 54d841e; final `v5a/final` off 3ff5302): what V3d, V11, V17 and V18 slice 1 now have
