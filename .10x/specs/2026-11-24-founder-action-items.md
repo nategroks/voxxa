@@ -36,9 +36,9 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 **Open after this batch:** V13A-02 … V13A-06 (drafted tickets for the FA-02 batch); FA-76 stays parked.
 
-## Open item (2026-11-29, batch 11): FA-81, the voxxad row after V3
+## Open item (2026-11-29, batch 12): FA-86, the voxxad row after V3
 
-**FA-81 — Who gives up the 15 voxxad lines V3 took?** V3's prompt budgeted ≤ 60 lines in the recognizer row and none in
+**FA-86 — Who gives up the 15 voxxad lines V3 took?** V3's prompt budgeted ≤ 60 lines in the recognizer row and none in
 the voxxad row. The five decoder flags, their usage text and the start and stop keys had to live in `voxxad`'s own parser
 and output, so the voxxad row went 552 → **573 / 600** (+21, measured, tokei 15.0.0). The shares ADR-028 and the round-3
 table still promise there (V12 20, V8b 10, V13s 8, V3b `Kind::Trace` 4 = 42) now exceed the 27 lines left by 15. No cap is
