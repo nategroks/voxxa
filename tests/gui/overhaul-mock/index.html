@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>voxxa — interface overhaul mock (V19a, tokens v2)</title>
+    <!-- V19a (2026-11-30): a copy of the V10 Run mock (tests/gui/run-mock/index.html, unchanged) on tokens v2
+         (overhaul.css; spec .10x/specs/2026-11-30-interface-overhaul.md). Same markup, same script
+         (../run-mock/run-mock.js), same states and sentences; only the look and the accent picker differ.
+         Test-only clickable mock of the Run screen, the health check page and the stage strip (plan V10, Phase 3
+         design; round-3 block R16; FA-58, FA-60, FA-61, FA-62). Never shipped. It runs in the GUI test harness
+         (tests/gui/e2e.mjs serves it with the app's CSP) or as a static page opened from disk. The backend is
+         tests/gui/mock-tauri.js, one folder up; every state comes from a scripted event. Made-up words only:
+         public-domain hymn titles and placeholder slide lines. -->
+    <link rel="stylesheet" href="overhaul.css" />
+    <script src="../mock-tauri.js"></script>
+  </head>
+  <body data-step="-1">
+    <div class="rm-page">
+      <div class="rm-left">
+        <!-- The main window, 420 px wide, as Simple mode draws it with Songs on (ADR-017). -->
+        <main class="rm-window" id="rm-window" aria-label="voxxa main window, 420 px">
+          <h1 class="logo">voxxa</h1>
+          <div class="s-switch" role="radiogroup" aria-label="Mode">
+            <button role="radio" data-mode="off" aria-checked="false">Off</button>
+            <button role="radio" data-mode="songs" aria-checked="true">Songs</button>
+            <button role="radio" data-mode="scripture" disabled title="Scripture comes in a later update">Songs + Scripture</button>
+          </div>
+          <div class="s-status" role="status" aria-live="polite"><span class="s-light" id="s-light"></span><span id="s-sentence"></span></div>
+
+          <!-- @run-card-begin: the "Now showing" area becomes the Run card (44 § 2.1; V14 src/run/, row 350) -->
+          <section class="run-card" id="run-card" aria-label="Run">
+            <div class="run-song" id="run-song"></div>
+            <div class="run-badge-row">
+              <span class="run-badge" id="run-badge"><span class="run-badge-symbol" id="run-badge-symbol" aria-hidden="true"></span><span id="run-badge-word"></span></span>
+              <span class="run-badge-note" id="run-badge-note" hidden>Not rehearsed: voxxa may be a little late.</span>
+            </div>
+            <div class="run-box run-now" id="run-now" tabindex="0">
+              <div class="run-box-label">NOW</div>
+              <div class="run-box-pos" id="run-now-pos"></div>
+              <div class="run-line" id="run-now-line" hidden></div>
+            </div>
+            <div class="run-box run-next" id="run-next">
+              <div class="run-box-label">NEXT</div>
+              <div class="run-box-pos" id="run-next-pos"></div>
+              <div class="run-line" id="run-next-line" hidden></div>
+            </div>
+            <div class="run-reason" id="run-reason"></div>
+            <div class="run-buttons">
+              <button class="run-btn" id="run-hold" aria-pressed="false">‖ HOLD <kbd>F15</kbd></button>
+              <button class="run-btn" id="run-back">◀ Back one <kbd>F14</kbd></button>
+              <button class="run-btn" id="run-next-btn">Next ▶ <kbd>F13</kbd></button>
+            </div>
+            <button class="run-stop" id="run-stop">■ STOP FOLLOWING (rest of service) <kbd>F20</kbd></button>
+            <p class="run-keys-note" id="run-keys-note" hidden>Pedal or Stream Deck only while Presenter is in front; if you click here, click back into Presenter.</p>
+            <div class="run-shadow" id="run-shadow" hidden>Shadow today: voxxa listens and logs, moves nothing.</div>
+          </section>
+          <!-- @run-card-end -->
+
+          <button class="s-help" id="s-help">Call for help</button>
+          <button class="s-link" id="s-advanced">Advanced</button>
+
+          <!-- @run-card-begin: the keys-only Resume card, both forms (spec § 4.7, S-14; 44 F5; FA-21), and the
+               suggestion card between items (ADR-024 § 5, F16 / F17). Overlays inside the window, no default button. -->
+          <div class="card-overlay" id="resume-a" hidden>
+            <div class="card" role="dialog" aria-labelledby="resume-a-q">
+              <p class="card-q" id="resume-a-q">Presenter shows slide <input class="card-num" id="resume-a-n" type="number" min="1" inputmode="numeric" aria-label="slide number" /> of <span id="resume-a-m"></span> (not counting its blank)?</p>
+              <div class="card-buttons card-two">
+                <button class="card-btn" id="resume-a-ok">Resume here</button>
+                <button class="card-btn" id="resume-a-hold">Keep holding</button>
+              </div>
+              <div class="card-buttons card-two card-small">
+                <button class="card-btn" id="resume-a-behind">Screen is behind <kbd>F19</kbd></button>
+                <button class="card-btn" id="resume-a-ahead">Screen is ahead <kbd>F18</kbd></button>
+              </div>
+            </div>
+          </div>
+          <div class="card-overlay" id="resume-b" hidden>
+            <div class="card" role="dialog" aria-labelledby="resume-b-q">
+              <p class="card-q" id="resume-b-q">Is the projector showing this line?</p>
+              <p class="card-line" id="resume-b-line"></p>
+              <div class="card-buttons">
+                <button class="card-btn" id="resume-b-yes">Yes</button>
+                <button class="card-btn" id="resume-b-behind">No, it is behind</button>
+                <button class="card-btn" id="resume-b-ahead">No, it is ahead</button>
+              </div>
+            </div>
+          </div>
+          <div class="card-overlay" id="suggest" hidden>
+            <div class="card" role="dialog" aria-labelledby="suggest-q">
+              <p class="card-q" id="suggest-q"></p>
+              <div class="card-buttons card-two">
+                <button class="card-btn" id="suggest-yes">Put it live <kbd>F16</kbd></button>
+                <button class="card-btn" id="suggest-no">Not now <kbd>F17</kbd></button>
+              </div>
+            </div>
+          </div>
+          <!-- @run-card-end -->
+
+          <!-- @health-begin: the health check page (44 § 2.2; ADR-034 § 4; V13s src/health/, row 450) -->
+          <section class="health" id="health" hidden aria-label="Health check">
+            <div class="health-shadow" id="health-shadow" hidden>Shadow today: voxxa listens and logs, moves nothing.</div>
+            <div class="health-top" id="health-top"><span class="health-top-dot" aria-hidden="true"></span><span id="health-top-line"></span></div>
+            <ul class="health-rows" id="health-rows"></ul>
+            <p class="health-today" id="health-today"></p>
+            <div class="health-actions">
+              <button class="run-btn health-start" id="health-start">Start Songs</button>
+              <button class="run-btn" id="health-again">Check again</button>
+            </div>
+            <p class="health-foot">Tell the tech lead if a line is red.</p>
+          </section>
+          <!-- @health-end -->
+        </main>
+
+        <!-- @stage-begin: the worship leader's strip, voxxa's own stage window (44 § 2.4; FA-60; V14 task 1f) -->
+        <div class="rm-stage-label">Stage window (the leader's monitor; never a captured display, FA-29)</div>
+        <div class="stage-strip" id="stage-strip" data-state="following" aria-label="Stage strip">
+          <span class="stage-chip" id="stage-chip"></span>
+          <span class="stage-pos" id="stage-pos"></span>
+        </div>
+        <!-- @stage-end -->
+      </div>
+
+      <!-- The walkthrough harness: the step list and its controls. Not part of any shipped screen. -->
+      <aside class="rm-steps" aria-label="Walkthrough steps">
+        <h2>Walkthrough</h2>
+        <p class="rm-hint">Click a step, or Previous / Next. The buttons in the window work too (HOLD, Back one, Next, STOP FOLLOWING; keys F15 F14 F13 F20, Space = HOLD).</p>
+        <div class="rm-controls">
+          <button id="rm-prev">◀ Previous</button>
+          <span id="rm-count"></span>
+          <button id="rm-next">Next step ▶</button>
+        </div>
+        <fieldset class="rm-accent" id="rm-accent"><legend>Accent (FA-81): every candidate derives from the circle logo</legend>
+          <label><input type="radio" name="rm-accent" value="b" checked /> B ring teal (proposed)</label>
+          <label><input type="radio" name="rm-accent" value="a" /> A contour cyan</label>
+          <label><input type="radio" name="rm-accent" value="c" /> C deep teal</label>
+        </fieldset>
+        <label class="rm-toggle"><input type="checkbox" id="rm-firstline" /> FA-21: show the first line of the NOW and NEXT slides (operator window only)</label>
+        <p class="rm-note" id="rm-note"></p>
+        <ol class="rm-list" id="rm-list"></ol>
+      </aside>
+    </div>
+    <script src="../run-mock/run-mock.js"></script>
+    <script src="overhaul.js"></script>
+  </body>
+</html>
