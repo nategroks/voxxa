@@ -47,13 +47,16 @@ pub fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> 
             "--realtime" => a.realtime = true,
             "--shadow" => a.shadow = true,
             "--bias" => a.bias = true,
+            // whisper.cpp starts n_threads - 1 threads every pass (so 1 to 64), fails
+            // every pass whose audio_ctx is over 1500, and never ends its list of
+            // temperatures on a tiny step (so 0, or 0.01 to 1).
             "--reuse-state" => a.decoder.reuse_state = true,
             "--max-tokens" => a.decoder.max_tokens = num(&flag, value()?, |&n| n > 0)?,
-            "--n-threads" => a.decoder.n_threads = num(&flag, value()?, |&n| n > 0)?,
-            "--audio-ctx" => a.decoder.audio_ctx = num(&flag, value()?, |&n| n > 0)?,
+            "--n-threads" => a.decoder.n_threads = num(&flag, value()?, |n| (1..65).contains(n))?,
+            "--audio-ctx" => a.decoder.audio_ctx = num(&flag, value()?, |n| (1..1501).contains(n))?,
             "--temperature-inc" => {
                 a.decoder.temperature_inc =
-                    num(&flag, value()?, |t: &f32| t.is_finite() && *t >= 0.0)?
+                    num(&flag, value()?, |&t| t == 0.0 || (0.01..=1.0).contains(&t))?
             }
             "--list-devices" => a.list_devices = true,
             "--help" | "-h" => a.help = true,

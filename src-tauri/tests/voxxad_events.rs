@@ -1780,9 +1780,13 @@ fn decoder_flags_parse_and_default_to_what_whisper_ran_before() {
     for one in [
         ["--max-tokens", "0"],
         ["--n-threads", "x"],
+        ["--n-threads", "65"],
         ["--audio-ctx", "-1"],
+        ["--audio-ctx", "1501"],
         ["--audio-ctx", "70000"],
         ["--temperature-inc", "-0.1"],
+        ["--temperature-inc", "0.001"],
+        ["--temperature-inc", "1e-12"],
         ["--temperature-inc", "nan"],
         ["--temperature-inc", "inf"],
         ["--temperature-inc", "x"],
@@ -1790,6 +1794,18 @@ fn decoder_flags_parse_and_default_to_what_whisper_ran_before() {
         let err = parse(&one).err().unwrap_or_default();
         assert!(err.starts_with(one[0]), "{one:?}: {err:?}");
     }
+    // The edges whisper.cpp still takes are accepted.
+    let edges = [
+        "--n-threads",
+        "64",
+        "--audio-ctx",
+        "1500",
+        "--temperature-inc",
+        "0.01",
+    ];
+    let edges = parse(&edges).unwrap().decoder;
+    let got = (edges.n_threads, edges.audio_ctx, edges.temperature_inc);
+    assert_eq!(got, (Some(64), Some(1500), Some(0.01)));
     assert_eq!(
         parse(&["--n-threads"]).err().unwrap(),
         "--n-threads needs a value"
