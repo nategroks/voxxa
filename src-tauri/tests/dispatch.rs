@@ -5,10 +5,15 @@
 //! its `position_uncertain` flag (ADR-025 § 2, S-10, V8-lite).
 
 use async_trait::async_trait;
-use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::{mpsc, Mutex};
+use std::time::{Duration, Instant};
+use voxxa_lib::listen::{self, Event, Input};
+use voxxa_lib::transcription::{Hypothesis, Recognizer};
 use voxxa_lib::{
-    drive, make_controller, step, Action, Capabilities, CtlError, PresentationController,
-    PresenterConfig, PresenterKind, PresenterState, Sent,
+    drive, make_controller, step, Action, Capabilities, Conductor, CtlError,
+    PresentationController, PresenterConfig, PresenterKind, PresenterState, Sent, SmartConfig,
+    Song, VadEngine,
 };
 
 struct Fake {
@@ -546,4 +551,231 @@ async fn an_uncertain_position_holds_every_driver_until_the_operator_moves() {
     assert!(!sent.position_uncertain());
     auto(&p, &mut sent, goto(0, 3)).await.unwrap();
     assert_eq!(p.take(), ["goto 3"]);
+}
+
+#[tokio::test]
+async fn hold_cancels_pending_moves() {
+    // ADR-022 § 4 (the fire-time re-check), ADR-034 § 2: a move the conductor
+    // fires under HOLD is cancelled where it fires, in `drive`, a Blank
+    // included; the slide voxxa last sent is kept. The operator's own actions
+    // pass and do not resume; a second HOLD or `/resume` lets the next move go.
+    let p = Fake::toggle();
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 0)).await.unwrap();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    assert_eq!(p.take(), ["next"]);
+    assert_eq!(sent.following(), 0);
+    assert_eq!(sent.follow(1), 1);
+    assert_eq!(sent.following(), 1);
+    let err = auto(&p, &mut sent, goto(0, 2)).await.unwrap_err();
+    assert!(err.to_string().contains("holding"), "{err}");
+    assert!(auto(&p, &mut sent, Action::Blank).await.is_err());
+    assert!(auto(&p, &mut sent, Action::Unblank).await.is_err());
+    assert_eq!(p.take(), Vec::<String>::new(), "nothing is sent under HOLD");
+    assert_eq!(
+        (sent.global, sent.song, sent.blank),
+        (Some(1), Some(0), false),
+        "the slide is kept"
+    );
+    // The operator: Back (the raw step), Blank, the song chip.
+    step(&p, &mut sent, -1, false).await.unwrap();
+    drive(&p, &mut sent, &Action::Blank, false, true)
+        .await
+        .unwrap();
+    drive(&p, &mut sent, &goto(0, 2), false, true)
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["prev", "blank", "unblank", "next", "next"]);
+    assert_eq!(sent.following(), 1, "an operator move does not resume");
+    // The hold is re-checked when the move fires: this one is cancelled ...
+    assert!(auto(&p, &mut sent, goto(0, 3)).await.is_err());
+    // ... and after the second HOLD the next one goes, from where the screen is.
+    assert_eq!(sent.follow(0), 2, "a second HOLD resumes");
+    assert_eq!(sent.following(), 0);
+    auto(&p, &mut sent, goto(0, 3)).await.unwrap();
+    assert_eq!(p.take(), ["next"]);
+    assert_eq!((sent.global, sent.song), (Some(3), Some(0)));
+}
+
+#[tokio::test]
+async fn stop_following_outranks_hold_and_only_the_re_arm_clears_it() {
+    // ADR-034 § 2: STOP FOLLOWING is cleared only by Off then Songs (code 4),
+    // never by Resume; the two flags are independent, so a hold set before a
+    // stop holds on once the stop is cleared. A goto driver is held too.
+    let p = Fake::goto("Amazing Grace");
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    assert_eq!(p.take(), ["goto 1"]);
+    sent.follow(1);
+    sent.follow(3);
+    assert_eq!(sent.following(), 2, "a stop outranks a hold");
+    sent.follow(2);
+    assert_eq!(sent.following(), 2, "Resume does not clear a stop");
+    assert!(auto(&p, &mut sent, goto(0, 2)).await.is_err());
+    assert!(auto(&p, &mut sent, Action::Blank).await.is_err());
+    assert_eq!(p.take(), Vec::<String>::new(), "a goto driver is held too");
+    // The operator still moves slides (the song chip) and does not clear it.
+    drive(&p, &mut sent, &goto(0, 2), false, true)
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["goto 2"]);
+    assert_eq!(sent.following(), 2);
+    sent.follow(4);
+    assert_eq!(sent.following(), 0, "Off then Songs re-arms");
+    sent.follow(1);
+    sent.follow(3);
+    sent.follow(4);
+    assert_eq!(sent.following(), 1, "the hold set before the stop holds on");
+    sent.follow(2);
+    auto(&p, &mut sent, goto(0, 3)).await.unwrap();
+    assert_eq!(p.take(), ["goto 3"]);
+    // An unknown code changes nothing; a fresh `Sent` follows.
+    assert_eq!(sent.follow(9), 9);
+    assert_eq!(sent.following(), 0);
+    assert_eq!(Sent::default().following(), 0);
+}
+
+/// Hears the next phrase of `says` on each chunk it is fed, then nothing.
+struct Says(std::vec::IntoIter<&'static str>);
+
+impl Recognizer for Says {
+    fn feed(&mut self, _: &[f32]) -> Vec<Hypothesis> {
+        let Some(text) = self.0.next() else {
+            return Vec::new();
+        };
+        let words = (text.split(' ').enumerate())
+            .map(|(i, w)| (w.to_string(), i as f32 * 0.3, 0.9))
+            .collect();
+        vec![Hypothesis {
+            words,
+            end: 1.0,
+            error: None,
+        }]
+    }
+    fn bias(&mut self, _: &str) {}
+}
+
+/// The shared listening loop over six chunks of silence, the fake recogniser
+/// hearing one placeholder slide per chunk, every conductor action sent through
+/// `drive` as the GUI's sink does. `at_heard(n, sent)` runs when the n-th
+/// hypothesis (1-based) is reported, before the conductor gets it: where a key
+/// or a route flips a flag. Returns the hypotheses heard, the calls the fake
+/// driver got, the length of that list at each hypothesis, the slide voxxa
+/// sent last and the conductor (the follower) where it ended.
+fn listen_through(at_heard: impl Fn(usize, &mut Sent)) -> Through {
+    let song: Song = serde_json::from_value(serde_json::json!({
+        "title": "Alpha Hymn",
+        "slides": [
+            { "id": 0, "text": "alpha bravo charlie delta echo foxtrot" },
+            { "id": 1, "text": "golf hotel india juliet kilo lima" },
+            { "id": 2, "text": "mike november oscar papa quebec romeo" },
+            { "id": 3, "text": "sierra tango uniform victor whiskey xray" },
+        ]
+    }))
+    .unwrap();
+    let says = Says(
+        vec![
+            "alpha bravo charlie delta echo foxtrot",
+            "golf hotel india juliet kilo lima",
+            "mike november oscar papa quebec romeo",
+            "sierra tango uniform victor whiskey xray",
+        ]
+        .into_iter(),
+    );
+    let conductor =
+        tokio::sync::Mutex::new(Some(Conductor::new(vec![song], SmartConfig::default())));
+    let vad = tokio::sync::Mutex::new(VadEngine::new());
+    let (tx, rx) = mpsc::channel();
+    for _ in 0..6 {
+        tx.send(vec![0.0f32; 16000]).unwrap();
+    }
+    drop(tx);
+    let base = Instant::now();
+    let clock = |n: u64| base + Duration::from_millis(n / 16);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (p, mut sent) = (Fake::goto("Alpha Hymn"), Sent::default());
+    let (mut heard, mut marks) = (0, Vec::new());
+    let sink = |_: Instant, event: Event| match event {
+        Event::Input(Input::Heard(_)) => {
+            heard += 1;
+            at_heard(heard, &mut sent);
+            marks.push(p.calls.lock().unwrap().len());
+        }
+        Event::Action(action, _) => {
+            let _ = rt.block_on(drive(&p, &mut sent, &action, false, false));
+        }
+        _ => {}
+    };
+    let run = AtomicBool::new(true);
+    listen::run(rx, &run, &vad, &conductor, &mut { says }, clock, sink);
+    let calls = p.calls.lock().unwrap().clone();
+    let follower = conductor.into_inner().unwrap();
+    (heard, calls, marks, sent, follower)
+}
+
+type Through = (usize, Vec<String>, Vec<usize>, Sent, Conductor);
+
+#[test]
+fn panic_stops_dispatch_keeps_listening() {
+    // /panic or F20 (code 3) on the second hypothesis: the fake driver gets no
+    // Goto or Blank after it, while the loop goes on hearing, aligning and
+    // reporting (the `hypothesis` lines keep flowing). The control run, with
+    // no panic, shows the same words would have moved the screen.
+    let (heard, calls, ..) = listen_through(|_, _| {});
+    assert!(heard >= 3, "the loop heard {heard} hypotheses");
+    assert!(
+        calls.len() >= 2,
+        "the control run moved the screen: {calls:?}"
+    );
+    let (panicked, after, marks, ..) = listen_through(|n, sent| {
+        if n == 2 {
+            sent.follow(3);
+        }
+    });
+    assert_eq!(panicked, heard, "listening goes on after the panic");
+    assert_eq!(after.len(), marks[1], "nothing was sent after the panic");
+    assert!(after.len() < calls.len(), "{after:?} against {calls:?}");
+    assert!(after.iter().all(|c| c.starts_with("goto")), "{after:?}");
+}
+
+#[test]
+fn a_held_operator_step_moves_from_the_screen_not_the_follower() {
+    // ADR-022 § 4 (operator wins), ADR-034 § 2: under HOLD the follower keeps
+    // aligning, so it runs ahead of the slide on screen. The operator's Next or
+    // Back then steps from the screen: `commands::manual_step` takes the raw
+    // step while a flag is set. A step from the follower's slide would land
+    // past the screen (a Back going forward) and could carry its song.
+    let (_, _, _, mut sent, mut follower) = listen_through(|n, sent| {
+        if n == 3 {
+            sent.follow(1);
+        }
+    });
+    let screen = sent.global.unwrap();
+    let ahead = follower.current_index() as i64;
+    assert!(
+        ahead > screen,
+        "the follower ran ahead: {ahead} against {screen}"
+    );
+    let Action::Goto { global_index, .. } = follower.manual_step(-1, Instant::now()) else {
+        panic!("the follower's Back is a Goto")
+    };
+    assert!(global_index as i64 > screen - 1, "not the screen's Back");
+    let p = Fake::goto("Alpha Hymn");
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    rt.block_on(step(&p, &mut sent, -1, false)).unwrap();
+    assert_eq!(p.take(), ["prev"]);
+    assert_eq!((sent.global, sent.following()), (Some(screen - 1), 1));
+    // `manual_step` reads the flag before it asks the follower, and its
+    // conductor path is never sent as the operator's.
+    let src = include_str!("../src/commands/mod.rs");
+    let body = &src[src.find("pub async fn manual_step(").unwrap()..];
+    let body = &body[..body.find("\n}").unwrap()];
+    let read = body.find("following() > 0").unwrap();
+    assert!(read < body.find("cd.manual_step(").unwrap());
+    assert!(body.contains("Some(cd) if !held"));
+    assert!(body.contains("dispatch(app, action, total, false)"));
 }

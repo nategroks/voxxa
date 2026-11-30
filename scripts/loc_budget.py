@@ -54,7 +54,17 @@ evidence = total(["aligner/evidence/"])
 # the row passes its 250 estimate.
 onset = total(["aligner/onset/"])
 conductor = total(["aligner/"]) - evidence - onset
-presenters = total(["presenters/"])
+# Recorded deviation from ADR-010 Decision 3 (ADR-028 amendment 2, founder answer
+# V13A-01 (b) 2026-11-30, FA-54's "x 3"): the operator hotkeys (bind and unbind
+# through the global-shortcut plugin, the key-to-command handler and the
+# modifier wait; ADR-024 § 6, ADR-034 § 1) get their own row for
+# presenters/hotkeys.rs, capped at 174 = the 58 lines measured at V13a x 3.
+# The file is not a driver: the presenters row and the per-driver check no
+# longer count it, and the presenters cap goes down by the same 58 lines,
+# 2000 -> 1942, so its headroom is unchanged (545). The review trigger fires
+# when the row passes its 58 estimate.
+hotkeys = total(["presenters/hotkeys.rs"])
+presenters = total(["presenters/"]) - hotkeys
 importers = total(["importers/", "planning_center/"])
 # Q7: both CLI tools moved from src/bin/ to src/cli/ so the installers leave
 # them out (Cargo.toml, [[bin]] entries); the rows count the same files.
@@ -132,6 +142,7 @@ rest = (
     - evidence
     - onset
     - presenters
+    - hotkeys
     - importers
     - voxxad
     - recognizer
@@ -146,7 +157,8 @@ rest = (
 checks = [
     ("conductor (aligner/)", conductor, 1200),
     ("conductor evidence (ADR-009 minimum, aligner/evidence/)", evidence, 500),
-    ("presenters/ total", presenters, 2000),
+    ("presenters/ total", presenters, 1942),
+    ("hotkeys (src-tauri/src/presenters/hotkeys.rs)", hotkeys, 174),
     ("importers/ + planning_center/", importers, 1600),
     ("everything else in src-tauri/src", rest, 904),
     ("wiring (dispatch.rs, listen.rs, http_api/, commands/)", wiring, 1438),
@@ -163,7 +175,7 @@ checks = [
     ("health check (src/health/)", health, 450),
 ]
 for f, n in sorted(rust.items()):
-    if f.startswith(RUST + "presenters/") and not f.endswith("/mod.rs"):
+    if f.startswith(RUST + "presenters/") and not f.endswith(("/mod.rs", "/hotkeys.rs")):
         checks.append((f"driver {f[len(RUST):]}", n, PER_DRIVER_LIMIT))
 
 failed = False

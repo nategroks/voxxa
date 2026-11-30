@@ -207,6 +207,47 @@
 - **Budget after V3** (tokei 15.0.0): recognizer 557 → **617 / 825** (208 left: V4 40 · V3b gate 40); voxxad 552 → **573 / 600** (27 left). ADR-028's voxxad share table had no V3 line: its active shares (V12 20 · V8b 10 · V13s 8 · V3b `Kind::Trace` 4 = 42) exceed the 27 left by 15, so the last of them meets it at its Phase 2 check (FA-74 (b)). No cap moved; the table below is updated.
 - **Tests:** `cargo test --features cli` 290 → 296 (6 new, one of them skips without the Tiny model); the CI eval step's total row is the same eight numbers as before.
 
+## V13a (2026-11-29; `v13a/10x` off 17468f8, one 10x build lane; the review transaction runs after it): what V3b, V10, V13s, V14, V18 slice 2 and the Companion recipe now have
+
+- **Records:** `reviews/2026-11-29-v13a-10x.md` (built by `path:line`, tests, numbers, deviations § 4, security § 5), `reviews/2026-11-29-v13a-tickets.md`
+  (V13A-01 the `hotkeys` row, V13A-02 the operator trace in the session log, V13A-03 the GUI sentences, V13A-04 the re-arm gate and the health code);
+  `decisions/sde/church-autoadvance.md` and `decisions/security/church-autoadvance.md` ("V13a"). Draft PR; **not merged until the review
+  transaction (ponytail-review, code review, security review) has run and CI is green.**
+- **The flags (ADR-034 §§ 1–2):** `Sent::holding` and `Sent::stopped` are private (`src-tauri/src/dispatch.rs:31`, `:35`); the one writer is
+  `Sent::follow(op) -> u8` (`:43`: 1 HOLD on, 2 HOLD off, 0 toggle, 3 STOP FOLLOWING, 4 re-arm); the reader is `following()` (`:50`: 0
+  following, 1 holding, 2 stopped). `drive` refuses every conductor move, a Blank and an Unblank included, while either is set (`:161`,
+  `HELD_MSG` `:75`); operator actions pass and move no flag. Stop is cleared only by the re-arm (`commands/mod.rs:233`, every Songs start),
+  never by Resume.
+- **One entry for keys and routes:** `commands::set_following(app, op, source)` (`commands/mod.rs:359`; source 0 key, 1 http, 2 screen)
+  calls the writer and emits the numbers-only `trace` event `{kind: "operator", t, kind_code, source}`. **V3b** moves that emit to its
+  `Event::Trace` / `Trace` enum (one call site); **V13s** gates the re-arm on a green health check at `commands/mod.rs:233` and fills `/state`'s
+  `health` (`http_api/mod.rs:122`, a constant 0 now) and may call `Sent::follow` for the watchdog's hold with a new code.
+- **Keys** (`src-tauri/src/presenters/hotkeys.rs`, in the presenters row; see V13A-01): `HOTKEYS` = F13 Next, F14 Back, F15 HOLD toggle, F20 STOP
+  FOLLOWING, bound at Songs start (`commands/mod.rs:234`) and unbound when the loop ends (`:270`). F13 and F14 wait up to 300 ms for
+  Shift, Ctrl, Alt and Win to be up (ADR-024 § 6) or are refused with a sentence. No Escape, no F6 to F12, no chord. **V3e/V8b's FS14 check
+  (FreeShow's and Presenter's shortcut lists against these four keys) is still owed**; today the four keys are only known not to be F6 to F12.
+- **Routes** (`src-tauri/src/http_api/mod.rs:83-85`, `:215`): `POST /api/v1/pause`, `/resume`, `/panic` behind the existing `check_token`;
+  `GET /api/v1/state` is now six numbers `{following, song, slide, position_uncertain, health, t}` (`:122`; the old text fields are gone). The
+  binding is `127.0.0.1` only (`:91`). The Companion / Stream Deck recipe was reverted from `docs/INTEGRATIONS.md` by the review transaction
+  (founder direction 2026-11-29, FA-59 "not now"); its text, the endpoint rows and the `/state` block wait in ticket V13A-05.
+- **V14 has:** `following()` and `position_uncertain()` through `/state` and the `trace` event; FA-62's two sentences need slide numbers (V13A-03);
+  `index.html:350` lists the old endpoints.
+- **Budget after V13a** (tokei 15.0.0): wiring 1,308 → **1,334 / 1,438** (+26 of the ceiling 40; `dispatch.rs` 166 → 178, `commands/mod.rs`
+  745 → 762, `http_api/mod.rs` 238 → 235; 104 left); presenters 1,396 → **1,455 / 2,000** (`hotkeys.rs` 58 + 1; 545 left); no other row moved; no
+  cap raised; no dependency. The wiring ceilings still open: V8b 30, V8c 20, V11 20, V3b task 6 15, V13s 15, V9 10 (110) against 104 left.
+- **Tests:** `cargo test --features cli` 290 → **298 passed, 0 failed, 1 ignored** (`tests/dispatch.rs` + 3, `tests/http_api.rs` + 2, new
+  `tests/hotkeys.rs` 3). Replay byte-identical (the eval step exit 0, total `21 21 21 0 1.00 1.00 2310 4870 0 0 7280 2490` and
+  `0.25 0.00 0 0 0.00 0 2800 3900 74.30`). `--shadow` does not log the operator lines yet (V13A-02).
+- **Next after V13a:** V18 slice 2 and V14 (once the approved words exist), V13s; V8c still waits on the founder's probe line (task 0); FA-78 and FA-79 are answered (batch 9).
+- **V13a review transaction (2026-11-29): `reviews/2026-11-29-ponytail-v13a.md`; PR #199 NOT merged (draft): blocked: wiring row (ruling 1).** V13a is not on
+  main, so V13s and V14 cannot build on its flags and routes until the founder answers **V13A-01** ((a) accept the 58 lines in the presenters row,
+  (b) a `hotkeys` row at 174 by an ADR-028 amendment, (c) ADR-028's `layout` row early); then mark #199 ready and merge. Review fixes on the branch:
+  a held Next or Back is one raw key from the slide on screen (`commands/mod.rs:605-626`), `/state` `slide` -1 with no song, the docs change
+  reverted (V13A-05); V13A-06 records the held step's follower re-anchor (V8c) and `/state`'s follower-vs-screen question (V14).
+- **V13A-01 answered (b), 2026-11-30 (batch 10): the `hotkeys` row (ADR-028 amendment 2); PR #199 merged.** `presenters/hotkeys.rs` counts in its
+  own row, 58 / 174 (estimate 58 × 3); presenters 1,397 / 1,942 (the cap down by 58); wiring 1,334 / 1,438. V13s and V14 build on main's flags
+  and routes; V14's per-key sentence lands in the `hotkeys` row and reports past its 58 estimate.
+
 ## User decisions for Q10 (2026-11-23)
 - **Stop at a DRAFT release.** Tag builds create drafts only; the founder publishes the real release by hand, soon after. Agents never publish a draft.
 - **Signing secrets:** the founder is still working on them. Build so that everything works without them and lights up when they are added; list exactly which secrets and variables to add (`docs/RELEASING.md` § 1; `status.md`, founder items).
@@ -327,7 +368,7 @@ Replay, exit 0: 21 of 21 hits, precision and recall 1.00, 0 false and 0 double a
 | Row | Used / cap | Left |
 |---|---|---|
 | everything else in src-tauri/src (`lib.rs`, `main.rs`, `audio/`, `diagnostics/`, `help/`, `hymnary/`, `net_stats/`, `tray/`) | 894 / 904 | **10** (V5a's `Slide::new` in `hymnary/` gave 6 back; 4 are still the `lib.rs` `mod` lines for `input`, `position`, `readiness`, `practice`) |
-| wiring (`dispatch.rs`, `listen.rs`, `http_api/`, `commands/`; new in V7, FA-10: measured 1,288 + 150) | 1,308 / 1,438 | **130** (V8-lite done at +20, 2026-11-28; ceilings below) |
+| wiring (`dispatch.rs`, `listen.rs`, `http_api/`, `commands/`; new in V7, FA-10: measured 1,288 + 150) | 1,334 / 1,438 | **104** (V8-lite done at +20, V13a done at +26, 2026-11-29; ceilings below) |
 | updater (`src/updater/`) | 98 / 150 | 52 |
 | discovery (`src/discovery/`) | 223 / 250 | 27 |
 | conductor (`aligner/`, without `evidence/` and `onset/`) | 1,169 / 1,200 | 31 (V5a done at −4: `Slide.kind` 2, `Slide::new` 9, its test literals −15 · V11 20 + `pub mod onset;` 1) |
@@ -338,13 +379,14 @@ Replay, exit 0: 21 of 21 hits, precision and recall 1.00, 0 false and 0 double a
 | position (`src-tauri/src/position/`; new in V7, estimate 300 × 3, ADR-036 Decision 10, FA-77; V8c) | 0 / 900 | 900 |
 | voxxad (`src/cli/voxxad/`) | 573 / 600 | 27 (V3 took 21 in 2026-11-29, unplanned; shares V12 20 · V8b 10 · V13s 8 · V3b `Kind::Trace` 4 = 42 exceed it by 15: FA-74 (b) at the last step's Phase 2 check) |
 | voxxa-eval (`src/cli/voxxa-eval/`) | 594 / 600 | 6 (V2 done: columns, `--actions`, `--truth-from-screen`; `--service-report` about 50 measured, FA-79 → V13s task 7) |
-| presenters (`keystroke.rs` 396 / 400) | 1,396 / 2,000 | 604 (V8b 150 · V8c 30) |
+| presenters (`keystroke.rs` 396 / 400; cap 2,000 → 1,942 when `hotkeys.rs` left for its own row, ADR-028 amendment 2) | 1,397 / 1,942 | 545 (V8b 150 · V8c 30) |
+| hotkeys (`src-tauri/src/presenters/hotkeys.rs`; new 2026-11-30, estimate 58 × 3, V13A-01 (b), ADR-028 amendment 2; V13a, then V14) | 58 / 174 | 116 |
 | importers + planning_center | 1,373 / 1,600 | 227 (V5a done at −13: `txt.rs` +11, `Slide::new` at 8 sites −24) |
 | GUI (without `src/simple/` and `src/health/`) | 2,860 / 3,000 | 140 (V14 net +15) |
 | Simple mode (`src/simple/*`) | 450 / 600 | 150 (V9 5 · V14 60 · V13s 10) |
 | health check (`src/health/`; new in V7, estimate 150 × 3, FA-54; V13s) | 0 / 450 | 450 |
 
-Wiring-row ceilings (the prompt pack's "How to use" table plus the two steps it predates; ADR-028 amendment 1 § 5). They summed to 170 against 150 left; after V8-lite (spent at 20, 2026-11-28) the seven open ceilings (V13a 40, V8b 30, V8c 20, V11 20, V3b task 6 15, V13s 15, V9 10) sum to 150 against 130 left, so they are ceilings, not allocations: the row is spent in merge order, and a step starts only if its ceiling fits what `loc_budget.py` shows left, or records a smaller share with the logic moved into its own row behind one call line.
+Wiring-row ceilings (the prompt pack's "How to use" table plus the two steps it predates; ADR-028 amendment 1 § 5). They summed to 170 against 150 left; after V8-lite (spent at 20, 2026-11-28) the seven open ceilings (V13a 40, V8b 30, V8c 20, V11 20, V3b task 6 15, V13s 15, V9 10) sum to 150 against 130 left (after V13a, spent at 26 on 2026-11-29, the six open ceilings sum to 110 against 104 left), so they are ceilings, not allocations: the row is spent in merge order, and a step starts only if its ceiling fits what `loc_budget.py` shows left, or records a smaller share with the logic moved into its own row behind one call line.
 
 | Step | Wiring lines | Ceiling |
 |---|---|---|
@@ -353,7 +395,7 @@ Wiring-row ceilings (the prompt pack's "How to use" table plus the two steps it 
 | V8b | `select_presentation` first; consume the verify result | ≤ 30 |
 | V3b task 6 | input config field, the chain call, the `level` emission, `Event::Trace` + `Trace` enum | ≤ 15 |
 | V9 | session-folder helper and the one-time move | ≤ 10 |
-| V13a | `holding` / `following_stopped` flags, four routes, hotkey call sites, `operator` trace | ≤ 40 |
+| V13a | `holding` / `following_stopped` flags, four routes, hotkey call sites, `operator` trace | ≤ 40 · **done at 26** (2026-11-29; `dispatch.rs` +12, `commands/mod.rs` +17, `http_api/` −3; the key layer, 58 lines, sits in the presenters row) |
 | V13s | heartbeat publish calls | ≤ 15 |
 | V11 | Tier A/B dispatch of `Action::Goto`, follower hand-off | ≤ 20 |
 
