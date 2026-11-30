@@ -36,6 +36,24 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 **Open after this batch:** V13A-02 … V13A-06 (drafted tickets for the FA-02 batch); FA-76 stays parked.
 
+## Open item (2026-11-29, batch 11): FA-81, the voxxad row after V3
+
+**FA-81 — Who gives up the 15 voxxad lines V3 took?** V3's prompt budgeted ≤ 60 lines in the recognizer row and none in
+the voxxad row. The five decoder flags, their usage text and the start and stop keys had to live in `voxxad`'s own parser
+and output, so the voxxad row went 552 → **573 / 600** (+21, measured, tokei 15.0.0). The shares ADR-028 and the round-3
+table still promise there (V12 20, V8b 10, V13s 8, V3b `Kind::Trace` 4 = 42) now exceed the 27 lines left by 15. No cap is
+over. FA-74 (b) covers only ADR-028's five earlier rows (follower, practice, layout, Run, kit tools), not this one (FA-79's
+precedent for the voxxa-eval row), so a lane cannot settle it alone. Review record: `reviews/2026-11-29-ponytail-v3.md`
+ruling 1.
+- Options: **(a)** no change now: each later step proves its share at its Phase 2 check, and the step whose share no
+  longer fits stops there and asks you with its measured number (FA-79's route). **(b)** reclaim about 12 lines now: one
+  `--decoder k=v,…` flag parsed in the recognizer row (V3's recognizer spend about 72; the row keeps about 196 left), at
+  the cost of a changed command line, two rewritten tests and a rewritten booth checklist. **(c)** lower the later shares
+  by 15 now (for example V12 20 → 10 and V13s 8 → 3).
+- **Recommend (a).** Why: no step is blocked today; the shortfall sits at the end of three later steps whose measured
+  numbers will be better than today's estimates; (b) churns a just-merged interface and your checklist for 12 lines.
+- Blocks: nothing now; the last of V12, V8b, V13s and V3b to reach `voxxad` at its Phase 2 check.
+
 ## Answers recorded (founder, 2026-11-29, batch 9: FA-78, FA-79, FA-80)
 
 | FA | Answer | Effect on the plan |
