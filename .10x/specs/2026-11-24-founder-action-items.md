@@ -46,6 +46,20 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 **Open after this batch:** none of FA-78 … FA-80. FA-76 stays parked. The V10 mock's questions (FA-17, FA-21, FA-58, FA-60, FA-61, FA-62, FA-07 b) wait for the founder's walkthrough: `reviews/2026-11-29-v10-run-mock.md` § 5.
 
+## Open items (2026-11-30, batch 11, from V19a): FA-81 … FA-85, the interface overhaul
+
+Asked with the screenshots in front of the founder: open `tests/gui/overhaul-mock/index.html` (the accent picker is on
+the right) beside `tests/gui/run-mock/index.html` (today's look). Records: `specs/2026-11-30-interface-overhaul.md`,
+`reviews/2026-11-30-v19a-interface-audit.md`, ADR-037 (Proposed), the V19b block in `specs/2026-11-30-prompts-v19.md`.
+
+| FA | Question | Options | Recommendation | Blocks |
+|---|---|---|---|---|
+| FA-81 | The accent colour (every candidate derives from the circle logo, `Downloads\voxxa_logo_circle.png`) | (A) contour cyan `#4cdbe3`, dark text 11.68:1; (B) ring teal `#09c2c7`, dark text 8.893:1; (C) deep teal `#017e88`, white text 4.837:1 (weakest against red under protanopia, OKLab 0.098) | **(B)** (opinion): the ring's own teal; A is louder than the status colours in a dim room | V19b slice 1 |
+| FA-82 | A light theme | (a) no, dark only for now; (b) yes, following the system setting, with a choice in Settings (about 40 GUI lines, spec § 3.4) | **(a)**: the booth is dim, the stage is dark by design, and 40 lines is a third of the GUI row's free room after V14 | V19b (a slice would be added under (b)) |
+| FA-83 | The sentence table (audit § 7, rows S1–S9: stage "Holding" and "Blank — no match", four help and first-run sentences with raw errors, Settings' "Failed: …", "Whisper Models", the tray item) | per row: "approved", or your words | fill each Founder cell; V19b uses only filled rows | V19b slices 3–5 (rows only; the look goes on without them) |
+| FA-84 | Where V19b runs against V14 | (a) slice 1 (tokens and reduced motion) before V14, slices 2–5 after; (b) all of V19b after V14; (c) V14 absorbs slice 1 | **(a)**: V14 then builds the Run card once, on the final tokens; (b) means V14's card is restyled twice | V14's start, V19b's order |
+| FA-85 | Approve the overhaul spec (the Pre-Code Gate's last line) and ADR-037 | approve with a date; or approve with changes | approve, after FA-81 … FA-84 | V19b |
+
 ## Answers recorded (founder, 2026-11-26, batch 1: FA-10, FA-38 … FA-49)
 
 The founder's answers, kept to their wording and intent. Items not listed here stay open. Two answers (FA-38, FA-39)

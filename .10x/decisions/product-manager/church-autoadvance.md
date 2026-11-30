@@ -54,3 +54,16 @@ Record: `reviews/2026-11-28-v18-slice1-comparator.md` (§ 2 rulings, § 3 base a
 - **Rota words (rulings d, e).** The rules sit in `kit/templates/rota.README.md` (5 lines, 147 words), not a `#` row: every kit CSV keeps its header on line 1 and a spreadsheet import takes that row as the header (both lanes chose this). FA-69 as answered: three names from the slide team, one or two may start, the founder may fill in until there are more; one Sunday each; no name twice in a row; names stay on the church PC (no git, no cloud, no e-mail, no photo; a real name never goes into the kit). `pressed_record` is the rehearsal capture by that Sunday's minder on rota, no when a voice had no consent (45 § 5 task 4; the V18 block task 8); `tapper` the consented volunteer, one Sunday in four, blank otherwise (FA-66, FA-71); `manual_song` a plan position, never a title, on one Sunday a month (F6; rows 3 and 7); `notes` song positions and slide numbers only. Dates: the eight Sundays from 2026-12-06, the kit's example date in five files; the pilot's Jan 10, 2027 is a church fact that stays on the church PC.
 - **The checklist line (ruling f):** `Minder: ____  Tapper: ____  Manual song: ____` exactly as the prompt writes it, on its own line (a two-space hard break so a renderer keeps it so), with one sentence under it saying what each blank is for; +3 lines, nothing else in the file changed. Its pre-existing pedal and Pause lines (`:26`, `:46-48`) contradict the card until V13a; V13s's rewrite settles them (handoff).
 - **Not written (slice 2, after V10's approved words):** the ten-minute session, the drill and its six fault cards, the worship-leader card, prompt 10, the skill, the "founder's week" README section, the prompt 05/06/07 edits, card v1. No congregation notice at all (FA-70).
+
+## 2026-11-30 — V19a (build lane, `v19a/build`): the interface audit, the overhaul spec and the founder's five questions
+Records: `reviews/2026-11-30-v19a-interface-audit.md`, `specs/2026-11-30-interface-overhaul.md`, ADR-037 (Proposed), `specs/2026-11-30-prompts-v19.md` § V19b.
+- **The outcome the spec serves:** a minder in a dim room reads voxxa's state in under a second and holds or stops it without hunting;
+  nothing reads as generated. Five interface stories US-UI-01 … 05, each with a failure case (spec § 1).
+- **Verdicts:** all nine shipped screens "Ship with fixes"; Cat-A 0, Cat-B 12, Cat-C 11 (measured on the mock; the real app not run).
+- **Product calls proposed (each the founder's):** the accent from the circle logo, B "ring teal" (FA-81); dark only, a light theme costed at
+  about 40 GUI lines (FA-82); red only for stop and problems, so Listening and Call for help lose their red (US-UI-04); Call for help gets the
+  secondary look, a findability trade-off recorded in spec § 6 (revisit if volunteers miss it in the ten-minute session).
+- **Words:** no sentence changed. Nine rows (S1–S9) wait for the founder's cells (FA-83): the stage's "Holding" (collides with HOLD) and
+  "Blank — no match", raw error text in four help and first-run sentences and in Settings, "Whisper Models", the tray item.
+- **Order (FA-84, recommended (a)):** V19b slice 1 (tokens and reduced motion) before V14, so V14 builds the Run card once on final tokens;
+  slices 2–5 after V14; slice 5 (the stage) only if V14 has not taken the strip.
