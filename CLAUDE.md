@@ -43,6 +43,7 @@ kit work rules in V5/V17, GUI testing in V10/V14).
 - KEEP on every lane: `10x-Team`, the ponytail plugin, `superpowers`, `writing-skills`, `supermatt` (dependency
   vetting), `backend-design` (security reviewer); the built-ins `security-review` and `workflow-authoring` stay on.
 - `ui-consistency` is KEEP, but its hooks run only in the V14 lane (and the V10 mock review).
+- `no-vibe-tells` (`anthropic-skills:no-vibe-tells`) is KEEP in the V19 lanes only (V19a, V19b), with the overrides in `.10x/specs/2026-11-30-prompts-v19.md`.
 - OFF on every unattended Q/V lane: `beads-superpowers`, `iceberg`, `agentic-council`, `desktop-commander`, and every
   connector that reaches church data or an outside service (Planning Center, Google Drive, Gmail, Slack, Notion,
   Canva, Wix).

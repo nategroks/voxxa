@@ -40,10 +40,12 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": MIME[".js"] });
     return res.end(fs.readFileSync(path.join(ROOT, "tests/gui/mock-tauri.js")));
   }
-  // The V10 Run-screen mock (tests/gui/run-mock/, never shipped), under the same CSP; its page loads ../mock-tauri.js.
-  if (url.startsWith("/__mock/run-mock/")) {
-    const dir = path.join(ROOT, "tests/gui/run-mock");
-    const file = path.join(dir, url.slice("/__mock/run-mock/".length));
+  // The V10 Run-screen mock and the V19a overhaul mock (tests/gui/run-mock/, tests/gui/overhaul-mock/, never shipped),
+  // under the same CSP; their pages load ../mock-tauri.js (and the overhaul page ../run-mock/run-mock.js).
+  const mockDir = url.match(/^\/__mock\/(run-mock|overhaul-mock)\//);
+  if (mockDir) {
+    const dir = path.join(ROOT, "tests/gui", mockDir[1]);
+    const file = path.join(dir, url.slice(mockDir[0].length));
     if (!file.startsWith(dir) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", ...(file.endsWith(".html") ? { "Content-Security-Policy": CSP } : {}) });
     return res.end(fs.readFileSync(file));
@@ -742,6 +744,42 @@ try {
   const badges = await ev(`const seen = new Set(); for (let i = 0; i < window.__runMock.steps.length; i++) { await window.__runMock.go(i); seen.add(document.getElementById("run-badge-word").textContent); } return [...seen].sort()`);
   check("run mock: the badge phrases are exactly the three (FA-61)", JSON.stringify(badges) === JSON.stringify(["You move it", "voxxa moves it", "voxxa suggests"]), badges.join(" | "));
   check("run mock: no \"AI\" anywhere on the page (FA-70)", !(await ev(`return /\\bAI\\b/.test(document.body.innerText)`)));
+
+  // 11. The V19a overhaul mock (tests/gui/overhaul-mock/; .10x/specs/2026-11-30-interface-overhaul.md): V10's page and
+  // script on tokens v2. The same states with the same words under the CSP; nothing in the window or the strip moves
+  // (the constant tier, override 5), also under prefers-reduced-motion; "slide n of m" is tabular; every control in the
+  // window is at least 44 px; each accent candidate draws its colour (FA-81); a screenshot per state, per candidate
+  // and at 200 %.
+  await send("Page.navigate", { url: APP + "__mock/overhaul-mock/index.html" });
+  check("overhaul mock loads under the mocked backend", await waitFor(`return !!window.__runMock && !!window.__overhaul && document.body.dataset.step === "0"`, 5000));
+  const moving = `return [...document.querySelectorAll("#rm-window, #rm-window *, #stage-strip, #stage-strip *")].filter((e) => { const cs = getComputedStyle(e);
+    return cs.transitionDuration.split(",").some((d) => parseFloat(d) > 0) || cs.animationName !== "none"; }).length`;
+  const small = `return [...document.querySelectorAll("#rm-window button, #rm-window input, #rm-window [tabindex]")].filter((e) => e.checkVisibility())
+    .map((e) => e.getBoundingClientRect()).filter((r) => Math.min(r.width, r.height) < 44).length`;
+  for (let i = 0; i < nStates; i++) {
+    const st = await ev(`await window.__runMock.go(${i}); const st = window.__runMock.steps[${i}]; return { id: st.id, expect: st.expect, hidden: st.hidden || [] }`);
+    const text = await seenText();
+    const detail = [...st.expect.filter((t) => !text.includes(t)).map((t) => "missing: " + t), ...st.hidden.filter((t) => text.includes(t)).map((t) => "shown: " + t)];
+    const [still, tiny] = [await ev(moving), await ev(small)];
+    check(`overhaul mock state ${i + 1} (${st.id}): V10's words, nothing moves, controls >= 44 px`, detail.length === 0 && still === 0 && tiny === 0, [...detail, `moving ${still}`, `under 44 px ${tiny}`].join(" | "));
+    await shot(`overhaul-${String(i + 1).padStart(2, "0")}-${st.id}`);
+  }
+  await ev(`await window.__runMock.go(0); return true`);
+  check("overhaul mock: slide n of m is tabular", await ev(`return ["s-sentence", "run-now-pos", "run-next-pos", "stage-pos"].every((id) => getComputedStyle(document.getElementById(id)).fontVariantNumeric.includes("tabular-nums"))`));
+  check("overhaul mock: Call for help is not red (red is STOP and a red light)", (await probe("#s-help", "borderTopColor")) === "rgba(255, 255, 255, 0.4)");
+  for (const [k, fill, ink] of [["a", "rgb(76, 219, 227)", "rgb(8, 13, 14)"], ["c", "rgb(1, 126, 136)", "rgb(255, 255, 255)"], ["b", "rgb(9, 194, 199)", "rgb(8, 13, 14)"]]) {
+    await ev(`window.__overhaul.setAccent("${k}"); await window.__runMock.go(0); return true`);
+    check(`overhaul mock: accent ${k.toUpperCase()} fills the selected mode with its own text colour`, (await probe('[data-mode="songs"]', "backgroundColor")) === fill && (await probe('[data-mode="songs"]', "color")) === ink);
+    await shot(`overhaul-accent-${k}-01-following`);
+    await ev(`await window.__runMock.go(21); return true`);
+    await shot(`overhaul-accent-${k}-22-health-ready`);
+  }
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await ev(`await window.__runMock.go(14); return true`);
+  check("overhaul mock: under prefers-reduced-motion nothing moves and the page has no transition", (await ev(moving)) === 0 && (await ev(`return [...document.querySelectorAll("*")].every((e) => getComputedStyle(e).transitionDuration.split(",").every((d) => parseFloat(d) === 0))`)));
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 450, deviceScaleFactor: 2, mobile: false });
+  for (const i of [0, 14, 21]) { await ev(`await window.__runMock.go(${i}); return true`); await shot(`overhaul-200pct-${String(i + 1).padStart(2, "0")}`); }
   await send("Emulation.setDeviceMetricsOverride", { width: 420, height: 600, deviceScaleFactor: 1, mobile: false });
 
   // The detector bites: a planted inline style is refused and counted, then left out of the total.

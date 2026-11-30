@@ -4,6 +4,7 @@ Decisions per feature, newest first inside each file.
 
 ## Active features
 - `church-autoadvance`
+  - 2026-11-30 **V19a** (build lane, `v19a/build`): the shipped GUI measured on the mock at 420 px and 200 % (contrast, targets, reach, Tab order); `tests/gui/overhaul_tokens.test.mjs` (5 cases); e2e section 11 for the overhaul mock; `test:gui` 20 → 25, e2e 247 → 280, 0 CSP violations; the scratch build not run (no build slot). Entry in `church-autoadvance.md`.
   - 2026-11-29 **V10** (comparator, `v10/final`): `test:gui` 18 → 20 passed, e2e 209 → 247 passed, 0 failed (26 mock states walked under the CSP); the contrast numbers pinned by a node test that runs on three OSes; no Rust, no budget row.
   - 2026-11-28 **V18 slice 1** (comparator, `v18/final`): the minder card v0 mapped line by line to the SRE Sunday failure modes; the rota's shape checked (6 fields, 8 Sundays, no name twice in a row, the tapper on two of eight); the checklist +3 lines; the gates on kit files only (media guard 425 → 428 paths, lyric-key grep empty, none ignored, lane scan 0 in added lines). QA position: slice 1 complete; ready to merge once CI is green. Entry in `church-autoadvance.md`.
   - 2026-11-28 **V2** (comparator, `v2/final`): the nine eval columns pinned per fixture under the comparator's song-start ruling, the eight numbers proven unchanged on every row, 286 passed, 0 failed, 1 ignored (the ponytail lane's 8 tests, the 10x lane's two-song cases grafted); `--service-report` not built (FA-79). QA position: ready to merge once CI is green. Entry in `church-autoadvance.md`.
