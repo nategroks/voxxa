@@ -60,3 +60,18 @@ Amends nothing. Implements the speed half of the strategy's latency attribute (`
 
 ## Review trigger
 Small ≤ 1.0 s/pass on CPU (GPU drops to "nice to have"); the Vulkan proof fails its bar (then consider the whisper-rs bump or CUDA benchmark); a security advisory on whisper-rs; the CMakeCache check fails on a runner image update.
+
+## Amendment 1 (2026-11-29, V3): § 2's settings are built; the decision rule is written down and its three cells are EMPTY
+Status of § 2 stays Proposed: its acceptance needs the founder's booth numbers, which are pending (the founder deferred paste-backs this week; orchestrator decision 2026-11-29). Nothing below is a measured result.
+- **Built** (`reviews/2026-11-29-v3-decoder.md`): `DecoderSettings` (`src-tauri/src/transcription/mod.rs`) with `reuse_state`, `temperature_inc`, `max_tokens`, `n_threads` and `audio_ctx`; `voxxad` takes them as `--reuse-state`, `--temperature-inc`, `--max-tokens`, `--n-threads` and `--audio-ctx`, and the session start line logs all five (`null` = whisper.cpp's own value). **Defaults are unchanged**: no flag calls a setter, so the committed fixture logs replay as before (a default change would force re-recorded fixture logs). `audio_ctx` is one value per run, chosen beside `--model`.
+- **What a pass logs (amends § 2's "encode ms, decode ms and the fallback count"):** whisper-rs 0.13.2 has no getter for either phase time or a fallback count (`print_timings` writes to stderr only), and § 4 keeps the version, so those three are **not measured**. Each pass logs its total wall-clock ms (`Pass {ms} ms`), and the session-end line carries `passes` (`n`, `median`, `p95`, `max`, nearest rank, ms) and `amber`.
+- **The pass-time amber:** `amber` is true when the session's p95 pass time is over 1,000 ms (`SLOW_PASS_MS`). V13s's watchdog `slow` (p95 over 1.5 s for 30 s) is a separate, later rule.
+- **Decision rule** (§ 2's, restated; the rule reads the median s/pass of the best setting the follower check still passes with, then checks p95 ≤ 1.0 s; this reading is the V3 lane's): Small ≤ 1.0 s/pass → CPU with a 1 s hop; ≤ 1.5 s → V6 also tests a 1.5 s hop; otherwise V4 runs in full.
+
+| Cell | Booth, release build with the V0 flags, public-domain fixture, `--shadow` | Value |
+|---|---|---|
+| 1 | Small, (a) defaults: median s/pass (and p95) | ____ (measured, founder, ____) |
+| 2 | Small, (b) `temperature_inc 0`, `max_tokens 48`, `reuse_state`, `n_threads` = physical cores: median s/pass (and p95), plus the private follower check on windows cached with (b): gotos of 11, wrong moves | ____ |
+| 3 | Branch taken (CPU at 1 s hop / V6 also tests 1.5 s / V4 in full) | ____ |
+
+The founder's commands and the Tiny rows are in `reviews/2026-11-29-v3-decoder.md` § 3. When the cells are pasted, this amendment is edited with the dated numbers and § 2 is marked Accepted or its branch recorded.

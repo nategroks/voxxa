@@ -198,6 +198,15 @@
 - **Budget after V10:** no row touched; `loc_budget.py` exit 0 (GUI 2,860 / 3,000, Simple mode 450 / 600, health check 0 / 450).
 - **Next after V10: V13a** (hotkeys and routes), then V18 slice 2 and V14 when the approved words exist; V8c still waits on the founder's probe line (task 0).
 
+## V3 (2026-11-29; `v3/build` off 3ef43e6, one build lane, draft PR; review transaction to follow): what V3b, V3c, V4, V6, V13s and V15 now have
+
+- **Records:** `reviews/2026-11-29-v3-decoder.md` (what was built, the whisper-rs timing finding, the founder checklist § 3, the EMPTY booth cells § 4, tests, budget, deviations), ADR-021 amendment 1 (the decision rule with three EMPTY cells), `decisions/sde/church-autoadvance.md` ("V3").
+- **The settings:** `DecoderSettings` (`src-tauri/src/transcription/mod.rs`): `reuse_state`, `temperature_inc`, `max_tokens`, `n_threads`, `audio_ctx`; default = whisper.cpp's own (no setter is called), so no fixture log is re-recorded. `voxxad --reuse-state --temperature-inc <f> --max-tokens <n> --n-threads <n> --audio-ctx <n>`; refused with `--replay`. The configuration is the command line: the GUI runs the defaults and has no settings screen. `audio_ctx` is one value per run, beside `--model` (V2's passthrough).
+- **The numbers it logs** (V6, V13s and V3b read these): the start line has `decoder` (five values, `null` = default); the stop line has `passes` `{n, median, p95, max}` in ms (nearest rank, wall clock, failed passes included) and `amber` (p95 over `SLOW_PASS_MS` = 1,000, `transcription/recognizer.rs`). `Rolling.pass_ms` is public for a later watchdog; every pass also logs `Pass {ms} ms`. Encode ms, decode ms and the fallback count are "not measured": whisper-rs 0.13.2 has no getter (`print_timings` writes to stderr), and ADR-021 § 4 keeps the version. Replay skips the new keys; `config` on the start line is unchanged.
+- **Waiting for the founder (deferred this week):** the booth rows (Tiny and Small, defaults and tuned, on a release build with the V0 flags) and the private follower check on windows cached with the tuned setting; ADR-021 amendment 1's three cells and V3c's go or no-go wait on them. V3b's code tasks may start first (orchestrator decision 2026-11-29).
+- **Budget after V3** (tokei 15.0.0): recognizer 557 → **617 / 825** (208 left: V4 40 · V3b gate 40); voxxad 552 → **573 / 600** (27 left). ADR-028's voxxad share table had no V3 line: its active shares (V12 20 · V8b 10 · V13s 8 · V3b `Kind::Trace` 4 = 42) exceed the 27 left by 15, so the last of them meets it at its Phase 2 check (FA-74 (b)). No cap moved; the table below is updated.
+- **Tests:** `cargo test --features cli` 290 → 296 (6 new, one of them skips without the Tiny model); the CI eval step's total row is the same eight numbers as before.
+
 ## User decisions for Q10 (2026-11-23)
 - **Stop at a DRAFT release.** Tag builds create drafts only; the founder publishes the real release by hand, soon after. Agents never publish a draft.
 - **Signing secrets:** the founder is still working on them. Build so that everything works without them and lights up when they are added; list exactly which secrets and variables to add (`docs/RELEASING.md` § 1; `status.md`, founder items).
@@ -324,10 +333,10 @@ Replay, exit 0: 21 of 21 hits, precision and recall 1.00, 0 false and 0 double a
 | conductor (`aligner/`, without `evidence/` and `onset/`) | 1,169 / 1,200 | 31 (V5a done at −4: `Slide.kind` 2, `Slide::new` 9, its test literals −15 · V11 20 + `pub mod onset;` 1) |
 | conductor evidence (`aligner/evidence/`) | 215 / 500 | 285 |
 | onset (`aligner/onset/`; new in V7, estimate 250 × 3, FA-54; V11) | 0 / 750 | 750 |
-| recognizer (`transcription/` + `vad/`; `vad/` 125 moved in V7, headroom unchanged) | 557 / 825 | 268 (V3 60 · V4 40 · V3b gate 40) |
+| recognizer (`transcription/` + `vad/`; `vad/` 125 moved in V7, headroom unchanged) | 617 / 825 | 208 (V3 done at +60, 2026-11-29 · V4 40 · V3b gate 40) |
 | input chain (`src-tauri/src/input/`; new in V7, estimate 200 × 3, FA-54; V3b task 6) | 0 / 600 | 600 |
 | position (`src-tauri/src/position/`; new in V7, estimate 300 × 3, ADR-036 Decision 10, FA-77; V8c) | 0 / 900 | 900 |
-| voxxad (`src/cli/voxxad/`) | 552 / 600 | 48 (V12 20 · V8b 10 · V13s 8 · V3b `Kind::Trace` 4) |
+| voxxad (`src/cli/voxxad/`) | 573 / 600 | 27 (V3 took 21 in 2026-11-29, unplanned; shares V12 20 · V8b 10 · V13s 8 · V3b `Kind::Trace` 4 = 42 exceed it by 15: FA-74 (b) at the last step's Phase 2 check) |
 | voxxa-eval (`src/cli/voxxa-eval/`) | 594 / 600 | 6 (V2 done: columns, `--actions`, `--truth-from-screen`; `--service-report` about 50 measured, FA-79 → V13s task 7) |
 | presenters (`keystroke.rs` 396 / 400) | 1,396 / 2,000 | 604 (V8b 150 · V8c 30) |
 | importers + planning_center | 1,373 / 1,600 | 227 (V5a done at −13: `txt.rs` +11, `Slide::new` at 8 sites −24) |
