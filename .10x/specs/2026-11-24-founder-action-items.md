@@ -54,6 +54,24 @@ ruling 1.
   numbers will be better than today's estimates; (b) churns a just-merged interface and your checklist for 12 lines.
 - Blocks: nothing now; the last of V12, V8b, V13s and V3b to reach `voxxad` at its Phase 2 check.
 
+## Open item (2026-11-29, V3b code tasks): FA-87, switching the input chain on
+
+**FA-87 — How does the input chain get switched on in `voxxad`?** V3b built the chain (gain, 100 Hz high-pass, the once-a-second
+`level` line, the `degraded` flag, the 300–4,000 Hz energy gate) behind `listen::run`'s new `input: Option<InputConfig>` parameter,
+and both callers (the GUI loop and `voxxad`) pass `None`, so nothing changes until a caller passes a config. The brief gave `voxxad`
+one share only (`Kind::Trace`, 4 lines), and there is no `ListenConfig` struct on main to hold the field. So today the chain runs only in tests:
+the booth's `voxxad` cannot print a `level` line, and V3b's task 4 degraded-mode cell ("share of time the level line flags
+`degraded`") and task 5's level and hum check have to come from the lab prototype's own numbers, computed with the same constants.
+- Options: **(a)** one flag, `voxxad --input <json>` (an `InputConfig` with every field optional: `{"gain_db":12,"band_gate_db":-45}`;
+  `{}` is the chain with no gain and no gate), about 11 voxxad lines [est.: the field, the arm with its error, the usage lines, the
+  `--replay` refusal, the start line's `"input"`]; it makes the voxxad share over-commit 25 lines (14 left after V3b's 3 for `Kind::Trace`, plus 11), no cap over (576 + 11 = 587 of 600).
+  **(b)** wait for V13s: its Sound row is the first consumer of the `level` line, and it decides then where the chain's config lives (a settings file, or `ListenConfig`
+  if V11 creates one). **(c)** put the one flag in the recognizer row by parsing it with the decoder flags, at the cost of rewriting V3's tests.
+- **Recommend (a), answered together with FA-86 (a) or (c).** Why: it is the only way the founder's own band and full-mix takes can
+  show the product's `degraded` flag, which ADR-030 amendment 1 makes the disarm rule's input; 11 lines of a row that has 27 left.
+  If you prefer to keep voxxad's lines for V12, V8b and V13s, answer (b): the lab computes the same numbers and V13s wires the chain.
+- Blocks: nothing in the code; the product's `degraded` reading on the booth, and V3b task 4's last cell, until answered.
+
 ## Answers recorded (founder, 2026-11-29, batch 9: FA-78, FA-79, FA-80)
 
 | FA | Answer | Effect on the plan |

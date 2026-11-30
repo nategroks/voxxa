@@ -32,6 +32,12 @@
   V8b needs are not yet in. Scripts: `scripts/lab/freeshow_probe.py` and `freeshow_out.py` (250 of 250 lines after the review, self-tests in CI); sheet `kit/templates/presenter-test-card-fs.md`.
 - **V3e review transaction (2026-11-29): `reviews/2026-11-29-ponytail-v3e.md`; PR #198 merged to main when its six CI jobs were green.** V8b reads its ticket 2 row (an operator's song change: compare the show on the output before each jump) and keeps `get_show` parsed-only pending the founder (deviation 5).
 
+## V3b, code tasks (2026-11-29; `v3b/build` off 808274b, draft PR): what V11, V13s and the founder now have
+
+- **V11 reads ADR-030 (with its amendment 1 and the V3b addendum) and `reviews/2026-11-29-v3b-port-plan.md`:** the onset module goes in the `onset` row (`aligner/onset/`, cap 750, est. 230), reads `InputChain::degraded()` and calls `note_band_before_onset()`; the detector emits `break(gap_ms)` to the follower; the 13 cases of `scripts/lab/onset_gate_cases.py` become Rust tests with the same names; the Python reference is the oracle.
+- **V13s has:** `Trace::Level` lines (peak, RMS, floor, hum share at 60/180/300/420, `degraded`, `why`) once a second in the session log when a caller passes an `InputConfig` to `listen::run`; nobody does yet (**FA-87**). Its Sound row decides where the config lives if the founder answers (b).
+- **The founder has** the empty checklists for tasks 3, 4, 5 and the task 8 plan in `reviews/2026-11-29-v3b-onset.md` §§ 5 to 8. V3's booth cells are still empty (deviation recorded there).
+- **Rows after V3b:** input chain 158 / 600; wiring 1,347 / 1,438 (91 left); recognizer 637 / 825 (188 left); voxxad 576 / 600 (24 left); everything else 895 / 904 (9 left).
 
 ## V5a (2026-11-27/28; lanes `v5a/10x` and `v5a/ponytail` off 54d841e; final `v5a/final` off 3ff5302): what V3d, V11, V17 and V18 slice 1 now have
 
@@ -395,17 +401,17 @@ Replay, exit 0: 21 of 21 hits, precision and recall 1.00, 0 false and 0 double a
 
 | Row | Used / cap | Left |
 |---|---|---|
-| everything else in src-tauri/src (`lib.rs`, `main.rs`, `audio/`, `diagnostics/`, `help/`, `hymnary/`, `net_stats/`, `tray/`) | 894 / 904 | **10** (V5a's `Slide::new` in `hymnary/` gave 6 back; 4 are still the `lib.rs` `mod` lines for `input`, `position`, `readiness`, `practice`) |
-| wiring (`dispatch.rs`, `listen.rs`, `http_api/`, `commands/`; new in V7, FA-10: measured 1,288 + 150) | 1,334 / 1,438 | **104** (V8-lite done at +20, V13a done at +26, 2026-11-29; ceilings below) |
+| everything else in src-tauri/src (`lib.rs`, `main.rs`, `audio/`, `diagnostics/`, `help/`, `hymnary/`, `net_stats/`, `tray/`) | 895 / 904 | **9** (V5a's `Slide::new` in `hymnary/` gave 6 back; 4 are still the `lib.rs` `mod` lines for `input`, `position`, `readiness`, `practice`) |
+| wiring (`dispatch.rs`, `listen.rs`, `http_api/`, `commands/`; new in V7, FA-10: measured 1,288 + 150) | 1,347 / 1,438 | **91** (V8-lite done at +20, V13a done at +26, 2026-11-29; ceilings below) |
 | updater (`src/updater/`) | 98 / 150 | 52 |
 | discovery (`src/discovery/`) | 223 / 250 | 27 |
 | conductor (`aligner/`, without `evidence/` and `onset/`) | 1,169 / 1,200 | 31 (V5a done at −4: `Slide.kind` 2, `Slide::new` 9, its test literals −15 · V11 20 + `pub mod onset;` 1) |
 | conductor evidence (`aligner/evidence/`) | 215 / 500 | 285 |
 | onset (`aligner/onset/`; new in V7, estimate 250 × 3, FA-54; V11) | 0 / 750 | 750 |
-| recognizer (`transcription/` + `vad/`; `vad/` 125 moved in V7, headroom unchanged) | 617 / 825 | 208 (V3 done at +60, 2026-11-29 · V4 40 · V3b gate 40) |
-| input chain (`src-tauri/src/input/`; new in V7, estimate 200 × 3, FA-54; V3b task 6) | 0 / 600 | 600 |
+| recognizer (`transcription/` + `vad/`; `vad/` 125 moved in V7, headroom unchanged) | 637 / 825 | 188 (V3 done at +60 · V3b gate done at +20, 2026-11-29 · V4 40) |
+| input chain (`src-tauri/src/input/`; new in V7, estimate 200 × 3, FA-54; V3b task 6) | 158 / 600 | 442 (V3b task 6 done, 2026-11-29) |
 | position (`src-tauri/src/position/`; new in V7, estimate 300 × 3, ADR-036 Decision 10, FA-77; V8c) | 0 / 900 | 900 |
-| voxxad (`src/cli/voxxad/`) | 573 / 600 | 27 (V3 took 21 in 2026-11-29, unplanned; shares V12 20 · V8b 10 · V13s 8 · V3b `Kind::Trace` 4 = 42 exceed it by 15: FA-86, open for the founder) |
+| voxxad (`src/cli/voxxad/`) | 576 / 600 | 24 (V3b `Kind::Trace` took 3 of its 4; FA-87 asks for 11 more; V3 took 21 in 2026-11-29, unplanned; shares V12 20 · V8b 10 · V13s 8 · V3b `Kind::Trace` 4 = 42 exceed it by 15: FA-86, open for the founder) |
 | voxxa-eval (`src/cli/voxxa-eval/`) | 594 / 600 | 6 (V2 done: columns, `--actions`, `--truth-from-screen`; `--service-report` about 50 measured, FA-79 → V13s task 7) |
 | presenters (`keystroke.rs` 396 / 400; cap 2,000 → 1,942 when `hotkeys.rs` left for its own row, ADR-028 amendment 2) | 1,397 / 1,942 | 545 (V8b 150 · V8c 30) |
 | hotkeys (`src-tauri/src/presenters/hotkeys.rs`; new 2026-11-30, estimate 58 × 3, V13A-01 (b), ADR-028 amendment 2; V13a, then V14) | 58 / 174 | 116 |
@@ -421,7 +427,7 @@ Wiring-row ceilings (the prompt pack's "How to use" table plus the two steps it 
 | V8-lite | `position_uncertain` flag, setter, per-key clear | ≤ 20 · **done at 20** (2026-11-28; `dispatch.rs` +19, `commands/mod.rs` +1) |
 | V8c | `PositionSource` polled by dispatch, `reanchor` call, config field | ≤ 20 |
 | V8b | `select_presentation` first; consume the verify result | ≤ 30 |
-| V3b task 6 | input config field, the chain call, the `level` emission, `Event::Trace` + `Trace` enum | ≤ 15 |
+| V3b task 6 | input config field, the chain call, the `level` emission, `Event::Trace` + `Trace` enum | ≤ 15 · **done at 13** (2026-11-29) |
 | V9 | session-folder helper and the one-time move | ≤ 10 |
 | V13a | `holding` / `following_stopped` flags, four routes, hotkey call sites, `operator` trace | ≤ 40 · **done at 26** (2026-11-29; `dispatch.rs` +12, `commands/mod.rs` +17, `http_api/` −3; the key layer, 58 lines, sits in the presenters row) |
 | V13s | heartbeat publish calls | ≤ 15 |

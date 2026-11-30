@@ -117,3 +117,28 @@ the live-helper rules in § 8, and the expectation that clean solo-vocal takes r
 
 **Review trigger added.** The degraded-mode fallback shows a wrong slide, or an onset fires on band energy while
 `degraded` is set.
+
+### Amendment 1, V3b addendum (draft, 2026-11-29; built in V3b task 6, accepted in V11)
+
+**What V3b built (code at `src-tauri/src/input/mod.rs` and `src-tauri/src/vad/mod.rs`; numbers in `reviews/2026-11-29-v3b-onset.md` § 1).**
+1. **The limits** (constants on `InputConfig`; they replace the amendment's "set from the booth's measured numbers" with the numbers themselves):
+   `FLOOR_LIMIT_DB` = -50 dBFS and `HUM_LIMIT` = 0.5 (the share of a second's power at 60, 180, 300 and 420 Hz together). The floor limit
+   is (inferred) from the booth's two measured levels, floor about -60 and singing about -34 dBFS: an onset needs 10 dB over the floor, so
+   the singing must sit at least 10 dB over it, plus 6 dB to spare; -34 - 16 = -50. The hum limit is (opinion) "more than half the
+   power is the ground loop"; the founder's band and full-mix takes (task 4) are where both are checked or moved.
+2. **The three reasons are a bit set** on the `level` line next to the `degraded` flag: 1 floor over the limit, 2 hum share over the
+   limit, 4 band energy before an onset candidate. The third is noted by the onset module through `InputChain::note_band_before_onset()`
+   (an onset candidate with fewer than 200 ms below floor + 5 dB before it, that is, no breath gap) and holds until the next level line.
+3. **The floor** of the input chain is the lowest 100 ms block of the second, following quiet down at once and rising at most 2 dB/s
+   (the detector's own rule); digital silence is no floor. It is measured after the gain and before the 100 Hz high-pass, so hum shows.
+4. **Disarm rule, in code terms.** The onset module reads `InputChain::degraded()` and returns no fire while it is true; words move the
+   slide as in ADR-022. V3b has no onset module to test this on (V11 builds it), so `onset_disarmed_while_degraded` pins the flag's
+   contract (it follows the feed second by second, and the third reason holds until the next level line) and V11 adds the module's side.
+5. **The detector exposes `break(gap_ms)` to the follower** (drafted here, accepted in V11): emitted when a stretch of at least 200 ms
+   below floor + 5 dB ends, with `gap_ms` its length in 10 ms steps, a number; ADR-031 amendment 4's break gate reads it. The onset
+   itself is the later event. The floor's warm-up is 1 s of real audio (100 frames), as § 1 says.
+6. **Where it lives.** The detector and the arm and fire rules are the `onset` row, `src-tauri/src/aligner/onset/` (cap 750), not the
+   follower row (`reviews/2026-11-29-v3b-port-plan.md`).
+
+**Still open (not decided here).** The founder's takes (V3b tasks 3 to 5) fill the degraded-mode row; if the share of time a solo
+vocal take is flagged is more than a few percent, reason 4 is tightened, not silenced (port plan § 3).
