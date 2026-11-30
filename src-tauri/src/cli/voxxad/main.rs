@@ -166,7 +166,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         }
     };
     let mut hop = recognizer(&args, engine);
-    let lost = listen::run(rx, &running, &vad, &conductor, &mut hop, clock, sink);
+    let lost = listen::run(rx, &running, &vad, None, &conductor, &mut hop, clock, sink);
     let reason = match (mode, lost) {
         ("device", true) => "device_lost",
         (_, true) => "end_of_audio",

@@ -6,7 +6,7 @@ pub use crate::aligner::{check_setlist, Input};
 use crate::aligner::{Action, Conductor, MachineState};
 use crate::transcription::{Recognizer, Stitcher};
 use crate::vad::VadEngine;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError::*};
 use std::time::{Duration, Instant};
@@ -46,6 +46,15 @@ pub enum Event {
     /// The whole text of one decoded hop's window, before stitching. Not a
     /// conductor input: the stitched `Input::Heard` that may follow is.
     Window(String),
+    /// A `trace` line (ADR-003 amendment 1): numbers only, session log only.
+    Trace(Trace),
+}
+
+/// The `trace` kinds, one variant each, its numbers in the emitting module's struct (ADR-003 amendment 1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Trace {
+    Level(crate::input::Level),
 }
 
 const TICK_EVERY: Duration = Duration::from_millis(200);
@@ -62,10 +71,13 @@ const WINDOW: Duration = Duration::from_secs(5);
 /// while `run` is still set (device loss or end of file: returns true).
 /// `clock` maps the number of 16 kHz samples received so far to the time the
 /// conductor sees; `recognizer` gets every chunk and hands back hypotheses.
+/// `input` is the input chain's config (V3b): `None` leaves every sample alone.
+#[allow(clippy::too_many_arguments)] // one more than clippy's 7; the callers name each
 pub fn run(
     rx: Receiver<Vec<f32>>,
     run: &AtomicBool,
     vad: &Mutex<VadEngine>,
+    input: Option<crate::input::InputConfig>,
     conductor: &Mutex<Option<Conductor>>,
     recognizer: &mut impl Recognizer,
     mut clock: impl FnMut(u64) -> Instant,
@@ -80,6 +92,8 @@ pub fn run(
     let (mut spoke_at, mut caught_up) = (None, Duration::ZERO);
     // Windows overlap: the conductor hears only what each hop adds.
     let mut stitcher = Stitcher::default();
+    // The input chain (gain, 100 Hz high-pass, level lines) only when configured.
+    let mut chain = input.map(|c| crate::input::InputChain::new(c, &mut vad.blocking_lock()));
     let (mut peak_window, mut sumsq_window, mut samples_window) = (0.0f32, 0.0f64, 0usize);
     // Apply one input under the conductor lock; `extra` reads more state
     // under the same lock (the detection rows).
@@ -118,7 +132,7 @@ pub fn run(
             caught_up = lag;
             rx.recv_timeout(Duration::from_millis(100))
         });
-        let samples = match next {
+        let mut samples = match next {
             Ok(samples) => samples,
             Err(Timeout) => continue,
             Err(Disconnected) => {
@@ -130,6 +144,9 @@ pub fn run(
             }
         };
         received += samples.len() as u64;
+        if let Some(level) = chain.as_mut().and_then(|c| c.process(&mut samples)) {
+            sink(clock(received), Event::Trace(Trace::Level(level)));
+        }
         // Mic level: peak + sum-of-squares across the emission window, so
         // operators can verify mic signal at a glance.
         for &s in &samples {

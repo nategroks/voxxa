@@ -10,7 +10,9 @@
 //! Fallback backend: simple RMS-energy threshold. Used only when Silero fails
 //! to initialise (rare — typically only on platforms ORT doesn't support).
 
+use crate::input::{cascade, Biquad};
 use anyhow::Result;
+use std::f32::consts::FRAC_1_SQRT_2 as BUTTERWORTH_Q;
 use voice_activity_detector::VoiceActivityDetector;
 
 /// Plan §4.4 defaults.
@@ -46,6 +48,8 @@ pub struct VadEngine {
     silence_samples: usize,
     /// Samples of contiguous speech (independent of `is_speech` latch).
     speech_samples: usize,
+    /// The band energy gate: its level in dBFS and the 300 Hz high-pass and 4,000 Hz low-pass. `None` = off.
+    gate: Option<(f32, [Biquad; 2])>,
 }
 
 impl Default for VadEngine {
@@ -77,7 +81,26 @@ impl VadEngine {
             speech_buffer: Vec::new(),
             silence_samples: 0,
             speech_samples: 0,
+            gate: None,
         }
+    }
+
+    /// The energy gate (ADR-030 amendment 1, V3b task 6): a window also counts as speech when its
+    /// 300-4,000 Hz band is above `db` dBFS. OR'd with Silero's answer, never replacing it; `None` = off.
+    pub fn set_band_gate(&mut self, db: Option<f32>) {
+        let band = [
+            Biquad::new(true, 300.0, BUTTERWORTH_Q),
+            Biquad::new(false, 4000.0, BUTTERWORTH_Q),
+        ];
+        self.gate = db.map(|db| (db, band));
+    }
+
+    fn band_open(&mut self, window: &[f32]) -> bool {
+        let Some((db, band)) = &mut self.gate else {
+            return false;
+        };
+        let sumsq: f32 = (window.iter()).map(|&s| cascade(band, s).powi(2)).sum();
+        10.0 * (sumsq / window.len() as f32).max(1e-12).log10() > *db
     }
 
     /// Compatibility shim — older code paths called this before any signal
@@ -151,6 +174,10 @@ impl VadEngine {
                 energy > ENERGY_THRESHOLD
             }
         };
+
+        // Every window goes through the gate so its filters stay continuous.
+        let band = self.band_open(window);
+        let raw_above = raw_above || band;
 
         // Promote to is_speech only once we've held a positive read for the
         // minimum-speech duration. Prevents single-frame noise blips from
