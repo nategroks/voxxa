@@ -219,8 +219,8 @@
   (FreeShow's and Presenter's shortcut lists against these four keys) is still owed**; today the four keys are only known not to be F6 to F12.
 - **Routes** (`src-tauri/src/http_api/mod.rs:83-85`, `:215`): `POST /api/v1/pause`, `/resume`, `/panic` behind the existing `check_token`;
   `GET /api/v1/state` is now six numbers `{following, song, slide, position_uncertain, health, t}` (`:122`; the old text fields are gone). The
-  binding is `127.0.0.1` only (`:91`). The Companion / Stream Deck recipe is in `docs/INTEGRATIONS.md` (FA-59 reads "not now" for the veto page;
-  the prompt's recipe is docs only: record § 4.6).
+  binding is `127.0.0.1` only (`:91`). The Companion / Stream Deck recipe was reverted from `docs/INTEGRATIONS.md` by the review transaction
+  (founder direction 2026-11-29, FA-59 "not now"); its text, the endpoint rows and the `/state` block wait in ticket V13A-05.
 - **V14 has:** `following()` and `position_uncertain()` through `/state` and the `trace` event; FA-62's two sentences need slide numbers (V13A-03);
   `index.html:350` lists the old endpoints.
 - **Budget after V13a** (tokei 15.0.0): wiring 1,308 → **1,334 / 1,438** (+26 of the ceiling 40; `dispatch.rs` 166 → 178, `commands/mod.rs`
@@ -230,6 +230,11 @@
   `tests/hotkeys.rs` 3). Replay byte-identical (the eval step exit 0, total `21 21 21 0 1.00 1.00 2310 4870 0 0 7280 2490` and
   `0.25 0.00 0 0 0.00 0 2800 3900 74.30`). `--shadow` does not log the operator lines yet (V13A-02).
 - **Next after V13a:** V18 slice 2 and V14 (once the approved words exist), V13s; V8c still waits on the founder's probe line (task 0); FA-78 and FA-79 are answered (batch 9).
+- **V13a review transaction (2026-11-29): `reviews/2026-11-29-ponytail-v13a.md`; PR #199 NOT merged (draft): blocked: wiring row (ruling 1).** V13a is not on
+  main, so V13s and V14 cannot build on its flags and routes until the founder answers **V13A-01** ((a) accept the 58 lines in the presenters row,
+  (b) a `hotkeys` row at 174 by an ADR-028 amendment, (c) ADR-028's `layout` row early); then mark #199 ready and merge. Review fixes on the branch:
+  a held Next or Back is one raw key from the slide on screen (`commands/mod.rs:605-626`), `/state` `slide` -1 with no song, the docs change
+  reverted (V13A-05); V13A-06 records the held step's follower re-anchor (V8c) and `/state`'s follower-vs-screen question (V14).
 
 ## User decisions for Q10 (2026-11-23)
 - **Stop at a DRAFT release.** Tag builds create drafts only; the founder publishes the real release by hand, soon after. Agents never publish a draft.
