@@ -41,6 +41,7 @@ options:
               (default: the smallest downloaded model)
   --log-dir <dir>  session logs (default <data dir>/voxxa/sessions)
   --bias      bias Whisper towards the slides around the current one
+  --input <json>  input chain: {gain_db, band_gate_db} (default off)
   --reuse-state --temperature-inc <f> --max-tokens <n> --n-threads <n> --audio-ctx <n>
               Whisper decoder (default: whisper.cpp's own; the start line logs them)
 The WAV must be 16 kHz mono, 16-bit PCM or 32-bit float. It is read at file
@@ -79,8 +80,11 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         &args.model,
         &args.log_dir,
     ];
-    let flags =
-        args.shadow || args.bias || args.port.is_some() || args.decoder != Default::default();
+    let flags = args.shadow
+        || args.bias
+        || args.port.is_some()
+        || args.input.is_some()
+        || args.decoder != Default::default();
     let live = flags || live.iter().any(|o| o.is_some());
     if args.replay.is_some() && live {
         return Err("--replay takes only --setlist; see voxxad --help".into());
@@ -166,7 +170,16 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         }
     };
     let mut hop = recognizer(&args, engine);
-    let lost = listen::run(rx, &running, &vad, None, &conductor, &mut hop, clock, sink);
+    let lost = listen::run(
+        rx,
+        &running,
+        &vad,
+        args.input.clone(),
+        &conductor,
+        &mut hop,
+        clock,
+        sink,
+    );
     let reason = match (mode, lost) {
         ("device", true) => "device_lost",
         (_, true) => "end_of_audio",

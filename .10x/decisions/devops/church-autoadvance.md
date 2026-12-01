@@ -216,3 +216,10 @@ Two lanes, `v0/10x` and `v0/ponytail`, both off 866b51e. The final branch takes 
 - **Line endings:** windows-latest checks the repository out with `core.autocrlf` true (this PC too), so the script arrives with CRLF there. Git Bash here (Git for Windows, bash 5.3) ran CRLF copies of both scripts correctly, re-checked by the comparator and again in the verifier round. The `check` job's Windows leg runs the test with the same CRLF checkout and Git Bash as `build.yml`'s Windows job, so a `$'\r'` problem shows on the PR, not first in an rc. The fix then is `*.sh text eol=lf` in `.gitattributes`.
 - **Proof still open (ruling 1c):** `build.yml` runs only for a tag and always makes a draft, so V0 did not run it. The next founder-approved rc draft's Windows job must show the check passing with two `-O2` lines; record its run ID here and in `status.md`.
 - **Local builds:** `scripts/dev/msvc-release-flags.ps1` (dot-source it; `powershell -File` sets the variables in a child process that exits), `cargo clean … -p whisper-rs-sys --release` once, and the same check script on the local folder (`RELEASING.md` § 7).
+
+## 2026-12-01 — rc.2 tag run (`v0.1.0-rc.2` on 787f022): V0 proved (FA-90 (a))
+
+- Run 46700649311 (measured, orchestrator): Draft release, Build - Windows, Build - Linux, Build - macOS (Intel), Build - macOS (Apple Silicon), Updater manifest: all `success`.
+- The Windows job's step "Check that whisper.cpp was built with -O2" passed; the log prints `CMAKE_C_FLAGS_RELEASE: -MD -O2 -Ob2 -DNDEBUG` and `CMAKE_CXX_FLAGS_RELEASE: -MD -O2 -Ob2 -DNDEBUG` (the cmake configure echoes them four times). #59's proof in a real release job is complete; `status.md`'s V0 item is closed.
+- Unsigned (no secrets yet, FA-89 (b): the `release` environment exists with the tag rule `v*` and no secrets). Draft pre-release, not published; an rc never reaches a booth PC.
+- Still from this run: the build jobs restored `release-portable-ggml*` caches; PR #205 (W2) removes those cache steps (SEC-01).

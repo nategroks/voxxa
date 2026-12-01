@@ -3,6 +3,7 @@
 //! and tests the wiring without a Whisper model.
 
 use std::str::FromStr;
+use voxxa_lib::input::InputConfig;
 use voxxa_lib::transcription::{Decode, DecoderSettings, Rolling};
 
 #[derive(Default)]
@@ -21,6 +22,7 @@ pub struct Args {
     pub log_dir: Option<String>,
     pub bias: bool,
     pub decoder: DecoderSettings,
+    pub input: Option<InputConfig>,
     pub help: bool,
 }
 
@@ -57,6 +59,10 @@ pub fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> 
             "--temperature-inc" => {
                 a.decoder.temperature_inc =
                     num(&flag, value()?, |&t| t == 0.0 || (0.01..=1.0).contains(&t))?
+            }
+            "--input" => {
+                a.input =
+                    Some(serde_json::from_str(&value()?).map_err(|e| format!("--input: {e}"))?)
             }
             "--list-devices" => a.list_devices = true,
             "--help" | "-h" => a.help = true,

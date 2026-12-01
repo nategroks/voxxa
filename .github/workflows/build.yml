@@ -146,6 +146,7 @@ jobs:
             name: Linux
 
     runs-on: ${{ matrix.platform }}
+    environment: release  # tag runs only (FA-89): the signing secrets live here
     name: Build - ${{ matrix.name }}
 
     steps:
@@ -158,11 +159,7 @@ jobs:
           toolchain: 1.99.1
           targets: ${{ matrix.target }}
 
-      - name: Rust cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: release-portable-ggml
+      # No build cache here (SEC-01): a release job never restores a cache another workflow wrote.
 
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -329,6 +326,7 @@ jobs:
     needs: release
     name: Build - Windows
     runs-on: windows-latest
+    environment: release  # tag runs only (FA-89)
     # Only "yes" or "no": the updater-manifest job learns whether the key exists, not the key.
     outputs:
       updater: ${{ steps.path.outputs.updater }}
@@ -352,14 +350,7 @@ jobs:
           toolchain: 1.99.1
           targets: x86_64-pc-windows-msvc
 
-      # #59: whisper-rs-sys reruns its build only on VULKAN_SDK, HIP_PATH or AMDGPU_TARGETS, so a
-      # restored unoptimised build would stay. The CMAKE_* env above already changes this key's
-      # env hash, so no old cache is restored; the new name says so.
-      - name: Rust cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: release-portable-ggml-o2
+      # No build cache here (SEC-01); it also keeps #59's unoptimised whisper builds out.
 
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
