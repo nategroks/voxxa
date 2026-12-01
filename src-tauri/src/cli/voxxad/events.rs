@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 use time::macros::format_description;
 use time::Date;
-use voxxa_lib::listen::{Event, Input};
+use voxxa_lib::listen::{Event, Input, Trace};
 use voxxa_lib::{Action, Conductor, MachineState, SmartConfig, Song};
 
 /// Session logs older than this many days are deleted at start.
@@ -55,6 +55,9 @@ pub enum Kind {
     Window {
         text: String,
     },
+    /// Session log only: numbers only, one `kind` per emitter (ADR-003
+    /// amendment 1). Replay skips it like `window`.
+    Trace(Trace),
 }
 
 /// The conductor's [`Action`] on the wire. No slide text: the setlist has it.
@@ -101,7 +104,8 @@ impl Line {
 
     /// `status`, `hypothesis`, `action` and `error` go to stdout too.
     pub fn on_stdout(&self) -> bool {
-        !matches!(self.kind, Kind::Tick | Kind::Speech | Kind::Window { .. })
+        use Kind::{Speech, Tick, Trace, Window};
+        !matches!(self.kind, Tick | Speech | Window { .. } | Trace(_))
     }
 
     pub fn to_json(&self) -> String {
@@ -167,6 +171,7 @@ impl Recorder {
             Event::Input(Input::Tick) => Kind::Tick,
             Event::Input(Input::Heard(text)) => Kind::Hypothesis { text: text.clone() },
             Event::Window(text) => Kind::Window { text: text.clone() },
+            Event::Trace(trace) => Kind::Trace(trace.clone()),
             Event::Action(action, _) => match Act::from_action(action) {
                 Some(act) => Kind::Action(act),
                 None => return Vec::new(),

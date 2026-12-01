@@ -709,7 +709,7 @@ fn listen_through(at_heard: impl Fn(usize, &mut Sent)) -> Through {
         _ => {}
     };
     let run = AtomicBool::new(true);
-    listen::run(rx, &run, &vad, &conductor, &mut { says }, clock, sink);
+    listen::run(rx, &run, &vad, None, &conductor, &mut { says }, clock, sink);
     let calls = p.calls.lock().unwrap().clone();
     let follower = conductor.into_inner().unwrap();
     (heard, calls, marks, sent, follower)

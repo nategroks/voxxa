@@ -56,7 +56,7 @@ Re-open if any file exceeds ~10 MB or if two machines ever need to share state (
 
 | `kind` | Emitted by | Fields (numbers only) | Written by | Stdout |
 |---|---|---|---|---|
-| `level` | the input chain (ADR-030 amendment 1): once per second while listening, and the same numbers on the session start line | fields: written by V3b task 6 (its prompt names peak and RMS dBFS, floor, hum share at 60/180/300/420 Hz, `degraded` and its reason codes) | V3b | no |
+| `level` | the input chain (ADR-030 amendment 1): once per second of audio while a caller passes an `InputConfig` (`t` = the second's end); the start-line copy waits for FA-87 (no caller passes a config yet) | `peak_db`, `rms_db`, `floor_db` (`f32`, dBFS; -120 stands for nothing); `hum_60`, `hum_180`, `hum_300`, `hum_420` (`f32`, share 0–1 of the second's power); `degraded` (`bool`); `why` (`u8` bit set: 1 floor over -50 dBFS, 2 hum share over 0.5, 4 band energy before an onset candidate). Payload `input::Level` (V3b, 2026-11-29) | V3b | no |
 | `verify` | the FreeShow driver after a move it made (ADR-032: fire-then-verify, ids only) | fields: written by V8b | V8b | no |
 | `screen` | a position source on a settled position or a re-anchor (ADR-036: `screen` hashes first, `keys` hint second, `api` read-back third; FA-77) | fields: written by V8c, which merges before V8b; the prompt pack's V7 task 6 named V8b when V8c did not yet exist, and V8b's FreeShow read-back is now ADR-036's first `api` source, so V8b adds its fields in this same row if it needs more | V8c (V8b adds) | no |
 | `watchdog` | the readiness watchdog on each hold-reason change (ADR-034) | fields: written by V13s (its prompt names `t`, `reason_code`, `value`, `action`) | V13s | no |

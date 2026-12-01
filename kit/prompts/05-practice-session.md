@@ -29,6 +29,7 @@
 >    -20 to -6 dBFS; outside that, the operator adjusts the desk output or the PC's input level and checks again);
 >    the quiet level with the feed muted (the hum check); the channel the voice is on; whether the feed is
 >    vocal-only (voice mics only, no instruments; preferred).
+>    A full mix is supported too: it is the degraded mode (the onset trigger stays off, words alone move the slide).
 > 3. Give the operator the exact `voxxad --list-devices` and `voxxad --device … --shadow --model … --setlist …
 >    --log-dir <church_root>\sessions` commands from the checklist, with the model from `church-profile.json`'s
 >    hardware class. If the band restarts a song, nobody needs to note it: the learner recognises a jump back to

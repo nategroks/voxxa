@@ -121,6 +121,7 @@ fn no_recognised_text_reaches_the_diagnostics_buffer() {
         rx,
         &run,
         &vad,
+        None,
         &conductor,
         &mut Hears(Some(words.clone())),
         clock,

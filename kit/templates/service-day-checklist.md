@@ -33,6 +33,7 @@ The minder is today's name on the rota; the tapper is the consented volunteer wh
       the peaks [est.]: ____
 - [ ] The voice is on the channel found at setup, and the vocal-only feed is connected (if not, the onset trigger
       stays off and voxxa waits for words)
+- [ ] Feed: vocal-only or a full mix ____ (both work; the mix is the degraded mode: words alone move the slide)
 
 ## Mode for today
 - [ ] Shadow (voxxa listens and logs, moves nothing) **or** Songs (voxxa moves song slides). Use Songs only after

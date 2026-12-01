@@ -8,6 +8,7 @@ pub mod help;
 mod http_api;
 mod hymnary;
 mod importers;
+pub mod input;
 pub mod listen;
 mod net_stats;
 mod planning_center;
