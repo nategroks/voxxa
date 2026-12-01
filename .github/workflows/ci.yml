@@ -162,6 +162,11 @@ jobs:
         run: |
           python3 scripts/lab/freeshow_probe.py --self-test
           python3 scripts/lab/freeshow_out.py --self-test
+      # V3b task 1: the onset trigger's gate cases (synthetic signals, made-up words, fixed
+      # seed, standard library only; about 3 s) must agree with their own reference rules.
+      - name: Onset gate cases self-test
+        timeout-minutes: 1
+        run: python3 scripts/lab/onset_gate_cases.py --self-test
       # Q10 / ADR-020 § 6: the release helpers (latest.json, the winget manifest);
       # standard library only, no network.
       - name: Release script tests

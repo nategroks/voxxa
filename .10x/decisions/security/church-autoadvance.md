@@ -233,3 +233,12 @@ Record: `reviews/2026-11-30-v19a-interface-audit.md`; spec § 9.
   final message.
 - **Safety in this run:** no microphone, no audio device, no Presenter, FreeShow, voxxa GUI or installed app started; no cargo; headless Edge
   and Node started and stopped by the harness; nothing left running.
+
+## 2026-11-29 — V3b, code tasks (Security Engineer)
+
+- **No new input surface.** The chain reads samples already in the loop and a config the caller builds; nothing reads a file, a socket or the environment. `InputConfig` deserialises from JSON when a later step gives it a source: its two fields are numbers; `gain_db` is clamped to ±60 dB so a hostile value cannot send inf or NaN into the filters, the VAD or Whisper (tested with ±1e30). The Goertzel sums are f64; every number written is finite (-120 stands for nothing).
+- **Numbers only on the wire.** `Trace::Level` has ten numeric or boolean fields; no `String`, no `Value`. `a_trace_line_carries_numbers_only` walks the serialised line and fails on any string value other than `type` and `kind`, and checks the walk can fail (a hypothesis line trips it). A trace line is session log only (`on_stdout` false), so it never reaches voxxad's stdout protocol or the GUI (`Event::Trace` maps to `GuiEvent::Nothing`). Replay skips it, so a log with trace lines cannot change an action.
+- **No key press path.** Nothing here sends a key or a presenter action. The degraded flag only makes a future trigger less willing (it disarms), so its failure direction is "words alone", never a move. Its first user, V11's onset module, must pass every ADR-022 gate; the port plan says so (§ 5).
+- **Dependencies:** none added. **Media:** none added (the lab script writes WAVs only into a folder named on the command line; CI's self-test writes to a temp folder it deletes; `media_guard` green). **Lane scan:** run on staged files per commit (counts in the final message).
+- **Residual risks:** a feed flagged degraded for a whole service silently turns the trigger off (a safe direction; the health check's Sound row, V13s, must show it); the gate's absolute level (-45 dBFS) is the caller's number, so a too-low value would hold the VAD open on noise (it OR's with Silero, so it can raise false speech, never remove true speech); FA-87 is the only way the chain reaches a booth.
+- **Safety in this run:** no microphone, no audio device, no recording opened, no Presenter, FreeShow, GUI or installed app started; cargo ran only in the lane's own target directory.

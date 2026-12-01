@@ -18,7 +18,8 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 use time::{Date, Month};
 use tokio::sync::Mutex;
-use voxxa_lib::listen::{self, Event, Input};
+use voxxa_lib::input::Level;
+use voxxa_lib::listen::{self, Event, Input, Trace};
 use voxxa_lib::transcription::{Decode, DecoderSettings, Hypothesis, Recognizer, Rolling, Word};
 use voxxa_lib::{Action, Conductor, MachineState, Setlist, SmartConfig, Song, VadEngine};
 
@@ -126,6 +127,10 @@ fn every_event_type_serialises_as_documented_and_round_trips() {
             ),
             r#"{"v":1,"t":3000,"type":"window","text":"Amazing grace how sweet"}"#,
         ),
+        (
+            Line::new(1000, Kind::Trace(Trace::Level(level_sample()))),
+            r#"{"v":1,"t":1000,"type":"trace","kind":"level","peak_db":-3.5,"rms_db":-34.0,"floor_db":-60.0,"hum_60":0.25,"hum_180":0.125,"hum_300":0.0625,"hum_420":0.0,"degraded":true,"why":3}"#,
+        ),
     ];
     for (line, wire) in cases {
         assert_eq!(line.to_json(), wire);
@@ -135,6 +140,58 @@ fn every_event_type_serialises_as_documented_and_round_trips() {
     let line = Line::new(0, status("start", Some(start)));
     let back: Line = serde_json::from_str(&line.to_json()).unwrap();
     assert_eq!(back, line);
+}
+
+/// Every field set, and exact in binary so the wire text is fixed.
+fn level_sample() -> Level {
+    Level {
+        peak_db: -3.5,
+        rms_db: -34.0,
+        floor_db: -60.0,
+        hum_60: 0.25,
+        hum_180: 0.125,
+        hum_300: 0.0625,
+        hum_420: 0.0,
+        degraded: true,
+        why: 3,
+    }
+}
+
+/// One sample per `trace` kind with every field set (ADR-003 amendment 1, point 5); each later kind adds its own.
+fn trace_samples() -> Vec<Line> {
+    vec![Line::new(1000, Kind::Trace(Trace::Level(level_sample())))]
+}
+
+/// Whether a JSON value holds a string anywhere inside it.
+fn has_text(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(_) => true,
+        serde_json::Value::Array(items) => items.iter().any(has_text),
+        serde_json::Value::Object(fields) => fields.values().any(has_text),
+        _ => false,
+    }
+}
+
+/// True when the only string values on the line, at any depth, are the top-level `type` and `kind`.
+fn numbers_only(wire: &serde_json::Value) -> bool {
+    (wire.as_object().unwrap().iter()).all(|(k, v)| k == "type" || k == "kind" || !has_text(v))
+}
+
+#[test]
+fn a_trace_line_carries_numbers_only() {
+    for line in trace_samples() {
+        let wire = serde_json::from_str(&line.to_json()).unwrap();
+        assert!(numbers_only(&wire), "{}", line.to_json());
+        assert!(!line.on_stdout(), "a trace line is session log only");
+    }
+    // The walk can fail: text at the top level, or inside an array or an object, is caught.
+    for wire in [
+        json!({"type": "trace", "kind": "level", "x": "a"}),
+        json!({"type": "trace", "kind": "level", "x": [1, "a"]}),
+        json!({"type": "trace", "kind": "level", "x": {"y": "a"}}),
+    ] {
+        assert!(!numbers_only(&wire), "{wire}");
+    }
 }
 
 #[test]
@@ -402,7 +459,7 @@ fn the_shared_loop_ticks_every_200_ms_of_audio_on_a_sample_clock() {
     };
     let run = AtomicBool::new(true);
     let silent = &mut Rolling::new(Silent);
-    let ended = listen::run(rx, &run, &vad, &conductor, silent, clock, sink);
+    let ended = listen::run(rx, &run, &vad, None, &conductor, silent, clock, sink);
     assert!(
         ended,
         "the end of the audio is reported as the channel closing"
@@ -426,14 +483,23 @@ fn the_shared_loop_ticks_every_200_ms_of_audio_on_a_sample_clock() {
     };
     let conductor = Mutex::new(Some(Conductor::new(songs(), SmartConfig::default())));
     let silent = &mut Rolling::new(Silent);
-    listen::run(rx, &run, &vad, &conductor, silent, clock, sink);
+    listen::run(rx, &run, &vad, None, &conductor, silent, clock, sink);
     assert_eq!(ticks, [1000]);
 
     // A stopped session returns at once and reports a stop, not a loss.
     let (_tx, rx) = mpsc::channel();
     let stopped = AtomicBool::new(false);
     let silent = &mut Rolling::new(Silent);
-    let ended = listen::run(rx, &stopped, &vad, &conductor, silent, clock, |_, _| {});
+    let ended = listen::run(
+        rx,
+        &stopped,
+        &vad,
+        None,
+        &conductor,
+        silent,
+        clock,
+        |_, _| {},
+    );
     assert!(!ended);
 }
 
@@ -462,7 +528,7 @@ fn a_stop_that_closes_the_channel_mid_loop_is_not_a_device_loss() {
     let conductor = Mutex::new(Some(Conductor::new(songs(), SmartConfig::default())));
     let vad = Mutex::new(VadEngine::new());
     let silent = &mut Rolling::new(Silent);
-    let lost = listen::run(rx, &run, &vad, &conductor, silent, clock, |_, _| {});
+    let lost = listen::run(rx, &run, &vad, None, &conductor, silent, clock, |_, _| {});
     assert_eq!(heard, 16000, "the stop came after the audio, mid-loop");
     assert!(!lost, "a stop was reported as a device loss");
 }
@@ -630,7 +696,7 @@ fn listen_with_recognizer(
         events.push((now.duration_since(base).as_millis() as u64, event));
     };
     let run = AtomicBool::new(true);
-    let lost = listen::run(rx, &run, &vad, &conductor, recognizer, clock, sink);
+    let lost = listen::run(rx, &run, &vad, None, &conductor, recognizer, clock, sink);
     (events, log, lost)
 }
 
@@ -1313,7 +1379,7 @@ fn slow_run(audio: &[f32], cost: Duration, dispatch: Duration) -> SlowRun {
     let conductor = Mutex::new(Some(Conductor::new(songs(), SmartConfig::default())));
     let vad = Mutex::new(VadEngine::new());
     let run = AtomicBool::new(true);
-    listen::run(rx, &run, &vad, &conductor, &mut spy, clock, sink);
+    listen::run(rx, &run, &vad, None, &conductor, &mut spy, clock, sink);
     let decodes = spy.inner.inner.decoder().decodes.clone();
     drop(spy);
     let end = Duration::from_millis(audio.len() as u64 / 16);
@@ -1391,7 +1457,7 @@ fn the_mic_meter_reports_peak_and_rms_per_33_ms_window_of_audio() {
     };
     let run = AtomicBool::new(true);
     let silent = &mut Rolling::new(Silent);
-    listen::run(rx, &run, &vad, &conductor, silent, clock, sink);
+    listen::run(rx, &run, &vad, None, &conductor, silent, clock, sink);
     // The first window holds the loud chunk and four quiet ones (800
     // samples): RMS sqrt(160 * 2.25 / 800). Every later window is silent.
     let first_rms = (160.0f32 * 2.25 / 800.0).sqrt();
@@ -1656,6 +1722,7 @@ fn a_device_stall_does_not_close_the_gate_for_the_rest_of_the_session() {
         rx,
         &run,
         &vad,
+        None,
         &conductor,
         &mut recognizer,
         clock,

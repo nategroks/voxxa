@@ -80,7 +80,7 @@ pub fn gui_event(event: Event) -> GuiEvent {
         }
         Event::Mic(level) => emit_json("mic-level", level),
         Event::Detection(rows) => emit_json("song-detection", DetectionEvent { rows }),
-        Event::Input(_) | Event::Error(_) | Event::Window(_) => GuiEvent::Nothing,
+        Event::Input(_) | Event::Error(_) | Event::Window(_) | Event::Trace(_) => GuiEvent::Nothing,
     }
 }
 
@@ -256,6 +256,7 @@ pub async fn start_listening_with_state(
             rx,
             &run,
             &vad,
+            None,
             &conductor,
             &mut Rolling::new(transcription),
             |_| Instant::now(),
