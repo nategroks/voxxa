@@ -103,9 +103,9 @@ impl Line {
     }
 
     /// `status`, `hypothesis`, `action` and `error` go to stdout too.
-    #[rustfmt::skip] // one line, not four: the voxxad row is tight (ADR-028 amendment 1 § 5)
     pub fn on_stdout(&self) -> bool {
-        !matches!(self.kind, Kind::Tick | Kind::Speech | Kind::Window { .. } | Kind::Trace(_))
+        use Kind::{Speech, Tick, Trace, Window};
+        !matches!(self.kind, Tick | Speech | Window { .. } | Trace(_))
     }
 
     pub fn to_json(&self) -> String {

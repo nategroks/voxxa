@@ -162,23 +162,36 @@ fn trace_samples() -> Vec<Line> {
     vec![Line::new(1000, Kind::Trace(Trace::Level(level_sample())))]
 }
 
-/// True when the only string values on the line are `type` and `kind`.
-fn numbers_only(line: &Line) -> bool {
-    let wire: serde_json::Value = serde_json::from_str(&line.to_json()).unwrap();
-    (wire.as_object().unwrap().iter()).all(|(k, v)| !v.is_string() || k == "type" || k == "kind")
+/// Whether a JSON value holds a string anywhere inside it.
+fn has_text(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(_) => true,
+        serde_json::Value::Array(items) => items.iter().any(has_text),
+        serde_json::Value::Object(fields) => fields.values().any(has_text),
+        _ => false,
+    }
+}
+
+/// True when the only string values on the line, at any depth, are the top-level `type` and `kind`.
+fn numbers_only(wire: &serde_json::Value) -> bool {
+    (wire.as_object().unwrap().iter()).all(|(k, v)| k == "type" || k == "kind" || !has_text(v))
 }
 
 #[test]
 fn a_trace_line_carries_numbers_only() {
     for line in trace_samples() {
-        assert!(numbers_only(&line), "{}", line.to_json());
+        let wire = serde_json::from_str(&line.to_json()).unwrap();
+        assert!(numbers_only(&wire), "{}", line.to_json());
         assert!(!line.on_stdout(), "a trace line is session log only");
     }
-    // The walk can fail: a line that carries text is caught by it.
-    assert!(!numbers_only(&Line::new(
-        0,
-        Kind::Hypothesis { text: "x".into() }
-    )));
+    // The walk can fail: text at the top level, or inside an array or an object, is caught.
+    for wire in [
+        json!({"type": "trace", "kind": "level", "x": "a"}),
+        json!({"type": "trace", "kind": "level", "x": [1, "a"]}),
+        json!({"type": "trace", "kind": "level", "x": {"y": "a"}}),
+    ] {
+        assert!(!numbers_only(&wire), "{wire}");
+    }
 }
 
 #[test]
