@@ -36,7 +36,7 @@
 
 - **Founder batch 13 (2026-12-01): FA-81 … FA-98 answered** (`specs/2026-11-24-founder-action-items.md`, top). Direction: one presentation
   suite at a time, FreeShow first (F5 → V3e, mirroring the Presenter service), then ProPresenter, Proclaim, OpenSong; everything builds and
-  tests on this machine; the founder alone decides test and deploy dates. Still open: FA-85's approval date, S5 / S6 / S9, the rc.2 run record.
+  tests on this machine; the founder alone decides test and deploy dates. Still open: FA-85's approval date, S5 / S6 / S9, the rc.2 run record is closed: run 46700649311 proved V0 (`-O2` on both flag lines).
   `w2/housekeeping` carries SEC-01, FA-87 (a) and FA-89's `environment: release` with these records.
 
 ## V3b, code tasks (2026-11-29; `v3b/build` off 808274b, draft PR): what V11, V13s and the founder now have
