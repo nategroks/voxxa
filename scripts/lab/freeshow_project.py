@@ -54,19 +54,27 @@ def show(name, slides, now):
 
 
 def song_slides(text):
+    """Kit format (title line, then labelled parts) or Presenter's lyric export (a label alone on a line, a blank
+    line, then the part). One part = one slide; a label-only block names the block after it."""
     parts = blocks(text)
     if not parts:
         raise SystemExit("song file is empty")
-    title = parts[0][0] if len(parts[0]) == 1 else None
+    title = parts[0][0] if len(parts[0]) == 1 and not LABEL.match(parts[0][0]) else None
     body = parts[1:] if title else parts
-    out = []
+    out, pending = [], None
     for part in body:
         if part[0].lower().startswith("credit:"):
             continue
-        if LABEL.match(part[0]) and len(part) > 1:
+        if len(part) == 1 and LABEL.match(part[0]):
+            pending = part[0]
+            continue
+        if pending:
+            label, lines, pending = pending, part, None
+        elif LABEL.match(part[0]) and len(part) > 1:
             label, lines = part[0], part[1:]
         else:
             label, lines = "Verse", part
+        label = label.title() if label.isupper() else label
         word = re.sub(r"\s*\d+$", "", label).strip().lower()
         out.append(slide(label, lines, KEY.get(word, word.replace(" ", "_"))))
     return title, out
@@ -133,6 +141,11 @@ def self_test():
     layout = sh["layouts"][sh["settings"]["activeLayout"]]["slides"]
     assert len(layout) == 4 and len({c["id"] for c in layout}) == 4, "every slide once"
     assert "Zeloma" not in json.dumps(counts)
+    # Presenter's lyric export: a label alone, a blank line, then the part; no title line.
+    t, s = song_slides("VERSE 1\n\nZeloma tarven\nBrindel varo\n\nCHORUS 1\n\nOllu ollu\n\nOUTRO\n\nPelor ammit\n")
+    assert t is None and [x["group"] for x in s] == ["Verse 1", "Chorus 1", "Outro"], s
+    assert [x["globalGroup"] for x in s] == ["verse", "chorus", "outro"]
+    assert len(s[0]["items"][0]["lines"]) == 2
     print("freeshow_project self-test ok")
 
 
