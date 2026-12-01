@@ -117,7 +117,9 @@ def decision_cases():
                                                  dict(run(W, [[1000, 0, 2], [3000, 0, 5]], [1500, 3400], end=3500), expect=mv([3400, 1, "onset"]))]),
         c("no_onset_on_slide_with_repeated_closing_words", [dict(run([REP, W[1]], [[2000, 0, 9]], [2400], end=2500), expect=mv())]),
         c("onset_move_keeps_word_search_width", [dict(run(W, [[4200, 0, 6]], [4700], end=4800),
-                                                      expect=dict(mv([4700, 1, "onset"]), word_clock_ms=4200, pace_clock_ms=4700))]),
+                                                      expect=dict(mv([4700, 1, "onset"]), word_clock_ms=4200, pace_clock_ms=4700)),
+                                                 dict(run(W, [[1000, 0, 5]], [1500], end=5000),   # no dr move 3.5 s after the onset
+                                                      expect=dict(mv([1500, 1, "onset"]), word_clock_ms=1000, pace_clock_ms=1500))]),
         c("no_dr_through_quiet", [dict(run(W, [[1000, 0, 4]], [], [[1500, 11500]], end=12000), expect=mv())]),
         c("first_slide_onset_needs_cue_and_quiet",
           [dict(run([[]] + W, [], [3000], end=3100, cue=True, quiet_ms=2600), expect=mv([3000, 1, "onset"])),
@@ -158,7 +160,7 @@ def decide(r):
             armed = len(S[cur]) > 0 and pos >= len(S[cur]) - 1 and not repeats(S[cur])
             blank = not S[cur] and r.get("cue") and r.get("quiet_ms", 0) >= 2000
             if (armed or blank) and cur + 1 < len(S) and song[cur + 1] == song[cur]:
-                cur, pos, pclk = cur + 1, 0, t
+                cur, pos, pclk, last = cur + 1, 0, t, t              # dead reckoning restarts at the onset (ADR-030 3)
                 moves.append([t, cur, "onset"])
     out = {"moves": moves}
     out.update({"word_clock_ms": wclk, "pace_clock_ms": pclk} if "word_clock_ms" in r["expect"] else {})
