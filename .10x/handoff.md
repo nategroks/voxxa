@@ -34,6 +34,11 @@
 - **Security scan (2026-12-01): `reviews/2026-12-01-security-scan.md`.** Seven verified findings, none critical or high; SEC-01 (pin every workflow action to a SHA, no cross-workflow build cache in release jobs) goes with FA-88/FA-89; SEC-02 (model hash) before the next rc; the rest ride with V13s and V14. FA-98 open.
 - **Look-back review (2026-11-29): `reviews/2026-11-29-build-process-review.md`.** Until its § 5 edits land, lanes run the lane scan from a script file (typed inline it loses the path and IP checks, § 2 P7) and start review sessions inside the worktree (§ 2 P6); FA-88 … FA-97 are open for the founder (renumbered at merge: V3b took FA-87).
 
+- **Founder batch 13 (2026-12-01): FA-81 … FA-98 answered** (`specs/2026-11-24-founder-action-items.md`, top). Direction: one presentation
+  suite at a time, FreeShow first (F5 → V3e, mirroring the Presenter service), then ProPresenter, Proclaim, OpenSong; everything builds and
+  tests on this machine; the founder alone decides test and deploy dates. Still open: FA-85's approval date, S5 / S6 / S9, the rc.2 run record.
+  `w2/housekeeping` carries SEC-01, FA-87 (a) and FA-89's `environment: release` with these records.
+
 ## V3b, code tasks (2026-11-29; `v3b/build` off 808274b, draft PR): what V11, V13s and the founder now have
 
 - **V11 reads ADR-030 (with its amendment 1 and the V3b addendum) and `reviews/2026-11-29-v3b-port-plan.md`:** the onset module goes in the `onset` row (`aligner/onset/`, cap 750, est. 230), reads `InputChain::degraded()` and calls `note_band_before_onset()`; the detector emits `break(gap_ms)` to the follower; the 13 cases of `scripts/lab/onset_gate_cases.py` become Rust tests with the same names; the Python reference is the oracle.

@@ -28,6 +28,35 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Answers recorded (founder, 2026-12-01, batch 13: FA-81 … FA-98)
+
+Answered as a numbered list, 1 = FA-81 … 18 = FA-98 (the orchestrator's reading; the founder corrects any row that reads
+wrong). The three sentence rows the founder did not approve stay open with their proposals; everything else closes.
+
+| Item | Answer | Effect on the plan |
+|---|---|---|
+| FA-81 | **(B)**, the ring teal `#09c2c7`. | ADR-037's accent is fixed; V19b slice 1 ships it. |
+| FA-82 | **(a)** dark only; a light theme is skipped for now. | No theme slice. |
+| FA-83 | **S1, S2, S3, S4, S7, S8 approved as proposed. S5, S6, S9 not approved** (no replacement words given). | V19b uses the six rows; S5, S6 and S9 keep their shipped sentences until the founder writes the cells (`reviews/2026-11-30-v19a-interface-audit.md` § 7). |
+| FA-84 | **(a)**: V19b slice 1 before V14, slices 2–5 after. | V14 builds the Run card once, on the final tokens. |
+| FA-85 | **Asked where the spec is**: `specs/2026-11-30-interface-overhaul.md` (approval line § 11) and `adrs/037-interface-tokens-v2-constant-motion-tier.md`. Open until the founder writes the date. | V19b waits on that one line. |
+| FA-86 | **(a)**: no change now; each later step proves its voxxad share at its Phase 2 check. | ADR-028 unchanged. |
+| FA-87 | **(a)**, "stay as suckless as you can": one `voxxad --input <json>` flag, nothing else. | Built on `w2/housekeeping` (`cli.rs`, `main.rs`, one test); the voxxad row goes to about 587 / 600. |
+| FA-88 | **(b)**: the six CI jobs required, the admin bypass removed, a pull-request rule with 0 approvals. | Founder, settings only; the commands are in the 2026-12-01 reply. |
+| FA-89 | **(b)**: a `release` environment limited to tags `v*`; secrets only there; the key pair confirmed or regenerated before any publish. | `environment: release` on the three build jobs (`w2/housekeeping`); the founder creates the environment. |
+| FA-90 | **(a)**: `v0.1.0-rc.2` on a green `main`. | Tagged 2026-12-01 on 787f022; the run ID and its two `-O2` lines are still to be recorded. FA-08 is answered as the look-back proposed: the booth gets only full releases; shadow Sundays use a locally built `voxxad` at a recorded commit. |
+| FA-91 | **(b)**: no release, install or build on the booth Saturday 18:00 → Sunday 14:00 and Dec 18 – Jan 3; merges allowed. | One rule, in `CLAUDE.md` and `process.md` in the same words (FA-97's records step); FA-28 closes. |
+| FA-92 | **This machine**; no second machine. The founder decides when to test and deploy; lanes do not plan around the calendar and spend no more tokens on it. | "Where lanes build" closes; FA-91 is the founder's to apply. |
+| FA-93 | **(b)**, with the founder's order for presentation apps: **one suite at a time, FreeShow first, then ProPresenter, then Proclaim, then OpenSong and others.** | Look-back § 3 applies (V11 and V15 split, V3d's remainder into V11; V3f, V12, V18 slice 2, V19b slices 2–5 and Q11–Q13 deferred; V1 and V9 scheduled). The FreeShow track leads. |
+| FA-94 | **After FreeShow**: finish F5 and V3e first, with the orchestrator's help to mirror the Presenter configuration and rebuild the service in FreeShow; then the FA-93 order. | Consent for service audio is asked after the FreeShow setup; V6's corpus date moves with it. |
+| FA-95 | **(b)**: delete the Python prototype; cut Hymnary, the EasyWorship importer and mDNS; the PDF importer behind an off-by-default feature; Flatpak files by the lane's choice. | V1 runs; the cut-list ADR (ADR-012) is written at that step; FA-09 closes. |
+| FA-96 | **(b)**: a row map in every prompt, the 95 % sentence replaced by the Phase 2 share check, one product-wide ceiling (16,483). | ADR-028 amendment at the next records step. |
+| FA-97 | **(b)**, "stay suckless": bounded state files and the archive rule, church-local dates, FA numbers at merge, FA-02 (a): the orchestrator files the drafted V-step tickets. | The smallest edits that meet it; no new files beyond the archive. FA-02 closes. |
+| FA-98 | **Yes** to the recommended order: SEC-01 now (with FA-88 and FA-89), SEC-02 before the next rc, SEC-03 and SEC-04 with V13s, SEC-05 with V14, SEC-06 with V14's first-run work. | SEC-01 is on `w2/housekeeping`. |
+
+**Open after this batch:** FA-85 (the approval date), FA-83 rows S5, S6 and S9 (the founder's words), the rc.2 run record
+(FA-90), the V10 walkthrough questions (FA-17, FA-21, FA-58, FA-60, FA-61, FA-62, FA-07 b). FA-76 stays parked.
+
 ## Answers recorded (founder, 2026-11-30, batch 10: V13A-01)
 
 | Item | Answer | Effect on the plan |

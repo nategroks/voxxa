@@ -1815,6 +1815,35 @@ fn voxxad_biases_whisper_only_with_the_bias_flag() {
     assert!(cli::recognizer(&biased, Silent).bias_enabled);
 }
 
+/// FA-87: `--input <json>` reaches the input chain: two seconds of silence give
+/// level lines with the flag and none without it; a bad value is refused.
+#[test]
+fn input_flag_reaches_the_chain() {
+    let parse = |flags: &[&str]| cli::parse_args(flags.iter().map(|f| f.to_string()));
+    assert!(parse(&["--shadow"]).unwrap().input.is_none());
+    assert!(parse(&["--input", "{gain_db"]).is_err());
+    let levels = |flags: &[&str]| {
+        let (tx, rx) = mpsc::channel();
+        for _ in 0..20 {
+            tx.send(vec![0.0f32; 1600]).unwrap();
+        }
+        drop(tx);
+        let base = Instant::now();
+        let clock = |samples: u64| base + Duration::from_millis(samples / 16);
+        let conductor = Mutex::new(Some(Conductor::new(songs(), SmartConfig::default())));
+        let vad = Mutex::new(VadEngine::new());
+        let mut count = 0;
+        let sink = |_: Instant, e: Event| count += usize::from(matches!(e, Event::Trace(_)));
+        let input = parse(flags).unwrap().input;
+        let silent = &mut Rolling::new(Silent);
+        let run = AtomicBool::new(true);
+        listen::run(rx, &run, &vad, input, &conductor, silent, clock, sink);
+        count
+    };
+    assert_eq!(levels(&["--input", r#"{"gain_db":6}"#]), 2);
+    assert_eq!(levels(&["--shadow"]), 0);
+}
+
 /// V3 / ADR-021 § 2: every decoder flag parses, no flag keeps what Whisper
 /// ran before V3, and a bad value is refused (named, never a panic).
 #[test]

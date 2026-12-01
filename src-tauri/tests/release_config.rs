@@ -302,8 +302,8 @@ fn windows_installers_build_whisper_cpp_with_o2() {
         );
     }
     assert!(
-        windows.contains("\n          key: release-portable-ggml-o2\n"),
-        "the Windows cache key went back to one that may hold an unoptimised build"
+        !windows.contains("rust-cache"),
+        "the Windows job restores a cache that may hold an unoptimised build (SEC-01)"
     );
     let built = step(&build, "Build the installers (NSIS per-user and MSI)");
     assert!(
@@ -368,8 +368,12 @@ fn the_msvc_release_flags_are_set_nowhere_else() {
 fn release_actions_are_pinned_to_full_commit_shas() {
     // These jobs hold the updater key, the signing secrets and a
     // contents:write token: a moved tag must not change what runs (Q2-28,
-    // ADR-020 § 6). Every `uses:` is `owner/repo@<40 hex> # <version>`.
-    for name in ["build.yml", "winget.yml"] {
+    // ADR-020 § 6). Every `uses:` in every workflow file (SEC-01) is
+    // `owner/repo@<40 hex> # <version>`.
+    let dir = format!("{}/../.github/workflows", env!("CARGO_MANIFEST_DIR"));
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        let name = name.as_str();
         let text = workflow(name);
         let uses: Vec<&str> = (text.lines())
             .map(|l| l.trim_start().trim_start_matches("- "))
