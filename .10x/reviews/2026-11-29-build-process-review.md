@@ -307,8 +307,10 @@ Hymnary 403 is Q2's measurement).
 
 ## 6. Security scan reference
 
-Scan pending, report path to follow in the next records commit. The Claude Security full scan is run by the orchestrator
-from the main session and was still running when this review merged. Its findings are not folded in here. Security-relevant items this review found by other
+The Claude Security full scan of main 808274b finished on 2026-12-01 (21,351 s, verified, 78 of 78 researchers, 7 findings:
+0 critical, 0 high, 2 medium, 5 low). Its record is `reviews/2026-12-01-security-scan.md` (findings, proposed tickets
+SEC-01…SEC-06, FA-98); the report products stay local on the booth PC. F1 (floating actions in ci.yml poisoning the
+release build cache) belongs with FA-88 and FA-89 of § 7. Security-relevant items this review found by other
 means: R1, R2, R3, R8 (§ 1); P7 (§ 2); § 4 #1, #3, #4.
 
 ---
