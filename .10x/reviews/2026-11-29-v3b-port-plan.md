@@ -12,7 +12,7 @@ from those; [est.] = an estimate.
 | `InputChain::note_band_before_onset()` | same | the detector calls it when it sees an onset candidate with no breath gap before it (§ 3); the flag then holds until the next level line, at most 1 s |
 | `Trace::Level(Level)` (`kind: level`), once per second of audio; `Event::Trace` | `src-tauri/src/listen.rs` | V11 adds `Trace::Follow` beside it (one variant per kind; ADR-003 amendment 1) |
 | `Biquad` (RBJ section, `Biquad::new(highpass, hz, q)`, `run`) | `src-tauri/src/input/mod.rs` | the detector's 300–4,000 Hz band-pass is two of these (a 300 Hz high-pass, a 4,000 Hz low-pass), exactly as the energy gate in `vad/mod.rs` builds it: 0 new lines for the filter |
-| The reference detector and decision rules in Python, with 13 cases | `scripts/lab/onset_gate_cases.py` (`detect`, `decide`; 217 lines; `--self-test` in CI) | the oracle V11's Rust tests are written against |
+| The reference detector and decision rules in Python, with 13 cases | `scripts/lab/onset_gate_cases.py` (`detect`, `decide`; 220 lines after the review, which made an onset restart dead reckoning, ADR-030 failure mode 3; `--self-test` in CI) | the oracle V11's Rust tests are written against |
 | The energy gate OR'd with Silero | `src-tauri/src/vad/mod.rs` (`set_band_gate`, `band_open`) | nothing: the onset detector does its own 10 ms band frames; the gate only decides what Whisper is fed |
 
 `listen::run` takes `input: Option<InputConfig>` (default `None` at both callers). V11 reads the chain's flag in the loop and passes
@@ -83,8 +83,8 @@ and `at_most_3_steps_never_left` pins the model). The trigger never moves a slid
 |---|---|---|---|
 | onset (`aligner/onset/`) | 0 / 750 | about 230 [est.] | estimate 250: passing it fires the review trigger |
 | conductor (`aligner/`, without evidence and onset) | 1,169 / 1,200 (31 left) | `pub mod onset;` 1 + follower routing ≤ 20 | as ADR-028 amendment 1 § 5 |
-| wiring | 1,347 / 1,438 (91 left; V3b took 13 of its 15) | ≤ 20 (Tier A/B dispatch and the follower hand-off) | the chain flag read costs one value, inside it |
-| input chain | 158 / 600 (estimate 200) | 0 | V11 adds nothing to `input/` |
+| wiring | 1,348 / 1,438 (90 left; V3b took 14 of its 15 with its review) | ≤ 20 (Tier A/B dispatch and the follower hand-off) | the chain flag read costs one value, inside it |
+| input chain | 161 / 600 (estimate 200) | 0 | V11 adds nothing to `input/` |
 
 ## 7. What V11 must not do
 
