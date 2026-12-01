@@ -92,8 +92,8 @@ pub fn run(
     let (mut spoke_at, mut caught_up) = (None, Duration::ZERO);
     // Windows overlap: the conductor hears only what each hop adds.
     let mut stitcher = Stitcher::default();
-    // The input chain (gain, 100 Hz high-pass, level lines) only when configured.
-    let mut chain = input.map(|c| crate::input::InputChain::new(c, &mut vad.blocking_lock()));
+    // The input chain (gain, 100 Hz high-pass, level lines) and the VAD's band gate, only when configured.
+    let mut chain = crate::input::InputChain::start(input, &mut vad.blocking_lock());
     let (mut peak_window, mut sumsq_window, mut samples_window) = (0.0f32, 0.0f64, 0usize);
     // Apply one input under the conductor lock; `extra` reads more state
     // under the same lock (the detection rows).
@@ -144,9 +144,7 @@ pub fn run(
             }
         };
         received += samples.len() as u64;
-        if let Some(level) = chain.as_mut().and_then(|c| c.process(&mut samples)) {
-            sink(clock(received), Event::Trace(Trace::Level(level)));
-        }
+        let level = chain.as_mut().and_then(|c| c.process(&mut samples));
         // Mic level: peak + sum-of-squares across the emission window, so
         // operators can verify mic signal at a glance.
         for &s in &samples {
@@ -172,6 +170,10 @@ pub fn run(
             spoke_at = Some(received);
             sink(now, Event::Input(Input::Speech));
             apply(Input::Speech, now, &mut |_| {});
+        }
+        // Stamped at the second's end, so after this chunk's speech: the log's `t` never goes back.
+        if let Some(level) = level {
+            sink(clock(received), Event::Trace(Trace::Level(level)));
         }
         // Decode only after speech in the last hop, and skip hops (never
         // catch up) while more than a hop behind.

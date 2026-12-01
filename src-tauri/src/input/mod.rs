@@ -103,9 +103,14 @@ pub struct InputChain {
 }
 
 impl InputChain {
-    /// Also sets the energy gate on `vad`, so one config governs both.
-    pub fn new(config: InputConfig, vad: &mut VadEngine) -> InputChain {
-        vad.set_band_gate(config.band_gate_db);
+    /// What `listen::run` calls at the start of a session: sets the VAD's band gate from `input`, so one config
+    /// governs both, and `None` clears a gate an earlier session left on a shared engine (the GUI keeps one).
+    pub fn start(input: Option<InputConfig>, vad: &mut VadEngine) -> Option<InputChain> {
+        vad.set_band_gate(input.as_ref().and_then(|c| c.band_gate_db));
+        input.map(InputChain::new)
+    }
+
+    pub fn new(config: InputConfig) -> InputChain {
         let q = [0.5412, 1.3066];
         InputChain {
             gain: 10f32.powf(config.gain_db.clamp(-60.0, 60.0) / 20.0),
@@ -145,11 +150,12 @@ impl InputChain {
         level
     }
 
-    /// The floor follows quiet down at once and rises at most 2 dB/s (0.2 dB per block); digital silence is no floor.
+    /// The floor follows quiet down at once and rises at most 2 dB/s (0.2 dB per block); digital silence is no
+    /// floor, at the start or later (a mute or a dropout leaves the floor where it was).
     fn floor_after(&self, block_db: f32) -> Option<f32> {
         match (self.floor, block_db > -90.0) {
-            (Some(f), _) => Some(block_db.min(f + 0.2)),
-            (None, real) => real.then_some(block_db),
+            (Some(f), true) => Some(block_db.min(f + 0.2)),
+            (floor, real) => floor.or(real.then_some(block_db)),
         }
     }
 

@@ -53,7 +53,7 @@ fn rms_db(x: &[f32]) -> f64 {
 
 /// The conditioned audio and every level line, with the audio in 100 ms chunks as `voxxad` sends it.
 fn through(config: InputConfig, audio: &[f32]) -> (Vec<f32>, Vec<Level>) {
-    let mut chain = InputChain::new(config, &mut VadEngine::new());
+    let mut chain = InputChain::new(config);
     let (mut out, mut levels) = (audio.to_vec(), Vec::new());
     for chunk in out.chunks_mut(1600) {
         levels.extend(chain.process(chunk));
@@ -144,6 +144,13 @@ fn degraded_flag_from_hum_share_and_floor() {
     // Hiss above the limit with no hum: the floor flags it (reason 1).
     let loud = second(hiss(-45.0, 2.0));
     assert!(loud.degraded && loud.why == 1, "{loud:?}");
+    // A mute (digital silence) half a second long leaves the floor where it was: the seconds after it stay reason 1.
+    let muted = [hiss(-45.0, 2.0), vec![0.0; 8000], hiss(-45.0, 1.5)].concat();
+    let muted = through(InputConfig::default(), &muted).1;
+    assert!(
+        muted[2..].iter().all(|l| l.degraded && l.why == 1),
+        "{muted:?}"
+    );
     // The limits are the booth's numbers.
     assert_eq!(
         (InputConfig::FLOOR_LIMIT_DB, InputConfig::HUM_LIMIT),
@@ -158,7 +165,7 @@ fn degraded_flag_from_hum_share_and_floor() {
 #[test]
 fn onset_disarmed_while_degraded() {
     let armed = |chain: &InputChain, words_armed: bool| words_armed && !chain.degraded();
-    let mut chain = InputChain::new(InputConfig::default(), &mut VadEngine::new());
+    let mut chain = InputChain::new(InputConfig::default());
     let seconds = |chain: &mut InputChain, audio: Vec<f32>| {
         let flags: Vec<bool> = (audio.chunks(16000))
             .map(|s| chain.process(&mut s.to_vec()).map(|l| l.degraded).unwrap())
@@ -226,6 +233,23 @@ fn energy_gate_off_by_default() {
         None,
         "the chain's own config has no gate either"
     );
+    // A session with no config clears a gate an earlier session left on a shared engine (the GUI keeps one).
+    let shared = Mutex::new(VadEngine::new());
+    shared.blocking_lock().set_band_gate(Some(-45.0));
+    let (_, rx) = mpsc::channel();
+    let (run, conductor) = (AtomicBool::new(true), Mutex::new(None));
+    let hears = &mut Rolling::new(Hears);
+    listen::run(
+        rx,
+        &run,
+        &shared,
+        None,
+        &conductor,
+        hears,
+        |_| Instant::now(),
+        |_, _| {},
+    );
+    assert!(!speaking(&mut shared.into_inner(), &tone), "a stale gate");
 }
 
 /// Answers every hop with no words.
@@ -337,6 +361,12 @@ fn level_line_is_numbers_only() {
     };
     let (log, on_stdout) = session(&bursts(), Some(gain));
     assert!(!on_stdout, "a trace line reached stdout");
+    // The gate hears the bursts, so speech lines sit next to the level lines, and `t` never goes back.
+    assert!(log.contains(r#""type":"speech""#));
+    let t: Vec<u64> = (log.lines())
+        .map(|l| serde_json::from_str::<Line>(l).unwrap().t)
+        .collect();
+    assert!(t.windows(2).all(|w| w[0] <= w[1]), "t went back: {t:?}");
     let traces: Vec<Line> = (log.lines())
         .map(|l| serde_json::from_str::<Line>(l).unwrap())
         .filter(|l| matches!(l.kind, Kind::Trace(_)))
