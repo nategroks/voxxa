@@ -39,6 +39,8 @@
   tests on this machine; the founder alone decides test and deploy dates. Still open: FA-85's approval date, S5 / S6 / S9, the rc.2 run record is closed: run 46700649311 proved V0 (`-O2` on both flag lines).
   `w2/housekeeping` carries SEC-01, FA-87 (a) and FA-89's `environment: release` with these records.
 
+- **FreeShow project builder (2026-12-01, founder direction: mirror the Presenter service in FreeShow before anything else):** `scripts/lab/freeshow_project.py` (stdlib, `--self-test`) turns a plain-text order file (header / media / blank / song / text lines) plus the private `songs*.txt` into one FreeShow `.project` (sections, media items, one show per song with a unique layout per FA-56, notes as slides). The founder runs it; the order file and the output stay in the private church folder; the script prints counts only. V17 moves it into the kit.
+
 ## V3b, code tasks (2026-11-29; `v3b/build` off 808274b, draft PR): what V11, V13s and the founder now have
 
 - **V11 reads ADR-030 (with its amendment 1 and the V3b addendum) and `reviews/2026-11-29-v3b-port-plan.md`:** the onset module goes in the `onset` row (`aligner/onset/`, cap 750, est. 230), reads `InputChain::degraded()` and calls `note_band_before_onset()`; the detector emits `break(gap_ms)` to the follower; the 13 cases of `scripts/lab/onset_gate_cases.py` become Rust tests with the same names; the Python reference is the oracle.
