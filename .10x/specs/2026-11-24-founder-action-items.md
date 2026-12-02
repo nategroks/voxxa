@@ -28,6 +28,16 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Founder decisions recorded (2026-12-01 evening, batch 14: FA-99 … FA-101), from the booth session
+
+Record: `reviews/2026-12-01-booth-freeshow-session.md`. Given at the booth, in the interactive session FA-93 asked for.
+
+| Item | Decision | Effect on the plan |
+|---|---|---|
+| FA-99 | All three screens are live in FreeShow now: the Crestron (room) and the BMD HDMI (switcher) outputs are assigned, on and position-locked; nothing waits for a switch day. Supersedes ADR-035 stage 1's "no output assigned" and the displays guide's lines that say so. | V3e's probe step and FS8/FS11 keep the booth monitor rule for voxxa's own windows only; the FreeShow outputs stay where they are. |
+| FA-100 | The lower-third look: Helvetica Neue bold, ALL CAPS, 64 px, bottom band 1800 × 260 at (60, 790), at most 3 lines (`lines: 3`), 500 ms fade kept (FA-57). Graphics selected in FreeShow must reach the switcher input too (background layer on). | Kit V17 ships this style and template; `freeshow_project.py` keeps `--max-lines 3`. |
+| FA-101 | The Constellation keys the lyrics itself: DSK 1, fill and key input 4 (luma), pre-multiplied off, clip 25, gain 40, no mask, on air through the service; set by the DA on the founder's word. The second box's keyer leaves the lyric path. | FS13 closes as "one picture, luma on DSK 1"; FA-75's "lower third matches" is checked on the multiview, not the booth monitor. |
+
 ## Answers recorded (founder, 2026-12-01, batch 13: FA-81 … FA-98)
 
 Answered as a numbered list, 1 = FA-81 … 18 = FA-98 (the orchestrator's reading; the founder corrects any row that reads
