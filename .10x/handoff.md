@@ -47,7 +47,7 @@
   token); V14 task 1f's strip goes on `--stage-bg` / `--stage-text` with instant state changes. The constant tier has no motion and the one
   reduced-motion rule exists: add no transition to Simple mode, the Run card or the stage. Red is reserved: the unit test pins the rules that may
   paint `--danger`, so a new red rule must be added to that list on purpose. Rows: GUI 2,809 / 3,000 (191 left; V14's +15 and the slices' net ≤ 0
-  fit), Simple 450 / 600. Records: `reviews/2026-12-02-v19b-slice1.md` (§ 9 the four drafted tickets), the closing table in
+  fit), Simple 450 / 600. Records: `reviews/2026-12-02-v19b-slice1.md` (§ 9 the drafted tickets, V19B1-01 … 05 from the lane and 06 … 09 from the review), the closing table in
   `reviews/2026-11-30-v19a-tickets.md`. Slices 2–5 run after V14 (FA-84); slice 5 only if V14 has not taken the strip.
 
 - **FreeShow project builder (2026-12-01, founder direction: mirror the Presenter service in FreeShow before anything else):** `scripts/lab/freeshow_project.py` (stdlib, `--self-test`) turns a plain-text order file (header / media / blank / song / text lines) plus the private `songs\*.txt` into one FreeShow `.project` (sections, media items, one show per song with a unique layout per FA-56, notes as slides). The founder runs it; the order file and the output stay in the private church folder; the script prints counts only. V17 moves it into the kit.
