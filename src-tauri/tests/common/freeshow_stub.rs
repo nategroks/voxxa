@@ -11,6 +11,9 @@
 //! - a missing or wrong bearer gets a 401 JSON when a password is set
 //!   (`electron/utils/api.ts:135-136`); with no password everything passes (`:38`);
 //! - a locked output makes a select a silent no-op (`apiHelper.ts:243`);
+//! - `clear_slide` empties the slide layer, locked or not (`output/clear.ts:122`);
+//!   `restore_output` restores a Clear All only (`clear.ts:24`, `:59-60`), so
+//!   after a `clear_slide` it is a no-op 204;
 //! - a reply delay after N moves, for the verify timeout.
 //!
 //! Reply bodies: `tests/fixtures/freeshow/*.json`.
@@ -266,6 +269,10 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
                 st.out = Some((show.to_string(), layout, index));
                 st.moves += 1;
             }
+            (204, None, Duration::ZERO)
+        }
+        "clear_slide" => {
+            st.out = None;
             (204, None, Duration::ZERO)
         }
         "next_slide" | "previous_slide" if !st.locked => {

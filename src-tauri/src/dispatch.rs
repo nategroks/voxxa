@@ -91,6 +91,16 @@ pub fn refuse_if_focused(
     Ok(())
 }
 
+/// A move whose one read-back disagreed or never came holds every automatic
+/// move (ADR-032 Decision 7, through ADR-025 § 2's one setter).
+fn hold_unverified(sent: &mut Sent, r: Result<(), CtlError>) -> Result<(), CtlError> {
+    r.inspect_err(|e| {
+        if matches!(e, CtlError::Unverified(_)) {
+            sent.mark_position_uncertain()
+        }
+    })
+}
+
 /// Blank or unblank. A toggle driver is only pressed when the wanted state
 /// differs from what Voxxa last sent; other drivers are idempotent.
 async fn set_blank(
@@ -106,7 +116,7 @@ async fn set_blank(
     if want {
         p.blank().await?;
     } else {
-        p.unblank().await?;
+        hold_unverified(sent, p.unblank().await)?;
     }
     sent.blank = want;
     Ok(())
@@ -242,11 +252,7 @@ pub async fn drive(
         if new_song || sent.global != Some(target) {
             // Fire, then verify once (ADR-032 Decision 7): a read-back that
             // disagrees or never comes holds every automatic move (ADR-025 § 2).
-            p.goto_slide(slide).await.inspect_err(|e| {
-                if matches!(e, CtlError::Unverified(_)) {
-                    sent.mark_position_uncertain()
-                }
-            })?;
+            hold_unverified(sent, p.goto_slide(slide).await)?;
         }
     } else if let Some(cur) = step_from(p, sent, (song, slide, target, title))? {
         // Keystroke-style drivers step through the setlist with next/prev.

@@ -20,7 +20,10 @@
 //!   (`:135-136`). The password goes only in `Authorization: Bearer`, and an
 //!   API that answers without one is refused (Decision 9, FA-55 (a));
 //! - `name_select_show` only opens a show in the editor (`apiHelper.ts:45-57`),
-//!   so a song is put on the output by id (`select_presentation`).
+//!   so a song is put on the output by id (`select_presentation`);
+//! - `clear_slide` empties the output's slide layer (`output/clear.ts:122`)
+//!   and `restore_output` restores a Clear All only (`clear.ts:24`, `:59-60`),
+//!   so `unblank` puts the slide `blank` hid back by the one jump, verified.
 
 use async_trait::async_trait;
 use reqwest::Client;
@@ -49,8 +52,10 @@ pub const OTHER_SONG: &str = "FreeShow shows another song: click that song in vo
 /// FA-102: the refusal when the show on the output has fewer slides than the
 /// target; the numbers are in the log line.
 pub const SHORT_SHOW: &str = "FreeShow's show has no such slide.";
+/// The output has no slide, and the driver knows none to put there.
+const NO_SLIDE: &str = "FreeShow has no slide on its output";
 /// The only actions this driver sends (Decisions 4, 5 and 10; ADR-025 § 7).
-const SENT: [&str; 8] = [
+const SENT: [&str; 7] = [
     "get_output",
     "get_shows",
     "get_show_layout",
@@ -58,7 +63,6 @@ const SENT: [&str; 8] = [
     "next_slide",
     "previous_slide",
     "clear_slide",
-    "restore_output",
 ];
 /// Never called (Decision 10; the kit binding's `refused` list): getters that
 /// return slide words or a group label, and the free-text write actions.
@@ -87,6 +91,10 @@ pub struct FreeShowDriver {
     shows: Vec<(String, String)>,
     /// The show id `select_presentation` last put on the output.
     selected: Mutex<Option<String>>,
+    /// The slide voxxa last confirmed on the output, or saw there before
+    /// `blank` cleared it: `unblank` puts it back, and a jump while the
+    /// output is cleared lands in its show.
+    shown: Mutex<Option<Output>>,
     /// (show id, slides in its active layout), from `get_show_layout` (FA-102).
     layout: Mutex<Option<(String, usize)>>,
 }
@@ -102,6 +110,7 @@ impl FreeShowDriver {
             token: None,
             shows: Vec::new(),
             selected: Mutex::new(None),
+            shown: Mutex::new(None),
             layout: Mutex::new(None),
         }
     }
@@ -158,19 +167,33 @@ impl FreeShowDriver {
 
     /// `get_output` as (show id, layout id, index) and nothing else: the rest
     /// of the reply (a scripture slide's text items, a media path) is dropped
-    /// here, before anything is logged or stored (Decision 6).
-    async fn read_output(&self) -> Result<Output, CtlError> {
+    /// here, before anything is logged or stored (Decision 6). `None` while
+    /// the slide layer is cleared (`output/clear.ts:122`).
+    async fn read_output(&self) -> Result<Option<Output>, CtlError> {
         let reply = self.send_action("get_output", json!({})).await?;
         let slide = &reply["data"]["slide"];
-        match (
-            slide["id"].as_str(),
-            slide["layout"].as_str(),
-            slide["index"].as_u64(),
-        ) {
-            (Some(id), Some(layout), Some(index)) => Ok((id.into(), layout.into(), index as u32)),
-            _ => Err(CtlError::Other(
-                "FreeShow has no slide on its output".into(),
-            )),
+        Ok(
+            match (
+                slide["id"].as_str(),
+                slide["layout"].as_str(),
+                slide["index"].as_u64(),
+            ) {
+                (Some(id), Some(layout), Some(index)) => {
+                    Some((id.into(), layout.into(), index as u32))
+                }
+                _ => None,
+            },
+        )
+    }
+
+    /// The slide on the output, or, while `blank` has it cleared, the one it
+    /// hid (a jump then lands in that show).
+    async fn on_output(&self) -> Result<Output, CtlError> {
+        match self.read_output().await? {
+            Some(out) => Ok(out),
+            None => {
+                (self.shown.lock().unwrap().clone()).ok_or_else(|| CtlError::Other(NO_SLIDE.into()))
+            }
         }
     }
 
@@ -196,27 +219,41 @@ impl FreeShowDriver {
     /// Decision 7: one re-read, compared with the target; a mismatch or no
     /// reply is `Unverified`, never retried (ADR-025 § 6). One log line,
     /// numbers only: `result` 0 verified, 1 mismatch, 2 no reply; `show_ix`
-    /// and `layout_ix` 0 as sent, 1 other, -1 no reply; `index` as read back.
+    /// and `layout_ix` 0 as sent, 1 other, -1 no reply or no slide; `index`
+    /// as read back.
     async fn verify(&self, target: &Output, t_sent: u64) -> Result<(), CtlError> {
         let read = self.read_output().await;
         let t_ack = crate::commands::now_ms();
         let (result, show_ix, layout_ix, index) = match &read {
-            Ok(out) if out == target => (0, 0, 0, i64::from(out.2)),
-            Ok((show, layout, index)) => (
+            Ok(Some(out)) if out == target => (0, 0, 0, i64::from(out.2)),
+            Ok(Some((show, layout, index))) => (
                 1,
                 i64::from(*show != target.0),
                 i64::from(*layout != target.1),
                 i64::from(*index),
             ),
+            Ok(None) => (1, -1, -1, -1),
             Err(_) => (2, -1, -1, -1),
         };
         let line = json!({ "kind": "verify", "t_sent": t_sent, "t_ack": t_ack, "result": result,
             "show_ix": show_ix, "layout_ix": layout_ix, "index": index });
         log::info!("[FREESHOW] trace {line}");
         match result {
-            0 => Ok(()),
+            0 => {
+                *self.shown.lock().unwrap() = Some(target.clone());
+                Ok(())
+            }
             _ => Err(CtlError::Unverified(DIFFERENT_SLIDE)),
         }
+    }
+
+    /// Decisions 2, 3 and 7: `index_select_slide` naming the show and layout,
+    /// `index + 1` on the wire, then one read-back.
+    async fn jump(&self, target: &Output) -> Result<(), CtlError> {
+        let t_sent = crate::commands::now_ms();
+        let fields = json!({ "showId": target.0, "layoutId": target.1, "index": target.2 + 1 });
+        self.send_action("index_select_slide", fields).await?;
+        self.verify(target, t_sent).await
     }
 }
 
@@ -281,6 +318,7 @@ impl PresentationController for FreeShowDriver {
         self.base_url = Some(base);
         *self.selected.lock().unwrap() = None;
         *self.layout.lock().unwrap() = None;
+        *self.shown.lock().unwrap() = None;
         Ok(())
     }
 
@@ -307,26 +345,39 @@ impl PresentationController for FreeShowDriver {
     async fn blank(&self) -> Result<(), CtlError> {
         // `clear_slide` only blanks the slide layer; `clear_all` would also wipe
         // background/audio. Slide-layer-only matches the operator's expectation.
+        // What it hides is kept for `unblank`.
+        if let Ok(Some(out)) = self.read_output().await {
+            *self.shown.lock().unwrap() = Some(out);
+        }
         self.send_action("clear_slide", json!({})).await?;
         log::info!("[FREESHOW] blank");
         Ok(())
     }
 
+    /// The slide `blank` hid goes back by the one jump, verified: FreeShow's
+    /// `restore_output` restores a Clear All only (`clear.ts:24`, `:59-60`)
+    /// and would put a stale output back. A slide already on the output
+    /// (the operator's) stays.
     async fn unblank(&self) -> Result<(), CtlError> {
-        self.send_action("restore_output", json!({})).await?;
+        if self.read_output().await?.is_some() {
+            return Ok(());
+        }
+        let hidden = self.shown.lock().unwrap().clone();
+        self.jump(&hidden.ok_or_else(|| CtlError::Other(NO_SLIDE.into()))?)
+            .await?;
         log::info!("[FREESHOW] unblank");
         Ok(())
     }
 
-    /// Decisions 2, 3 and 7: `index_select_slide` naming the show and layout
-    /// on the output now, `index + 1` on the wire, then one read-back. The
-    /// output is read before the jump (V3e review, ticket 2): after the
-    /// operator changed the show, the jump asks instead of pulling it back.
+    /// Decisions 2, 3 and 7 (`jump`) in the show and layout on the output
+    /// now, or the ones `blank` hid. The output is read before the jump (V3e
+    /// review, ticket 2): after the operator changed the show, the jump asks
+    /// instead of pulling it back.
     /// FA-102: a target past the show's last slide is refused before any
     /// request, with the numbers, and `dispatch` holds (`Unverified`). Nothing
     /// here moves on its own: no timer, no auto-advance, only `dispatch`'s call.
     async fn goto_slide(&self, index: u32) -> Result<(), CtlError> {
-        let (show, layout, _) = self.read_output().await?;
+        let (show, layout, _) = self.on_output().await?;
         let other = (self.selected.lock().unwrap().as_ref()).is_some_and(|s| *s != show);
         if other {
             return Err(CtlError::Other(OTHER_SONG.into()));
@@ -339,11 +390,8 @@ impl PresentationController for FreeShowDriver {
             );
             return Err(CtlError::Unverified(SHORT_SHOW));
         }
-        let t_sent = crate::commands::now_ms();
-        let fields = json!({ "showId": show, "layoutId": layout, "index": index + 1 });
-        self.send_action("index_select_slide", fields).await?;
         log::info!("[FREESHOW] goto_slide {index}");
-        self.verify(&(show, layout, index), t_sent).await
+        self.jump(&(show, layout, index)).await
     }
 
     /// Decision 5 on 1.6.7: `name_select_show` never touches the output, so
@@ -362,15 +410,20 @@ impl PresentationController for FreeShowDriver {
         };
         let fields = json!({ "showId": id, "index": 1 });
         self.send_action("index_select_slide", fields).await?;
-        let on = self.read_output().await.is_ok_and(|out| out.0 == *id);
+        let out = self.read_output().await.ok().flatten();
+        let on = out.as_ref().is_some_and(|o| o.0 == *id);
         *self.selected.lock().unwrap() = on.then(|| id.clone());
+        if on {
+            *self.shown.lock().unwrap() = out;
+        }
         log::info!("[FREESHOW] select_presentation {on}");
         Ok(on)
     }
 
     /// Decision 6: ids and the 0-based index only.
     async fn current_state(&self) -> Result<PresenterState, CtlError> {
-        let (id, _, index) = self.read_output().await?;
+        let (id, _, index) =
+            (self.read_output().await?).ok_or_else(|| CtlError::Other(NO_SLIDE.into()))?;
         Ok(PresenterState {
             slide_index: Some(index),
             presentation_id: Some(id),

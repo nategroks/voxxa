@@ -311,9 +311,14 @@ own. How the FreeShow driver works (ADR-032, built in V8b against FreeShow
   If someone puts another show on the output by hand, Voxxa asks ("FreeShow
   shows another song: click that song in voxxa to follow it.") instead of
   pulling the output back.
-- **Voxxa never reads slide words from FreeShow.** It calls `get_output` and
-  `get_shows` only, keeps ids and names, and drops the rest of every reply.
-  The getters that return words or group labels are never called.
+- **Blank and Unblank.** Blank clears FreeShow's slide layer (`clear_slide`).
+  Unblank puts back the slide Voxxa hid, by the same checked jump; FreeShow's
+  own restore action undoes a Clear All only, so Voxxa never sends it. A
+  slide someone put up by hand while blank stays.
+- **Voxxa never reads slide words from FreeShow.** It calls `get_output`,
+  `get_shows` and `get_show_layout` only, keeps ids, names and a slide count,
+  and drops the rest of every reply. The getters that return words or group
+  labels are never called.
 - **The API password is required.** FreeShow's API listens on every network
   interface of the PC, and its password is optional (both from FreeShow's
   own source). So: set an API password in FreeShow (Settings → Connections),

@@ -31,8 +31,9 @@ const NEVER_CALL: [&str; 9] = [
     "emit_action",
     "set_plain_text",
 ];
-/// Everything the driver may send (Decisions 4, 5, 6 and 10; FA-102's layout count).
-const ALLOWED: [&str; 8] = [
+/// Everything the driver may send (Decisions 4, 5, 6 and 10; FA-102's layout
+/// count; `restore_output` is not among them: the review of 2026-12-02).
+const ALLOWED: [&str; 7] = [
     "get_output",
     "get_shows",
     "get_show_layout",
@@ -40,7 +41,6 @@ const ALLOWED: [&str; 8] = [
     "next_slide",
     "previous_slide",
     "clear_slide",
-    "restore_output",
 ];
 
 fn config(stub: &Stub, password: Option<&str>, require_password: Option<bool>) -> PresenterConfig {
@@ -543,4 +543,60 @@ async fn freeshow_select_refuses_a_title_without_a_show() {
     assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
     assert_eq!(stub.selects().len(), 1);
     assert_eq!(stub.selects()[0]["showId"], SHOW_B);
+}
+
+#[tokio::test]
+async fn freeshow_unblank_puts_back_the_slide_blank_hid() {
+    // `clear_slide` empties the output's slide (`output/clear.ts:122`) and
+    // `restore_output` restores a Clear All only (`clear.ts:24`, `:59-60`):
+    // the driver keeps what it hides, a jump while cleared lands in that show,
+    // and the unblank is the one jump back to the hidden slide, verified.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 1, 1).await.unwrap();
+    drive(d.as_ref(), &mut sent, &Action::Blank, false, false, None)
+        .await
+        .unwrap();
+    assert_eq!(stub.out(), None, "the slide layer is cleared");
+    // The conductor's next slide of the same song lands in the song's show.
+    auto(d.as_ref(), &mut sent, 1, 2).await.unwrap();
+    assert_eq!(stub.out(), Some((SHOW_B.into(), LAYOUT_B.into(), 2)));
+    assert!(!sent.blank);
+    assert_eq!(
+        stub.selects().last().unwrap(),
+        &json!({ "action": "index_select_slide", "showId": SHOW_B, "layoutId": LAYOUT_B, "index": 3 })
+    );
+    // The operator's Blank then Unblank: the hidden slide comes back by the
+    // same body; `restore_output` is never sent.
+    drive(d.as_ref(), &mut sent, &Action::Blank, false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(stub.out(), None);
+    drive(d.as_ref(), &mut sent, &Action::Unblank, false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(stub.out(), Some((SHOW_B.into(), LAYOUT_B.into(), 2)));
+    assert!(!stub.actions().iter().any(|a| a == "restore_output"));
+    // A slide the operator put up while cleared stays: the unblank sends nothing.
+    drive(d.as_ref(), &mut sent, &Action::Blank, false, true, None)
+        .await
+        .unwrap();
+    stub.state.lock().unwrap().out = Some((SHOW_A.into(), LAYOUT_A.into(), 3));
+    let before = stub.selects().len();
+    drive(d.as_ref(), &mut sent, &Action::Unblank, false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(stub.selects().len(), before);
+    assert_eq!(stub.out(), Some((SHOW_A.into(), LAYOUT_A.into(), 3)));
+    // An unblank whose read-back disagrees holds like a jump's (Decision 7).
+    drive(d.as_ref(), &mut sent, &Action::Blank, false, true, None)
+        .await
+        .unwrap();
+    stub.state.lock().unwrap().locked = true;
+    let err = drive(d.as_ref(), &mut sent, &Action::Unblank, false, true, None)
+        .await
+        .unwrap_err();
+    assert_eq!(err.to_string(), DIFFERENT_SLIDE);
+    assert!(sent.position_uncertain());
 }
