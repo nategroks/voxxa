@@ -717,8 +717,7 @@ async function toggleListening() {
 function setListeningState(listening) {
   isListening = listening;
   listenBtn.classList.toggle("active", listening);
-  statusBadge.classList.toggle("listening", listening);
-  statusBadge.classList.toggle("ready", !listening);
+  statusBadge.className = `status-badge ${listening ? "listening" : "ready"}`; // a start or a stop also clears a hold
   statusBadge.textContent = listening ? "Listening" : "Ready";
   listenLabel.textContent = listening ? "Stop" : "Start Listening";
   heardText.textContent = listening ? "Waiting for audio..." : "—";
@@ -869,6 +868,7 @@ async function setupListeners() {
         ? "Holding"
         : "Listening";
     statusBadge.textContent = is_blank ? `${label} · BLANK` : label;
+    statusBadge.classList.toggle("hold", isListening && (state === "inter_verse_silence" || state === "blank_hold")); // amber, as on the stage (FA-102)
   });
 
   await listen("download-progress", (event) => {

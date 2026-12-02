@@ -64,6 +64,7 @@ body {
 }
 .status-badge.ready { background: var(--ok); color: var(--on-status); border-color: var(--ok); }
 .status-badge.listening { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.status-badge.hold { background: var(--warn); color: var(--on-status); border-color: var(--warn); }
 
 /* Tabs */
 .tabs {

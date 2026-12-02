@@ -747,6 +747,14 @@ try {
   // The badge carries the machine state's word while listening ("Singing" here); its look is the accent, never red.
   check("V19b: the listening badge is the accent with dark text", (await ev(`return document.getElementById("status-badge").classList.contains("listening")`)) && (await style("#status-badge", "backgroundColor")) === ACCENT && (await style("#status-badge", "color")) === ON_ACCENT, `${await style("#status-badge", "backgroundColor")} ${await style("#status-badge", "color")} ${await ev(`return document.getElementById("status-badge").className`)}`);
   check("V19b: the Listen button while listening is the accent, still", (await style("#listen-btn", "backgroundColor")) === ACCENT && (await style("#listen-btn", "color")) === ON_ACCENT && (await style("#listen-btn", "animationName")) === "none");
+  // FA-102: a hold reads amber in Advanced as on the stage (the badge and the stage chip carry the same words); dark text (--on-status).
+  for (const [state, blank] of [["inter_verse_silence", false], ["blank_hold", true]]) {
+    await ev(`__mock.machine(${JSON.stringify(state)}, ${blank}); return true`);
+    const b = { fill: await style("#status-badge", "backgroundColor"), ink: await style("#status-badge", "color"), word: await ev(`return document.getElementById("status-badge").textContent`) };
+    check(`V19b: the Advanced badge in ${state} is amber with dark text`, b.fill === "rgb(245, 158, 11)" && b.ink === "rgb(8, 13, 14)", JSON.stringify(b));
+  }
+  await ev(`__mock.machine("singing", false); return true`);
+  check("V19b: following again, the badge is the accent again", (await style("#status-badge", "backgroundColor")) === ACCENT);
   await noRed("Advanced, listening");
   const movers = await movingIn("*");
   check("V19b: only toasts and the edit hint may animate (spec § 7)", movers.every((n) => /\.toast|\.edit-hint/.test(n)), JSON.stringify(movers));
@@ -756,8 +764,10 @@ try {
   await shots("05-advanced-models");
   await click('.tab[data-tab="home"]');
   await click("#s-simple");
+  await ev(`__mock.machine("blank_hold", true); return true`); // the microphone goes during a hold
   await ev(`__mock.micLost(); return true`);
   await light("red", "V19b: mic lost, red", /Can't hear the mic/);
+  check("V19b: a stop during a hold leaves the badge Ready on ok, not amber", (await ev(`return document.getElementById("status-badge").className`)) === "status-badge ready" && (await style("#status-badge", "backgroundColor")) === "rgb(34, 197, 94)", await ev(`return document.getElementById("status-badge").className`));
   // The lost microphone is a problem: the light and main.js's error toast are the only reds.
   const redRow = await reds();
   check("V19b red row: the light (and the problem's toast) are the only reds", redRow.includes("span#s-light.s-light.red") && redRow.every((n) => /^span#s-light\.|\.toast-error/.test(n)), JSON.stringify(redRow));
