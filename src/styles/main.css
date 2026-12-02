@@ -224,7 +224,7 @@ body {
   font-weight: 600;
   cursor: pointer;
 }
-.listen-btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
+.listen-btn:hover { background: var(--surface-2); }
 .listen-btn.active { background: var(--accent); color: var(--on-accent); }
 .listen-btn .mic-icon { width: 20px; height: 20px; }
 

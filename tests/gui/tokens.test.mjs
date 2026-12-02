@@ -156,6 +156,7 @@ test("red is reserved for stop and problems (T-05): the only rules that paint --
   assert.deepEqual(selectorsWith(stage, /var\(--(stage-)?danger\)|#ef4444/), []);
   assert.match(block(main, ".status-badge.listening"), /background: var\(--accent\); color: var\(--on-accent\); border-color: var\(--accent\)/);
   assert.match(block(main, ".listen-btn.active"), /background: var\(--accent\); color: var\(--on-accent\)/);
+  assert.doesNotMatch(block(main, ".listen-btn:hover"), /--accent|--on-accent/, "hover must not paint the listening look before the click");
   const help = block(simple, ".s-help");
   assert.match(help, /border: 1px solid var\(--border-strong\); border-radius: var\(--r-surface\); background: var\(--surface\)/);
   assert.doesNotMatch(help, /--danger/);
