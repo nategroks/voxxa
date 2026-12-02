@@ -12,5 +12,6 @@ V3e `--record` rows were not run, and a live reply could carry slide text).
 | `unauthorized.json` | the 401 body when a password is set and the bearer is missing | `src/electron/utils/api.ts:135-136` |
 
 Ids are made up (eleven characters, as FreeShow's `uid(11)`); names are the public-domain titles of
-`setlist.example.json`. The word `xq7sentinelword` is planted in fields the driver must drop; the tests
+`setlist.example.json`, plus two near-namesakes for the select's exact-or-unique rule (the review of
+2026-12-02). The word `xq7sentinelword` is planted in fields the driver must drop; the tests
 assert it never reaches the log sink.

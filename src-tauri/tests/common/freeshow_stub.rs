@@ -30,6 +30,7 @@ pub const SENTINEL: &str = "xq7sentinelword";
 pub const SHOW_A: &str = "a1b2c3d4e5f";
 pub const SHOW_B: &str = "b2c3d4e5f6a";
 pub const SHOW_C: &str = "c3d4e5f6a7b";
+pub const SHOW_D: &str = "d4e5f6a7b8c";
 pub const LAYOUT_A: &str = "l1a2y3o4u5t";
 pub const LAYOUT_B: &str = "l2b3y4o5u6t";
 pub const LAYOUT_C: &str = "l3c4y5o6u7t";

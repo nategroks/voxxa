@@ -13,7 +13,7 @@ use voxxa_lib::{
 
 #[path = "common/freeshow_stub.rs"]
 mod stub;
-use stub::{State, Stub, LAYOUT_A, LAYOUT_B, SENTINEL, SHOW_A, SHOW_B};
+use stub::{State, Stub, LAYOUT_A, LAYOUT_B, SENTINEL, SHOW_A, SHOW_B, SHOW_D};
 
 const PASSWORD: &str = "stub-password-v8b";
 /// Decision 7's amber ask and Decision 9's red sentence, word for word.
@@ -543,6 +543,22 @@ async fn freeshow_select_refuses_a_title_without_a_show() {
     assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
     assert_eq!(stub.selects().len(), 1);
     assert_eq!(stub.selects()[0]["showId"], SHOW_B);
+    // Two shows carry the title's words (a near-namesake): the show named as
+    // the title wins; with no exact name nothing is sent, never a guess.
+    assert!(d.select_presentation("Amazing Grace").await.unwrap());
+    assert_eq!(stub.selects().last().unwrap()["showId"], SHOW_A);
+    assert!(d
+        .select_presentation("Amazing Grace (My Chains Are Gone)")
+        .await
+        .unwrap());
+    assert_eq!(stub.selects().last().unwrap()["showId"], SHOW_D);
+    let before = stub.requests().len();
+    assert!(!d.select_presentation("It Is Well").await.unwrap());
+    assert_eq!(
+        stub.requests().len(),
+        before,
+        "an ambiguous title sends nothing"
+    );
 }
 
 #[tokio::test]

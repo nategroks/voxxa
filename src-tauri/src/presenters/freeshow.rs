@@ -402,8 +402,16 @@ impl PresentationController for FreeShowDriver {
     /// own string and is never logged. A read-back that fails is `Ok(false)`:
     /// `dispatch` then blanks and asks.
     async fn select_presentation(&self, title: &str) -> Result<bool, CtlError> {
-        let want = title_key(title);
-        let found = (self.shows.iter()).find(|(name, _)| !want.is_empty() && name.contains(&want));
+        let (full, want) = (norm_name(title), title_key(title));
+        let hits: Vec<&(String, String)> = (self.shows.iter())
+            .filter(|(name, _)| !want.is_empty() && name.contains(&want))
+            .collect();
+        // The show named as the title wins, then the one named as the title
+        // without its bracket; else the title must name one show, or voxxa
+        // asks (FA-102: never a guess).
+        let found = (hits.iter().find(|(name, _)| *name == full))
+            .or_else(|| hits.iter().find(|(name, _)| *name == want))
+            .or_else(|| hits.first().filter(|_| hits.len() == 1));
         let Some((_, id)) = found else {
             *self.selected.lock().unwrap() = None;
             return Ok(false);

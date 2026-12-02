@@ -18,6 +18,16 @@
       "timestamps": { "created": 1764000000002, "modified": null, "used": null },
       "private": false,
       "locked": false
+    },
+    "d4e5f6a7b8c": {
+      "name": "Amazing Grace (My Chains Are Gone)",
+      "category": "hymns",
+      "timestamps": { "created": 1764000000003, "modified": null, "used": null }
+    },
+    "e5f6a7b8c9d": {
+      "name": "It Is Well (Hymn)",
+      "category": null,
+      "timestamps": { "created": 1764000000004, "modified": null, "used": null }
     }
   }
 }
