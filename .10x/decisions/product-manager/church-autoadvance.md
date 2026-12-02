@@ -67,3 +67,18 @@ Records: `reviews/2026-11-30-v19a-interface-audit.md`, `specs/2026-11-30-interfa
   "Blank — no match", raw error text in four help and first-run sentences and in Settings, "Whisper Models", the tray item.
 - **Order (FA-84, recommended (a)):** V19b slice 1 (tokens and reduced motion) before V14, so V14 builds the Run card once on final tokens;
   slices 2–5 after V14; slice 5 (the stage) only if V14 has not taken the strip.
+
+## 2026-12-02 — V19b slice 1 (build lane, `v19b/build`): the look on the shipped screens (UI consultant)
+Records: `reviews/2026-12-02-v19b-slice1.md` (the screenshot list by state, § 4), ADR-037 (its decisions 1–5 now built).
+- **The founder's answers applied:** B, the ring teal with dark text (FA-81); dark only (FA-82); no sentence changed (FA-83: S5, S6 and S9 keep their
+  words; the approved rows belong to slices 3–5); slice 1 before V14 (FA-84); FA-85's conditions (hex yes, the accent set yes, red reserved yes,
+  the still constant tier judged on the screenshots); FA-102's hold reads plainly (amber chip and a static BLANK pill on the stage, amber light
+  and sentence in Simple mode).
+- **Law Pass on the built screens** (420 px and 200 %): S-01 one primary action, the switch, the only accent fill on the screen; the groups
+  survive a blur (switch, status box, NOW, the two links at the bottom); nothing to recall; no motion. S-04 the Listen button is the largest
+  control and the only accent outline, filled with its word while listening; the badge carries the state's word. S-08 the chip and the pill read
+  at 14 px bold with dark text on amber or green; no red anywhere on the stage.
+- **The still constant tier:** `v19b-420-01` … `-06` and `-10` … `-12` with their 200 % twins are the evidence (record § 4); a state that reads as
+  unfinished is the review transaction's to name (FA-85's measure).
+- **Trade-off kept from spec § 6:** Call for help is the quieter secondary look so red means stop or a problem; revisit if volunteers miss it in
+  the ten-minute session. **The wordmark:** the circle carries no name, so "voxxa" is set in type beside it, lowercase, at the title size.
