@@ -2,6 +2,8 @@
 
 # FreeShow display setup on the booth PC
 
+> **Superseded in part (2026-12-01 evening, FA-99 … FA-101):** the founder had all three screens configured the same evening; the Crestron and BMD HDMI outputs are live and locked, the lower-third look is fixed, and the Constellation keys the lyrics on DSK 1. `reviews/2026-12-01-booth-freeshow-session.md` is the current state; sections 1.2, 2.2, 3.4 and 8 of this guide describe the earlier "nothing assigned until switch day" plan and no longer apply. The rest (settings, firewall, test show, paste-back rows) stands.
+
 For Nate, at the PC, with a mouse. One action per step. Words in **bold** are the exact labels on screen. Every fact with a tag like [C12] is listed at the end with where it came from.
 
 **Which FreeShow this guide assumes.** It was written against FreeShow **1.6.7**, the current stable release (published 2026-10-21) [C1]. Read yours: top menu bar **Help** > **About**. The popup shows "FreeShow" and a version like "v1.6.7" [C2]. If the version contains "-beta", stop here: the booth runs the stable channel only (FA-51) [C3]. Write the version on the FS1 line of the paste-back block (section 7). Where this guide says "unverified on your version", the step was read from the 1.6.7 source and nobody could confirm it on the booth.

@@ -28,6 +28,22 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Founder decisions recorded (2026-12-01 evening, batch 14: FA-99 … FA-101), from the booth session
+
+Record: `reviews/2026-12-01-booth-freeshow-session.md`. Given at the booth, in the interactive session FA-93 asked for.
+
+| Item | Decision | Effect on the plan |
+|---|---|---|
+| FA-99 | All three screens are live in FreeShow now: the Crestron (room) and the BMD HDMI (switcher) outputs are assigned, on and position-locked; nothing waits for a switch day. Supersedes ADR-035 stage 1's "no output assigned" and the displays guide's lines that say so. | V3e's probe step and FS8/FS11 keep the booth monitor rule for voxxa's own windows only; the FreeShow outputs stay where they are. |
+| FA-100 | The lower-third look: Helvetica Neue bold, ALL CAPS, 64 px, bottom band 1800 × 260 at (60, 790), at most 3 lines (`lines: 3`), 500 ms fade kept (FA-57). Graphics selected in FreeShow must reach the switcher input too (background layer on). | Kit V17 ships this style and template; `freeshow_project.py` keeps `--max-lines 3`. |
+| FA-101 | The Constellation keys the lyrics itself: DSK 1, fill and key input 4 (luma), pre-multiplied off, clip 25, gain 40, no mask, on air through the service; set by the DA on the founder's word. The second box's keyer leaves the lyric path. | FS13 closes as "one picture, luma on DSK 1"; FA-75's "lower third matches" is checked on the multiview, not the booth monitor. |
+
+| FA-102 | **Founder rule (2026-12-01, verbatim in spirit): "we need to seriously have error handling for things like this, it should only move between pre selected and defined slides based on the audio received from the board."** voxxa moves a presentation only to slides of the pre-selected, defined set (the loaded service order, the current song's slides) and only on the audio chain's decision; every target is bounds-checked against voxxa's map and the app's read-back; out of range or a verify mismatch → no move, hold, red, logged with the numbers; no timers, no blind retries. | Built into V8b's acceptance (sent to the lane 2026-12-01); V11, V13s and the kit bindings inherit it; the interface (V19b) shows the hold state plainly. |
+
+| FA-103 | **Founder direction (2026-12-02, interview): the Sunday order must come from Planning Center Services into FreeShow with the lower-third look (upper-case Helvetica Neue, at most 3 lines per slide).** No date. voxxa's `importers/ + planning_center/` row (1373 / 1600) and `scripts/lab/freeshow_project.py` are the starting points; FreeShow's own Planning Center connection stays off (FS20) until the song-text question is answered. | Needs a prompt: V-step "PCO order to FreeShow" (plan it after V8b and the Sunday-order run-through); TELOS G4. |
+| FA-104 | **Founder requirement (2026-12-02, interview, verbatim in spirit): "the slides need to change within a second at the longest when a singer starts the next segment; really it should be faster than that."** Last measured live read lag 2.15 s (2026-11-27). | The latency target for V3/V3b/V11 work is ≤ 1 s from the segment's first sung word to the slide change, lower preferred; every lane reports its number against it. |
+| T-FS-VIDEO | **Founder report (2026-12-02, late): selecting a graphic in FreeShow does not play its video; both outputs measured black at the time. To be tested by the founder tomorrow** (which screen, still frame vs no picture); until then no change. Both styles carry the background layer again since 2026-12-02 00:01. | Open ticket; first check the media item's type and the output's background layer, then codecs. |
+
 ## Answers recorded (founder, 2026-12-01, batch 13: FA-81 … FA-98)
 
 Answered as a numbered list, 1 = FA-81 … 18 = FA-98 (the orchestrator's reading; the founder corrects any row that reads
@@ -39,7 +55,7 @@ wrong). The three sentence rows the founder did not approve stay open with their
 | FA-82 | **(a)** dark only; a light theme is skipped for now. | No theme slice. |
 | FA-83 | **S1, S2, S3, S4, S7, S8 approved as proposed. S5, S6, S9 not approved** (no replacement words given). | V19b uses the six rows; S5, S6 and S9 keep their shipped sentences until the founder writes the cells (`reviews/2026-11-30-v19a-interface-audit.md` § 7). |
 | FA-84 | **(a)**: V19b slice 1 before V14, slices 2–5 after. | V14 builds the Run card once, on the final tokens. |
-| FA-85 | **Asked where the spec is**: `specs/2026-11-30-interface-overhaul.md` (approval line § 11) and `adrs/037-interface-tokens-v2-constant-motion-tier.md`. Open until the founder writes the date. | V19b waits on that one line. |
+| FA-85 | **Approved 2026-12-01** with conditions (hex yes, accents yes, red reserved yes; the still constant tier must look "tasteful and well designed"; FA-102 shown in the interface). Gate line dated in `specs/2026-11-30-interface-overhaul.md` § 11. | V19b slice 1 runs after V8b (FA-84). |
 | FA-86 | **(a)**: no change now; each later step proves its voxxad share at its Phase 2 check. | ADR-028 unchanged. |
 | FA-87 | **(a)**, "stay as suckless as you can": one `voxxad --input <json>` flag, nothing else. | Built on `w2/housekeeping` (`cli.rs`, `main.rs`, one test); the voxxad row goes to about 587 / 600. |
 | FA-88 | **(b)**: the six CI jobs required, the admin bypass removed, a pull-request rule with 0 approvals. | Founder, settings only; the commands are in the 2026-12-01 reply. |

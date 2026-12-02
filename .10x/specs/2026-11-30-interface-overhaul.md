@@ -268,4 +268,4 @@ costly to reverse.
 - [x] Milestone 1 retires the biggest risk with measurable exit criteria (V19b slice 1: tokens and reduced motion,
   GUI row net ≤ 0, Simple row net 0, token test, e2e 0 CSP violations).
 - [x] One-way doors recorded (ADR-037).
-- [ ] **The founder approved the pack: date ______ (FA-85).**
+- [x] **The founder approved the pack: date 2026-12-01 (FA-85)**, with conditions: hex shipping yes; the accent set yes; red reserved yes; the constant tier may stay still "as long as it looks tasteful and well designed" (the Law Pass and the token contrast tests are the measure; a static state that reads as unfinished fails the slice); and FA-102 (moves only between pre-selected, defined slides, on the board's audio) is a product rule the interface must show, not hide.
