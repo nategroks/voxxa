@@ -322,8 +322,9 @@ own. How the FreeShow driver works (ADR-032, built in V8b against FreeShow
 - **The API password is required.** FreeShow's API listens on every network
   interface of the PC, and its password is optional (both from FreeShow's
   own source). So: set an API password in FreeShow (Settings → Connections),
-  enter it in Voxxa's FreeShow panel, and firewall TCP 5505 and 5506 so only
-  the PC itself can reach them (test card rows FS13–FS14). Voxxa sends the
+  enter it in Voxxa's FreeShow panel, and firewall TCP 5505 and 5506 and UDP
+  5505 (FreeShow's OSC) so only the PC itself can reach them (test card rows
+  FS13–FS14). Voxxa sends the
   password only as an `Authorization: Bearer` header, never in a URL or a
   body, and never writes it to a log, a help bundle or a kit file. When it
   connects, Voxxa first sends one request without the password: if FreeShow
