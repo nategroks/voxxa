@@ -3,14 +3,14 @@
    minimal chrome. Lives on the band's confidence monitor. */
 
 :root {
-  --stage-bg: #07070b;
-  --stage-surface: #14141d;
-  --stage-text: #f4f4ff;
-  --stage-dim: #9999b0;
-  --stage-accent: #818cf8;
-  --stage-danger: #ef4444;
-  --stage-success: #22c55e;
-  --stage-warn: #f59e0b;
+  /* Tokens v2 (ADR-037, spec § 3.1): hex shipped, OKLCH source in the comment. No red on the stage: red is reserved
+     for stop and problems, and the stage shows neither. The constant tier does not move. */
+  --stage-bg: #040607;      /* oklch(0.12 0.006 205) */
+  --stage-surface: #0f1516; /* oklch(0.19 0.010 205) */
+  --stage-text: #f1f6f7;    /* oklch(0.97 0.006 205) */
+  --stage-dim: #9dafb1;     /* oklch(0.74 0.020 205) */
+  --stage-accent: #09c2c7;  /* oklch(0.74 0.13 198): listening, with its word */
+  --stage-ok: #22c55e; --stage-warn: #f59e0b; --stage-on: #040607; /* chips: dark text on ok and warn */
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -23,7 +23,6 @@ body.stage {
   color: var(--stage-text);
   display: flex;
   flex-direction: column;
-  user-select: none;
 }
 
 .stage-header {
@@ -35,7 +34,7 @@ body.stage {
 }
 
 .stage-state {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 1.2px;
@@ -45,35 +44,19 @@ body.stage {
   color: var(--stage-dim);
 }
 
-.stage-state[data-state="singing"] {
-  background: rgba(34, 197, 94, 0.15);
-  color: var(--stage-success);
-}
-.stage-state[data-state="inter_verse_silence"] {
-  background: rgba(245, 158, 11, 0.15);
-  color: var(--stage-warn);
-}
-.stage-state[data-state="blank_hold"] {
-  background: rgba(239, 68, 68, 0.15);
-  color: var(--stage-danger);
-}
-.stage-state[data-state="listening"] {
-  background: rgba(129, 140, 248, 0.15);
-  color: var(--stage-accent);
-}
+.stage-state[data-state="singing"] { background: var(--stage-ok); color: var(--stage-on); }
+.stage-state[data-state="inter_verse_silence"], .stage-state[data-state="blank_hold"] { background: var(--stage-warn); color: var(--stage-on); }
+.stage-state[data-state="listening"] { background: var(--stage-accent); color: var(--stage-on); }
 
+/* A static high-contrast pill: the hold is amber above, the blank itself is not a problem. */
 .stage-blank-pill {
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 1.5px;
   padding: 4px 8px;
   border-radius: 4px;
-  background: var(--stage-danger);
-  color: white;
-  animation: blink 1.4s infinite;
-}
-@keyframes blink {
-  50% { opacity: 0.45; }
+  background: var(--stage-text);
+  color: var(--stage-bg);
 }
 
 .stage-song {
@@ -107,10 +90,10 @@ body.stage {
 }
 
 .stage-current { flex: 3; }
-.stage-next { flex: 1; opacity: 0.7; }
+.stage-next { flex: 1; }
 
 .stage-label {
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 1.5px;
   text-transform: uppercase;
@@ -153,12 +136,11 @@ body.stage {
   height: 100%;
   width: 0%;
   background: var(--stage-accent);
-  transition: width 0.25s ease-out;
 }
 .stage-meta {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 14px;
   color: var(--stage-dim);
   font-variant-numeric: tabular-nums;
 }
