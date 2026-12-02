@@ -309,8 +309,10 @@ fn connect_presenter(
         host: args.host.clone(),
         port: args.port,
         // FreeShow's API password (ADR-032 Decision 8): from the environment,
-        // never the command line; the name the lab scripts use.
-        password: std::env::var("VOXXA_FS_KEY").ok(),
+        // never the command line; the name the lab scripts use; FreeShow only.
+        password: std::env::var("VOXXA_FS_KEY")
+            .ok()
+            .filter(|_| kind == PresenterKind::FreeShow),
         ..Default::default()
     };
     rt.block_on(presenter.connect(config))
