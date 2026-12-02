@@ -1,0 +1,9 @@
+{
+  "action": "get_output",
+  "data": {
+    "slide": { "id": "a1b2c3d4e5f", "layout": "l1a2y3o4u5t", "index": 0, "line": 0 },
+    "background": { "path": "xq7sentinelword", "type": "image" },
+    "overlays": [],
+    "transition": { "type": "fade", "duration": 500, "easing": "sine" }
+  }
+}

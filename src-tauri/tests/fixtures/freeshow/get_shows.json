@@ -1,0 +1,23 @@
+{
+  "action": "get_shows",
+  "data": {
+    "a1b2c3d4e5f": {
+      "name": "Amazing Grace",
+      "category": "hymns",
+      "timestamps": { "created": 1764000000000, "modified": null, "used": null },
+      "quickAccess": { "text": "xq7sentinelword" }
+    },
+    "b2c3d4e5f6a": {
+      "name": "Be Thou My Vision (Irish)",
+      "category": "hymns",
+      "timestamps": { "created": 1764000000001, "modified": null, "used": null }
+    },
+    "c3d4e5f6a7b": {
+      "name": "It Is Well with My Soul",
+      "category": null,
+      "timestamps": { "created": 1764000000002, "modified": null, "used": null },
+      "private": false,
+      "locked": false
+    }
+  }
+}

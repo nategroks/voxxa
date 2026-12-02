@@ -122,7 +122,7 @@ fn goto(song: usize, slide: usize) -> Action {
 
 /// Conductor action: not focused, not an operator action.
 async fn auto(p: &Fake, sent: &mut Sent, action: Action) -> Result<(), CtlError> {
-    drive(p, sent, &action, false, false).await
+    drive(p, sent, &action, false, false, None).await
 }
 
 fn put_live(title: &str) -> String {
@@ -284,7 +284,7 @@ async fn worshiptools_counts_the_blank_each_song_opens_on() {
     // Back to an earlier song (the operator's song chip too): keys can't get
     // there, so nothing is pressed, the light asks, and Song A's blank is
     // recorded: the operator puts it live on its blank.
-    let r = drive(&p, &mut sent, &goto(0, 2), false, true).await;
+    let r = drive(&p, &mut sent, &goto(0, 2), false, true, None).await;
     assert_eq!(r.unwrap_err().to_string(), put_live("Song A"));
     assert_eq!(p.take(), Vec::<&str>::new());
     assert_eq!((sent.global, sent.song), (Some(-1), Some(0)));
@@ -324,7 +324,7 @@ async fn the_song_change_ask_tells_the_gui_and_the_guards_refusal_does_not() {
     // Drive as commands::dispatch does; true when it would emit slide-advanced.
     async fn told(p: &Fake, sent: &mut Sent, action: Action, operator: bool) -> (String, bool) {
         let before = *sent;
-        let r = drive(p, sent, &action, false, operator).await;
+        let r = drive(p, sent, &action, false, operator, None).await;
         let tell = tell_gui(r.is_ok(), before, *sent);
         (r.err().map(|e| e.to_string()).unwrap_or_default(), tell)
     }
@@ -436,7 +436,7 @@ async fn a_blank_worshiptools_cannot_do_is_skipped_or_refused() {
     // The operator's blank (button, tray, HTTP): "not supported", even while
     // Voxxa has the focus, and nothing pressed.
     for focused in [false, true] {
-        let r = drive(&p, &mut sent, &Action::Blank, focused, true).await;
+        let r = drive(&p, &mut sent, &Action::Blank, focused, true, None).await;
         assert!(matches!(r, Err(CtlError::Unsupported("blank"))), "{r:?}");
         assert!(r.unwrap_err().to_string().contains("not supported"));
     }
@@ -465,7 +465,7 @@ fn the_light_gets_no_red_error_at_a_prayer_and_the_amber_ask_only_going_back() {
             Event::Action(action, Some(13)),
             &mut |name, payload| shown.push((name, payload)),
             &mut |a, _, operator| {
-                rt.block_on(drive(&p, &mut sent, &a, false, operator))
+                rt.block_on(drive(&p, &mut sent, &a, false, operator, None))
                     .map_err(|e| e.to_string())
             },
         );

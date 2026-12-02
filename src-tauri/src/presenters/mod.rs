@@ -118,6 +118,9 @@ pub struct PresenterConfig {
     pub username: Option<String>,
     /// Drivers that need a password/token.
     pub password: Option<String>,
+    /// FreeShow (ADR-032 Decision 9, FA-55 (a)): refuse an API that answers
+    /// without a password. `None` is `true`; only an explicit `false` allows it.
+    pub require_password: Option<bool>,
 }
 
 /// Static capabilities a driver advertises so the UI can hide buttons it cannot fulfill.
@@ -148,6 +151,9 @@ impl Capabilities {
 pub struct PresenterState {
     pub slide_index: Option<u32>,
     pub presentation_name: Option<String>,
+    /// The app's own id of the selected presentation, from drivers that
+    /// report ids and no name (FreeShow, ADR-032 Decision 6).
+    pub presentation_id: Option<String>,
     pub is_blank: Option<bool>,
 }
 
@@ -159,6 +165,10 @@ pub enum CtlError {
     /// The receiving machine has the app open but Network/Remote is disabled.
     RemoteDisabled,
     AuthRequired,
+    /// A move was sent and the one read-back did not confirm it (ADR-032
+    /// Decision 7): where the app is is unknown, so `dispatch::drive` sets
+    /// `position_uncertain`. The sentence is the driver's amber ask.
+    Unverified(&'static str),
     Other(String),
 }
 
@@ -173,6 +183,7 @@ impl fmt::Display for CtlError {
                 "remote/network control is disabled in the presentation app"
             ),
             Self::AuthRequired => write!(f, "authentication required"),
+            Self::Unverified(ask) => write!(f, "{ask}"),
             Self::Other(e) => write!(f, "{e}"),
         }
     }
@@ -207,6 +218,12 @@ pub trait PresentationController: Send + Sync {
     }
     async fn goto_slide(&self, _index: u32) -> Result<(), CtlError> {
         Err(CtlError::Unsupported("goto_slide"))
+    }
+    /// Put `title`'s presentation on the output (ADR-032 Decision 5):
+    /// `Ok(true)` only when the app confirms it by id; `Ok(false)` when the
+    /// driver cannot, so `dispatch` asks the operator as before.
+    async fn select_presentation(&self, _title: &str) -> Result<bool, CtlError> {
+        Ok(false)
     }
     async fn current_state(&self) -> Result<PresenterState, CtlError> {
         Err(CtlError::Unsupported("current_state"))

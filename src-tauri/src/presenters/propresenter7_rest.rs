@@ -213,6 +213,7 @@ impl PresentationController for ProPresenter7RestDriver {
 
         Ok(PresenterState {
             slide_index: parsed.slide_index,
+            presentation_id: None,
             presentation_name: parsed
                 .presentation_index
                 .and_then(|p| p.presentation_id)
