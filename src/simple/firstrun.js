@@ -70,8 +70,9 @@ export async function applySavedDevice() {
 // The presentation app chosen here (or in Settings) is reconnected at every start, apart from
 // the device restore so a failed device list cannot skip it. Never the keystroke driver's
 // universal profile (the backend starts on it) and never a form that needs a secret: passwords
-// are never saved (main.js:1131-1133), so that reconnect would fail every launch; row 6 of the
-// light shows it instead. Any other keystroke profile is reconnected, so WorshipTools Presenter's
+// are never saved (main.js, loadPresenterPanel), so that reconnect would fail every launch; row 6
+// of the light shows it instead. FreeShow's API password is the one exception (ADR-032 Decision 8):
+// saved with its form, so a FreeShow form reconnects. Any other keystroke profile is reconnected, so WorshipTools Presenter's
 // guard, song rule and key map survive a restart (ADR-019 § 2a).
 export const savedPresenter = () => read("voxxa.presenterForm");
 export function reconnectPresenter() {

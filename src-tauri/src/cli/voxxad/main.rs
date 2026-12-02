@@ -35,7 +35,7 @@ usage: voxxad --setlist <json> --stdin-audio <wav|-> [--realtime] [options]
 options:
   --presenter keystroke|propresenter7_rest|freeshow|openlp_v2|opensong|none
               (default none; keystroke types into the focused window)
-  --host <host> --port <port>   presenter address
+  --host <host> --port <port>   presenter address (FreeShow's API password: VOXXA_FS_KEY in the environment)
   --shadow    compute and log actions, dispatch nothing
   --model tiny|base|small|medium|large-v3-turbo|distil-large-v3
               (default: the smallest downloaded model)
@@ -150,7 +150,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
             stop.store(false, Ordering::SeqCst);
         }
     });
-    let conductor = Mutex::new(Some(Conductor::new(songs, config)));
+    let cond = Mutex::new(Some(Conductor::new(songs, config)));
     let vad = Mutex::new(VadEngine::new());
     let mut recorder = Recorder::new(base);
     let mut sent = Sent::default();
@@ -159,8 +159,11 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
             emit(&mut log, &line);
         }
         if let (Event::Action(action, _), Some(p)) = (&event, &presenter) {
-            // The GUI's one dispatch path; voxxad has no window to guard.
-            if let Err(e) = rt.block_on(drive(p.as_ref(), &mut sent, action, false, false)) {
+            // The GUI's one dispatch path; voxxad has no window to guard. The
+            // song's defined slide count bounds the move (FA-102); the loop
+            // released the conductor before this sink ran.
+            let n = cond.blocking_lock().as_ref().and_then(|c| c.bound(action));
+            if let Err(e) = rt.block_on(drive(p.as_ref(), &mut sent, action, false, false, n)) {
                 let message = format!("presenter: {e}");
                 emit(
                     &mut log,
@@ -175,7 +178,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         &running,
         &vad,
         args.input.clone(),
-        &conductor,
+        &cond,
         &mut hop,
         clock,
         sink,
@@ -305,6 +308,11 @@ fn connect_presenter(
         keystroke_profile: Some(KeystrokeProfile::Universal),
         host: args.host.clone(),
         port: args.port,
+        // FreeShow's API password (ADR-032 Decision 8): from the environment,
+        // never the command line; the name the lab scripts use; FreeShow only.
+        password: std::env::var("VOXXA_FS_KEY")
+            .ok()
+            .filter(|_| kind == PresenterKind::FreeShow),
         ..Default::default()
     };
     rt.block_on(presenter.connect(config))

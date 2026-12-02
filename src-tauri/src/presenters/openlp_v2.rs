@@ -224,6 +224,7 @@ impl PresentationController for OpenLpV2Driver {
         Ok(PresenterState {
             slide_index: env.results.slide,
             presentation_name: env.results.item,
+            presentation_id: None,
             is_blank: env.results.blank,
         })
     }

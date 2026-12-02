@@ -6,9 +6,10 @@ export const appName = (p) => ((p && p.display_name) || "Your presentation app")
 // The runbook a row links to (ADR-018 § 7): docs/runbooks/<name>.md, opened on GitHub by the backend.
 export const RUNBOOKS = { mic: "no-audio-device", app: "presentation-app-not-reachable", model: "model-missing" };
 
-// ADR-019 §§ 2-3: the WorshipTools guard and the song-change ask come back as the dispatch error.
+// ADR-019 §§ 2-3: the WorshipTools guard and the song-change ask come back as the dispatch error,
+// as do FreeShow's read-back hold and its other-song ask (ADR-032 Decision 7; V3e ticket 2).
 // They are the operator's next step, not a failure: shown amber, word for word.
-export const AMBER_ASKS = /^(Bring WorshipTools Presenter to the front\.|Put ".*" live in Presenter\.)$/;
+export const AMBER_ASKS = /^(Bring WorshipTools Presenter to the front\.|Put ".*" live in Presenter\.|FreeShow shows a different slide\.|FreeShow shows another song: .*)$/;
 // A profile without a blank key (ADR-019 § 4) leaves the screen as it is, so the blank rows say so.
 const noBlank = (s) => `Voxxa can't clear ${s.profile === "worship_tools_presenter" ? "WorshipTools Presenter" : appName(s.presenter)}'s screen, so the slide stays up.`;
 

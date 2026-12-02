@@ -5,7 +5,7 @@
 
 use crate::aligner::Action::{self, Blank, Unblank};
 use crate::presenters::CtlError::{self, Other, Unsupported};
-use crate::presenters::{step_from, PresentationController, PresenterKind};
+use crate::presenters::{step_from, PresentationController, PresenterKind, PresenterState};
 use std::time::Duration;
 
 /// What Voxxa last sent to the presenter. Voxxa has sent nothing at launch,
@@ -91,6 +91,16 @@ pub fn refuse_if_focused(
     Ok(())
 }
 
+/// A move whose one read-back disagreed or never came holds every automatic
+/// move (ADR-032 Decision 7, through ADR-025 § 2's one setter).
+fn hold_unverified(sent: &mut Sent, r: Result<(), CtlError>) -> Result<(), CtlError> {
+    r.inspect_err(|e| {
+        if matches!(e, CtlError::Unverified(_)) {
+            sent.mark_position_uncertain()
+        }
+    })
+}
+
 /// Blank or unblank. A toggle driver is only pressed when the wanted state
 /// differs from what Voxxa last sent; other drivers are idempotent.
 async fn set_blank(
@@ -106,10 +116,26 @@ async fn set_blank(
     if want {
         p.blank().await?;
     } else {
-        p.unblank().await?;
+        hold_unverified(sent, p.unblank().await)?;
     }
     sent.blank = want;
     Ok(())
+}
+
+/// A presentation name as compared: letters and digits, lower-cased. The
+/// FreeShow driver maps the app's show names with it too (ADR-032 Decision 5).
+pub fn norm_name(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// A setlist title as looked for in the app: a subtitle in brackets
+/// ("Amazing Grace (My Chains Are Gone)", as Planning Center lists it) is
+/// often not in the app's name.
+pub fn title_key(title: &str) -> String {
+    norm_name(title.split('(').next().unwrap_or(title))
 }
 
 /// Is `title` the presentation the app has selected? Drivers that cannot
@@ -118,19 +144,20 @@ async fn presentation_is(p: &dyn PresentationController, title: &str, operator: 
     if !p.capabilities().can_query_state {
         return operator;
     }
-    let norm = |s: &str| -> String {
-        s.chars()
-            .filter(|c| c.is_alphanumeric())
-            .flat_map(char::to_lowercase)
-            .collect()
-    };
-    // A subtitle in brackets ("Amazing Grace (My Chains Are Gone)", as
-    // Planning Center lists it) is often not in the app's name.
-    let want = norm(title.split('(').next().unwrap_or(title));
-    match p.current_state().await.map(|s| s.presentation_name) {
+    let want = title_key(title);
+    match p.current_state().await {
         // The app's name may add to the title ("Be Thou My Vision (Irish)"),
         // never drop from it: "Grace" is not "Amazing Grace".
-        Ok(Some(name)) => !want.is_empty() && norm(&name).contains(&want),
+        Ok(PresenterState {
+            presentation_name: Some(name),
+            ..
+        }) => !want.is_empty() && norm_name(&name).contains(&want),
+        // Ids and no name (FreeShow): the id match needs `{item.show_id}`
+        // (V17), so the operator is trusted as with a driver that reports nothing.
+        Ok(PresenterState {
+            presentation_id: Some(_),
+            ..
+        }) => operator,
         _ => false,
     }
 }
@@ -145,13 +172,16 @@ pub fn tell_gui(ok: bool, before: Sent, after: Sent) -> bool {
 }
 
 /// Send one conductor action. `operator` marks button, tray, HTTP and
-/// song-chip actions; conductor actions pass false.
+/// song-chip actions; conductor actions pass false. `song_slides` is the slide
+/// count the loaded setlist defines for the Goto's song (FA-102,
+/// `Conductor::bound`); `None` leaves that bound unchecked.
 pub async fn drive(
     p: &dyn PresentationController,
     sent: &mut Sent,
     action: &Action,
     voxxa_focused: bool,
     operator: bool,
+    song_slides: Option<usize>,
 ) -> Result<(), CtlError> {
     let (song, slide, target, title) = match action {
         Action::Noop => return Ok(()),
@@ -183,6 +213,14 @@ pub async fn drive(
             song_title.as_str(),
         ),
     };
+    // FA-102: voxxa moves only to a slide the loaded song defines. Any other
+    // target is refused before a request, with the numbers, and holds every
+    // automatic move until the operator confirms (ADR-025 § 2).
+    if let Some(n) = song_slides.filter(|&n| slide as usize >= n) {
+        sent.mark_position_uncertain();
+        let why = format!("slide {} is past the song's {n} slides", slide + 1);
+        return Err(Other(why));
+    }
     // The operator's own move is the confirm (a Blank is not); a key that
     // fails part-way below sets the flag again. The manual step's Next and
     // Back come in as conductor Gotos and confirm in `commands::manual_step`.
@@ -197,9 +235,12 @@ pub async fn drive(
     // unblank re-triggers the current slide).
     let unblank_first = is_toggle(p.kind()) && sent.blank;
     if p.capabilities().can_goto_slide {
-        // Goto drivers address the slide inside the selected presentation.
+        // Goto drivers address the slide inside the selected presentation. A
+        // song change, and the song chip, select it first (ADR-032 Decision
+        // 5); a driver that cannot (`Ok(false)`) is asked by name as before.
         let new_song = sent.song != Some(song);
-        if new_song && !presentation_is(p, title, operator).await {
+        let selected = (new_song || operator) && p.select_presentation(title).await?;
+        if new_song && !selected && !presentation_is(p, title, operator).await {
             let _ = set_blank(p, sent, true, voxxa_focused).await;
             return Err(CtlError::Other(format!(
                 "select \"{title}\" in your presentation app"
@@ -209,7 +250,9 @@ pub async fn drive(
             set_blank(p, sent, false, voxxa_focused).await?;
         }
         if new_song || sent.global != Some(target) {
-            p.goto_slide(slide).await?;
+            // Fire, then verify once (ADR-032 Decision 7): a read-back that
+            // disagrees or never comes holds every automatic move (ADR-025 § 2).
+            hold_unverified(sent, p.goto_slide(slide).await)?;
         }
     } else if let Some(cur) = step_from(p, sent, (song, slide, target, title))? {
         // Keystroke-style drivers step through the setlist with next/prev.

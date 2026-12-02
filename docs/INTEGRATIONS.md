@@ -281,6 +281,65 @@ Replace `--shadow` with a presenter only after a clean shadow rehearsal:
   others with `ffmpeg -i in.wav -ar 16000 -ac 1 -c:a pcm_s16le out.wav`
   (Q3-10, #54).
 
+## FreeShow: Tier A (jump and read-back)
+
+Voxxa follows a song on its own only in an app that can jump to any slide and
+report which slide it shows (ADR-032 § C: **Tier A**). FreeShow is the first.
+Apps that only take keys (WorshipTools Presenter) are **Tier B**: Voxxa
+suggests, steps forward by at most three slides, and never jumps back on its
+own. How the FreeShow driver works (ADR-032, built in V8b against FreeShow
+1.6.7):
+
+- **Voxxa moves only to slides it was given, and only when it hears them.**
+  A move goes out only when the audio from the board has told the follower
+  which slide of the loaded song is being sung; the driver has no timer, no
+  auto-advance and no "next" when unsure. Before any request, the target is
+  checked against the song's slide count in the loaded setlist and against
+  the show's slide count read from FreeShow; a slide outside either is
+  refused with the numbers in the log, and Voxxa holds until you press Next,
+  Back or a song chip (FA-102).
+- **Every move is checked.** A jump is `index_select_slide` naming the show
+  and the layout FreeShow has on its output and the slide number, counted
+  from 1 on the wire. After every move Voxxa reads the output back once; if
+  the slide, show or layout differs, or no answer comes within 750 ms, Voxxa
+  holds every automatic move and shows "FreeShow shows a different slide."
+  until you press Next, Back or a song chip. It never retries by itself.
+- **A song change selects the song.** Voxxa puts the song on FreeShow's
+  output by its show id (matched by name against FreeShow's show list when
+  it connects), checks the id came back, then jumps to the slide. A song
+  FreeShow does not have by that name is blanked and asked for, as before.
+  If someone puts another show on the output by hand, Voxxa asks ("FreeShow
+  shows another song: click that song in voxxa to follow it.") instead of
+  pulling the output back.
+- **Blank and Unblank.** Blank clears FreeShow's slide layer (`clear_slide`).
+  Unblank puts back the slide Voxxa hid, by the same checked jump; FreeShow's
+  own restore action undoes a Clear All only, so Voxxa never sends it. A
+  slide someone put up by hand while blank stays.
+- **Voxxa never reads slide words from FreeShow.** It calls `get_output`,
+  `get_shows` and `get_show_layout` only, keeps ids, names and a slide count,
+  and drops the rest of every reply. The getters that return words or group
+  labels are never called.
+- **The API password is required.** FreeShow's API listens on every network
+  interface of the PC, and its password is optional (both from FreeShow's
+  own source). So: set an API password in FreeShow (Settings → Connections),
+  enter it in Voxxa's FreeShow panel, and firewall TCP 5505 and 5506 and UDP
+  5505 (FreeShow's OSC) so only the PC itself can reach them (test card rows
+  FS13–FS14). Voxxa sends the
+  password only as an `Authorization: Bearer` header, never in a URL or a
+  body, and never writes it to a log, a help bundle or a kit file. When it
+  connects, Voxxa first sends one request without the password: if FreeShow
+  answers it, the API is open and Voxxa refuses to connect ("FreeShow's API
+  has no password. Set one in Settings → Connections."). An expert may set
+  `require_password` to false in the connect call; the GUI does not offer it.
+- **`voxxad --presenter freeshow`** reads the password from the environment
+  variable `VOXXA_FS_KEY`; it is never given on the command line.
+- **`id_select_group`** (the "go to the next chorus" action) is a Companion
+  convenience for a person to press, not something Voxxa follows with: it
+  plays the next slide with that group key after the current one, so it
+  cannot reach "verse 3" and ignores imported keys such as `verse 1`.
+- **Unique layouts.** A followed song's FreeShow layout lists every slide
+  once (test card row FS15), so FreeShow's slide number is Voxxa's.
+
 ## WorshipTools Presenter: Tier 3 (keys); MIDI deferred
 
 Voxxa drives presentation apps in tiers (ADR-006). ProPresenter 7.9+, FreeShow,

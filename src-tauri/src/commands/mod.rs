@@ -304,16 +304,19 @@ pub async fn dispatch(
     if matches!(action, Action::Noop) {
         return Ok(());
     }
-    let (presenter, sent) = {
-        let state = app.state::<AppState>();
-        (state.presenter.clone(), state.sent.clone())
+    let (pres, sent, cond) = {
+        let s = app.state::<AppState>();
+        (s.presenter.clone(), s.sent.clone(), s.conductor.clone())
     };
+    // FA-102: the song's slide count as the loaded setlist defines it, read and
+    // released before the move (the listening loop locks the conductor too).
+    let n = cond.lock().await.as_ref().and_then(|c| c.bound(&action));
     let focused = voxxa_focused(app);
-    let p = presenter.lock().await;
+    let p = pres.lock().await;
     let mut sent = sent.lock().await;
     // A refusal that still moved `sent` tells the GUI too (dispatch::tell_gui).
     let before = *sent;
-    let r = dispatch::drive(p.as_ref(), &mut sent, &action, focused, operator).await;
+    let r = dispatch::drive(p.as_ref(), &mut sent, &action, focused, operator, n).await;
     if let Some(Action::Goto {
         global_index,
         slide_text,
@@ -693,6 +696,9 @@ pub struct ConnectPresenterArgs {
     pub password: Option<String>,
     #[serde(default)]
     pub keystroke_profile: Option<KeystrokeProfile>,
+    /// FreeShow only (ADR-032 Decision 9): unset means `true`.
+    #[serde(default)]
+    pub require_password: Option<bool>,
 }
 
 #[tauri::command]
@@ -707,6 +713,7 @@ pub async fn connect_presenter(
         username: args.username,
         password: args.password,
         keystroke_profile: args.keystroke_profile,
+        require_password: args.require_password,
     };
     new_driver.connect(cfg).await.map_err(|e| e.to_string())?;
     let mut active = state.presenter.lock().await;

@@ -37,6 +37,8 @@ const presenterOpenSongConfig = document.getElementById("presenter-opensong-conf
 const selectKeystrokeProfile = document.getElementById("select-keystroke-profile");
 const inputPresenterHost = document.getElementById("input-presenter-host");
 const inputPresenterPort = document.getElementById("input-presenter-port");
+const inputPresenterPassword = document.getElementById("input-presenter-password");
+const presenterPasswordLabel = document.getElementById("presenter-password-label");
 const restHelper = document.getElementById("rest-helper");
 const inputOpenLpHost = document.getElementById("input-openlp-host");
 const inputOpenLpPort = document.getElementById("input-openlp-port");
@@ -1136,7 +1138,9 @@ async function loadPresenterPanel() {
     }
 
     // Restore last-used non-secret form fields. Passwords are never persisted
-    // and the user re-enters them each session.
+    // and the user re-enters them each session, except FreeShow's API password
+    // (ADR-032 Decision 8): kept so the booth reconnects at launch; the help
+    // bundle redacts it (help::redact) and the backend never logs it.
     const saved = readJsonStorage(PRESENTER_STORAGE_KEY);
     const kindToShow = (saved && saved.kind) || info.kind;
     selectPresenter.value = kindToShow;
@@ -1164,6 +1168,7 @@ function restorePresenterForm(saved) {
   if (saved.username && inputOpenLpUsername) {
     inputOpenLpUsername.value = saved.username;
   }
+  if (saved.password && inputPresenterPassword) inputPresenterPassword.value = saved.password;
   if (saved.keystroke_profile && selectKeystrokeProfile) {
     selectKeystrokeProfile.value = saved.keystroke_profile;
   }
@@ -1180,8 +1185,11 @@ function showPresenterConfigFor(kind) {
     if (restHelper) restHelper.textContent = "Set in ProPresenter → Settings → Network. Default 1025.";
   } else if (kind === "free_show") {
     inputPresenterPort.value = "5506";
-    if (restHelper) restHelper.textContent = "Enable FreeShow → Settings → Connections. Default 5506 (HTTP).";
+    if (restHelper) restHelper.textContent = "Enable FreeShow → Settings → Connections and set its API password there; voxxa refuses an API without one. Default 5506 (HTTP).";
   }
+  // The password field is FreeShow's only (ADR-032 Decisions 8 and 9).
+  if (inputPresenterPassword) inputPresenterPassword.hidden = kind !== "free_show";
+  if (presenterPasswordLabel) presenterPasswordLabel.hidden = kind !== "free_show";
   presenterOpenLpConfig.hidden = kind !== "open_lp_v2";
   if (presenterOpenSongConfig) presenterOpenSongConfig.hidden = kind !== "open_song";
   // Same WS config form (host/port/password) for both Pro7 7.0-7.8 and Pro6.
@@ -1280,6 +1288,7 @@ if (connectPresenterBtn) {
       args.host = inputPresenterHost.value.trim() || "127.0.0.1";
       args.port = parseInt(inputPresenterPort.value, 10) ||
         (kind === "pro_presenter7_rest" ? 1025 : 5506);
+      if (kind === "free_show" && inputPresenterPassword && inputPresenterPassword.value) args.password = inputPresenterPassword.value;
     } else if (kind === "open_lp_v2") {
       args.host = inputOpenLpHost.value.trim() || "127.0.0.1";
       args.port = parseInt(inputOpenLpPort.value, 10) || 4316;
@@ -1303,13 +1312,15 @@ if (connectPresenterBtn) {
     try {
       const info = await invoke("connect_presenter", { args });
       updatePresenterStatus(info);
-      // Persist non-secret form values so the next launch starts here.
+      // Persist non-secret form values so the next launch starts here, plus
+      // FreeShow's API password (the one kept secret, see loadPresenterPanel).
       writeJsonStorage(PRESENTER_STORAGE_KEY, {
         kind: args.kind,
         host: args.host,
         port: args.port,
         username: args.username,
         keystroke_profile: args.keystroke_profile,
+        password: kind === "free_show" ? args.password : undefined,
       });
     } catch (err) {
       console.error("connect_presenter:", err);

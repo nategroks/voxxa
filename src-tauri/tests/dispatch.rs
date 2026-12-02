@@ -29,6 +29,13 @@ struct Fake {
     /// Keys pressed since `fail_key`, and which one (1-based) the app
     /// refuses: a key that never reaches the screen (ADR-025 § 2).
     keys: Mutex<(usize, Option<usize>)>,
+    /// What `select_presentation` answers; `None` is the trait default,
+    /// `Ok(false)` without a call (ADR-032 Decision 5).
+    select: Option<bool>,
+    /// The id a FreeShow-like driver reports instead of a name.
+    presentation_id: Option<String>,
+    /// The next goto's read-back disagrees (ADR-032 Decision 7).
+    unverified: Mutex<bool>,
 }
 
 impl Fake {
@@ -40,6 +47,17 @@ impl Fake {
             calls: Mutex::new(Vec::new()),
             screen: Mutex::new((0, false)),
             keys: Mutex::new((0, None)),
+            select: None,
+            presentation_id: None,
+            unverified: Mutex::new(false),
+        }
+    }
+    /// FreeShow (ADR-032): goto, select by id, ids-only state.
+    fn freeshow(select: bool) -> Self {
+        Self {
+            select: Some(select),
+            presentation_id: Some("a1b2c3d4e5f".into()),
+            ..Self::new(PresenterKind::FreeShow, Capabilities::FULL)
         }
     }
     /// The `n`-th key from now fails, once, before it reaches the screen.
@@ -112,11 +130,22 @@ impl PresentationController for Fake {
         self.log("unblank".into())
     }
     async fn goto_slide(&self, index: u32) -> Result<(), CtlError> {
-        self.log(format!("goto {index}"))
+        self.log(format!("goto {index}"))?;
+        match std::mem::take(&mut *self.unverified.lock().unwrap()) {
+            true => Err(CtlError::Unverified("the app shows a different slide")),
+            false => Ok(()),
+        }
+    }
+    async fn select_presentation(&self, _: &str) -> Result<bool, CtlError> {
+        match self.select {
+            Some(on) => self.log("select".into()).map(|()| on),
+            None => Ok(false),
+        }
     }
     async fn current_state(&self) -> Result<PresenterState, CtlError> {
         Ok(PresenterState {
             presentation_name: self.presentation.lock().unwrap().clone(),
+            presentation_id: self.presentation_id.clone(),
             ..Default::default()
         })
     }
@@ -142,7 +171,7 @@ fn goto(song: usize, slide: usize) -> Action {
 
 /// Conductor action: not focused, not an operator action.
 async fn auto(p: &Fake, sent: &mut Sent, action: Action) -> Result<(), CtlError> {
-    drive(p, sent, &action, false, false).await
+    drive(p, sent, &action, false, false, None).await
 }
 
 #[tokio::test]
@@ -163,7 +192,7 @@ async fn toggle_blank_is_pressed_only_when_the_state_changes() {
     // The operator's Blank (tray, button, HTTP) shares the flag.
     let mut sent = Sent::default();
     auto(&p, &mut sent, goto(0, 0)).await.unwrap();
-    drive(&p, &mut sent, &Action::Blank, false, true)
+    drive(&p, &mut sent, &Action::Blank, false, true, None)
         .await
         .unwrap();
     auto(&p, &mut sent, goto(0, 1)).await.unwrap();
@@ -193,7 +222,7 @@ async fn a_step_after_a_blank_shows_the_slide_not_black() {
     let kind = PresenterKind::OpenSong;
     let p = Fake::new(kind, make_controller(kind).capabilities());
     let mut sent = Sent::default();
-    drive(&p, &mut sent, &goto(0, 0), false, true)
+    drive(&p, &mut sent, &goto(0, 0), false, true, None)
         .await
         .unwrap();
     auto(&p, &mut sent, Action::Blank).await.unwrap();
@@ -208,7 +237,7 @@ async fn keystrokes_are_refused_while_voxxa_has_focus() {
     auto(&p, &mut sent, goto(0, 0)).await.unwrap();
     for action in [goto(0, 1), Action::Blank] {
         for operator in [false, true] {
-            let r = drive(&p, &mut sent, &action, true, operator).await;
+            let r = drive(&p, &mut sent, &action, true, operator, None).await;
             assert!(r
                 .unwrap_err()
                 .to_string()
@@ -216,7 +245,7 @@ async fn keystrokes_are_refused_while_voxxa_has_focus() {
         }
     }
     // Unblank while not blanked presses nothing, so there is nothing to refuse.
-    drive(&p, &mut sent, &Action::Unblank, true, false)
+    drive(&p, &mut sent, &Action::Unblank, true, false, None)
         .await
         .unwrap();
     assert_eq!(p.take(), Vec::<String>::new(), "no key may reach Voxxa");
@@ -226,13 +255,13 @@ async fn keystrokes_are_refused_while_voxxa_has_focus() {
         (Some(0), Some(0), false)
     );
     // Not focused: keys go out as normal.
-    drive(&p, &mut sent, &goto(0, 1), false, true)
+    drive(&p, &mut sent, &goto(0, 1), false, true, None)
         .await
         .unwrap();
     assert_eq!(p.take(), ["next"]);
     // Network drivers do not type, so focus does not matter to them.
     let p = Fake::goto("Amazing Grace");
-    drive(&p, &mut Sent::default(), &goto(0, 1), true, false)
+    drive(&p, &mut Sent::default(), &goto(0, 1), true, false, None)
         .await
         .unwrap();
     assert_eq!(p.take(), ["goto 1"]);
@@ -245,7 +274,7 @@ async fn a_first_goto_while_voxxa_has_focus_still_records_the_slide() {
     // where the screen is. Otherwise the deck stays one slide behind.
     let p = Fake::toggle();
     let mut sent = Sent::default();
-    drive(&p, &mut sent, &goto(0, 0), true, false)
+    drive(&p, &mut sent, &goto(0, 0), true, false, None)
         .await
         .unwrap();
     assert_eq!(p.take(), Vec::<String>::new());
@@ -304,23 +333,108 @@ async fn goto_drivers_get_the_slide_within_the_selected_song() {
 }
 
 #[tokio::test]
-async fn goto_drivers_that_cannot_report_the_presentation_trust_only_the_operator() {
-    // FreeShow: the only goto driver without a state query.
-    let caps = Capabilities {
-        can_query_state: false,
-        ..Capabilities::FULL
-    };
-    let p = Fake::new(PresenterKind::FreeShow, caps);
+async fn freeshow_select_presentation_then_goto() {
+    // ADR-032 Decision 5: a song change selects the song by id, then jumps;
+    // the blank of the prayer before it ends after the jump as before.
+    let p = Fake::freeshow(true);
     let mut sent = Sent::default();
-    assert!(auto(&p, &mut sent, goto(2, 0)).await.is_err());
+    auto(&p, &mut sent, Action::Blank).await.unwrap();
     assert_eq!(p.take(), ["blank"]);
-    // The operator clicks the song chip (jump_to_song): trusted.
-    drive(&p, &mut sent, &goto(2, 0), false, true)
+    auto(&p, &mut sent, goto(2, 0)).await.unwrap();
+    assert_eq!(p.take(), ["select", "goto 0", "unblank"]);
+    auto(&p, &mut sent, goto(2, 3)).await.unwrap();
+    assert_eq!(p.take(), ["goto 3"], "no select inside the song");
+    // The song chip selects again, the same song included: the operator may
+    // have changed the show in the app.
+    drive(&p, &mut sent, &goto(2, 0), false, true, None)
         .await
         .unwrap();
-    assert_eq!(p.take(), ["goto 0", "unblank"]);
-    auto(&p, &mut sent, goto(2, 3)).await.unwrap();
+    assert_eq!(p.take(), ["select", "goto 0"]);
+    // A driver whose select answers Ok(false) keeps the blank-and-ask, and
+    // its ids-only state trusts the operator's chip, as one with no state did.
+    let p = Fake::freeshow(false);
+    let mut sent = Sent::default();
+    let err = auto(&p, &mut sent, goto(1, 0)).await.unwrap_err();
+    assert!(
+        err.to_string().contains("select \"Be Thou My Vision\""),
+        "{err}"
+    );
+    assert_eq!(p.take(), ["select", "blank"]);
+    drive(&p, &mut sent, &goto(1, 0), false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["select", "goto 0", "unblank"]);
+    auto(&p, &mut sent, goto(1, 2)).await.unwrap();
+    assert_eq!(p.take(), ["goto 2"]);
+}
+
+#[tokio::test]
+async fn an_unverified_goto_holds_until_the_operator_confirms() {
+    // ADR-032 Decision 7 through ADR-025 § 2's one setter: a goto whose
+    // read-back disagrees leaves `sent` where it was, holds every conductor
+    // move, and the operator's chip clears it.
+    let p = Fake::goto("Amazing Grace");
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    assert_eq!(p.take(), ["goto 1"]);
+    *p.unverified.lock().unwrap() = true;
+    let err = auto(&p, &mut sent, goto(0, 2)).await.unwrap_err();
+    assert!(matches!(err, CtlError::Unverified(_)), "{err}");
+    assert_eq!(p.take(), ["goto 2"], "fired once, never retried");
+    assert!(sent.position_uncertain());
+    assert_eq!((sent.global, sent.song), (Some(1), Some(0)));
+    let err = auto(&p, &mut sent, goto(0, 3)).await.unwrap_err();
+    assert!(err.to_string().contains("Next or Back"), "{err}");
+    assert_eq!(p.take(), Vec::<String>::new());
+    drive(&p, &mut sent, &goto(0, 3), false, true, None)
+        .await
+        .unwrap();
     assert_eq!(p.take(), ["goto 3"]);
+    assert!(!sent.position_uncertain());
+}
+
+#[tokio::test]
+async fn an_out_of_range_goto_is_refused_before_any_request() {
+    // FA-102: voxxa moves only to a slide the loaded song defines. The count
+    // comes from the conductor (`Conductor::bound`) through
+    // `commands::dispatch` and voxxad's sink; a target at or past it is refused
+    // before any driver call, with the numbers, and holds (ADR-025 § 2).
+    let p = Fake::goto("Amazing Grace");
+    let mut sent = Sent::default();
+    drive(&p, &mut sent, &goto(0, 3), false, false, Some(4))
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["goto 3"], "the last defined slide goes");
+    let err = drive(&p, &mut sent, &goto(0, 4), false, false, Some(4))
+        .await
+        .unwrap_err();
+    assert_eq!(err.to_string(), "slide 5 is past the song's 4 slides");
+    assert_eq!(
+        p.take(),
+        Vec::<String>::new(),
+        "no select, no goto, no read"
+    );
+    assert!(sent.position_uncertain());
+    assert_eq!((sent.global, sent.song), (Some(3), Some(0)), "sent stays");
+    // Held until the operator confirms; the chip for a defined slide clears.
+    let err = auto(&p, &mut sent, goto(0, 2)).await.unwrap_err();
+    assert!(err.to_string().contains("Next or Back"), "{err}");
+    drive(&p, &mut sent, &goto(0, 2), false, true, Some(4))
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["goto 2"]);
+    assert!(!sent.position_uncertain());
+    // A song outside the loaded order defines 0 slides: refused the same way,
+    // before the select. `None` (a caller without a setlist) leaves the bound unchecked.
+    let err = drive(&p, &mut sent, &goto(1, 0), false, false, Some(0))
+        .await
+        .unwrap_err();
+    assert_eq!(err.to_string(), "slide 1 is past the song's 0 slides");
+    assert_eq!(p.take(), Vec::<String>::new());
+    sent.confirm_position();
+    *p.presentation.lock().unwrap() = Some("Be Thou My Vision".into());
+    auto(&p, &mut sent, goto(1, 0)).await.unwrap();
+    assert_eq!(p.take(), ["goto 0"]);
 }
 
 #[tokio::test]
@@ -331,7 +445,7 @@ async fn a_raw_step_after_a_blank_keeps_the_toggle_in_step() {
     let p = Fake::toggle();
     let mut sent = Sent::default();
     auto(&p, &mut sent, goto(0, 0)).await.unwrap();
-    drive(&p, &mut sent, &Action::Blank, false, true)
+    drive(&p, &mut sent, &Action::Blank, false, true, None)
         .await
         .unwrap();
     step(&p, &mut sent, 1, false).await.unwrap();
@@ -411,7 +525,7 @@ async fn pro_presenter_ws_skips_the_conductors_blank_and_refuses_the_operators()
         assert_eq!(p.take(), Vec::<String>::new(), "{kind:?}: no blank call");
         assert!(!sent.blank, "{kind:?}");
         for focused in [false, true] {
-            let r = drive(&p, &mut sent, &Action::Blank, focused, true).await;
+            let r = drive(&p, &mut sent, &Action::Blank, focused, true, None).await;
             assert!(
                 matches!(r, Err(CtlError::Unsupported("blank"))),
                 "{kind:?}: {r:?}"
@@ -496,7 +610,7 @@ async fn operator_confirm_clears_position_uncertain_and_the_next_goto_is_sent() 
     p.take();
     assert!(sent.position_uncertain());
     // An operator Goto (the song chip) to slide 3 from the per-key position 2.
-    drive(&p, &mut sent, &goto(0, 3), false, true)
+    drive(&p, &mut sent, &goto(0, 3), false, true, None)
         .await
         .unwrap();
     assert_eq!(p.take(), ["next"]);
@@ -538,13 +652,13 @@ async fn an_uncertain_position_holds_every_driver_until_the_operator_moves() {
     sent.mark_position_uncertain();
     let err = auto(&p, &mut sent, goto(0, 2)).await.unwrap_err();
     assert!(err.to_string().contains("Next or Back"), "{err}");
-    drive(&p, &mut sent, &Action::Blank, false, true)
+    drive(&p, &mut sent, &Action::Blank, false, true, None)
         .await
         .unwrap();
     assert_eq!(p.take(), ["blank"]);
     assert!(sent.position_uncertain(), "a Blank is not a confirm");
     assert_eq!((sent.global, sent.song), (Some(1), Some(0)));
-    drive(&p, &mut sent, &goto(0, 2), false, true)
+    drive(&p, &mut sent, &goto(0, 2), false, true, None)
         .await
         .unwrap();
     assert_eq!(p.take(), ["goto 2", "unblank"]);
@@ -579,10 +693,10 @@ async fn hold_cancels_pending_moves() {
     );
     // The operator: Back (the raw step), Blank, the song chip.
     step(&p, &mut sent, -1, false).await.unwrap();
-    drive(&p, &mut sent, &Action::Blank, false, true)
+    drive(&p, &mut sent, &Action::Blank, false, true, None)
         .await
         .unwrap();
-    drive(&p, &mut sent, &goto(0, 2), false, true)
+    drive(&p, &mut sent, &goto(0, 2), false, true, None)
         .await
         .unwrap();
     assert_eq!(p.take(), ["prev", "blank", "unblank", "next", "next"]);
@@ -615,7 +729,7 @@ async fn stop_following_outranks_hold_and_only_the_re_arm_clears_it() {
     assert!(auto(&p, &mut sent, Action::Blank).await.is_err());
     assert_eq!(p.take(), Vec::<String>::new(), "a goto driver is held too");
     // The operator still moves slides (the song chip) and does not clear it.
-    drive(&p, &mut sent, &goto(0, 2), false, true)
+    drive(&p, &mut sent, &goto(0, 2), false, true, None)
         .await
         .unwrap();
     assert_eq!(p.take(), ["goto 2"]);
@@ -704,7 +818,7 @@ fn listen_through(at_heard: impl Fn(usize, &mut Sent)) -> Through {
             marks.push(p.calls.lock().unwrap().len());
         }
         Event::Action(action, _) => {
-            let _ = rt.block_on(drive(&p, &mut sent, &action, false, false));
+            let _ = rt.block_on(drive(&p, &mut sent, &action, false, false, None));
         }
         _ => {}
     };

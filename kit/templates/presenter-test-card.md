@@ -74,6 +74,18 @@ checks below are its FS2.)
 | FS14 | In Windows Defender Firewall, check the inbound rules for TCP 5505 and 5506 | rules allow `127.0.0.1` only: yes / no |
 | FS15 | For each song voxxa will follow in FreeShow: check the layout lists every slide once, and FreeShow's slide count against `presenter_slides` in `songs.csv` (FA-56) | songs checked: __  unique layout: __ of __  slide count equals `presenter_slides`: __ of __ |
 
+#### V8b contract checklist (ADR-032 § D; the driver stays UNVERIFIED live until these pass, or the differing fact is named and the stub corrected)
+
+Booth, weekday, no service: FreeShow's outputs on the operator screen only, the lower-third output the one voxxa's moves must show on; Presenter open; the test show (a unique layout, FA-56) on the output; the API password set (FS13). Numbers and yes / no only.
+
+| # | What to do | What to record |
+|---|---|---|
+| V8B-1 | In voxxa's Advanced panel choose FreeShow, enter the API password, Connect | connected: yes / no  FreeShow's log shows `get_output` then `get_shows`: yes / no |
+| V8B-2 | Load the kit's test setlist; click the test song's chip; then press Next once | the lower-third output shows slide 1 then 2: yes / no  log lines with `kind: verify` and `result: 0`: __ of 2 |
+| V8B-3 | `voxxad --setlist <the TTS fixture's setlist> --stdin-audio <the public TTS fixture> --realtime --presenter freeshow` with `VOXXA_FS_KEY` set in the session; a song change in the fixture | the output shows the new song's first slide with no blank between: yes / no  `error` lines: __ |
+| V8B-4 | Click three slides by hand in FreeShow, then read the output three times (`scripts\lab\freeshow_out.py` or voxxa's presenter state); `--watch` is deferred (ticket V8B-WATCH) | the three indices read back equal the three clicked (0-based): __ of 3 |
+| V8B-5 | From PowerShell, one `curl.exe` POST of `{"action":"get_shows"}` to port 5506 without the password | HTTP code: ____ (expected 401) |
+
 ### Before the first Sunday with FreeShow live (FS16–FS20, step V17)
 
 | # | What to do | What to record |

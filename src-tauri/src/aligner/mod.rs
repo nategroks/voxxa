@@ -288,6 +288,18 @@ impl Conductor {
         self.current_song
             .and_then(|i| self.songs.get(i).map(|s| s.title.as_str()))
     }
+    /// FA-102: the bound a Goto must stay under: how many slides the loaded
+    /// setlist defines for its song (0 for a song outside the setlist), so
+    /// `dispatch::drive` refuses any other target before a request is sent;
+    /// `None` for an action with no song.
+    pub fn bound(&self, action: &Action) -> Option<usize> {
+        match action {
+            Action::Goto { song_index: i, .. } => {
+                Some(self.songs.get(*i).map_or(0, |s| s.slides.len()))
+            }
+            _ => None,
+        }
+    }
 
     /// Hot-swap tuning thresholds without losing position. Useful when the
     /// operator is dialing in smart-blanking mid-rehearsal.

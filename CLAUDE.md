@@ -59,12 +59,14 @@ kit work rules in V5/V17, GUI testing in V10/V14).
   under a user profile.
 
 ## FreeShow driver facts
-First version, V3e (2026-11-29); V8b finalises. Source facts (commit `c84386f3`): `.10x/reviews/2026-11-26-freeshow-source-notes.md`; measured numbers: `.10x/reviews/2026-11-29-v3e-freeshow.md`.
-- Every action reads its fields at the **top level of the body**, never under `data` (C1). A nested body moves nothing and still answers 204.
-- `index` is **1-based on the wire, 0-based in `get_output`** (C2). Always send `showId` and `layoutId`, or the jump targets the editor's show.
+V3e (2026-11-29) wrote them from commit `c84386f3`; V8b (2026-12-01) re-read every line on **1.6.7** (tag `v1.6.7`, commit 436d4b6) and built `src-tauri/src/presenters/freeshow.rs` on them. Source notes: `.10x/reviews/2026-11-26-freeshow-source-notes.md`; the build record: `.10x/reviews/2026-12-01-v8b-freeshow.md`; the stub that pins the contract: `src-tauri/tests/common/freeshow_stub.rs`.
+- Every action reads its fields at the **top level of the body**, never under `data` (C1; `src/electron/utils/api.ts:141`). A nested body moves nothing and still answers 204.
+- `index` is **1-based on the wire, 0-based in `get_output`** (C2; `actions/api.ts:451-452`). Always send `showId` and `layoutId`, or the jump targets the editor's show.
+- `name_select_show` and `id_select_show` only open a show in the editor (`actions/apiHelper.ts:35-57`); a song is put on the output by id with `index_select_slide {showId, index: 1}`, then confirmed by `get_output`.
+- `clear_slide` empties the output's slide layer (`output/clear.ts:122`); `restore_output` restores a Clear All only (`clear.ts:24`, `:59-60`). So `unblank` is the one jump back to the slide `blank` hid, verified, and `restore_output` is never sent (review of 2026-12-02).
 - `id_select_group` is a global group key, not a slide address (C3). The only jump is `index_select_slide` with show and layout.
 - 204 means accepted, not done: verify with `get_output` (keep `slide.id`, `slide.layout`, `slide.index`; drop everything else at the parse step).
-- **Never call a text getter** (`get_output_slide_text`, `get_output_group_name`, `get_plain_text`, `get_slide`); `get_show` and `get_shows` only through a parser that keeps ids.
+- **Never call a text getter** (`get_output_slide_text`, `get_output_group_name`, `get_plain_text`, `get_slide`); `get_show` and `get_shows` only through a parser that keeps ids (the driver calls `get_shows` only).
 - The bearer token goes in the `Authorization` header only, from the environment (`VOXXA_FS_KEY`), never logged, bundled or recorded. Refuse an API that answers without a key unless `require_password` is false (FA-55).
 - voxxa's own API stays on 127.0.0.1. Never read FreeShow's data folder. FreeShow stays on the stable channel, auto-update off (FA-51).
 - Agents run only the probe's self-tests (`scripts/lab/freeshow_probe.py --self-test`, `freeshow_out.py --self-test`); the founder runs the probe (`.claude/skills/voxxa-freeshow-probe/`).
