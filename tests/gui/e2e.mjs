@@ -741,6 +741,9 @@ try {
   await shots("03-simple-green-following");
   // Advanced while listening: the badge and the Listen button are the accent with its word, not red (T-05).
   await click("#s-advanced");
+  // The name and the status pill keep main's separation (review transaction: 0 px once `.logo img`'s margin went).
+  const pillGap = await ev(`return document.getElementById("status-badge").getBoundingClientRect().left - document.querySelector("#app .logo").getBoundingClientRect().right`);
+  check("V19b: the name and the status pill are 12 px apart, not touching", pillGap >= 12, `${pillGap} px`);
   // The badge carries the machine state's word while listening ("Singing" here); its look is the accent, never red.
   check("V19b: the listening badge is the accent with dark text", (await ev(`return document.getElementById("status-badge").classList.contains("listening")`)) && (await style("#status-badge", "backgroundColor")) === ACCENT && (await style("#status-badge", "color")) === ON_ACCENT, `${await style("#status-badge", "backgroundColor")} ${await style("#status-badge", "color")} ${await ev(`return document.getElementById("status-badge").className`)}`);
   check("V19b: the Listen button while listening is the accent, still", (await style("#listen-btn", "backgroundColor")) === ACCENT && (await style("#listen-btn", "color")) === ON_ACCENT && (await style("#listen-btn", "animationName")) === "none");
