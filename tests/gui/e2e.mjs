@@ -796,7 +796,9 @@ try {
   // each state's chip as the leader sees it (singing ok, a pause and a blank hold amber, listening the accent, dark text
   // on all), the BLANK pill static and high-contrast. Titles only: the slide text stays empty.
   await send("Page.navigate", { url: APP + "stage.html" });
-  check("stage page loads under the CSP", await waitFor(`return !!document.getElementById("stage-current-text") && !!window.__mock`, 5000));
+  // stage.js is a module script, so it can run after the markup and the mock exist; its get_status call comes after
+  // its first listen() (both synchronous in the mock), so wait for that call before the first event (a CI race lost it).
+  check("stage page loads under the CSP", await waitFor(`return !!document.getElementById("stage-current-text") && !!window.__mock && __mock.calls.some((c) => c.cmd === "get_status")`, 5000));
   await ev(`__mock.emit("slide-advanced", { slide_index: 1, total_slides: 3, slide_text: "", next_slide_text: "", song_title: "Bravo Hymn" }); return true`);
   const chip = async (state, blank, fill, label) => {
     await ev(`__mock.machine(${JSON.stringify(state)}, ${blank}); return true`);
@@ -815,7 +817,8 @@ try {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   check("stage: under reduced motion nothing moves (T-02)", (await movingIn("*")).length === 0);
   await send("Emulation.setEmulatedMedia", { features: [] });
-  check("stage: titles only on the page", await ev(`return document.getElementById("stage-current-text").textContent === "—" && document.getElementById("stage-song").textContent === "Bravo Hymn"`));
+  const stageTexts = await ev(`return [document.getElementById("stage-current-text").textContent, document.getElementById("stage-song").textContent]`);
+  check("stage: titles only on the page", stageTexts[0] === "—" && stageTexts[1] === "Bravo Hymn", JSON.stringify(stageTexts));
   await sleep(500);
   await shot("40-stage-under-csp");
 
