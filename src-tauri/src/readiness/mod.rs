@@ -23,9 +23,9 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-/// The refusal of a Songs start after STOP FOLLOWING with no check since (ADR-034 § 2).
-pub const REARM_MSG: &str =
-    "Following stopped and no check has run since: choose Songs and read the check page first.";
+/// The refusal of a Songs start after STOP FOLLOWING with no check since, or a red one
+/// (ADR-034 § 2; the founder's voice, FA-110; a sentence his list lacks).
+pub const REARM_MSG: &str = "I'm still stopped until a check shows no red. Choose Songs to run it.";
 
 /// What the app shares between the loop, the watchdog, the routes and the page: the live
 /// heartbeat, the last check's answer, and whether a check has run since the last STOP FOLLOWING.
@@ -33,7 +33,6 @@ pub const REARM_MSG: &str =
 pub struct Shared {
     pub heartbeat: Arc<Heartbeat>,
     health: AtomicU8,
-    can_start: AtomicBool,
     checked_since_stop: AtomicBool,
     /// Resume pressed: the watchdog drops its reasons on its next tick; a condition that
     /// persists trips again.
@@ -46,11 +45,9 @@ impl Shared {
         self.health.load(SeqCst)
     }
 
-    /// A check ran: its health code and whether Start Songs is allowed by it (only a red
-    /// Slides-app row blocks, FA-62).
-    pub fn checked(&self, health: u8, can_start: bool) {
+    /// A check ran: its health code.
+    pub fn checked(&self, health: u8) {
         self.health.store(health, SeqCst);
-        self.can_start.store(can_start, SeqCst);
         self.checked_since_stop.store(true, SeqCst);
     }
 
@@ -69,9 +66,10 @@ impl Shared {
     }
 
     /// May Off then Songs re-arm (`rearm_requires_green_check`)? Always, unless following is
-    /// stopped (2) and no check has run since the stop, or the last one did not allow Start.
+    /// stopped (2) and no check has run since the stop, or the last one was red (ADR-034 § 2:
+    /// "Good to go" or "Good to go, with a note" re-arms, whichever row a red check came from).
     pub fn rearm(&self, following: u8) -> Result<(), String> {
-        let passed = self.checked_since_stop.load(SeqCst) && self.can_start.load(SeqCst);
+        let passed = self.checked_since_stop.load(SeqCst) && matches!(self.health(), 1 | 2);
         (following != 2 || passed)
             .then_some(())
             .ok_or_else(|| REARM_MSG.into())

@@ -520,27 +520,32 @@ fn the_watchdog_trace_line_carries_numbers_only() {
 }
 
 /// After STOP FOLLOWING, Off then Songs re-arms only once a check has run
-/// again and allowed Start (only a red Slides-app row blocks, FA-62).
+/// again and was not red (ADR-034 § 2): "Good to go" or "Good to go, with a
+/// note". A red check refuses the re-arm whichever row is red, even one that
+/// would not block an ordinary Start (FA-62); the refusal is in the voice.
 #[test]
 fn rearm_requires_green_check() {
     let shared = Shared::default();
     assert!(shared.rearm(0).is_ok(), "no stop pending");
     assert!(shared.rearm(1).is_ok(), "a hold is not a stop");
     shared.operator(3);
-    assert!(shared.rearm(2).is_err(), "stopped and no check since");
-    shared.checked(3, false);
-    assert!(
-        shared.rearm(2).is_err(),
-        "a check that blocks Start does not re-arm"
+    let refused = shared.rearm(2);
+    assert_eq!(
+        refused.unwrap_err(),
+        "I'm still stopped until a check shows no red. Choose Songs to run it."
     );
-    shared.checked(2, true);
+    shared.checked(3);
+    assert!(shared.rearm(2).is_err(), "a red check does not re-arm");
+    shared.checked(2);
     assert!(shared.rearm(2).is_ok(), "with a note may start");
     assert_eq!(shared.health(), 2);
-    shared.checked(3, true);
+    shared.checked(3);
     assert!(
-        shared.rearm(2).is_ok(),
-        "a red mic row alone does not block Start, so it does not block the re-arm"
+        shared.rearm(2).is_err(),
+        "a red mic row alone does not block Start, but it does block the re-arm"
     );
+    shared.checked(1);
+    assert!(shared.rearm(2).is_ok(), "green re-arms");
     shared.operator(3);
     assert!(
         shared.rearm(2).is_err(),

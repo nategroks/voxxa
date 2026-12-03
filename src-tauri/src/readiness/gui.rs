@@ -65,7 +65,7 @@ pub async fn check_ready(
     .await
     .map_err(|e| e.to_string())?;
     let report = check::evaluate(&inputs);
-    state.readiness.checked(report.health, report.can_start);
+    state.readiness.checked(report.health);
     hotkeys::bind(&app);
     Ok(report.json())
 }
