@@ -25,8 +25,11 @@ pub async fn check_ready(
     profile: Option<String>,
     songs: Option<Vec<Song>>,
 ) -> Result<Value, String> {
-    // A stale HOLD from before the page is cleared: no session runs during the check.
-    state.sent.lock().await.follow(2);
+    // A stale HOLD from before the page is cleared, only with no session running: one started
+    // from the HTTP API or Advanced while the page is open keeps its HOLD (FA-102).
+    if !state.sessions.is_running() {
+        state.sent.lock().await.follow(2);
+    }
     let kind = state.presenter.lock().await.kind();
     let answering = match kind {
         PresenterKind::Keystroke => None,
@@ -74,10 +77,13 @@ pub async fn check_ready(
     Ok(report.json())
 }
 
-/// The page closed without Start Songs: the keys bound for the HOLD test are released.
+/// The page closed without Start Songs: the keys bound for the HOLD test are released, unless a
+/// session runs (it bound them and needs them).
 #[tauri::command]
-pub fn release_hotkeys(app: AppHandle) {
-    hotkeys::unbind(&app);
+pub fn release_hotkeys(state: State<'_, AppState>, app: AppHandle) {
+    if !state.sessions.is_running() {
+        hotkeys::unbind(&app);
+    }
 }
 
 impl App {
