@@ -42,7 +42,7 @@ recorded in the same batch.
   with no words. `/state`'s health code is 1 green, 2 amber, 3 red from the same rule (`readiness::check::evaluate`
   computes it the same way on the backend; the page draws from the backend's codes).
 - **What the page sends the check:** `check_ready { device, profile, songs }`, the saved device by name and the presenter
-  form's key profile from `localStorage` (what `firstrun.js` wrote), the songs Simple mode holds (`src/health/health.js:69`).
+  form's key profile from `localStorage` (what `firstrun.js` wrote), the songs Simple mode holds (`src/health/health.js:75`).
   The keys bound for the HOLD test are released on Not now, Esc and Off (`release_hotkeys`); Songs start binds them again.
 - **The HOLD test:** the page listens to the operator `trace` event: code 1 (HOLD on) then 2 (HOLD off) turns the row
   green; one press alone is not the test; "Check again" with no press moves the row from grey 5 to amber 1.
