@@ -218,6 +218,8 @@ pub fn spawn_with(
             thread::sleep(Duration::from_millis(config.tick_ms));
             if shared.take_resume() {
                 dog.resume();
+                // Resume released `Sent`'s flag too: a cause that persists must hold it again.
+                held = false;
             }
             let now = Instant::now();
             let p95 = shared

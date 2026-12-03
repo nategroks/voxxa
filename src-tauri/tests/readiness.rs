@@ -460,6 +460,44 @@ fn each_session_starts_from_a_fresh_heartbeat() {
     drop(tx2);
 }
 
+/// Resume (`/resume`, HOLD off) releases the watchdog's flag in `Sent`; when the cause is still
+/// there the watchdog trips again on its next tick and must hold the slide again, not only log it.
+#[test]
+fn resume_while_the_cause_persists_holds_again() {
+    let shared = Arc::new(Shared::default());
+    let sent = Arc::new(tokio::sync::Mutex::new(Sent::default()));
+    let run = Arc::new(AtomicBool::new(true));
+    let config = WatchdogConfig {
+        tick_ms: 20,
+        gap_ms: 600_000,
+        ..Default::default()
+    };
+    // A remote session that does not end: reason 5, cleared only by Resume.
+    let dog = watchdog::spawn_with(config, shared.clone(), sent.clone(), run.clone(), || true);
+    assert!(
+        until(2000, || sent.blocking_lock().following() == 1),
+        "held"
+    );
+    // Resume as `set_following(2)` applies it: `Sent` first, then the readiness state.
+    let op = sent.blocking_lock().follow(2);
+    shared.operator(op);
+    assert_eq!(sent.blocking_lock().following(), 0);
+    assert!(
+        until(2000, || sent.blocking_lock().following() == 1),
+        "the persisting cause holds the slide again"
+    );
+    let lines = shared.heartbeat.take_changes();
+    let holds = lines.iter().filter(|c| c.reason_code == 5 && c.action == 1);
+    assert_eq!(holds.count(), 2, "{lines:?}");
+    run.store(false, Ordering::SeqCst);
+    dog.join().unwrap();
+    assert_eq!(
+        sent.blocking_lock().following(),
+        0,
+        "released at the session's end"
+    );
+}
+
 /// The trace line is numbers only, under `kind: watchdog` (ADR-003 amendment 1).
 #[test]
 fn the_watchdog_trace_line_carries_numbers_only() {
