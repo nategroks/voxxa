@@ -136,6 +136,20 @@ input_chain = total(["input/"])
 # 300-line estimate x 3. 0 lines at V7 (the path does not exist yet; the code
 # lands with V8c). The review trigger fires when the row passes its 300 estimate.
 position = total(["position/"])
+# Recorded deviation from ADR-010 Decision 3 (ADR-028 amendment 3, founder decision
+# FA-111 2026-12-03, FA-54's "x 3"): Sunday readiness (ADR-034: the heartbeats and
+# the off-thread watchdog, the re-arm rule, the service manifest, the health check
+# behind the page and `voxxad --check-ready`, the canary) gets its own row for
+# readiness/, capped at 900 = the 300-line estimate x 3 (the lane's estimate at
+# the Phase 2 check was about 680). The review trigger fires when the row passes
+# its 300 estimate (it does at V13s's merge; the number is in its record).
+readiness = total(["readiness/"])
+# Recorded deviation from ADR-010 Decision 3 (ADR-028 amendment 3, founder decision
+# FA-112 2026-12-03, FA-54's "x 3" on the measured size, FA-79 c): the per-service
+# report writer (`voxxa-eval --service-report`, ADR-034 section 8) gets its own
+# row for cli/voxxa-eval/report.rs, capped at 720 = the 240 lines measured at
+# V13s x 3; the voxxa-eval row no longer counts the file and keeps its 600 cap.
+service_report = total(["cli/voxxa-eval/report.rs"])
 rest = (
     sum(rust.values())
     - conductor
@@ -152,6 +166,7 @@ rest = (
     - wiring
     - input_chain
     - position
+    - readiness
 )
 
 checks = [
@@ -166,7 +181,9 @@ checks = [
     ("updater (src/updater/)", updater, 150),
     ("voxxad binary (src/cli/voxxad/)", voxxad, 600),
     ("recognizer (transcription/ + recognizer code + vad/)", recognizer, 825),
-    ("voxxa-eval (src/cli/voxxa-eval/)", voxxa_eval, 600),
+    ("voxxa-eval (src/cli/voxxa-eval/)", voxxa_eval - service_report, 600),
+    ("service report (src-tauri/src/cli/voxxa-eval/report.rs)", service_report, 720),
+    ("readiness (src-tauri/src/readiness/)", readiness, 900),
     ("onset (src-tauri/src/aligner/onset/)", onset, 750),
     ("input chain (src-tauri/src/input/)", input_chain, 600),
     ("position (src-tauri/src/position/)", position, 900),
