@@ -28,9 +28,11 @@ page.innerHTML = `
 const $ = (id) => page.querySelector(`#${id}`);
 
 // What the page knows: the last check's answer, whether the check itself failed, the HOLD test's code
-// (5 not yet, 1 asked again, 0 seen: a press then a release through the real key or /pause), and the
-// promise of the open page with its resolver.
-let result = null, failed = false, hold = 5, pressed = false, done = null, finish = null;
+// (5 not yet, 1 asked again, 0 seen: a press then a release through the real key or /pause), the loaded
+// songs Simple mode hands over, and the promise of the open page with its resolver.
+let result = null, failed = false, hold = 5, pressed = false, songs = [], done = null, finish = null;
+// The saved choices the check needs (firstrun.js writes them): the device by name, the presenter's key profile.
+const saved = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const LEVEL = { green: "ok", amber: "a note", red: "a problem", grey: "not yet" };
 const HIDDEN_COLOUR = ["green", "amber", "red", "red"];
 
@@ -68,15 +70,19 @@ function line(colour, name, text, runbook) {
 
 async function run() {
   $("h-start").disabled = true;
-  try { result = await invoke("check_ready"); failed = false; } catch (err) { failed = true; console.error("check_ready:", err); }
+  const form = saved("voxxa.presenterForm") || {};
+  const args = { device: saved("voxxa.audioDevice") || null, profile: form.keystroke_profile || null, songs };
+  try { result = await invoke("check_ready", args); failed = false; } catch (err) { failed = true; console.error("check_ready:", err); }
   render();
 }
 
-// Close the page and answer `openHealth`: true for Start Songs, false for Not now or Esc.
+// Close the page and answer `openHealth`: true for Start Songs, false for Not now or Esc. The keys bound
+// for the HOLD test are released unless Songs starts (which binds them itself).
 function leave(go) {
   const f = finish;
   done = finish = null;
   page.hidden = true;
+  if (!go) invoke("release_hotkeys").catch((err) => console.error("release_hotkeys:", err));
   if (f) f(go);
 }
 
@@ -84,8 +90,10 @@ export const healthOpen = () => !page.hidden;
 // Off while the page is open: the page closes and nothing starts.
 export const closeHealth = () => leave(false);
 
-// Open the page and run the check. Opening it again while it is open re-runs the check and returns the same promise.
-export function openHealth() {
+// Open the page and run the check on `list` (the loaded songs, as Simple mode has them). Opening it again
+// while it is open re-runs the check and returns the same promise.
+export function openHealth(list) {
+  songs = list || [];
   if (!done) {
     if (!page.isConnected) document.getElementById("simple").append(page);
     hold = 5; pressed = false; result = null; failed = false;
