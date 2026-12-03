@@ -40,3 +40,9 @@ Core ≤ 3,000 LOC; adapter ≤ 300; GUI ≤ 800; ≤ 25 direct crates; ≤ 30 M
 - **Grafted:** tests (the re-run's scripted scenarios and its 27-step trace from 733c7e1, which passes unchanged on base), a README sentence on missing config fields, and a clamp of `decay` to 0..=1. No change to the conductor's shape.
 - **Dependencies:** zip 9.0.0 → 9.0.5 and chrono replaced by `time` (already in the tree) to clear two new RustSec advisories. Two small transitive crates came in (nix, MIT; num_threads on Unix, MIT OR Apache-2.0). No advisory ignored.
 - **Result at 97cc21b:** total 21/21 hits, precision and recall 1.00, 0 false advances (budget met), median 2.31 s, p95 4.87 s (the 2.5 s budget is still missed, Q6-03). Every gate and the CI eval step pass; both verifiers passed. Next: CI, PR and merge by the orchestrator.
+
+## 2026-12-03 — V14 (build lane, `v14/build`): ADR-017 amendment 1 and ADR-028 amendment 4 (Architect)
+
+- **ADR-017 amendment 1 (FA-21 yes):** with Songs on, the Run card takes the place of the "Now showing" lines and its NOW and NEXT boxes show the first line of their slide in the operator window only; ADR-011's rule stands (operator previews on the booth machine; the projected display stays with the app; the stage shows none of it). Rows 1–8 of § 2 keep priority; the card's own states replace rows 9 and 10 while it has a sentence.
+- **ADR-028 amendment 4:** the row `Run card (src/run/)` at 350 (the block's number), 248 used, subtracted from the GUI row; wiring net −1 by a fold; everything else +1; no cap raised. ADR-003's `operator` row gains the codes 7–11.
+- **Boundaries kept:** the card reads existing signals and the status poll (no follower internals); the three new commands are the screen's entry to `Sent::follow` and `Sent::confirm_position`, the one writer and the one clearer; the strip's words have one copy (`src/run/logic.js`) that the stage imports.
