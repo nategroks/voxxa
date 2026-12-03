@@ -30,7 +30,7 @@
             <div class="run-song" id="run-song"></div>
             <div class="run-badge-row">
               <span class="run-badge" id="run-badge"><span class="run-badge-symbol" id="run-badge-symbol" aria-hidden="true"></span><span id="run-badge-word"></span></span>
-              <span class="run-badge-note" id="run-badge-note" hidden>Not rehearsed: voxxa may be a little late.</span>
+              <span class="run-badge-note" id="run-badge-note" hidden>Not rehearsed, so I may be a little late.</span>
             </div>
             <div class="run-box run-now" id="run-now" tabindex="0">
               <div class="run-box-label">NOW</div>
@@ -49,8 +49,7 @@
               <button class="run-btn" id="run-next-btn">Next ▶ <kbd>F13</kbd></button>
             </div>
             <button class="run-stop" id="run-stop">■ STOP FOLLOWING (rest of service) <kbd>F20</kbd></button>
-            <p class="run-keys-note" id="run-keys-note" hidden>Pedal or Stream Deck only while Presenter is in front; if you click here, click back into Presenter.</p>
-            <div class="run-shadow" id="run-shadow" hidden>Shadow today: voxxa listens and logs, moves nothing.</div>
+            <p class="run-keys-note" id="run-keys-note" hidden>Use the pedal or Stream Deck while Presenter is in front. If you click here, click back into Presenter after.</p>
           </section>
           <!-- @run-card-end -->
 
@@ -61,7 +60,7 @@
                suggestion card between items (ADR-024 § 5, F16 / F17). Overlays inside the window, no default button. -->
           <div class="card-overlay" id="resume-a" hidden>
             <div class="card" role="dialog" aria-labelledby="resume-a-q">
-              <p class="card-q" id="resume-a-q">Presenter shows slide <input class="card-num" id="resume-a-n" type="number" min="1" inputmode="numeric" aria-label="slide number" /> of <span id="resume-a-m"></span> (not counting its blank)?</p>
+              <p class="card-q" id="resume-a-q">Which slide is Presenter on? <input class="card-num" id="resume-a-n" type="number" min="1" inputmode="numeric" aria-label="slide number" /> of <span id="resume-a-m"></span> (don't count its blank).</p>
               <div class="card-buttons card-two">
                 <button class="card-btn" id="resume-a-ok">Resume here</button>
                 <button class="card-btn" id="resume-a-hold">Keep holding</button>
@@ -74,12 +73,12 @@
           </div>
           <div class="card-overlay" id="resume-b" hidden>
             <div class="card" role="dialog" aria-labelledby="resume-b-q">
-              <p class="card-q" id="resume-b-q">Is the projector showing this line?</p>
+              <p class="card-q" id="resume-b-q">Is this line on the screen right now?</p>
               <p class="card-line" id="resume-b-line"></p>
               <div class="card-buttons">
                 <button class="card-btn" id="resume-b-yes">Yes</button>
-                <button class="card-btn" id="resume-b-behind">No, it is behind</button>
-                <button class="card-btn" id="resume-b-ahead">No, it is ahead</button>
+                <button class="card-btn" id="resume-b-behind">No, it's behind</button>
+                <button class="card-btn" id="resume-b-ahead">No, it's ahead</button>
               </div>
             </div>
           </div>
@@ -96,7 +95,6 @@
 
           <!-- @health-begin: the health check page (44 § 2.2; ADR-034 § 4; V13s src/health/, row 450) -->
           <section class="health" id="health" hidden aria-label="Health check">
-            <div class="health-shadow" id="health-shadow" hidden>Shadow today: voxxa listens and logs, moves nothing.</div>
             <div class="health-top" id="health-top"><span class="health-top-dot" aria-hidden="true"></span><span id="health-top-line"></span></div>
             <ul class="health-rows" id="health-rows"></ul>
             <p class="health-today" id="health-today"></p>
@@ -104,7 +102,7 @@
               <button class="run-btn health-start" id="health-start">Start Songs</button>
               <button class="run-btn" id="health-again">Check again</button>
             </div>
-            <p class="health-foot">Tell the tech lead if a line is red.</p>
+            <p class="health-foot">If a line is red, tell the tech lead.</p>
           </section>
           <!-- @health-end -->
         </main>

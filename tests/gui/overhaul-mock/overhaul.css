@@ -99,7 +99,6 @@ kbd { font: 600 var(--fs-small)/1 var(--font); border: 1px solid currentColor; b
 .run-btn:active, .card-btn:active { background: var(--surface-3); }
 .run-btn[aria-pressed="true"] { background: var(--warn); color: var(--on-status); border-color: var(--warn); }
 .run-stop { min-height: 56px; padding: 10px 12px; border: none; border-radius: var(--r-control); background: var(--danger); color: var(--on-danger); font-size: 20px; font-weight: 700; line-height: 1.2; }
-.run-shadow { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-surface); background: var(--surface-1); }
 .card-overlay { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
 .card { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 380px; padding: 20px; background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--r-surface); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
 .card-q { font-weight: 600; }
@@ -112,7 +111,6 @@ kbd { font: 600 var(--fs-small)/1 var(--font); border: 1px solid currentColor; b
 
 /* @health-begin: the health check page (44 § 2.2; V13s src/health/), tokens v2 */
 .health { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 14px; padding: 20px 16px; background: var(--bg); overflow-y: auto; }
-.health-shadow { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-surface); background: var(--surface-1); }
 .health-top { display: flex; align-items: center; gap: 12px; font-size: var(--fs-title); font-weight: 700; }
 .health-top-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--idle); }
 .health-top[data-colour="green"] .health-top-dot { background: var(--ok); }

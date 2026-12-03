@@ -846,7 +846,7 @@ try {
   await send("Page.navigate", { url: APP + "__mock/run-mock/index.html" });
   check("run mock loads under the mocked backend", await waitFor(`return !!window.__runMock && !!window.__mock && document.body.dataset.step === "0"`, 5000));
   const nStates = await ev(`return window.__runMock.steps.length`);
-  check("run mock: 26 scripted states", nStates === 26, String(nStates));
+  check("run mock: 24 scripted states (FA-109: no shadow state)", nStates === 24, String(nStates));
   const seenText = () => ev(`return document.getElementById("rm-window").innerText + "\\n" + document.getElementById("stage-strip").innerText`);
   const probe = (sel, prop) => ev(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).${prop}`);
   for (let i = 0; i < nStates; i++) {
@@ -904,15 +904,15 @@ try {
     await ev(`window.__overhaul.setAccent("${k}"); await window.__runMock.go(0); return true`);
     check(`overhaul mock: accent ${k.toUpperCase()} fills the selected mode with its own text colour`, (await probe('[data-mode="songs"]', "backgroundColor")) === fill && (await probe('[data-mode="songs"]', "color")) === ink);
     await shot(`overhaul-accent-${k}-01-following`);
-    await ev(`await window.__runMock.go(21); return true`);
-    await shot(`overhaul-accent-${k}-22-health-ready`);
+    await ev(`await window.__runMock.go(20); return true`);
+    await shot(`overhaul-accent-${k}-21-health-ready`);
   }
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await ev(`await window.__runMock.go(14); return true`);
   check("overhaul mock: under prefers-reduced-motion nothing moves and the page has no transition", (await ev(moving)) === 0 && (await ev(`return [...document.querySelectorAll("*")].every((e) => getComputedStyle(e).transitionDuration.split(",").every((d) => parseFloat(d) === 0))`)));
   await send("Emulation.setEmulatedMedia", { features: [] });
   await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 450, deviceScaleFactor: 2, mobile: false });
-  for (const i of [0, 14, 21]) { await ev(`await window.__runMock.go(${i}); return true`); await shot(`overhaul-200pct-${String(i + 1).padStart(2, "0")}`); }
+  for (const i of [0, 14, 20]) { await ev(`await window.__runMock.go(${i}); return true`); await shot(`overhaul-200pct-${String(i + 1).padStart(2, "0")}`); }
   await send("Emulation.setDeviceMetricsOverride", { width: 420, height: 600, deviceScaleFactor: 1, mobile: false });
 
   // 12. The health check page (V13s, ADR-034 § 4; src/health/): opens from Simple mode when Songs is chosen, before

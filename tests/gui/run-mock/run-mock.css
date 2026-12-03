@@ -68,7 +68,6 @@ kbd { font: 600 11px/1 inherit; opacity: 0.75; border: 1px solid currentColor; b
 .run-btn[aria-pressed="true"] { background: var(--amber); color: var(--bg); border-color: var(--amber); }
 .run-stop { min-height: 48px; padding: 10px 12px; border: none; border-radius: 9px; background: var(--danger); color: #fff; font-size: 20px; font-weight: 700; line-height: 1.2; }
 .run-keys-note { font-size: 13px; color: var(--text-dim); }
-.run-shadow { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 15px; }
 .card-overlay { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(10, 10, 15, 0.92); }
 .card { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 380px; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; font-size: 15px; line-height: 1.45; }
 .card-q { font-weight: 600; }
@@ -82,7 +81,6 @@ kbd { font: 600 11px/1 inherit; opacity: 0.75; border: 1px solid currentColor; b
 
 /* @health-begin: the health check page (44 § 2.2; V13s src/health/) */
 .health { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 14px; padding: 20px 16px; background: var(--bg); overflow-y: auto; }
-.health-shadow { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 15px; }
 .health-top { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; }
 .health-top-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--grey); }
 .health-top[data-colour="green"] .health-top-dot { background: var(--success); }
