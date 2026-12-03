@@ -6,7 +6,7 @@ when a line turns amber or red. Numbers and slide positions only: never a song's
 ## The window (booth policy, decided 2026-11-27)
 
 - No remote desktop into the booth PC from Saturday 18:00 to Sunday 14:00. A remote session takes the
-  console: voxxa holds the slide and the Slides-app line turns red until the session is gone.
+  console: voxxa holds the slide, and the check's tech-lead line turns red, until the session is gone.
 - Windows Update: active hours cover every service; automatic restart is off. The check shows a pending
   reboot the day before (a note for the tech lead).
 - voxxa may start with Windows on a service day. It never opens the microphone by itself: a person
@@ -27,7 +27,7 @@ when a line turns amber or red. Numbers and slide positions only: never a song's
 | 5 | FreeShow's password changed | Slides app red | holds | enter the password in Advanced → FreeShow |
 | 6 | A song was not rehearsed | Songs amber: "… aren't rehearsed…" | suggests on it, moves nothing | you move that song |
 | 7 | Presenter still open with FreeShow live | Slides app amber: "Presenter is open…" | goes on | keep the live app in front all service |
-| 8 | A remote session took the console | Slides app red; hold | holds until it is gone | nobody connects remotely; disconnect it |
+| 8 | A remote session took the console | the holding line; on the check, a red tech-lead line | holds until it is gone and you press HOLD twice | nobody connects remotely; disconnect it |
 | 9 | Slow decoding (GPU driver, CPU fallback) | "I'm running slow. Holding slide n of m until I catch up." | holds; clears itself after 10 s healthy | move slides by hand meanwhile; if it keeps coming back, STOP FOLLOWING |
 | 10 | The recogniser stalls | the same holding line | holds until you press HOLD again (Resume) | press HOLD twice; if it stays, STOP FOLLOWING and drive |
 | 11 | Recording and log clocks differ | nothing | nothing | the tech lead scores against the read-back |
@@ -35,7 +35,7 @@ when a line turns amber or red. Numbers and slide positions only: never a song's
 | 13 | voxxa and a person both pressed | "Not sure where we are. Holding…" | holds | answer the Resume card; use only the pedal or Stream Deck |
 | 14 | Someone pressed Next in the app itself | a wrong suggestion, never a wrong screen | goes on | answer the Resume card so voxxa knows where the screen is |
 | 15 | Power cut or a Windows restart | the Stream Deck button is dark | nothing | start voxxa, run the check, or run the service by hand |
-| 16 | Both apps open, the graphics memory full | a tech-lead row red (VRAM) | holds | close the app that is not live |
+| 16 | Both apps open, the graphics memory full | on the check, a red tech-lead line (VRAM) | nothing by itself; slow decoding is row 9 | close the app that is not live |
 | 17 | Another program took the audio device | Sound red | holds | close that program; press Check again |
 
 Rows 9 and 10 are the watchdog: see `watchdog-tripped.md`. STOP FOLLOWING: see `panic-pressed.md`.

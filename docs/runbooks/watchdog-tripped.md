@@ -26,8 +26,9 @@ guesses a move while holding.
 ## What you do
 
 1. Move the slides by hand (the pedal, the Stream Deck or the slides app's own Next) while the line is amber.
-2. When the singers are between songs, press **HOLD** once (F15 or the on-screen button). If the line goes
-   green, voxxa follows again from the slide on screen.
+2. When the singers are between songs, press **HOLD** (F15 or the on-screen button): the line becomes
+   "Holding slide n of m. Press HOLD again when you want me to move." Press **HOLD** again: voxxa follows
+   again from the slide on screen. If the cause is still there, the amber line comes back within a second.
 3. If the amber line comes back within a minute, press **STOP FOLLOWING** (F20) and drive the rest of the
    service by hand. voxxa keeps listening and logging. See `panic-pressed.md`.
 4. After the service, tell the tech lead the time and the code. The session log has the numbers.
