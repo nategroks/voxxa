@@ -1,0 +1,121 @@
+// The Sunday health check page (ADR-034 § 4; src/health/, its own row). Simple mode opens it when
+// Songs is chosen, before listening starts; Start Songs on the page is the one way on. It reads one
+// command (check_ready) and the operator trace event for the HOLD test, and starts nothing itself.
+// Tokens v2 (ADR-037); nothing animates; no slide text, no heard words, no shadow line (FA-109).
+import "./health.css";
+import { healthState, todayLine, techColour, TECH, CHECK_FAILED } from "./logic.js";
+
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+const put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+
+const page = document.createElement("section");
+page.id = "health";
+page.hidden = true;
+page.tabIndex = -1;
+page.setAttribute("aria-label", "Health check");
+page.innerHTML = `
+  <div class="h-top" id="h-top"><span class="h-top-dot" aria-hidden="true"></span><span id="h-top-line" role="status" aria-live="polite"></span></div>
+  <ul class="h-rows" id="h-rows"></ul>
+  <p class="h-today" id="h-today" hidden></p>
+  <details class="h-tech" id="h-tech"><summary>For the tech lead</summary><ul id="h-hidden"></ul></details>
+  <div class="h-actions">
+    <button class="h-start" id="h-start">Start Songs</button>
+    <button class="h-again" id="h-again">Check again</button>
+  </div>
+  <button class="s-link h-close" id="h-close">Not now</button>`;
+// The page's own elements; it joins #simple when it first opens (this module loads before Simple mode's root exists).
+const $ = (id) => page.querySelector(`#${id}`);
+
+// What the page knows: the last check's answer, whether the check itself failed, the HOLD test's code
+// (5 not yet, 1 asked again, 0 seen: a press then a release through the real key or /pause), the loaded
+// songs Simple mode hands over, and the promise of the open page with its resolver.
+let result = null, failed = false, hold = 5, pressed = false, songs = [], done = null, finish = null;
+// The saved choices the check needs (firstrun.js writes them): the device by name, the presenter's key profile.
+const saved = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const LEVEL = { green: "ok", amber: "a note", red: "a problem", grey: "not yet" };
+
+function render() {
+  const rows = result ? result.rows.map((r, i) => (i === 4 ? [hold] : r)) : [];
+  const hidden = (result && result.hidden) || [];
+  const h = healthState(rows, hidden);
+  $("h-top").dataset.colour = failed ? "red" : h.colour;
+  put($("h-top-line"), failed ? "Not ready yet" : h.top);
+  $("h-rows").replaceChildren(...(failed ? [line("grey", "Check", CHECK_FAILED)] : h.rows.map((r) => line(r.colour, r.name, r.sentence, r.runbook))));
+  $("h-tech").hidden = hidden.length === 0;
+  // A red tech-lead row is why the top line is red: its section opens so the reason shows.
+  if (hidden.some(([, code]) => techColour(code) === "red")) $("h-tech").open = true;
+  $("h-hidden").replaceChildren(...hidden.map(([name, code, value]) => line(techColour(code), TECH[name] || name, value === null ? "not measured" : String(value))));
+  const today = result && result.today;
+  $("h-today").hidden = !today;
+  put($("h-today"), today ? todayLine(today) : "");
+  $("h-start").disabled = failed || !result || !h.canStart;
+}
+
+// One row: a colour dot with its level as the label, the name, the sentence, and "What to do" on a red row with a runbook.
+function line(colour, name, text, runbook) {
+  const li = document.createElement("li");
+  const dot = document.createElement("span"), label = document.createElement("span"), body = document.createElement("span");
+  dot.className = "h-dot"; dot.dataset.colour = colour; dot.setAttribute("role", "img"); dot.setAttribute("aria-label", LEVEL[colour]);
+  label.className = "h-name"; label.textContent = name;
+  body.className = "h-text"; body.textContent = text;
+  li.append(dot, label, body);
+  if (runbook) {
+    const link = document.createElement("button");
+    link.className = "s-link h-link"; link.textContent = "What to do"; link.dataset.runbook = runbook;
+    link.onclick = () => invoke("open_runbook", { name: runbook }).catch((err) => console.error("open_runbook:", err));
+    body.append(document.createTextNode(" "), link);
+  }
+  return li;
+}
+
+async function run() {
+  $("h-start").disabled = true;
+  const form = saved("voxxa.presenterForm") || {};
+  const args = { device: saved("voxxa.audioDevice") || null, profile: form.keystroke_profile || null, songs };
+  try { result = await invoke("check_ready", args); failed = false; } catch (err) { failed = true; console.error("check_ready:", err); }
+  render();
+}
+
+// Close the page and answer `openHealth`: true for Start Songs, false for Not now or Esc. The keys bound
+// for the HOLD test are released unless Songs starts (which binds them itself).
+function leave(go) {
+  const f = finish;
+  done = finish = null;
+  page.hidden = true;
+  if (!go) invoke("release_hotkeys").catch((err) => console.error("release_hotkeys:", err));
+  if (f) f(go);
+}
+
+export const healthOpen = () => !page.hidden;
+// Off while the page is open: the page closes and nothing starts.
+export const closeHealth = () => leave(false);
+
+// Open the page and run the check on `list` (the loaded songs, as Simple mode has them). Opening it again
+// while it is open re-runs the check and returns the same promise.
+export function openHealth(list) {
+  songs = list || [];
+  if (!done) {
+    if (!page.isConnected) document.getElementById("simple").append(page);
+    hold = 5; pressed = false; result = null; failed = false;
+    page.hidden = false;
+    render();
+    page.focus();
+    done = new Promise((resolve) => (finish = resolve));
+  }
+  run();
+  return done;
+}
+
+$("h-start").onclick = () => leave(true);
+$("h-close").onclick = () => leave(false);
+$("h-again").onclick = () => { if (hold === 5) hold = 1; run(); };
+page.addEventListener("keydown", (e) => { if (e.key === "Escape") leave(false); });
+// The HOLD test (ADR-034 § 4): a real F15 or /pause shows as the operator trace 1 (on), then 2 (off).
+listen("trace", (e) => {
+  const p = e.payload || {};
+  if (page.hidden || p.kind !== "operator") return;
+  if (p.kind_code === 1) pressed = true;
+  if (p.kind_code === 2 && pressed) hold = 0;
+  render();
+});

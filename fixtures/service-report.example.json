@@ -1,0 +1,70 @@
+{
+  "backend": null,
+  "config_fnv1a": "222b29ee1f309d7a",
+  "date": "2026-11-19",
+  "demote": [],
+  "dispatch": null,
+  "hops": {
+    "max_ms": null,
+    "median_ms": null,
+    "n": 41,
+    "p95_ms": null
+  },
+  "levels": null,
+  "model_sha256": null,
+  "scored": {
+    "blank_ms": 200,
+    "double_advances": 0,
+    "early_1000": 0,
+    "early_300": 0,
+    "false_advances": 0,
+    "hidden_mid_song": 0,
+    "median_ms": 2900,
+    "on_time_1500": 0,
+    "p95_ms": 2900,
+    "precision": 1,
+    "recall": 1,
+    "song_start_median_ms": 1500,
+    "song_start_p95_ms": 2900,
+    "tight_300": 0,
+    "unblank_ms": 1500,
+    "wrong_per_10_songs": 0,
+    "wrong_slide_s": 7.5
+  },
+  "setlist": {
+    "fnv1a": "d9164254af38a872",
+    "slides": 13,
+    "songs": 3
+  },
+  "slo": {
+    "S1": 0,
+    "S10": {
+      "hold_s": 0.0,
+      "n_hold": 0,
+      "n_panic": 0
+    },
+    "S2": {
+      "early_1000": 0,
+      "early_300": 0
+    },
+    "S3": 7.5,
+    "S4": {
+      "on_time_1500": 0,
+      "recall": 1
+    },
+    "S5": null,
+    "S6": {
+      "median_ms": null,
+      "p95_ms": null
+    },
+    "S7": null,
+    "S8": null,
+    "S9": null
+  },
+  "slot": "0305",
+  "traces": {
+    "operator": [],
+    "watchdog": []
+  },
+  "version": "0.1.0"
+}

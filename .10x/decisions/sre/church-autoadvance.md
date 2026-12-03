@@ -31,3 +31,19 @@
 ### Open
 - The full-eval workflow's first real runs (3 OSes) happen on the Q7 PR. Until then its timing and the non-Windows tables are unknown.
 - Ticket Q7-02: no notification or trend for the report-only full eval. Someone has to read the job summary.
+
+## 2026-12-03 — V13s: the off-thread watchdog, the health check, the runbooks and the per-service report (SRE)
+
+### Decisions
+- **The watchdog is the one place doubt becomes a hold** (FA-102): five reasons, each a number against a threshold that is config with the block's defaults (`gap_ms` 2000, `stall_ms` 8000, `slow_p95_ms` 1500 over 30 s, `sound_no_words_ms` 30 000 at 10 dB over the floor, `clear_ms` 10 000, `tick_ms` 500; `<data dir>/voxxa/watchdog.json`, any subset). `audio_gap` and `slow` clear after 10 s healthy; `decoder_stall`, `sound_no_words` and `remote_session` clear on Resume and trip again at once when the condition persists. Every change is a `trace` line of numbers in the session log and a GUI event, so the service report counts holds and their seconds.
+- **What each threshold costs a slide change (FA-104):** 0 ms on the happy path, by construction: the wrappers add one mutex lock per event and one `Instant` pair per decoder pass (microseconds, unmeasured), the relay one channel hop per chunk, and the thread never waits before a move. A trip holds the slide: `audio_gap` 2.0 to 2.5 s after the last captured chunk, `decoder_stall` 8.0 to 8.5 s after the last window while voice is owed, `slow` within one tick of the p95 passing 1.5 s, `sound_no_words` 30 s of sound with no words, `remote_session` within one tick. A hold costs the minder the slide moves until the clear (10 s healthy for 1 and 3) or a Resume; it never costs a wrong move.
+- **The check is the Sunday gate:** six rows and four hidden rows as codes and numbers; the worst colour wins; a note may start; only a red Slides-app row blocks; after a STOP FOLLOWING the next Songs needs a check that allowed Start. `voxxad --check-ready` prints every item as `name code number colour` (11 lines) so a tech lead reads it in one glance and a script can diff it.
+- **The canary** is voxxad running itself on the committed public recording (11.7 s of audio) with the Tiny model inside a 30 s budget; its action list and pass p95 are written to the manifest and compared on the next check (red at 1.5 × the recorded pass time, or a different list). Measured on this PC: one run under 15 s alone; the test uses a 90 s budget because fifteen tests share the four cores.
+
+### Operability notes
+- The runbooks are three and short (49, 42, 35 lines): `sunday-window.md` holds the booth policy as FA-67 was answered and the 17 failure modes as one table (what voxxa shows, does, what the minder does); `watchdog-tripped.md` the five codes, their clears and the thresholds; `panic-pressed.md` the stop, the re-arm after a check and the incident note. Each is reachable from its status row through `help::RUNBOOKS`.
+- The per-service report (`voxxa-eval --service-report`) is the record for the gates: S1–S10 where the inputs exist (S5, S7, S8, S9 are `null` until the follow line, the levels and the dispatch times are logged), the hold count and seconds, the panic count, the demotion list; one `trend.csv` row per service under one header.
+- Time: the check's level sample is 10 s; `--check-ready` with the canary about 25 s on this PC; the page's check 10 s plus the probes.
+
+### Open
+- V13S-02 (VRAM), V13S-06 (the LAN self-probe on the booth), V13S-10 (a change in the last tick before Off is not logged), V13S-13 (the slimming pass on the readiness row; V13S-01 answered (a), cap 1,300).

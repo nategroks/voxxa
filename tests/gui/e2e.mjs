@@ -154,6 +154,9 @@ try {
   const PRESS = `${SEEN} const press = (e, what) => { if (!e) throw new Error("no element: " + what); if (!seen(e)) scroll(e); if (!seen(e)) throw new Error("not visible, a user could not click it (scrolling its panel included): " + what); e.click(); return true; };`;
   const click = (sel) => ev(`${PRESS} return press(document.querySelector(${JSON.stringify(sel)}), ${JSON.stringify(sel)});`);
   const clickButton = (container, re) => ev(`${PRESS} return press([...document.querySelectorAll(${JSON.stringify(container + " button")})].find((b) => ${re}.test(b.textContent)), ${JSON.stringify(container + " " + re)});`);
+  // Songs opens the health check first (ADR-034 § 4): choose Songs, wait for the check, press Start Songs.
+  const checkOpen = () => waitFor(`return document.getElementById("health").checkVisibility() && !document.getElementById("h-start").disabled`, 4000);
+  const songs = async () => { await click('[data-mode="songs"]'); check("Songs opens the health check", await checkOpen()); await click("#h-start"); };
   // Simple mode shows nothing else: no visible control outside #simple (one clipped below the
   // fold by body{overflow:hidden} is still in the focus order), and nothing else on screen.
   const leaks = () => ev(`const simple = document.getElementById("simple"); const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\\s+/).join(".") : "");
@@ -211,7 +214,7 @@ try {
   await light("grey", "row 2 (no songs)", /Load this week's songs/);
   check("song line before any song", (await ev(`return document.getElementById("s-song").textContent`)) === "No song on screen yet");
   await shot("02-simple-no-songs");
-  await click('[data-mode="songs"]');
+  await songs();
   check("Songs without songs: start refused, switch back on Off", await waitFor(`return document.querySelector('[data-mode="off"]').getAttribute("aria-checked") === "true" && __mock.calls.filter((c) => c.cmd === "start_listening").length === 1`, 4000));
   check("the refusal is shown", await waitFor(`return [...document.querySelectorAll(".toast")].some((t) => /No setlist/.test(t.textContent))`, 2000));
   await shot("03-simple-songs-refused");
@@ -327,7 +330,7 @@ try {
   // 5. The status light, row by row, through the real events.
   await light("grey", "row 4 (ready, off)", /Choose Songs/);
   await shot("11-simple-off-ready");
-  await click('[data-mode="songs"]');
+  await songs();
   await light("amber", "row 10 (listening)", /Waiting for a song/);
   check("Songs selected while listening", (await ev(`return document.querySelector('[data-mode="songs"]').getAttribute("aria-checked")`)) === "true");
   await shot("12-simple-amber-listening");
@@ -364,7 +367,7 @@ try {
   check("mic lost: switch back on Off", await waitFor(`return document.querySelector('[data-mode="off"]').getAttribute("aria-checked") === "true"`));
   await shot("16-simple-red-mic-lost");
   await runbook("row 1 (red)", "no-audio-device");
-  await click('[data-mode="songs"]');
+  await songs();
   await light("amber", "starting again clears row 1", /Waiting for a song/);
   await click('[data-mode="off"]');
   await light("grey", "Off stops listening", /Choose Songs/);
@@ -373,6 +376,8 @@ try {
   // in one tick start once; Off clicked 150 ms after Songs still ends stopped.
   const starts = await calls("start_listening");
   await ev(`const b = document.querySelector('[data-mode="songs"]'); b.click(); b.click(); return true`);
+  check("two clicks on Songs: the health check opens, Songs shown", (await checkOpen()) && (await ev(`return document.querySelector('[data-mode="songs"]').getAttribute("aria-checked")`)) === "true");
+  await ev(`const b = document.getElementById("h-start"); b.click(); b.click(); return true`);
   check("Songs shows at once while starting", (await ev(`return document.querySelector('[data-mode="songs"]').getAttribute("aria-checked")`)) === "true");
   await light("amber", "two clicks on Songs: listening", /Waiting for a song/);
   check("two clicks on Songs: one start_listening", (await calls("start_listening")) === starts + 1);
@@ -380,7 +385,9 @@ try {
   check("two clicks on Songs, then Off: stopped", await waitFor(`return !__mock.st.running && document.querySelector('[data-mode="off"]').getAttribute("aria-checked") === "true"`, 4000));
   await sleep(1500);
   check("two clicks on Songs, then Off: one start_listening, still stopped", (await calls("start_listening")) === starts + 1 && !(await ev(`return __mock.st.running`)));
-  await ev(`document.querySelector('[data-mode="songs"]').click(); setTimeout(() => document.querySelector('[data-mode="off"]').click(), 150); return true`);
+  await click('[data-mode="songs"]');
+  check("Off 150 ms after Songs: the check opens first", await checkOpen());
+  await ev(`document.getElementById("h-start").click(); setTimeout(() => document.querySelector('[data-mode="off"]').click(), 150); return true`);
   check("Off 150 ms after Songs: stopped", await waitFor(`return __mock.calls.filter((c) => c.cmd === "stop_listening").length === 6 && !__mock.st.running`, 4000));
   await sleep(1500);
   check("Off 150 ms after Songs: still stopped, switch on Off", !(await ev(`return __mock.st.running`)) && (await calls("start_listening")) === starts + 2 && (await ev(`return document.querySelector('[data-mode="off"]').getAttribute("aria-checked")`)) === "true");
@@ -730,7 +737,7 @@ try {
   const ring = await ev(`const e = document.activeElement, cs = getComputedStyle(e); return { on: e.id || e.textContent.trim(), width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }`);
   check("V19b: a Tab stop shows the 2 px accent ring (T-11)", ring.width === "2px" && ring.style === "solid" && ring.color === ACCENT && ring.offset === "2px", JSON.stringify(ring));
   await ev(`document.activeElement.blur(); return true`);
-  await click('[data-mode="songs"]');
+  await songs();
   await light("amber", "V19b: listening, amber", /Waiting for a song/);
   check("V19b: Songs selected is the accent with dark text", (await style('[data-mode="songs"]', "backgroundColor")) === ACCENT && (await style('[data-mode="songs"]', "color")) === ON_ACCENT);
   await noRed("amber");
@@ -907,6 +914,93 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 450, deviceScaleFactor: 2, mobile: false });
   for (const i of [0, 14, 21]) { await ev(`await window.__runMock.go(${i}); return true`); await shot(`overhaul-200pct-${String(i + 1).padStart(2, "0")}`); }
   await send("Emulation.setDeviceMetricsOverride", { width: 420, height: 600, deviceScaleFactor: 1, mobile: false });
+
+  // 12. The health check page (V13s, ADR-034 § 4; src/health/): opens from Simple mode when Songs is chosen, before
+  // listening starts; its codes come from the mocked check_ready and its words from src/health/logic.js (pinned word
+  // for word in tests/gui/health_logic.test.mjs). Three colours from scripted codes, the HOLD test through the operator
+  // trace, Start Songs disabled only on a red Slides-app row, Not now and Esc back to Off; screenshots at 420 px and
+  // at 200 % (210 CSS px at scale 2); titles only, no slide text, no shadow line (FA-109).
+  await load();
+  await ev(`__mock.st.songs = ${JSON.stringify(setlist.setlist)}; __mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  const hText = () => ev(`return document.getElementById("health").innerText`);
+  const hRows = () => ev(`return [...document.querySelectorAll("#h-rows li")].map((li) => li.querySelector(".h-dot").dataset.colour + " | " + li.querySelector(".h-name").textContent + " | " + li.querySelector(".h-text").textContent)`);
+  const hStyle = (sel, prop) => ev(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).${prop}`);
+  const hShots = async (name) => { await shot(`health-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`health-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
+  const setHealth = (rows, today) => ev(`__mock.st.health.result.rows = ${JSON.stringify(rows)}; __mock.st.health.result.today = ${JSON.stringify(today)}; return true`);
+  // Green needs the HOLD test: the page opens with the grey "not yet" row (a note), so the top line is "with a note" first.
+  await setHealth([[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [5, 0, 0], [0, 1, 0]], { moves: 5, suggests: 0 });
+  await click('[data-mode="songs"]');
+  check("health: Songs opens the page before listening, nothing started", (await checkOpen()) && !(await ev(`return __mock.st.running`)) && (await calls("check_ready")) >= 1 && (await ev(`return document.querySelector('[data-mode="songs"]').getAttribute("aria-checked")`)) === "true");
+  check("health: no default focus on a button (S-14)", await ev(`return !document.activeElement || document.activeElement.tagName !== "BUTTON"`));
+  check("health: the grey HOLD row is a note", (await ev(`return document.getElementById("h-top-line").textContent`)) === "Good to go, with a note" && (await hRows()).includes("grey | HOLD test | Press HOLD once now."), (await hRows()).join(" || "));
+  check("health: the amber band is dark text on --warn (a hold is amber)", (await hStyle("#h-top", "backgroundColor")) === "rgb(245, 158, 11)" && (await hStyle("#h-top", "color")) === ON_ACCENT, `${await hStyle("#h-top", "backgroundColor")} ${await hStyle("#h-top", "color")}`);
+  await hShots("01-amber-hold-not-yet");
+  // A real F15 (or /pause): the operator trace 1 then 2 turns the row green, and with it the page.
+  await ev(`__mock.hold(1); return true`);
+  check("health: one HOLD press alone is not the test", (await hRows()).includes("grey | HOLD test | Press HOLD once now."));
+  await ev(`__mock.hold(2); return true`);
+  check("health: HOLD then Resume: green", await waitFor(`return document.getElementById("h-top-line").textContent === "Good to go" && [...document.querySelectorAll("#h-rows .h-text")].some((e) => e.textContent === "HOLD works.")`, 2000), (await hRows()).join(" || "));
+  check("health: the green band is dark text on --ok", (await hStyle("#h-top", "backgroundColor")) === "rgb(34, 197, 94)" && (await hStyle("#h-top", "color")) === ON_ACCENT);
+  check("health: the six rows, the words of the list", JSON.stringify(await hRows()) === JSON.stringify(["green | Sound | Hearing the singers' mic loud and clear.", "green | Slides app | FreeShow is open and answering.", "green | Songs | 5 songs loaded for today.", "green | Practice | Learned yesterday.", "green | HOLD test | HOLD works.", "green | Log | I can save my log."]), (await hRows()).join(" || "));
+  check("health: the today line", (await ev(`return document.getElementById("h-today").textContent`)) === "Today I'll move all 5 songs.");
+  check("health: the tech lead's rows are collapsed, numbers only", !(await ev(`return document.getElementById("h-tech").open`)) && (await ev(`return document.getElementById("h-hidden").textContent`)).includes("not measured"));
+  check("health: no AI, no shadow, no slide text on the page", !/\bAI\b|shadow|echo foxtrot|golf hotel/i.test(await hText()));
+  check("health: the live controls are at least 44 px tall", await ev(`return ["h-start", "h-again", "h-close"].every((id) => document.getElementById(id).getBoundingClientRect().height >= 44)`));
+  check("health: nothing on the page moves (the constant tier)", (await movingIn("#health, #health *")).length === 0, JSON.stringify(await movingIn("#health, #health *")));
+  await hShots("02-green");
+  // Amber: songs not rehearsed and an old practice; Start is allowed ("with a note" may start).
+  await setHealth([[1, -30, 0], [1, 1, 0], [1, 5, 2], [1, 21, 1], [0, 0, 0], [0, 1, 0]], { moves: 3, suggests: 2 });
+  await click("#h-again");
+  check("health: amber rows, Start allowed", await waitFor(`return document.getElementById("h-top-line").textContent === "Good to go, with a note" && !document.getElementById("h-start").disabled`, 2000), (await hRows()).join(" || "));
+  check("health: the amber words", JSON.stringify(await hRows()) === JSON.stringify(["amber | Sound | The mic is quiet. Ask the sound desk to turn up my feed.", "amber | Slides app | Presenter is open. Keep it in front all service.", "amber | Songs | 2 of 5 songs aren't rehearsed. I'll suggest on those; you move them.", "amber | Practice | Learned 3 weeks ago, and 1 song's words changed. I'll suggest on that one.", "green | HOLD test | HOLD works.", "green | Log | I can save my log."]), (await hRows()).join(" || "));
+  check("health: the today line with suggestions", (await ev(`return document.getElementById("h-today").textContent`)) === "Today I'll move 3 songs and suggest on 2.");
+  check("health: no red on an amber page", (await reds()).filter((n) => /#health|\.h-/.test(n)).length === 0, JSON.stringify(await reds()));
+  await hShots("03-amber");
+  // Red: the mic and the slides app; only the red Slides-app row disables Start; the red rows link their runbooks.
+  await setHealth([[3, -70, 0], [3, 0, 0], [0, 5, 0], [2, 0, 0], [0, 0, 0], [3, 0, 0]], null);
+  await click("#h-again");
+  check("health: red, Start Songs disabled", await waitFor(`return document.getElementById("h-top-line").textContent === "Not ready yet" && document.getElementById("h-start").disabled`, 2000), (await hRows()).join(" || "));
+  check("health: the red words", JSON.stringify(await hRows()) === JSON.stringify(["red | Sound | I can't hear the mic. Check the cable, then press Check again. What to do", "red | Slides app | FreeShow isn't answering. Open it, then press Check again. What to do", "green | Songs | 5 songs loaded for today.", "amber | Practice | No rehearsal on record yet. I'll suggest on every song today.", "green | HOLD test | HOLD works.", "red | Log | I can't save my log (disk full?). I'll still follow. Tell the tech lead."]), (await hRows()).join(" || "));
+  check("health: the red band is white text on --danger", (await hStyle("#h-top", "backgroundColor")) === DANGER && (await hStyle("#h-top", "color")) === "rgb(255, 255, 255)");
+  const runbooksBefore = await ev(`return __mock.st.runbooks.length`);
+  await ev(`${PRESS} return press([...document.querySelectorAll("#h-rows .h-link")][1], "the Slides-app What to do");`);
+  check("health: a red row's What to do opens its runbook", await waitFor(`return __mock.st.runbooks.length === ${runbooksBefore + 1} && __mock.st.runbooks.at(-1) === "presentation-app-not-reachable"`, 2000), await ev(`return JSON.stringify(__mock.st.runbooks)`));
+  await hShots("04-red");
+  // A red mic alone does not block: only the Slides-app row does.
+  await setHealth([[3, -70, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
+  await click("#h-again");
+  check("health: a red mic row alone leaves Start allowed", await waitFor(`return document.getElementById("h-top-line").textContent === "Not ready yet" && !document.getElementById("h-start").disabled`, 2000));
+  // A red tech-lead row (a remote session) is red at the top, as /state reads it; its section opens; Start stays allowed.
+  await setHealth([[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
+  await ev(`__mock.st.health.result.hidden[0] = ["remote_session", 3, 1]; return true`);
+  await click("#h-again");
+  check("health: a red tech-lead row turns the top red and opens its section, Start allowed", await waitFor(`return document.getElementById("h-top-line").textContent === "Not ready yet" && document.getElementById("h-tech").open && !document.getElementById("h-start").disabled && document.getElementById("h-hidden").textContent.includes("Remote session")`, 2000), await hText());
+  await ev(`__mock.st.health.result.hidden[0] = ["remote_session", 0, 0]; return true`);
+  // Not now: back to Off, nothing started; Esc the same; Off while the page is open closes it.
+  const startsBeforeHealth = await calls("start_listening");
+  await click("#h-close");
+  check("health: Not now closes the page, Off selected, nothing started", !(await visible("#health")) && (await ev(`return document.querySelector('[data-mode="off"]').getAttribute("aria-checked")`)) === "true" && (await calls("start_listening")) === startsBeforeHealth);
+  await click('[data-mode="songs"]');
+  await checkOpen();
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  check("health: Esc closes the page, nothing started", await waitFor(`return !document.getElementById("health").checkVisibility() && document.querySelector('[data-mode="off"]').getAttribute("aria-checked") === "true"`, 2000) && (await calls("start_listening")) === startsBeforeHealth);
+  await click('[data-mode="songs"]');
+  await checkOpen();
+  await click('[data-mode="off"]');
+  check("health: Off while the page is open closes it, nothing started", await waitFor(`return !document.getElementById("health").checkVisibility()`, 2000) && (await calls("start_listening")) === startsBeforeHealth);
+  // The check itself failing: a red top line, one sentence, Start disabled; Check again recovers.
+  await ev(`__mock.st.health.error = "no setlist"; return true`);
+  await click('[data-mode="songs"]');
+  check("health: a failed check is red with one sentence and no Start", await waitFor(`return document.getElementById("health").checkVisibility() && document.getElementById("h-top-line").textContent === "Not ready yet" && document.getElementById("h-start").disabled && document.getElementById("h-rows").innerText.includes("I couldn't run the check. Press Check again.")`, 3000), await hText());
+  await ev(`__mock.st.health.error = null; return true`);
+  await click("#h-again");
+  check("health: Check again recovers", await checkOpen());
+  await click("#h-start");
+  check("health: Start Songs starts listening", await waitFor(`return __mock.st.running && !document.getElementById("health").checkVisibility()`, 4000));
+  await light("amber", "health: listening after Start Songs", /Waiting for a song/);
+  await click('[data-mode="off"]');
+  await light("grey", "health: Off after the page", /Choose Songs/);
 
   // The detector bites: a planted inline style is refused and counted, then left out of the total.
   const before = csp.length;

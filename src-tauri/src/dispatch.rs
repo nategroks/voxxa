@@ -33,22 +33,29 @@ pub struct Sent {
     /// Private: written only by [`Sent::follow`], set by 3 and cleared by 4
     /// (Off then Songs).
     stopped: bool,
+    /// The watchdog's own hold (ADR-034 § 3), beside the operator's so its
+    /// auto-clear never releases a HOLD a person pressed. Private: written
+    /// only by [`Sent::follow`], set by 5, cleared by 6 and by Resume (2).
+    watchdog: bool,
 }
 
 impl Sent {
-    /// The one writer of `holding` and `stopped` (ADR-034 § 1): 1 HOLD on,
-    /// 2 HOLD off, 0 HOLD toggled, 3 STOP FOLLOWING, 4 re-arm; the two flags
-    /// are independent. Returns the code applied, the `kind_code` of the
-    /// `operator` trace.
+    /// The one writer of `holding`, `stopped` and `watchdog` (ADR-034 §§ 1
+    /// and 3): 1 HOLD on, 2 HOLD off (Resume: the watchdog's hold too), 0 HOLD
+    /// toggled, 3 STOP FOLLOWING, 4 re-arm, 5 watchdog hold, 6 watchdog clear;
+    /// the flags are independent. Returns the code applied, the `kind_code`
+    /// of the `operator` trace.
     pub fn follow(&mut self, op: u8) -> u8 {
         let op = op + u8::from(op == 0) * (2 - u8::from(!self.holding));
         self.holding = op == 1 || (self.holding && op != 2);
         self.stopped = op == 3 || (self.stopped && op != 4);
+        self.watchdog = op == 5 || (self.watchdog && !matches!(op, 2 | 6));
         op
     }
-    /// 0 following, 1 holding, 2 stopped (a stop outranks a hold): `/state`.
+    /// 0 following, 1 holding (a person's HOLD or the watchdog's), 2 stopped
+    /// (a stop outranks a hold): `/state`.
     pub fn following(&self) -> u8 {
-        u8::from(self.holding).max(2 * u8::from(self.stopped))
+        u8::from(self.holding || self.watchdog).max(2 * u8::from(self.stopped))
     }
     /// The one setter (ADR-025 § 2): the stepping loop on a failed key; V8b's
     /// verify and V13s's hold call it too. While set, `drive` sends no

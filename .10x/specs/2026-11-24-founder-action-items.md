@@ -28,6 +28,20 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Founder decisions recorded (2026-12-03, batch 16: FA-111 … FA-113 from V13s's Phase 2 check; FA-17 and FA-21 answered), relayed by the orchestrator
+
+Verbatim: "1. Yes 2. Yes add it 3. Yes proceed with SHA-256", then "Add what lines you need then we can refine later". Recorded in ADR-034 (Accepted 2026-12-03) and ADR-028 amendment 3; the rows are in `scripts/loc_budget.py`.
+
+| Item | Decision | Effect |
+|---|---|---|
+| FA-111 (2026-12-03) | **Yes**: the row `readiness (src-tauri/src/readiness/)` capped at 900 = 300 × 3 (FA-54); the lane's estimate at the check was about 680 by module. "Add what lines you need then we can refine later": the full step is built, no scope cut to save lines. **Amended 2026-12-03, the same day:** after the build the row measured **1,285** (tokei 15.0.0, after rustfmt and one compaction pass; the lines by module in `reviews/2026-12-03-v13s-readiness.md` § 6; rustfmt's 1.9 factor, as V2 saw), the lane stopped and reported (V13S-01); the orchestrator, under the founder's words of the day, set the cap at **1,300** = the measured number plus the V12 `--learn` write it still owes, never higher; a slimming pass is ticket V13S-13 for a later step. | `loc_budget.py` row 1,300; ADR-028 amendment 3; V13S-01 answered (a), V13S-13 open. |
+| FA-112 (2026-12-03) | **Yes**: the row `service report (src-tauri/src/cli/voxxa-eval/report.rs)`. Row approved at the lane's estimate (110 → 330); measured 240 after the build, cap **720** by the founder's × 3 rule, the per-song demotion list and the hold spans kept; "Add what lines you need then we can refine later". The voxxa-eval row stays at 600 (FA-79 c). | `loc_budget.py` row; ADR-028 amendment 3; the writer committed with V13s. |
+| FA-113 (2026-12-03) | **Yes, SHA-256**: `sha2` as a direct dependency for the manifest's model checksum (already in `Cargo.lock` 0.10.9 through the updater and reqwest; nothing new downloads). | `src-tauri/Cargo.toml`; ADR-034 § 5. |
+| FA-17 (2026-12-03) | **(c) both**: a pedal or Stream Deck sending function keys plus the HTTP route, and the keyboard's F-keys. The founder's condition, verbatim in spirit: "don't spend too much time on 1 until voxxa is a finished product in Windows": no Companion recipe, no hardware work and no new key handling beyond what V13a already ships until then. | V13a's keys and routes stand as built; nothing more until the Windows product is finished. |
+| FA-21 (2026-12-03) | **Yes**: the Run screen shows the first line of the current and next slide, operator window only (amends ADR-017 § 1 item 3 in V14's PR; ADR-011 allows operator previews). | V14's PR carries the ADR-017 amendment. |
+
+---
+
 ## Founder decisions recorded (2026-12-02 and 2026-12-03, batch 15: FA-105 … FA-110; T-FS-VIDEO closed), from the booth session with the DA and the V10 mock walkthrough
 
 Record: `reviews/2026-12-02-booth-freeshow-session-2.md` (the v10, v11 and v12 changes). FA-105 … FA-108 built as W5 (`specs/2026-12-03-prompts-w5.md`); FA-109 and FA-110 (2026-12-03, the founder's walkthrough of the V10 Run-screen mock) go to V14.
@@ -631,6 +645,7 @@ recommended, with the R3 amendment.
 - Options: (a) a USB foot pedal or Stream Deck sending F13–F24, plus voxxa's HTTP API (about $30–150 [est.]); (b) keyboard F-keys after a conflict check; (c) both.
 - **Recommend (a) for the WorshipTools pilot:** F13–F24 from a pedal or Stream Deck, plus the HTTP API. Keyboard F-keys (b) only for other apps, after the conflict check. Why: WorshipTools uses F6–F9 (documented on its shortcuts page; confirm on the test card, T7), so keyboard F-keys would collide with Presenter; F13–F24 exist on no keyboard, so nothing else uses them; the HTTP path already works today; never Ctrl+Alt+arrows (display rotation on some Intel drivers **[UNVERIFIED per PC]**). Pause is F15 from the pedal, or Space when voxxa's window is in front (V14).
 - Blocks: V13, V14.
+- **Answered 2026-12-03 (batch 16): (c) both**, with the condition "don't spend too much time on 1 until voxxa is a finished product in Windows": V13a's keys and routes as built, no Companion recipe, no hardware work, no new key handling until then.
 
 **FA-18 — WorshipTools test card 2 on the booth PC (F3).**
 - The rows still open on WorshipTools, by the numbers of `kit/templates/presenter-test-card.md`: T4 the key that restores the lyrics after F10; T5 what Right shows on a song's last slide when the next item is a graphic; T6 whether voxxa may ever send Down; T7 function keys: Presenter's use of F6–F9 is documented on its shortcuts page, so confirm it on the card, and whether it reacts to F13–F19; T8 confirm the `goto.keys` chord (Right Right into the next song); T9 the window title/class of Presenter's main window and an edit dialog; T10 confirm Presenter is not run as administrator.
@@ -650,6 +665,7 @@ recommended, with the R3 amendment.
 - Amends ADR-017 ("titles only"); ADR-011 allows operator previews.
 - **Recommend yes.** Why: it is the fastest way for a volunteer to see that voxxa is behind. Risk: if the booth display is duplicated to the projector or stream, those lines would show (see FA-29).
 - Blocks: V14.
+- **Answered 2026-12-03 (batch 16): yes**, operator window only; V14's PR amends ADR-017 § 1 item 3.
 
 **FA-31 — How churches get the command-line tools (`voxxad`, `voxxa-eval`).**
 - Context: the kit's practice capture, `.wav` intake and layout check run through `voxxad` and `voxxa-eval`. Both are developer tools behind the off-by-default `cli` feature, and the installers leave them out on purpose (your Q7 decision; `src-tauri/Cargo.toml:21-35`, `:121-122`). The kit also forbids test builds on a church booth PC. Without a change, church #2 cannot run a practice session, a `.wav` intake or a layout check.

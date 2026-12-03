@@ -5,6 +5,7 @@ import "./simple.css";
 import { statusLight, songPosition } from "./logic.js";
 import { openFirstRun, maybeFirstRun, applySavedDevice, reconnectPresenter, savedPresenter } from "./firstrun.js";
 import { openHelp } from "./help.js";
+import { openHealth, healthOpen, closeHealth } from "../health/health.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -57,7 +58,7 @@ function render() {
   $("s-light").className = `s-light ${light}`;
   root.dataset.light = light;
   put($("s-sentence"), sentence);
-  const on = want ?? pending ?? s.running; // the user's choice shows until the backend settles
+  const on = want ?? pending ?? (s.running || healthOpen()); // the user's choice shows until the backend settles
   for (const b of root.querySelectorAll("[data-mode]")) b.setAttribute("aria-checked", String(b.dataset.mode === (on ? "songs" : "off")));
   const p = s.song;
   put($("s-song"), !p ? "No song on screen yet" : p.songs ? `Song ${p.song} of ${p.songs} · ${p.title}` : p.title);
@@ -89,7 +90,7 @@ async function refresh() {
 }
 
 // Off stops and Songs starts listening through the existing Listen button.
-function toggle(on) {
+function start(on) {
   pending = on;
   polls = 0;
   if (on) s.micLost = s.presenterError = false;
@@ -97,9 +98,16 @@ function toggle(on) {
   render();
   setTimeout(refresh, 400);
 }
+// Songs opens the health check first (ADR-034 § 4): its Start Songs is the one way on; Not now goes back to Off.
+function toggle(on) {
+  if (!on) return start(false);
+  openHealth(songs).then((go) => (go ? start(true) : render()));
+  render(); // Songs shows while the page is open
+}
 root.querySelector(".s-switch").addEventListener("click", (e) => {
   const mode = e.target.dataset && e.target.dataset.mode;
   if (!mode || e.target.disabled) return;
+  if (healthOpen()) return mode === "off" ? closeHealth() : openHealth(songs); // the check page: Off closes it, Songs re-runs the check
   if (pending !== null) { want = mode === "songs"; return render(); } // no second toggle in flight
   if ((mode === "songs") !== s.running) toggle(mode === "songs");
 });

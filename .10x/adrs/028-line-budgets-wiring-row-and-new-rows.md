@@ -171,3 +171,21 @@ Recorded in ADR-003 amendment 1 (the protocol ADR carries the text) with a cross
 - No cap is raised; caps still only go down. The new row's cap is FA-54's × 3 on the measured 58. The path is a single file so that a later driver in `presenters/` is never counted here.
 
 **Review trigger.** The row passes its 58 estimate: the step that adds lines (V14's per-key sentence is the expected one) reports what they hold before merging. The 95 % trigger stands.
+
+## Amendment 3 (Accepted 2026-12-03, V13s; founder answers FA-111, FA-112, FA-113)
+
+**What the founder decided.** At V13s's Phase 2 check (ADR-034 § 11), 2026-12-03, verbatim "1. Yes 2. Yes add it 3. Yes proceed with SHA-256" and then "Add what lines you need then we can refine later" (batch 16 in `specs/2026-11-24-founder-action-items.md`). Two rows under FA-54's "× 3" rule, and `sha2` as a direct dependency (already in `Cargo.lock`).
+
+| Row (label in `loc_budget.py`) | Path | Language | Estimate | Cap (× 3) | Used at merge | Owner | Step |
+|---|---|---|---|---|---|---|---|
+| `readiness (src-tauri/src/readiness/)` | `src-tauri/src/readiness/` (the heartbeats and the off-thread watchdog, the re-arm rule, the service manifest, the health check behind the page and `voxxad --check-ready`, the canary; ADR-034 §§ 3–7) | Rust | 300 (ADR-034's draft; the lane's estimate at the check about 680 by module) | **900 at the approval; 1,300 since the same-day amendment** (FA-111 amended: measured 1,285 built, rustfmt's 1.9 factor as V2 saw it; the cap set at the measured number plus the V12 write it owes under the founder's "add what lines you need then we can refine later", never higher; a slimming pass is V13S-13) | 1,285 (`reviews/2026-12-03-v13s-readiness.md` § 6) | V13s's senior engineer (V12 next, for the manifest's `--learn` write) | V13s |
+| `service report (src-tauri/src/cli/voxxa-eval/report.rs)` | `src-tauri/src/cli/voxxa-eval/report.rs` (`--service-report`: the numbers-only per-service JSON and the trend row, the demotion list, the hold spans; ADR-034 § 8) | Rust | 110 at the check; 240 measured after the build | **720** | 240 | V13s's SDE (V12 next, for the demotion write) | V13s |
+
+**Why.** ADR-028's rule is "a new module gets a new recorded row". The watchdog with its heartbeat alone is about 180 lines, more than the wiring row's 62 left at 002d1cb against its open ceilings; the report writer cannot fit voxxa-eval's 6 left (both V2 lanes measured it, FA-79), and it cannot live in the library because its scored block needs voxxa-eval's own `score.rs`. The founder's "add what lines you need then we can refine later" is recorded with both rows: the full step is built within each cap and reports at 95 %; no scope is cut to save lines.
+
+**Effect on the other rows (measured 2026-12-03, tokei 15.0.0, `loc_budget.py` exit 0):**
+- "Everything else" never counted `readiness/` (a new path) and now subtracts it by name; it takes the `mod` line, the `AppState` field and its constructor line and the two command registrations (5 of its 9 left; the exact number in the V13s record).
+- voxxa-eval no longer counts `report.rs`; its cap stays 600 (FA-79 c) at 599 / 600 after `main.rs`'s 5 lines for the flag.
+- No cap is raised; caps still only go down. The readiness row's wiring share (≤ 15, § 5) and voxxad share (≤ 8, Decision 3) are measured in the V13s record.
+
+**Review trigger.** Each row passes its estimate: the readiness row at V13s's merge (the record says what the lines hold); the 95 % trigger stands.

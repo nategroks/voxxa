@@ -63,16 +63,16 @@ operator's moves cannot be the score. Each shadow service is scored like this:
    recording's clock, so it never gives the score. It may only confirm that the live run and the replay saw the
    same service (for example, the same songs started).
 
-**The service report (plan step V2 task 6, deferred to step V13s pending founder item FA-79; not in this build).** After
-every rehearsal and service the tech lead will also run `voxxa-eval --service-report sessions\session-<date>-<time>.jsonl
---truth recordings\<date>-<slot>\truth.jsonl --out reports` (no `--truth` when the service was not tapped). It writes
-`reports\service-<date>-<slot>.json` and appends one row to `reports\trend.csv`, numbers only: the run's version and
-setlist fingerprint, and the SLO rows S1–S10 of the readiness review; a value of `null` means the input is not logged
-yet (hops, levels, dispatch times, holds), not that it was fine. The review then reads S1–S4 against the bar above and
-the trend row against last week's. Until V13s ships the flag, the review reads the `voxxa-eval --actions` table from step 4
-(the eight columns, then `on_time_1500`, `tight_300`, `early_300`, `early_1000`, `wrong_per_10_songs`,
-`hidden_mid_song`, the song-start delays and `wrong_slide_s`); the partial-scoring and Monday-number wording stays for
-the training kit (V18). Both report files stay in `reports\`, which never leaves the booth PC.
+**The service report (step V13s).** After every rehearsal and service the tech lead also runs
+`voxxa-eval --service-report sessions\session-<date>-<time>.jsonl --truth recordings\<date>-<slot>\truth.jsonl --out reports`
+(no `--truth` when the service was not tapped). It writes `reports\service-<date>-<slot>.json` and appends one row to
+`reports\trend.csv`, numbers only: the run's version and setlist fingerprint, the hops' pass times, the watchdog and
+operator lines as numbers, the scored columns when a truth was given, the SLO rows S1–S10 of the readiness review, and
+the songs that met a demotion trigger (by position); a value of `null` means the input is not logged yet (levels,
+dispatch times), not that it was fine. The review reads S1–S4 against the bar above and the trend row against last
+week's; the partial-scoring and Monday-number wording stays for the training kit (V18). Both report files stay in
+`reports\`, which never leaves the booth PC. The shapes are `kit/templates/service-report.example.json` and
+`kit/templates/trend.example.csv` (made-up numbers).
 
 "Shown during talk" is checked against the talk spans. If the `voxxa-eval` in use does not report it yet, the
 tech lead counts the replay's song moves and unblanks inside the talk spans (the span times from
@@ -103,16 +103,20 @@ Without a recording and truth, the service is "not scored" and does not count to
 >    service audio is on file for everyone who sang or spoke. If any answer is no, the service is "not scored":
 >    go to step 5.
 > 2. Walk the tech lead through "How a shadow service is scored" one step at a time: the wav-intake checklist,
->    tap-truth, the offline replay, then `voxxa-eval --actions`. Ask for the numbers table only (recall, wrong
->    moves per 10 songs, lyrics hidden mid-song, shown during talk, on-time share, Tight on time share,
->    onset-trigger fires, early fires, song-start delay). A number the `voxxa-eval` in use does not report yet is
->    "not reported".
+>    tap-truth, the offline replay, then `voxxa-eval --actions` and `voxxa-eval --service-report`. Read the numbers
+>    from `<church_root>\reports\service-<date>-<slot>.json` (the `scored` and `slo` blocks: recall, wrong moves
+>    per 10 songs, lyrics hidden mid-song, on-time share, Tight on time share, early fires, song-start delay, the
+>    holds and the panic count) instead of asking for them; "shown during talk" is still the one number the tech
+>    lead pastes. A value of `null` is "not reported".
 > 3. State the bar result from those numbers and whether this is the first or second passing service in a row.
 > 4. Ask for the operator's notes: each step-in with song position, slide numbers and what voxxa did (early,
 >    late, wrong slide, hid the lyrics, nothing). Classify each one (voxxa wrong / voxxa late / operator choice,
 >    e.g. spontaneous worship) as context for the numbers; they do not change the bar result.
-> 5. Next week: songs to rehearse again (two or more wrong or late moves); songs not rehearsed this week; whether
->    to keep learning from this service (only for songs the worship leader says were sung as planned).
+> 5. Next week: songs to rehearse again (two or more wrong or late moves); songs not rehearsed this week; the
+>    report's `demote` list (positions of songs that met a demotion trigger: a spurious press, an early move
+>    past 1.0 s, a watchdog hold inside the song, two or more overrides, two `lost`), to be applied with
+>    `voxxad --confirm … --status demoted` once step V12 ships it; whether to keep learning from this service
+>    (only for songs the worship leader says were sung as planned).
 > 6. If the numbers or the step-ins show a pattern (same song, same part), or any early fire, draft a numbers-only
 >    note for the voxxa team: song position, slide numbers, times, what happened. The tech lead decides whether to
 >    send it.

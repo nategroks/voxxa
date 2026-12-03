@@ -14,6 +14,9 @@
     help: { words: "Words Voxxa heard in the last 2 minutes of session-20261119-1000.jsonl, in seconds from its start.\n\n60.0 s  alpha bravo charlie delta\n",
       previewDelay: 200, writeDelay: 200, writeError: null, openError: null, pending: null, written: [], opened: 0, storage: null },
     runbooks: [],
+    // The health check (ADR-034 § 4): the page reads codes and numbers, never sentences; `error` makes
+    // the command throw. Rows: Sound, Slides app, Songs, Practice, HOLD test, Log as [code, value, extra].
+    health: { result: { rows: [[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [5, 0, 0], [0, 1, 0]], hidden: [["remote_session", 0, 0], ["pending_reboot", 0, 0], ["vram_mib", 0, null], ["canary_ms", 0, null], ["manifest", 0, 0]], today: { moves: 5, suggests: 0 }, health: 2 }, error: null },
     // Check for updates (ADR-020 § 1): scripted answers only, never a network call. `error` makes
     // the next check or install throw it; `delay` keeps the busy state visible for a moment.
     update: { check: { status: "up_to_date", current: "0.1.0" }, install: { status: "listening" }, error: null, delay: 200 },
@@ -82,6 +85,8 @@
     },
     open_help_email: () => { st.help.opened += 1; if (st.help.openError) throw st.help.openError; },
     open_runbook: ({ name }) => { st.runbooks.push(name); },
+    check_ready: async ({ device, profile, songs }) => { await new Promise((r) => setTimeout(r, 50)); st.health.asked = { device, profile, songs: (songs || []).length }; if (st.health.error) throw st.health.error; return JSON.parse(JSON.stringify(st.health.result)); },
+    release_hotkeys: () => { st.health.released = (st.health.released || 0) + 1; },
     check_for_update: async () => { await new Promise((r) => setTimeout(r, st.update.delay)); if (st.update.error) throw st.update.error; return st.update.check; },
     install_update: async () => { await new Promise((r) => setTimeout(r, st.update.delay)); if (st.update.error) throw st.update.error; return st.update.install; },
     toggle_stage_display: () => false,
@@ -120,6 +125,8 @@
     micLost() { st.running = false; emit("listening-stopped", { disconnected: true }); },
     presenterError(msg) { emit("presenter-error", msg); },
     hear(rms, text) { emit("mic-level", { peak: rms * 2, rms }); if (text) emit("transcription", { text }); },
+    // A real F15 or /pause as the backend reports it: the operator trace 1 (HOLD on) then 2 (HOLD off).
+    hold(code, source = 0) { emit("trace", { kind: "operator", t: Date.now(), kind_code: code, source }); },
   };
   window.__TAURI__ = { core: { invoke }, event: { listen } };
 })();

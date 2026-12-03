@@ -98,6 +98,9 @@ axum = { version = "0.7", default-features = false, features = ["json", "tokio",
 base64 = "0.22"
 # The local HTTP API's generated bearer token (already in the tree via ring/rand).
 getrandom = "0.3"
+# The service manifest's model checksum (ADR-034 § 5; founder FA-113, 2026-12-03): already in
+# the tree through the updater and reqwest, nothing new downloads.
+sha2 = "0.10"
 
 # Setlist importers (OpenLyrics, OpenSong, ChordPro, .pptx, .pdf, EW6 SQLite)
 # Versions are the smallest that clear RustSec advisories (cargo deny):

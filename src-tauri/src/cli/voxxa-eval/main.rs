@@ -3,6 +3,7 @@
 //! `voxxad` prints and reimplements nothing of the conductor.
 
 mod audio;
+mod report;
 mod score;
 
 use score::Metrics;
@@ -25,9 +26,12 @@ folder in fixtures/recordings): the eight baseline metrics, then the V2 columns.
   --actions   score this file's action lines (voxxad's stdout format); one fixture dir
   --baseline  thresholds (default fixtures/baseline.json); exit 1 when a
               metric is worse, 2 on an error
-  --truth-from-screen <log>  truth from its screen trace lines (setlist.json beside it); timing is n/a";
+  --truth-from-screen <log>  truth from its screen trace lines (setlist.json beside it); timing is n/a
+  --service-report <log> [--truth <file>] [--out <dir>]  service-<date>-<slot>.json and a trend.csv row, numbers only";
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures");
+/// The flags that take a value (plan V2 tasks 3 and 7; V13s task 7).
+const VALUED: &str = "--baseline --actions --truth-from-screen --service-report --truth --out";
 
 fn main() {
     match run(std::env::args().skip(1)) {
@@ -46,8 +50,7 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<bool, String> {
         match arg.as_str() {
             "--full" => full = true,
             "--record" => record = true,
-            // The flags with a value (--actions and --truth-from-screen: plan V2 tasks 3, 7).
-            flag if ["--baseline", "--actions", "--truth-from-screen"].contains(&flag) => {
+            flag if VALUED.split(' ').any(|f| f == flag) => {
                 let value = args.next().ok_or(format!("{flag} needs a value"))?;
                 opt.insert(flag.to_string(), value);
             }
@@ -61,6 +64,9 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<bool, String> {
     }
     if record && !full {
         return Err("--record needs --full".into());
+    }
+    if opt.contains_key("--service-report") {
+        return report::run(&opt);
     }
     if let Some(log) = opt.get("--truth-from-screen").map(Path::new) {
         let (text, songs) = (read(log)?, songs(&log.with_file_name("setlist.json"))?);
