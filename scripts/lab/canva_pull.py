@@ -100,7 +100,7 @@ def export(api, tok, design_id, video):
         job = call("GET", f"{api}/rest/v1/exports/{job['id']}", None, hdr, "export poll")["job"]
 
 
-def slug(title): return (re.sub(r"[^A-Za-z0-9]+", "-", title or "").strip("-").lower() or "design")[:60]
+def slug(title, did): return (re.sub(r"[^A-Za-z0-9]+", "-", title or "").strip("-").lower() or "design")[:60] + "-" + hashlib.sha1(did.encode()).hexdigest()[:6]   # the id's hash: one title, two designs, two files
 def names(stem, n, ext): return [f"{stem}.{ext}"] if n == 1 else [f"{stem}-{i}.{ext}" for i in range(1, n + 1)]
 def next_sunday(d=None): d = d or date.today(); return (d + timedelta((6 - d.weekday()) % 7)).isoformat()
 
@@ -114,7 +114,7 @@ def pull_slot(api, tok, folder, dest, video_ids):
     for d in designs(api, tok, folder):
         did, upd, title = d["id"], d.get("updated_at", 0), d.get("title") or ""
         video = did in video_ids or "video" in title.lower()
-        stem, ext, prev = slug(title), "mp4" if video else "png", old.get(did)
+        stem, ext, prev = slug(title, did), "mp4" if video else "png", old.get(did)
         have = names(stem, prev["n"], ext) if prev else []
         n["designs"] += 1
         same = prev and prev.get("updated_at") == upd and all(os.path.exists(os.path.join(dest, f)) for f in have)
@@ -152,7 +152,7 @@ def self_test():
     st = {"items": 0, "exports": 0, "polls": {}, "fmt": {}, "rt": None, "challenge": None}
     fa = [{"id": "DA1", "title": "Welcome Slide", "updated_at": 100}, {"id": "DA2", "title": "Connect VIDEO", "updated_at": 200},
           {"id": "DA3", "title": f"{WORD} two pages", "updated_at": 300}]
-    fb, pages = [{"id": "DB1", "title": "Study", "updated_at": 400}], {"DA1": 1, "DA2": 1, "DA3": 2, "DB1": 1}
+    fb, pages = [{"id": "DB1", "title": "Study", "updated_at": 400}, {"id": "DB2", "title": "Study", "updated_at": 500}], {"DA1": 1, "DA2": 1, "DA3": 2, "DB1": 1, "DB2": 1}
 
     class Fake(http.server.BaseHTTPRequestHandler):
         def log_message(self, *x): pass
@@ -210,18 +210,18 @@ def self_test():
         cfg = {"media_root": os.path.join(d, "media"), "folders": {"rotation": "FA", "announcements": "FB"}, "video": ["DB1"], "api": api}
         pull(cfg, token_file, "2026-12-06")
         rot, ann = (os.path.join(d, "media", "2026-12-06", s) for s in ("rotation", "announcements"))
-        assert sorted(os.listdir(rot)) == names("connect-video", 1, "mp4") + ["manifest.json", "welcome-slide.png"] + names(f"{WORD}-two-pages", 2, "png")
-        assert sorted(os.listdir(ann)) == ["manifest.json"] + names("study", 1, "mp4"), "a video by config id"
+        assert sorted(os.listdir(rot)) == sorted(names(slug("Connect VIDEO", "DA2"), 1, "mp4") + ["manifest.json"] + names(slug("Welcome Slide", "DA1"), 1, "png") + names(slug(f"{WORD} two pages", "DA3"), 2, "png"))
+        assert sorted(os.listdir(ann)) == sorted(["manifest.json"] + names(slug("Study", "DB1"), 1, "mp4") + names(slug("Study", "DB2"), 1, "png")), "a video by config id; one title, two files"
         assert json.load(open(os.path.join(rot, "manifest.json"))) == {"DA1": {"updated_at": 100, "n": 1}, "DA2": {"updated_at": 200, "n": 1}, "DA3": {"updated_at": 300, "n": 2}}
         assert WORD not in open(os.path.join(rot, "manifest.json")).read(), "the manifest holds ids and numbers only"
-        assert (st["fmt"]["DA1"], st["fmt"]["DA2"], st["fmt"]["DB1"], st["items"], st["exports"]) == (PNG, MP4, MP4, 3, 4) and set(st["polls"].values()) == {2}
+        assert (st["fmt"]["DA1"], st["fmt"]["DA2"], st["fmt"]["DB1"], st["items"], st["exports"]) == (PNG, MP4, MP4, 3, 5) and set(st["polls"].values()) == {2}
         fa[0]["updated_at"], fa[:] = 101, fa[:2]                 # DA1 changed, DA3 left the folder, DA2 unchanged
         pull(cfg, token_file, "2026-12-06")
-        assert sorted(os.listdir(rot)) == names("connect-video", 1, "mp4") + ["manifest.json", "welcome-slide.png"] and st["exports"] == 5
+        assert sorted(os.listdir(rot)) == sorted(names(slug("Connect VIDEO", "DA2"), 1, "mp4") + ["manifest.json"] + names(slug("Welcome Slide", "DA1"), 1, "png")) and st["exports"] == 6
         assert json.load(open(os.path.join(rot, "manifest.json")))["DA1"] == {"updated_at": 101, "n": 1}
     out, rows = buf.getvalue(), [json.loads(l) for l in buf.getvalue().splitlines() if l.startswith("{")]
     assert rows[0] == {"slot": "rotation", "designs": 3, "exported": 3, "skipped": 0, "failed": 0, "files": 4, "removed": 0}, rows[0]
-    assert rows[1] == {"slot": "announcements", "designs": 1, "exported": 1, "skipped": 0, "failed": 0, "files": 1, "removed": 0}, rows[1]
+    assert rows[1] == {"slot": "announcements", "designs": 2, "exported": 2, "skipped": 0, "failed": 0, "files": 2, "removed": 0}, rows[1]
     assert rows[3] == {"slot": "rotation", "designs": 2, "exported": 1, "skipped": 1, "failed": 0, "files": 1, "removed": 2}, rows[3]
     assert all(s not in out for s in (SECRET, TOKEN, CODE, WORD, "rt-", "/dl/", "cid-1", d)), "a secret, token, code, URL or path leaked"
     srv.shutdown(), print("canva_pull self-test ok")
