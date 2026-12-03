@@ -126,8 +126,8 @@ def pull_slot(api, tok, folder, dest, video_ids):
             if prev: new[did] = prev; keep.update(have)
             continue
         files = names(stem, len(urls), ext)
-        for f, u in zip(files, urls):
-            with open(os.path.join(dest, f), "wb") as fh: fh.write(call("GET", u, None, None, "download", raw=True))
+        for f, b in zip(files, [call("GET", u, None, None, "download", raw=True) for u in urls]):   # every page first: a failed download truncates nothing
+            with open(os.path.join(dest, f), "wb") as fh: fh.write(b)
         new[did], n["exported"], n["files"] = {"updated_at": upd, "n": len(urls)}, n["exported"] + 1, n["files"] + len(files)
         keep.update(files)
     for f in set(os.listdir(dest)) - keep:
@@ -173,7 +173,7 @@ def self_test():
             self.reply(401, {})
         def do_GET(self):
             u = urllib.parse.urlparse(self.path)
-            if u.path.startswith("/dl/"): return self.reply(200, raw=(WORD + u.path).encode())
+            if u.path.startswith("/dl/"): return self.reply(500, {}) if st.pop("fail_dl", 0) else self.reply(200, raw=(WORD + u.path).encode())
             if self.headers.get("Authorization") != "Bearer " + TOKEN: return self.reply(401, {})
             if u.path.startswith("/rest/v1/folders/"):
                 fid, more = u.path.split("/")[4], "continuation" in u.query
@@ -200,7 +200,6 @@ def self_test():
         st["challenge"] = q["code_challenge"]
         urllib.request.urlopen(f"{q['redirect_uri']}?code={CODE}&state={q['state'] if state_ok else 'wrong'}").read(), th.join(5)
         return q
-
     with redirect_stdout(buf):
         q = browser(True)
         assert q["code_challenge_method"] == "s256" and q["scope"] == SCOPES and q["client_id"] == "cid-1" and q["redirect_uri"].endswith("/callback") and not errs, errs
@@ -215,13 +214,14 @@ def self_test():
         assert json.load(open(os.path.join(rot, "manifest.json"))) == {"DA1": {"updated_at": 100, "n": 1}, "DA2": {"updated_at": 200, "n": 1}, "DA3": {"updated_at": 300, "n": 2}} and WORD not in open(os.path.join(rot, "manifest.json")).read(), "the manifest holds ids and numbers only"
         assert (st["fmt"]["DA1"], st["fmt"]["DA2"], st["fmt"]["DB1"], st["items"], st["exports"]) == (PNG, MP4, MP4, 3, 5) and set(st["polls"].values()) == {2}
         fa[0]["updated_at"], fa[:] = 101, fa[:2]                 # DA1 changed, DA3 left the folder, DA2 unchanged
+        st["fail_dl"], one = 1, os.path.join(rot, names(slug("Welcome Slide", "DA1"), 1, "png")[0]); old = open(one, "rb").read()   # DA1's new download fails once
         for fn, args in ((call, ("POST", "https://example.invalid/rest/v1/oauth/token", b"", {}, "token")), (call, ("GET", "file:///x", None, None, "download", True)),
-                         (call, ("POST", api + "/r", b"", {"Authorization": "Basic " + SECRET}, "probe"))):
+                         (call, ("POST", api + "/r", b"", {"Authorization": "Basic " + SECRET}, "probe")), (pull, (cfg, token_file, "2026-12-06"))):
             try: fn(*args); bad.append("went through")         # each probe must stop with its label, never reach the wire
             except SystemExit as e: bad.append(str(e))
-        assert bad == ["token: not the Canva API", "download: not https", "probe: http 302"], bad
+        assert bad == ["token: not the Canva API", "download: not https", "probe: http 302", "download: http 500"] and open(one, "rb").read() == old, bad
         pull(cfg, token_file, "2026-12-06")
-        assert sorted(os.listdir(rot)) == sorted(names(slug("Connect VIDEO", "DA2"), 1, "mp4") + ["manifest.json"] + names(slug("Welcome Slide", "DA1"), 1, "png")) and st["exports"] == 6
+        assert sorted(os.listdir(rot)) == sorted(names(slug("Connect VIDEO", "DA2"), 1, "mp4") + ["manifest.json"] + names(slug("Welcome Slide", "DA1"), 1, "png")) and st["exports"] == 7
         assert json.load(open(os.path.join(rot, "manifest.json")))["DA1"] == {"updated_at": 101, "n": 1}
     out, rows = buf.getvalue(), [json.loads(l) for l in buf.getvalue().splitlines() if l.startswith("{")]
     assert rows[:2] == [{"slot": "rotation", "designs": 3, "exported": 3, "skipped": 0, "failed": 0, "files": 4, "removed": 0}, {"slot": "announcements", "designs": 2, "exported": 2, "skipped": 0, "failed": 0, "files": 2, "removed": 0}], rows[:2]
