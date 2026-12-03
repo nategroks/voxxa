@@ -130,7 +130,7 @@ def pull_slot(api, tok, folder, dest, video_ids):
             with open(os.path.join(dest, f), "wb") as fh: fh.write(b)
         new[did], n["exported"], n["files"] = {"updated_at": upd, "n": len(urls)}, n["exported"] + 1, n["files"] + len(files)
         keep.update(files)
-    for f in set(os.listdir(dest)) - keep:
+    for f in {f for f in os.listdir(dest) if os.path.isfile(os.path.join(dest, f))} - keep:   # files only: a folder in the slot stays
         os.remove(os.path.join(dest, f)); n["removed"] += 1
     with open(mpath, "w", encoding="utf-8") as f: json.dump(new, f, indent=1)
     return n
@@ -214,14 +214,14 @@ def self_test():
         assert json.load(open(os.path.join(rot, "manifest.json"))) == {"DA1": {"updated_at": 100, "n": 1}, "DA2": {"updated_at": 200, "n": 1}, "DA3": {"updated_at": 300, "n": 2}} and WORD not in open(os.path.join(rot, "manifest.json")).read(), "the manifest holds ids and numbers only"
         assert (st["fmt"]["DA1"], st["fmt"]["DA2"], st["fmt"]["DB1"], st["items"], st["exports"]) == (PNG, MP4, MP4, 3, 5) and set(st["polls"].values()) == {2}
         fa[0]["updated_at"], fa[:] = 101, fa[:2]                 # DA1 changed, DA3 left the folder, DA2 unchanged
-        st["fail_dl"], one = 1, os.path.join(rot, names(slug("Welcome Slide", "DA1"), 1, "png")[0]); old = open(one, "rb").read()   # DA1's new download fails once
+        st["fail_dl"], one = 1, os.path.join(rot, names(slug("Welcome Slide", "DA1"), 1, "png")[0]); old = open(one, "rb").read(); os.makedirs(os.path.join(rot, "keep"))   # DA1's next download fails once; a folder in the slot
         for fn, args in ((call, ("POST", "https://example.invalid/rest/v1/oauth/token", b"", {}, "token")), (call, ("GET", "file:///x", None, None, "download", True)),
                          (call, ("POST", api + "/r", b"", {"Authorization": "Basic " + SECRET}, "probe")), (pull, (cfg, token_file, "2026-12-06"))):
             try: fn(*args); bad.append("went through")         # each probe must stop with its label, never reach the wire
             except SystemExit as e: bad.append(str(e))
         assert bad == ["token: not the Canva API", "download: not https", "probe: http 302", "download: http 500"] and open(one, "rb").read() == old, bad
         pull(cfg, token_file, "2026-12-06")
-        assert sorted(os.listdir(rot)) == sorted(names(slug("Connect VIDEO", "DA2"), 1, "mp4") + ["manifest.json"] + names(slug("Welcome Slide", "DA1"), 1, "png")) and st["exports"] == 7
+        assert sorted(os.listdir(rot)) == sorted(names(slug("Connect VIDEO", "DA2"), 1, "mp4") + ["keep", "manifest.json"] + names(slug("Welcome Slide", "DA1"), 1, "png")) and st["exports"] == 7
         assert json.load(open(os.path.join(rot, "manifest.json")))["DA1"] == {"updated_at": 101, "n": 1}
     out, rows = buf.getvalue(), [json.loads(l) for l in buf.getvalue().splitlines() if l.startswith("{")]
     assert rows[:2] == [{"slot": "rotation", "designs": 3, "exported": 3, "skipped": 0, "failed": 0, "files": 4, "removed": 0}, {"slot": "announcements", "designs": 2, "exported": 2, "skipped": 0, "failed": 0, "files": 2, "removed": 0}], rows[:2]
@@ -243,7 +243,7 @@ def main():
     cfg = json.load(open(a.config, encoding="utf-8")) if a.config else {}
     if a.command == "auth": return authorize(cfg.get("api", API), a.token_file)
     a.config or ap.error("pull needs --config")
-    pull(cfg, a.token_file, a.sunday or next_sunday())
+    pull(cfg, a.token_file, date.fromisoformat(a.sunday).isoformat() if a.sunday else next_sunday())   # a date, never a path
 
 
 if __name__ == "__main__":

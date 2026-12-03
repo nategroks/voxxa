@@ -17,15 +17,15 @@ stamps; adds the pull's parent folder to mediaFolders once. Shapes as FreeShow 1
 453-462; freeshow_configure_v11.py of the 2026-12-02 booth run). An empty rotation folder is refused before any write."""
 import argparse, hashlib, io, json, os, shutil, subprocess, sys, time
 
-IMAGE = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "jfif", "avif"}        # FreeShow src/electron/data/media.ts
-VIDEO = {"mp4", "webm", "mov", "m4v", "avi", "mkv", "flv", "mpeg", "mpg", "wmv"}
+IMAGE = {"jpg", "jpeg", "png", "gif", "bmp", "svg", "webp", "tiff", "tif", "jfif", "avif", "heic"}   # FreeShow 1.6.7's lists, the ones getMediaType
+VIDEO = {"mp4", "webm", "ogv", "mov", "m4v", "3gp", "3g2", "avi", "mkv", "flv", "mpeg", "mpg", "wmv"}   # reads (src/frontend/values/extensions.ts:2-3)
 ROTATION_NAME, ANNOUNCE_NAME = "Announcements Rotation", "Announcements"
 
 
 def freeshow_running():
     """tasklist from Python: under the Bash tool /FI and /NH are path-converted and the check passes (session record 12-01 § 2)."""
-    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq FreeShow.exe", "/NH"], capture_output=True, text=True).stdout
-    return any(l.startswith("FreeShow.exe") for l in out.splitlines())
+    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq FreeShow.exe", "/NH"], capture_output=True, text=True)
+    return r.returncode != 0 or any(l.startswith("FreeShow.exe") for l in r.stdout.splitlines())   # a failed tasklist reads as running
 
 
 def load(p):
@@ -185,6 +185,8 @@ def self_test():
     assert os.path.exists(os.path.join(data, "Shows", ROTATION_NAME + ".show")) and r3["project_items_added"] == 2 and len(items2) == 5
     with redirect_stdout(buf): r4 = place(args(project="prj00000003"))   # the next empty project: the show of that name is reused, not overwritten
     assert r4["rotation_id"] == r3["rotation_id"] == load(os.path.join(data, "Shows", ROTATION_NAME + ".show"))[0] and sum(v["name"] == ROTATION_NAME for v in load(paths[0]).values()) == 1
+    run0, subprocess.run = subprocess.run, lambda *x, **k: subprocess.CompletedProcess(x, 1, "", "ERROR")   # tasklist itself fails
+    assert freeshow_running(), "a failed tasklist must read as running"; subprocess.run = run0
     before, freeshow_running = {p: open(p, "rb").read() for p in paths}, lambda: True
     try:
         with redirect_stdout(buf): place(args(force_no_process_check=False))
