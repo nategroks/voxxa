@@ -14,9 +14,10 @@ use zip::{result::ZipResult, write::SimpleFileOptions, CompressionMethod::Deflat
 /// The support address. Empty until the project has one (ticket Q9-01): the
 /// draft then opens with no recipient.
 pub const SUPPORT_EMAIL: &str = "";
-/// The runbooks a link next to the status light may open (ADR-018 § 7),
-/// each `docs/runbooks/<name>.md`.
-pub const RUNBOOKS: &str = "no-audio-device presentation-app-not-reachable model-missing";
+/// The runbooks a link next to the status light or on the health page may
+/// open (ADR-018 § 7, ADR-034 § 9), each `docs/runbooks/<name>.md`.
+pub const RUNBOOKS: &str =
+    "no-audio-device presentation-app-not-reachable model-missing sunday-window watchdog-tripped panic-pressed";
 pub const WORDS_FILE: &str = "words-last-2-minutes.txt";
 const WORDS_MS: u64 = 120_000;
 /// QA override (ADR-018 § 6): write the zip here, read session logs from
