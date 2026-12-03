@@ -7,6 +7,7 @@
 use super::watchdog::Change;
 use crate::listen::{Event, Input, Trace};
 use crate::transcription::{Hypothesis, Recognizer};
+use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -39,6 +40,8 @@ pub struct Heartbeat {
     passes: Mutex<Vec<(Instant, u32)>>,
     /// The watchdog's changes not yet in the session log; the sink wrapper drains them.
     pending: Mutex<Vec<Change>>,
+    /// Relays started: the newest is the session's.
+    sessions: AtomicU64,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -66,10 +69,13 @@ impl Heartbeat {
     }
 
     /// The audio channel through a relay thread: each chunk is stamped as it arrives from the
-    /// capture, before the loop takes it, and the source's close is noted.
+    /// capture, before the loop takes it, and the source's close is noted. A session starts from a
+    /// fresh heartbeat (the app keeps one for its life), and only its own relay's close counts.
     pub fn relay(self: &Arc<Self>, rx: Receiver<Vec<f32>>) -> Receiver<Vec<f32>> {
         let (tx, out) = channel();
-        let hb = self.clone();
+        let (hb, session) = (self.clone(), self.sessions.fetch_add(1, SeqCst) + 1);
+        *lock(&self.beat) = Beat::default();
+        lock(&self.passes).clear();
         thread::spawn(move || {
             for chunk in rx {
                 lock(&hb.beat).chunk = Some(Instant::now());
@@ -77,7 +83,8 @@ impl Heartbeat {
                     break;
                 }
             }
-            lock(&hb.beat).closed = true;
+            let current = hb.sessions.load(SeqCst) == session;
+            lock(&hb.beat).closed |= current;
         });
         out
     }

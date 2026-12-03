@@ -407,6 +407,59 @@ fn watchdog_runs_while_decoder_blocks() {
     );
 }
 
+/// Wait up to `ms` for `cond`, polled every 10 ms.
+fn until(ms: u64, mut cond: impl FnMut() -> bool) -> bool {
+    (0..ms / 10).any(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        cond()
+    })
+}
+
+/// The app keeps one `Shared` for its life, so each session's relay starts the heartbeat afresh:
+/// the last session's close, voice and windows do not carry over (a closed source would turn
+/// `audio_gap` off for the rest of the day; a stale window would trip `decoder_stall` at the first
+/// sung note). A late close from the last session's relay does not reach the new one.
+#[test]
+fn each_session_starts_from_a_fresh_heartbeat() {
+    let shared = Shared::default();
+    let (tx, rx) = mpsc::channel();
+    let out = shared.relay(rx);
+    tx.send(vec![0.0f32; 160]).unwrap();
+    out.recv().unwrap();
+    shared.heartbeat.see(&Event::Window(String::new()));
+    shared.heartbeat.see(&Event::Input(listen::Input::Speech));
+    drop((tx, out));
+    assert!(
+        until(2000, || shared.heartbeat.beat().closed),
+        "the first source closed"
+    );
+    // The next session: nothing of the last one is left.
+    let (tx2, rx2) = mpsc::channel::<Vec<f32>>();
+    let (tx3, rx3) = mpsc::channel::<Vec<f32>>();
+    let _old = shared.relay(rx3);
+    let _new = shared.relay(rx2);
+    let b = shared.heartbeat.beat();
+    assert!(
+        !b.closed && b.chunk.is_none() && b.voice.is_none() && b.window.is_none(),
+        "{b:?}"
+    );
+    drop(tx3);
+    std::thread::sleep(ms(300));
+    assert!(
+        !shared.heartbeat.beat().closed,
+        "an older relay's close does not end this session"
+    );
+    // So the new session's watchdog sees a gap again.
+    let t0 = Instant::now();
+    let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+    let beat = shared.heartbeat.beat();
+    assert_eq!(
+        dog.tick(t0 + ms(2500), &beat, None, false),
+        [hold(1, 2500.0)]
+    );
+    drop(tx2);
+}
+
 /// The trace line is numbers only, under `kind: watchdog` (ADR-003 amendment 1).
 #[test]
 fn the_watchdog_trace_line_carries_numbers_only() {
