@@ -21,6 +21,7 @@ SCOPES = "design:content:read folder:read asset:read"
 PNG, MP4 = {"type": "png", "lossless": True, "width": 1920}, {"type": "mp4", "quality": "horizontal_1080p"}
 B64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 S256 = lambda v: B64(hashlib.sha256(v.encode()).digest())
+class NoRedirect(urllib.request.HTTPRedirectHandler): redirect_request = lambda *a: None   # a 3xx ends the call as "http 3xx": no header follows it
 
 
 def fail(label, detail): raise SystemExit(f"{label}: {detail}")   # a label and a code or a type name: never a URL, token or body
@@ -35,7 +36,7 @@ def call(method, url, body=None, headers=None, label="request", raw=False):
     """One request; the reply as JSON (bytes with raw=True). Any error becomes the label plus a status code or a type name."""
     url.startswith(("https://" if raw else API + "/", f"http://{LOOPBACK}:")) or fail(label, "not https" if raw else "not the Canva API")
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=body, method=method, headers=headers or {}), timeout=120) as r:
+        with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url, data=body, method=method, headers=headers or {}), timeout=120) as r:
             data = r.read()
         return data if raw else json.loads(data)
     except urllib.error.HTTPError as e: fail(label, f"http {e.code}")
@@ -153,12 +154,12 @@ def self_test():
     fa = [{"id": "DA1", "title": "Welcome Slide", "updated_at": 100}, {"id": "DA2", "title": "Connect VIDEO", "updated_at": 200},
           {"id": "DA3", "title": f"{WORD} two pages", "updated_at": 300}]
     fb, pages = [{"id": "DB1", "title": "Study", "updated_at": 400}, {"id": "DB2", "title": "Study", "updated_at": 500}], {"DA1": 1, "DA2": 1, "DA3": 2, "DB1": 1, "DB2": 1}
-
     class Fake(http.server.BaseHTTPRequestHandler):
         def log_message(self, *x): pass
         def reply(self, code, obj=None, raw=None): self.send_response(code), self.end_headers(), self.wfile.write(raw if raw is not None else json.dumps(obj).encode())
         def do_POST(self):
             raw, p = self.rfile.read(int(self.headers.get("Content-Length", 0))), urllib.parse.urlparse(self.path).path
+            if p == "/r": return self.send_response(302), self.send_header("Location", "/dl/r"), self.end_headers()   # a redirect elsewhere
             if p == "/rest/v1/oauth/token":
                 form = {k: v[0] for k, v in urllib.parse.parse_qs(raw.decode()).items()}
                 ok = (form.get("grant_type") == "authorization_code" and form.get("code") == CODE and S256(form.get("code_verifier", "")) == st["challenge"]) \
@@ -188,7 +189,6 @@ def self_test():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     api, d, buf, consent, errs, bad, POLL = f"http://{LOOPBACK}:{srv.server_address[1]}", tempfile.mkdtemp(), io.StringIO(), [], [], [], 0
     os.environ["CANVA_CLIENT_ID"], os.environ["CANVA_CLIENT_SECRET"], token_file = "cid-1", SECRET, os.path.join(d, "tok.json")
-
     def browser(state_ok):                                     # authorize in a thread; the "browser" is one GET to the callback
         def run():
             try: authorize(api, token_file, 0, consent.append)
@@ -215,10 +215,11 @@ def self_test():
         assert json.load(open(os.path.join(rot, "manifest.json"))) == {"DA1": {"updated_at": 100, "n": 1}, "DA2": {"updated_at": 200, "n": 1}, "DA3": {"updated_at": 300, "n": 2}} and WORD not in open(os.path.join(rot, "manifest.json")).read(), "the manifest holds ids and numbers only"
         assert (st["fmt"]["DA1"], st["fmt"]["DA2"], st["fmt"]["DB1"], st["items"], st["exports"]) == (PNG, MP4, MP4, 3, 5) and set(st["polls"].values()) == {2}
         fa[0]["updated_at"], fa[:] = 101, fa[:2]                 # DA1 changed, DA3 left the folder, DA2 unchanged
-        for fn, args in ((call, ("POST", "https://example.invalid/rest/v1/oauth/token", b"", {}, "token")), (call, ("GET", "file:///x", None, None, "download", True))):
+        for fn, args in ((call, ("POST", "https://example.invalid/rest/v1/oauth/token", b"", {}, "token")), (call, ("GET", "file:///x", None, None, "download", True)),
+                         (call, ("POST", api + "/r", b"", {"Authorization": "Basic " + SECRET}, "probe"))):
             try: fn(*args); bad.append("went through")         # each probe must stop with its label, never reach the wire
             except SystemExit as e: bad.append(str(e))
-        assert bad == ["token: not the Canva API", "download: not https"], bad
+        assert bad == ["token: not the Canva API", "download: not https", "probe: http 302"], bad
         pull(cfg, token_file, "2026-12-06")
         assert sorted(os.listdir(rot)) == sorted(names(slug("Connect VIDEO", "DA2"), 1, "mp4") + ["manifest.json"] + names(slug("Welcome Slide", "DA1"), 1, "png")) and st["exports"] == 6
         assert json.load(open(os.path.join(rot, "manifest.json")))["DA1"] == {"updated_at": 101, "n": 1}
