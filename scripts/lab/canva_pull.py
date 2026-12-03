@@ -49,8 +49,8 @@ def token_call(api, form, token_file):
     rep = call("POST", api + "/rest/v1/oauth/token", urllib.parse.urlencode(form).encode(), hdr, "token")
     tok, rt = rep.get("access_token"), rep.get("refresh_token")
     tok and rt or fail("token", "reply without the tokens")
-    with os.fdopen(os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f: json.dump({"refresh_token": rt}, f)
-    os.chmod(token_file, 0o600)
+    with os.fdopen(os.open(token_file + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f: json.dump({"refresh_token": rt}, f)
+    os.chmod(token_file + ".tmp", 0o600), os.replace(token_file + ".tmp", token_file)   # atomic: the single-use token is never half written
     return tok
 
 
@@ -203,7 +203,7 @@ def self_test():
     with redirect_stdout(buf):
         q = browser(True)
         assert q["code_challenge_method"] == "s256" and q["scope"] == SCOPES and q["client_id"] == "cid-1" and q["redirect_uri"].endswith("/callback") and not errs, errs
-        assert json.load(open(token_file))["refresh_token"] == st["rt"] and (os.name == "nt" or os.stat(token_file).st_mode & 0o777 == 0o600)
+        assert json.load(open(token_file))["refresh_token"] == st["rt"] and not os.path.exists(token_file + ".tmp") and (os.name == "nt" or os.stat(token_file).st_mode & 0o777 == 0o600)
         browser(False)
         assert errs and "state" in errs[0] and CODE not in errs[0], "a wrong state must be refused without echoing the code"
         cfg = {"media_root": os.path.join(d, "media"), "folders": {"rotation": "FA", "announcements": "FB"}, "video": ["DB1"], "api": api}
