@@ -10,11 +10,14 @@ import fs from "node:fs";
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const tokens = (css) => Object.fromEntries([...css.replace(/\/\*[\s\S]*?\*\//g, "").match(/:root\s*\{[^}]*\}/g).join("\n").matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 
-test("the tokens copied into run-mock.css are the shipped values", () => {
-  const shipped = tokens(read("../../src/styles/main.css").match(/:root\s*\{[^}]*\}/)[0]);
+// The mock keeps V10's tokens (the values main.css shipped at V10, 2026-11-29) so the numbers below stay what the
+// comparator record measured. The shipped :root moved to tokens v2 in V19b slice 1 (ADR-037, FA-81): tokens.test.mjs pins
+// the shipped values and e2e.mjs checks them against the V19a overhaul mock, which is the look V14 builds on.
+test("the tokens copied into run-mock.css are V10's shipped values", () => {
   const mock = tokens(read("./run-mock/run-mock.css"));
-  assert.ok(Object.keys(shipped).length >= 10);
-  for (const [name, value] of Object.entries(shipped)) assert.equal(mock[name], value, name);
+  const v10 = { "--bg": "#0a0a0f", "--surface": "#12121a", "--surface-2": "#1a1a26", "--border": "#2a2a3a", "--text": "#e4e4ef", "--text-dim": "#8888a0",
+    "--accent": "#6366f1", "--accent-glow": "rgba(99, 102, 241, 0.3)", "--danger": "#ef4444", "--success": "#22c55e", "--radius": "12px" };
+  for (const [name, value] of Object.entries(v10)) assert.equal(mock[name], value, name);
   assert.match(mock["--accent-strong"], /^#[0-9a-f]{6}$/);
   assert.match(mock["--field-border"], /^#[0-9a-f]{6}$/);
 });

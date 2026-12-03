@@ -38,6 +38,18 @@
   suite at a time, FreeShow first (F5 → V3e, mirroring the Presenter service), then ProPresenter, Proclaim, OpenSong; everything builds and
   tests on this machine; the founder alone decides test and deploy dates. Still open: FA-85's approval date, S5 / S6 / S9, the rc.2 run record is closed: run 46700649311 proved V0 (`-O2` on both flag lines).
   `w2/housekeeping` carries SEC-01, FA-87 (a) and FA-89's `environment: release` with these records.
+- **V19b slice 1 (2026-12-02; `v19b/build` off 052fe20, draft PR): what V14, V13s and slices 2–5 now have.** The shipped `:root`
+  (`src/styles/main.css:1-25`) is tokens v2 with the ring teal: take the names as shipped (`--surface` = the spec's surface-1, `--text-dim` =
+  text-muted, `--ok` = ok, `--accent` / `--accent-hover` / `--on-accent`, `--border-strong` for fields, `--r-control` / `--r-surface` / `--r-pill`
+  / `--inset`, `--dur-*` / `--ease-*`, `--fs-*`, `--scrim`, `--surface-3` for overlay cards) and never V10's `--accent-strong` or `--field-border`;
+  the e2e asserts the 34 tokens the overhaul mock shares equal the shipped ones, so V14's Run card CSS can be lifted from
+  `tests/gui/overhaul-mock/overhaul.css` between the `@run-card` markers unchanged. The stage keeps its own `:root` (`stage.css:5-14`, no danger
+  token); V14 task 1f's strip goes on `--stage-bg` / `--stage-text` with instant state changes. The constant tier has no motion and the one
+  reduced-motion rule exists: add no transition to Simple mode, the Run card or the stage. Red is reserved: the unit test pins the rules that may
+  paint `--danger`, so a new red rule must be added to that list on purpose. Rows: GUI 2,809 / 3,000 (191 left; V14's +15 and the slices' net ≤ 0
+  fit), Simple 450 / 600. Records: `reviews/2026-12-02-v19b-slice1.md` (§ 9 the drafted tickets, V19B1-01 … 05 from the lane and 06 … 09 from the review), the closing table in
+  `reviews/2026-11-30-v19a-tickets.md`. Slices 2–5 run after V14 (FA-84); slice 5 only if V14 has not taken the strip.
+- **V19b slice 1 review transaction (2026-12-02): `reviews/2026-12-02-review-v19b-slice1.md`; PR #213, merge when CI is green.** Later lanes read: the Advanced badge has a `hold` class (amber with dark text, `main.css:67`, toggled at `main.js:871`) beside `listening` and `ready`, and `setListeningState` sets the badge's whole class (`main.js:720`), so a new badge state goes through those lines; Listen's hover is `--surface-2`, never the accent (pinned in `tokens.test.mjs`); the name keeps 12 px from the pill (`main.css:55`, an e2e row); GUI 2,810 / 3,000. The lane record's § 9 holds V19B1-01 … 09; the booth look checklist is the review record's § 6 (L1 … L11).
 
 - **FreeShow project builder (2026-12-01, founder direction: mirror the Presenter service in FreeShow before anything else):** `scripts/lab/freeshow_project.py` (stdlib, `--self-test`) turns a plain-text order file (header / media / blank / song / text lines) plus the private `songs\*.txt` into one FreeShow `.project` (sections, media items, one show per song with a unique layout per FA-56, notes as slides). The founder runs it; the order file and the output stay in the private church folder; the script prints counts only. V17 moves it into the kit.
 - **V8b (2026-12-01; `v8b/build` off a4e1cb3, one build lane, draft PR): the FreeShow driver v2 (ADR-032 Accepted); what V8c, V11, V17, V2, V15, Q12, Q13 and the founder now have is in the "V8b" section below.** Records: `reviews/2026-12-01-v8b-freeshow.md`, `reviews/2026-12-01-v8b-tickets.md`.

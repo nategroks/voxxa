@@ -127,9 +127,9 @@ try {
   const load = async () => { await send("Page.navigate", { url: APP }); await waitFor(`return !!document.getElementById("simple") && !!window.__mock`); await sleep(300); };
   const sentence = () => ev(`return document.querySelector("#s-light").className.split(" ")[1] + " | " + document.getElementById("s-sentence").textContent`);
   // The colour a volunteer sees, not only the class: grey and amber are fixed, green and red
-  // are main.css's --success and --danger as the browser resolves them; all four differ.
+  // are main.css's --ok and --danger as the browser resolves them; all four differ.
   const COLOURS = `(() => { const probe = (c) => { const e = document.createElement("i"); e.style.color = c; document.body.appendChild(e); const v = getComputedStyle(e).color; e.remove(); return v; };
-    return { grey: "rgb(107, 114, 128)", amber: "rgb(245, 158, 11)", green: probe("var(--success)"), red: probe("var(--danger)") }; })()`;
+    return { grey: "rgb(107, 114, 128)", amber: "rgb(245, 158, 11)", green: probe("var(--ok)"), red: probe("var(--danger)") }; })()`;
   const light = async (want, name, re) => {
     const ok = await waitFor(`const c = ${COLOURS}; return new Set(Object.values(c)).size === 4 && document.querySelector("#s-light").classList.contains(${JSON.stringify(want)})
       && getComputedStyle(document.getElementById("s-light")).backgroundColor === c[${JSON.stringify(want)}] && ${re}.test(document.getElementById("s-sentence").textContent)`, 3000);
@@ -696,19 +696,145 @@ try {
   check("Updates: one check per click, no more", (await calls("check_for_update")) === 4, String(await calls("check_for_update")));
   await click("#s-simple");
 
-  // The stage window's page under the same CSP (main window and Simple mode ran above).
+  // 12. V19b slice 1 (ADR-037; spec § 3.3 items 1-7; tickets T-01, T-02, T-05, T-06, T-11, T-13, T-14): the shipped look on
+  // tokens v2 with the ring teal (FA-81), read from computed styles on a fresh load. Screenshots per state at 420 px and
+  // at 200 % (210 CSS px at scale 2), titles only (ADR-011): the stage gets no slide text.
+  const ACCENT = "rgb(9, 194, 199)", ON_ACCENT = "rgb(8, 13, 14)", DANGER = "rgb(239, 68, 68)";
+  const NAME = `const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\\s+/).join(".") : "");`;
+  // Every visible element painting --danger as text, fill, border or ring, by name: red is only for stop and problems.
+  const reds = () => ev(`${NAME} return [...document.querySelectorAll("*")].filter((e) => e.checkVisibility()).filter((e) => { const cs = getComputedStyle(e);
+    return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.outlineColor].includes(${JSON.stringify(DANGER)}); }).map(name);`);
+  // Every element in the scope whose transition or animation runs (a duration above 0), by name.
+  const movingIn = (scope) => ev(`${NAME} const runs = (v) => v.split(",").some((d) => parseFloat(d) > 0);
+    return [...document.querySelectorAll(${JSON.stringify(scope)})].filter((e) => { const cs = getComputedStyle(e); return runs(cs.transitionDuration) || (cs.animationName !== "none" && runs(cs.animationDuration)); }).map(name);`);
+  const style = (sel, prop) => ev(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).${prop}`);
+  const noRed = async (when) => { const r = (await reds()).filter((n) => !/\.toast-error/.test(n)); check(`V19b ${when}: no red outside the red rows`, r.length === 0, JSON.stringify(r)); };
+  const metrics = (w, h, scale) => send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: scale, mobile: false });
+  const shots = async (name) => { await shot(`v19b-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`v19b-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
+  await load();
+  await ev(`__mock.st.songs = ${JSON.stringify(setlist.setlist)}; __mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  // The diagnostic report's textarea keeps its monospace on purpose (a report to paste); every other control is in the page's font.
+  const uaFont = await ev(`${NAME} const f = getComputedStyle(document.body).fontFamily; return [...document.querySelectorAll("button, input, select, textarea")].filter((e) => !e.classList.contains("modal-text") && getComputedStyle(e).fontFamily !== f).map(name)`);
+  check("every control uses the body's font (T-14)", uaFont.length === 0, JSON.stringify(uaFont));
+  await light("grey", "V19b: ready, grey (the four light colours unchanged)", /Choose Songs/);
+  await noRed("grey");
+  check("V19b: the selected mode is the accent with dark text (T-01)", (await style('[data-mode="off"]', "backgroundColor")) === ACCENT && (await style('[data-mode="off"]', "color")) === ON_ACCENT, `${await style('[data-mode="off"]', "backgroundColor")} ${await style('[data-mode="off"]', "color")}`);
+  check("V19b: Call for help is secondary, not red (T-05)", (await style("#s-help", "borderTopColor")) === "rgba(255, 255, 255, 0.4)", await style("#s-help", "borderTopColor"));
+  check("V19b: the switch's corners are concentric (T-13)", (await style(".s-switch", "borderTopLeftRadius")) === "12px" && (await style('[data-mode="off"]', "borderTopLeftRadius")) === "7px", `${await style(".s-switch", "borderTopLeftRadius")} ${await style('[data-mode="off"]', "borderTopLeftRadius")}`);
+  check("V19b: nothing in Simple mode moves (the constant tier)", (await movingIn("#simple, #simple *")).length === 0, JSON.stringify(await movingIn("#simple, #simple *")));
+  await shots("01-simple-grey-ready");
+  // T-11: a keyboard focus stop shows the 2 px ring in the accent, 2 px out.
+  await ev(`if (document.activeElement) document.activeElement.blur(); return true`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", ...tab });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", ...tab });
+  const ring = await ev(`const e = document.activeElement, cs = getComputedStyle(e); return { on: e.id || e.textContent.trim(), width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor, offset: cs.outlineOffset }`);
+  check("V19b: a Tab stop shows the 2 px accent ring (T-11)", ring.width === "2px" && ring.style === "solid" && ring.color === ACCENT && ring.offset === "2px", JSON.stringify(ring));
+  await ev(`document.activeElement.blur(); return true`);
+  await click('[data-mode="songs"]');
+  await light("amber", "V19b: listening, amber", /Waiting for a song/);
+  check("V19b: Songs selected is the accent with dark text", (await style('[data-mode="songs"]', "backgroundColor")) === ACCENT && (await style('[data-mode="songs"]', "color")) === ON_ACCENT);
+  await noRed("amber");
+  await shots("02-simple-amber-listening");
+  await ev(`__mock.goto(3); return true`);
+  await light("green", "V19b: following, green", /^Following the song\.$/);
+  await noRed("green");
+  await shots("03-simple-green-following");
+  // Advanced while listening: the badge and the Listen button are the accent with its word, not red (T-05).
+  await click("#s-advanced");
+  // The name and the status pill keep main's separation (review transaction: 0 px once `.logo img`'s margin went).
+  const pillGap = await ev(`return document.getElementById("status-badge").getBoundingClientRect().left - document.querySelector("#app .logo").getBoundingClientRect().right`);
+  check("V19b: the name and the status pill are 12 px apart, not touching", pillGap >= 12, `${pillGap} px`);
+  // The badge carries the machine state's word while listening ("Singing" here); its look is the accent, never red.
+  check("V19b: the listening badge is the accent with dark text", (await ev(`return document.getElementById("status-badge").classList.contains("listening")`)) && (await style("#status-badge", "backgroundColor")) === ACCENT && (await style("#status-badge", "color")) === ON_ACCENT, `${await style("#status-badge", "backgroundColor")} ${await style("#status-badge", "color")} ${await ev(`return document.getElementById("status-badge").className`)}`);
+  check("V19b: the Listen button while listening is the accent, still", (await style("#listen-btn", "backgroundColor")) === ACCENT && (await style("#listen-btn", "color")) === ON_ACCENT && (await style("#listen-btn", "animationName")) === "none");
+  // FA-102: a hold reads amber in Advanced as on the stage (the badge and the stage chip carry the same words); dark text (--on-status).
+  for (const [state, blank] of [["inter_verse_silence", false], ["blank_hold", true]]) {
+    await ev(`__mock.machine(${JSON.stringify(state)}, ${blank}); return true`);
+    const b = { fill: await style("#status-badge", "backgroundColor"), ink: await style("#status-badge", "color"), word: await ev(`return document.getElementById("status-badge").textContent`) };
+    check(`V19b: the Advanced badge in ${state} is amber with dark text`, b.fill === "rgb(245, 158, 11)" && b.ink === "rgb(8, 13, 14)", JSON.stringify(b));
+  }
+  await ev(`__mock.machine("singing", false); return true`);
+  check("V19b: following again, the badge is the accent again", (await style("#status-badge", "backgroundColor")) === ACCENT);
+  await noRed("Advanced, listening");
+  const movers = await movingIn("*");
+  check("V19b: only toasts and the edit hint may animate (spec § 7)", movers.every((n) => /\.toast|\.edit-hint/.test(n)), JSON.stringify(movers));
+  await click('.tab[data-tab="settings"]');
+  await shots("04-advanced-settings-listening");
+  await click('.tab[data-tab="models"]');
+  await shots("05-advanced-models");
+  await click('.tab[data-tab="home"]');
+  await click("#s-simple");
+  await ev(`__mock.machine("blank_hold", true); return true`); // the microphone goes during a hold
+  await ev(`__mock.micLost(); return true`);
+  await light("red", "V19b: mic lost, red", /Can't hear the mic/);
+  check("V19b: a stop during a hold leaves the badge Ready on ok, not amber", (await ev(`return document.getElementById("status-badge").className`)) === "status-badge ready" && (await style("#status-badge", "backgroundColor")) === "rgb(34, 197, 94)", await ev(`return document.getElementById("status-badge").className`));
+  // The lost microphone is a problem: the light and main.js's error toast are the only reds.
+  const redRow = await reds();
+  check("V19b red row: the light (and the problem's toast) are the only reds", redRow.includes("span#s-light.s-light.red") && redRow.every((n) => /^span#s-light\.|\.toast-error/.test(n)), JSON.stringify(redRow));
+  await shots("06-simple-red-mic-lost");
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  check("V19b: under reduced motion nothing on the main page moves (T-02)", (await movingIn("*")).length === 0, JSON.stringify(await movingIn("*")));
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  // The overlay cards (Call for help, the first run) on surface 3 over the scrim; the review without a words record,
+  // so the screenshot carries titles and file names only.
+  await ev(`__mock.st.help.words = null; return true`);
+  await click("#s-help");
+  await helpReady(2);
+  check("V19b: the review is an overlay card on the scrim", (await style("#help", "backgroundColor")) === "rgba(8, 13, 14, 0.92)" && (await style("#help .fr-card", "backgroundColor")) === "rgb(29, 39, 40)", `${await style("#help", "backgroundColor")} ${await style("#help .fr-card", "backgroundColor")}`);
+  await shots("07-help-review");
+  await click("#help-cancel");
+  await click("#s-advanced");
+  await click("#s-guide");
+  await shots("08-first-run-device");
+  await click("#fr-skip");
+  await load();
+  await click("#s-advanced");
+  await shots("09-advanced-loader");
+  await click("#s-simple");
+
+  // The stage window's page under the same CSP (main window and Simple mode ran above): tokens v2, no red, no motion,
+  // each state's chip as the leader sees it (singing ok, a pause and a blank hold amber, listening the accent, dark text
+  // on all), the BLANK pill static and high-contrast. Titles only: the slide text stays empty.
   await send("Page.navigate", { url: APP + "stage.html" });
-  check("stage page loads under the CSP", await waitFor(`return !!document.getElementById("stage-current-text") && !!window.__mock`, 5000));
+  // stage.js is a module script, so it can run after the markup and the mock exist; its get_status call comes after
+  // its first listen() (both synchronous in the mock), so wait for that call before the first event (a CI race lost it).
+  check("stage page loads under the CSP", await waitFor(`return !!document.getElementById("stage-current-text") && !!window.__mock && __mock.calls.some((c) => c.cmd === "get_status")`, 5000));
+  await ev(`__mock.emit("slide-advanced", { slide_index: 1, total_slides: 3, slide_text: "", next_slide_text: "", song_title: "Bravo Hymn" }); return true`);
+  const chip = async (state, blank, fill, label) => {
+    await ev(`__mock.machine(${JSON.stringify(state)}, ${blank}); return true`);
+    const got = { fill: await style("#stage-state", "backgroundColor"), ink: await style("#stage-state", "color"), pill: await visible("#stage-blank-pill"), reds: await reds() };
+    check(`stage ${state}: the chip is ${label} with dark text, no red`, got.fill === fill && got.ink === "rgb(4, 6, 7)" && got.pill === blank && got.reds.length === 0, JSON.stringify(got));
+  };
+  await chip("singing", false, "rgb(34, 197, 94)", "green");
+  await shots("10-stage-singing");
+  await chip("inter_verse_silence", false, "rgb(245, 158, 11)", "amber");
+  await shots("11-stage-pause-amber");
+  await chip("blank_hold", true, "rgb(245, 158, 11)", "amber, with the BLANK pill");
+  check("stage: the BLANK pill is static and high-contrast", (await style("#stage-blank-pill", "backgroundColor")) === "rgb(241, 246, 247)" && (await style("#stage-blank-pill", "color")) === "rgb(4, 6, 7)" && (await style("#stage-blank-pill", "animationName")) === "none");
+  await shots("12-stage-blank-hold");
+  await chip("listening", false, ACCENT, "the accent");
+  check("stage: nothing moves (the constant tier)", (await movingIn("*")).length === 0, JSON.stringify(await movingIn("*")));
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  check("stage: under reduced motion nothing moves (T-02)", (await movingIn("*")).length === 0);
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  const stageTexts = await ev(`return [document.getElementById("stage-current-text").textContent, document.getElementById("stage-song").textContent]`);
+  check("stage: titles only on the page", stageTexts[0] === "—" && stageTexts[1] === "Bravo Hymn", JSON.stringify(stageTexts));
   await sleep(500);
   await shot("40-stage-under-csp");
 
   // 10. The V10 Run-screen mock (tests/gui/run-mock/; plan V10, Phase 3): the page loads under the mocked backend
   // and the app's CSP, its stylesheet's copied tokens equal the shipped ones, and the walkthrough reaches every
   // scripted state with the words the record lists (reviews/2026-11-28-v10-run-mock.md); a screenshot per state.
-  const tokensOf = (file) => Object.fromEntries([...fs.readFileSync(path.join(ROOT, file), "utf8").matchAll(/^\s*(--[a-z0-9-]+):\s*([^;]+);/gm)].map((m) => [m[1], m[2].trim()]));
-  const shippedTokens = tokensOf("src/styles/main.css"), mockTokens = tokensOf("tests/gui/run-mock/run-mock.css");
-  const tokenDiff = Object.keys(shippedTokens).filter((k) => mockTokens[k] !== shippedTokens[k]);
-  check("run mock: the copied tokens equal main.css's", Object.keys(shippedTokens).length >= 11 && tokenDiff.length === 0, tokenDiff.join(" "));
+  // Since V19b slice 1 the shipped :root is the V19a overhaul mock's tokens v2 (ADR-037): every shipped token the mock also
+  // names has the mock's value (the shipped --surface and --text-dim stand for its --surface-1 and --text-muted, spec § 3.3
+  // item 1; the stage's --stage-bg and --stage-text included). The V10 run mock keeps its own copy of V10's tokens: it shows
+  // V10's look and words, not the shipped look.
+  const tokensOf = (file) => Object.fromEntries([...fs.readFileSync(path.join(ROOT, file), "utf8").match(/:root\s*\{([^}]*)\}/)[1].replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const shippedTokens = { ...tokensOf("src/styles/main.css"), ...tokensOf("src/styles/stage.css") }, mockTokens = tokensOf("tests/gui/overhaul-mock/overhaul.css");
+  const alias = { "--surface": "--surface-1", "--text-dim": "--text-muted" };
+  const shared = Object.keys(shippedTokens).filter((k) => (alias[k] || k) in mockTokens);
+  const tokenDiff = shared.filter((k) => mockTokens[alias[k] || k] !== shippedTokens[k]);
+  check("overhaul mock: the shipped tokens equal the mock's (V19b slice 1)", shared.length >= 30 && tokenDiff.length === 0, `${shared.length} shared; differ: ${tokenDiff.join(" ")}`);
   await send("Emulation.setDeviceMetricsOverride", { width: 1120, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: APP + "__mock/run-mock/index.html" });
   check("run mock loads under the mocked backend", await waitFor(`return !!window.__runMock && !!window.__mock && document.body.dataset.step === "0"`, 5000));
