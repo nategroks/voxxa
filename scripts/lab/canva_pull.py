@@ -15,7 +15,7 @@ from the environment only; no token, code, query or secret reaches any output (e
 import argparse, base64, hashlib, http.server, io, ipaddress, json, os, re, secrets, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import date, timedelta
 
-API, CONSENT, PORT, POLL = "https://api.canva.com", "https://www.canva.com/api/oauth/authorize", 8765, 1.5
+API, CONSENT, PORT, POLL, IDLE = "https://api.canva.com", "https://www.canva.com/api/oauth/authorize", 8765, 1.5, 30
 LOOPBACK = str(ipaddress.IPv4Address(0x7F000001))              # the IPv4 loopback address, no literal (the lane scan)
 SCOPES = "design:content:read folder:read asset:read"
 PNG, MP4 = {"type": "png", "lossless": True, "width": 1920}, {"type": "mp4", "quality": "horizontal_1080p"}
@@ -59,17 +59,17 @@ def authorize(api, token_file, port=PORT, show=print):
     cid, verifier, state, got = creds()[0], B64(secrets.token_bytes(48)), secrets.token_urlsafe(24), {}
 
     class Callback(http.server.BaseHTTPRequestHandler):
-        def log_message(self, *x): pass
+        timeout, log_message = IDLE, lambda self, *x: None    # a connection that sends nothing is dropped after IDLE seconds
         def do_GET(self):
             got.update({k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()})
             self.send_response(200), self.end_headers(), self.wfile.write(b"canva_pull: done, you can close this tab.")
 
     srv = http.server.HTTPServer((LOOPBACK, port), Callback)
-    srv.timeout, redirect = 900, f"http://{LOOPBACK}:{srv.server_address[1]}/callback"   # 15 min for the consent, then "no code"
+    srv.timeout, redirect, end = 900, f"http://{LOOPBACK}:{srv.server_address[1]}/callback", time.monotonic() + 900   # 15 min for the consent
     show(CONSENT + "?" + urllib.parse.urlencode({"code_challenge": S256(verifier), "code_challenge_method": "s256", "scope": SCOPES,
                                                  "response_type": "code", "client_id": cid, "redirect_uri": redirect, "state": state}))
-    srv.handle_request(), srv.server_close()
-    got.get("code") and got.get("state") == state or fail("callback", "no code, or the state did not match")
+    while not got and time.monotonic() < end: srv.handle_request()   # until a request with a query: a stray or silent one is skipped
+    srv.server_close(), got.get("code") and got.get("state") == state or fail("callback", "no code, or the state did not match")
     token_call(api, {"grant_type": "authorization_code", "code": got["code"], "code_verifier": verifier, "redirect_uri": redirect}, token_file)
     print("auth ok: refresh token stored")
 
@@ -146,9 +146,9 @@ def pull(cfg, token_file, sunday):
 
 
 def self_test():
-    import tempfile, threading
+    import socket, tempfile, threading
     from contextlib import redirect_stdout
-    global POLL
+    global POLL, IDLE
     SECRET, TOKEN, CODE, WORD = "selftest-secret-7q", "access-tok-3z", "code-5k", "zorblax"   # made up: the fake's values
     st = {"items": 0, "exports": 0, "polls": {}, "fmt": {}, "rt": None, "challenge": None}
     fa = [{"id": "DA1", "title": "Welcome Slide", "updated_at": 100}, {"id": "DA2", "title": "Connect VIDEO", "updated_at": 200},
@@ -187,7 +187,7 @@ def self_test():
 
     srv = http.server.ThreadingHTTPServer((LOOPBACK, 0), Fake)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    api, d, buf, consent, errs, bad, POLL = f"http://{LOOPBACK}:{srv.server_address[1]}", tempfile.mkdtemp(), io.StringIO(), [], [], [], 0
+    api, d, buf, consent, errs, bad, POLL, IDLE = f"http://{LOOPBACK}:{srv.server_address[1]}", tempfile.mkdtemp(), io.StringIO(), [], [], [], 0, 0.3
     os.environ["CANVA_CLIENT_ID"], os.environ["CANVA_CLIENT_SECRET"], token_file = "cid-1", SECRET, os.path.join(d, "tok.json")
     def browser(state_ok):                                     # authorize in a thread; the "browser" is one GET to the callback
         def run():
@@ -197,8 +197,8 @@ def self_test():
         th.start()
         while len(consent) == seen: time.sleep(0.01)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(consent[-1]).query).items()}
-        st["challenge"] = q["code_challenge"]
-        urllib.request.urlopen(f"{q['redirect_uri']}?code={CODE}&state={q['state'] if state_ok else 'wrong'}").read(), th.join(5)
+        st["challenge"], idle = q["code_challenge"], socket.create_connection((LOOPBACK, urllib.parse.urlparse(q["redirect_uri"]).port))   # a silent client first
+        urllib.request.urlopen(f"{q['redirect_uri']}?code={CODE}&state={q['state'] if state_ok else 'wrong'}").read(), th.join(5), idle.close()
         return q
     with redirect_stdout(buf):
         q = browser(True)
