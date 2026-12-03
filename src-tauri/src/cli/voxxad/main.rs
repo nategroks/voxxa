@@ -20,6 +20,7 @@ use time::{OffsetDateTime, UtcOffset};
 use tokio::runtime::Runtime;
 use tokio::sync::Mutex;
 use voxxa_lib::listen::{self, check_setlist, Event};
+use voxxa_lib::readiness::{self, Shared};
 use voxxa_lib::transcription::recognizer::{PassTimes, SLOW_PASS_MS};
 use voxxa_lib::{
     drive, make_controller, AudioEngine, Conductor, KeystrokeProfile, PresentationController,
@@ -32,6 +33,7 @@ usage: voxxad --setlist <json> --stdin-audio <wav|-> [--realtime] [options]
        voxxad --setlist <json> --device <name|default> [options]
        voxxad --setlist <json> --replay <session.jsonl>
        voxxad --list-devices
+       voxxad --check-ready --setlist <json> [options]   the health check (see --check-ready --help)
 options:
   --presenter keystroke|propresenter7_rest|freeshow|openlp_v2|opensong|none
               (default none; keystroke types into the focused window)
@@ -54,7 +56,13 @@ fn main() {
     // Read before any thread starts: on Unix `time` only reads the local
     // offset while the process has one thread, else it falls back to UTC.
     let offset = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
-    if let Err(message) = run(parse_args(std::env::args().skip(1)), offset) {
+    // `--check-ready` is the readiness module's own command line (ADR-034 § 4); nothing else runs.
+    let mut args = std::env::args().skip(1).peekable();
+    let result = match args.next_if(|a| a == "--check-ready") {
+        Some(_) => readiness::cli::main(args, offset),
+        None => run(parse_args(args), offset),
+    };
+    if let Err(message) = result {
         say(&Line::new(0, Kind::Error { message }).to_json());
         std::process::exit(1);
     }
@@ -68,8 +76,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     }
     if args.list_devices {
         let devices = AudioEngine::list_devices().map_err(|e| e.to_string())?;
-        let info = Some(json!({ "devices": devices }));
-        say(&Line::new(0, status("devices", info)).to_json());
+        say(&Line::new(0, status("devices", Some(json!({ "devices": devices })))).to_json());
         return Ok(());
     }
     let live = [
@@ -102,8 +109,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         return Ok(());
     }
     if args.presenter.as_deref() == Some("keystroke") && !args.shadow {
-        let warning = "keystroke types into the focused window; focus the presentation app";
-        let _ = writeln!(std::io::stderr(), "voxxad: {warning}");
+        eprintln!("voxxad: keystroke types into the focused window; focus the presentation app");
     }
     let (rx, mode, _capture) = match (&args.wav, &args.device) {
         (Some(path), None) => {
@@ -153,8 +159,11 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     let cond = Mutex::new(Some(Conductor::new(songs, config)));
     let vad = Mutex::new(VadEngine::new());
     let mut recorder = Recorder::new(base);
-    let mut sent = Sent::default();
-    let sink = |now: Instant, event: Event| {
+    // The heartbeats and the watchdog (ADR-034 § 3): the relay, the sink and recogniser wrappers.
+    let shared = Arc::new(Shared::default());
+    let sent = Arc::new(Mutex::new(Sent::default()));
+    let _dog = shared.watch(sent.clone(), running.clone());
+    let sink = shared.observe(|now: Instant, event: Event| {
         for line in recorder.lines(now, &event) {
             emit(&mut log, &line);
         }
@@ -163,16 +172,17 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
             // song's defined slide count bounds the move (FA-102); the loop
             // released the conductor before this sink ran.
             let n = cond.blocking_lock().as_ref().and_then(|c| c.bound(action));
+            let mut sent = sent.blocking_lock();
             if let Err(e) = rt.block_on(drive(p.as_ref(), &mut sent, action, false, false, n)) {
                 let message = format!("presenter: {e}");
                 let line = Line::new(recorder.last_t, Kind::Error { message });
                 emit(&mut log, &line);
             }
         }
-    };
-    let mut hop = recognizer(&args, engine);
+    });
+    let mut hop = shared.timed(recognizer(&args, engine));
     let lost = listen::run(
-        rx,
+        shared.relay(rx),
         &running,
         &vad,
         args.input.clone(),
@@ -181,12 +191,9 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         clock,
         sink,
     );
-    let reason = match (mode, lost) {
-        ("device", true) => "device_lost",
-        (_, true) => "end_of_audio",
-        _ => "stopped",
-    };
-    let passes = PassTimes::of(&mut hop.pass_ms);
+    let i = usize::from(lost) + usize::from(lost && mode == "device");
+    let reason = ["stopped", "end_of_audio", "device_lost"][i];
+    let passes = PassTimes::of(&mut hop.inner.pass_ms);
     let amber = passes.p95 > SLOW_PASS_MS;
     let info = Some(json!({ "reason": reason, "passes": passes, "amber": amber }));
     emit(&mut log, &Line::new(recorder.last_t, status("stop", info)));
@@ -352,7 +359,7 @@ fn open_session(dir: Option<&str>, offset: UtcOffset) -> Result<(PathBuf, File),
     let stamp = format_description!("[year][month][day]-[hour][minute]");
     let stem = format!("session-{}", now.format(stamp).map_err(|e| e.to_string())?);
     for n in 1..1000 {
-        let suffix = (n > 1).then(|| format!("-{n}")).unwrap_or_default();
+        let suffix = format!("-{n}").repeat(usize::from(n > 1));
         let name = format!("{stem}{suffix}.jsonl");
         let path = dir.join(name);
         match OpenOptions::new().write(true).create_new(true).open(&path) {

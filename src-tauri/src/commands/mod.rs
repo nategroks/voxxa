@@ -80,6 +80,7 @@ pub fn gui_event(event: Event) -> GuiEvent {
         }
         Event::Mic(level) => emit_json("mic-level", level),
         Event::Detection(rows) => emit_json("song-detection", DetectionEvent { rows }),
+        Event::Trace(crate::listen::Trace::Watchdog(c)) => emit_json("trace", c.event(now_ms())),
         Event::Input(_) | Event::Error(_) | Event::Window(_) | Event::Trace(_) => GuiEvent::Nothing,
     }
 }
@@ -229,9 +230,13 @@ pub async fn start_listening_with_state(
             .sessions
             .begin(|| audio.start().map_err(|e| e.to_string()))?
     };
-    // Off then Songs re-arms a STOP FOLLOWING (ADR-034 § 2) and binds the keys.
+    // Off then Songs re-arms a STOP FOLLOWING (ADR-034 § 2), once a check has passed again, and binds the keys.
+    state.readiness.rearm(state.sent.lock().await.following())?;
     set_following(app, 4, 2).await;
     hotkeys::bind(app);
+    // The watchdog thread (ADR-034 § 3) reads the heartbeat the sink and recogniser wrappers below feed.
+    let readiness = state.readiness.clone();
+    let _watchdog = readiness.watch(state.sent.clone(), run.clone());
 
     let vad = state.vad.clone();
     let transcription = state.transcription.clone();
@@ -248,17 +253,17 @@ pub async fn start_listening_with_state(
         // Passes `gui_sink`'s operator flag through unchanged (always false).
         let mut send =
             |action, total, operator| rt_handle.block_on(dispatch(&app, action, total, operator));
-        let sink = |_: Instant, event: Event| gui_sink(event, &mut emit, &mut send);
+        let sink = readiness.observe(|_, event| gui_sink(event, &mut emit, &mut send));
         // `disconnected` distinguishes a clean stop (operator hit stop) from
         // the audio device dropping out underneath us. The frontend listens
         // for `listening-stopped` so it can re-arm the start button either way.
         let disconnected = listen::run(
-            rx,
+            readiness.relay(rx),
             &run,
             &vad,
             None,
             &conductor,
-            &mut Rolling::new(transcription),
+            &mut readiness.timed(Rolling::new(transcription)),
             |_| Instant::now(),
             sink,
         );
@@ -364,6 +369,7 @@ pub async fn set_following(app: &tauri::AppHandle, op: u8, source: u8) {
     use tauri::Manager;
     let state = app.state::<AppState>();
     let op = state.sent.lock().await.follow(op);
+    state.readiness.operator(op);
     let _ = app.emit(
         "trace",
         json!({ "kind": "operator", "t": now_ms(), "kind_code": op, "source": source }),

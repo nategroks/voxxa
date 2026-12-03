@@ -1,15 +1,102 @@
 //! V13s / ADR-034: the readiness row (the off-thread watchdog, the hold and
 //! stop post-state, the service manifest, `--check-ready`). The tests the
-//! block names, each with the arrangement it needs. Until the founder answers
-//! ADR-034 § 11 (the row) they are scaffolds that compile against nothing in
-//! the row and are ignored; the step fills each body the moment the answer
-//! reaches the lane. Fake drivers, a fake clock and a fake recogniser only:
-//! never the installed voxxa, the real Presenter or the real FreeShow; the
-//! RDP value is injected; the canary is the committed public TTS fixture.
+//! block names, each with its arrangement. Fake drivers, a fake clock (the
+//! `Instant`s are chosen) and a fake recogniser only: never the installed
+//! voxxa, the real Presenter or the real FreeShow (the stub on a loopback port
+//! of its own); the RDP value is injected; the canary is the committed public
+//! TTS recording, and that test skips without the Tiny model (CI has none).
 
-use voxxa_lib::Sent;
+#[allow(dead_code)]
+#[path = "common/freeshow_stub.rs"]
+mod freeshow_stub;
 
-const WAITS_ON_THE_ROW: &str = "waits on the founder's answer to ADR-034 § 11 (the readiness row)";
+use freeshow_stub::{State, Stub};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
+use voxxa_lib::listen::{self, Event, Trace};
+use voxxa_lib::readiness::canary;
+use voxxa_lib::readiness::check::{evaluate, App, CanaryResult, Inputs};
+use voxxa_lib::readiness::cli::plan_is_today;
+use voxxa_lib::readiness::heartbeat::{observe, Beat, Heartbeat};
+use voxxa_lib::readiness::manifest::{Diff, Manifest};
+use voxxa_lib::readiness::watchdog::{self, Change, Watchdog, WatchdogConfig};
+use voxxa_lib::readiness::Shared;
+use voxxa_lib::transcription::{Hypothesis, Recognizer};
+use voxxa_lib::{
+    Conductor, Sent, Setlist, SmartConfig, Song, TranscriptionEngine, VadEngine, WhisperModel,
+};
+
+const PASSWORD: &str = "stub-password-v13s";
+const SETLIST: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/voxxad/pd-hymns-setlist.json"
+);
+
+fn voxxad_exe() -> &'static str {
+    if !cfg!(feature = "cli") {
+        panic!("run: cargo test --features cli");
+    }
+    env!("CARGO_BIN_EXE_voxxad")
+}
+
+fn ms(n: u64) -> Duration {
+    Duration::from_millis(n)
+}
+
+fn hold(code: u8, value: f64) -> Change {
+    Change {
+        reason_code: code,
+        value,
+        action: 1,
+    }
+}
+
+/// Everything green: a pinned device, FreeShow answering on loopback only, five songs promoted,
+/// a fresh manifest, the HOLD test seen, both folders writable, no remote session.
+fn green() -> Inputs {
+    let diff = Diff {
+        songs: vec![0; 5],
+        ..Default::default()
+    };
+    Inputs {
+        device: Some("Desk USB input".into()),
+        devices: vec!["Desk USB input".into(), "Laptop microphone".into()],
+        peak_db: Some(-12.0),
+        floor_db: Some(-60.0),
+        hum: None,
+        app: App {
+            kind: "freeshow".into(),
+            answering: Some(true),
+            ..Default::default()
+        },
+        songs: 5,
+        plan_date_ok: Some(true),
+        statuses: vec![0; 5],
+        manifest: Some(diff),
+        manifest_age_days: Some(1.0),
+        hold: 0,
+        sessions_writable: true,
+        reports_writable: true,
+        remote: false,
+        reboot_pending: Some(false),
+        vram_mib: Some(800),
+        canary: Some(CanaryResult {
+            pass_ms: Some(400),
+            expected_ms: Some(420),
+            actions_ok: true,
+        }),
+    }
+}
+
+fn songs() -> Vec<Song> {
+    let setlist: Setlist =
+        serde_json::from_str(&std::fs::read_to_string(SETLIST).unwrap()).unwrap();
+    setlist.setlist
+}
 
 /// The watchdog's hold (codes 5 and 6) sits beside the operator's (ADR-034
 /// § 3, the wiring row): it reads as holding, its clear never releases a
@@ -42,81 +129,962 @@ fn the_watchdogs_hold_is_beside_the_operators() {
     assert_eq!(sent.following(), 0);
 }
 
-/// Voice heard, no decoded window for 8 s: `decoder_stall` holds; windows
-/// again do not clear it, Resume does.
+/// Voice heard after the last window and no window for 8 s: `decoder_stall`
+/// holds; a window later does not clear it, Resume does; silence is no stall.
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
 fn watchdog_holds_when_no_window_8s_while_voice() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let t0 = Instant::now();
+    let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+    let beat = Beat {
+        chunk: Some(t0 + ms(8400)),
+        window: Some(t0 + ms(500)),
+        voice: Some(t0 + ms(1000)),
+        ..Default::default()
+    };
+    assert!(
+        dog.tick(t0 + ms(8400), &beat, None, false).is_empty(),
+        "7.9 s is not yet a stall"
+    );
+    let beat = Beat {
+        chunk: Some(t0 + ms(9000)),
+        ..beat
+    };
+    assert_eq!(
+        dog.tick(t0 + ms(9000), &beat, None, false),
+        [hold(2, 8500.0)]
+    );
+    assert!(dog.holding() && dog.active(2));
+    // A window again does not clear it (only Resume), and the hold is not repeated.
+    let later = Beat {
+        chunk: Some(t0 + ms(25_000)),
+        window: Some(t0 + ms(10_000)),
+        ..beat
+    };
+    assert!(dog.tick(t0 + ms(25_000), &later, None, false).is_empty());
+    assert!(dog.holding());
+    dog.resume();
+    assert!(!dog.holding());
+    // Voice before the last window is silence since: nothing is owed, no stall.
+    assert!(dog.tick(t0 + ms(26_000), &later, None, false).is_empty());
+    assert!(!dog.holding());
 }
 
-/// Pass times whose p95 over the last 30 s passes 1,500 ms: `slow` holds;
-/// 10 s of fast passes clears it by itself.
+/// Pass times whose p95 over the window passes 1,500 ms: `slow` holds; the
+/// clear comes by itself once the window holds only fast passes for `clear_ms`.
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
 fn watchdog_holds_when_pass_time_p95_over_1500ms() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let t0 = Instant::now();
+    let config = WatchdogConfig {
+        p95_window_ms: 5000,
+        clear_ms: 1000,
+        ..Default::default()
+    };
+    let hb = Heartbeat::default();
+    let window = ms(config.p95_window_ms);
+    for i in 0..10 {
+        hb.pass(t0 + ms(1000 + i * 100), 1600);
+    }
+    assert_eq!(hb.p95_ms(t0 + ms(2000), window), Some(1600));
+    let mut dog = Watchdog::new(config, t0);
+    let beat = Beat {
+        chunk: Some(t0 + ms(2000)),
+        ..Default::default()
+    };
+    let p95 = hb.p95_ms(t0 + ms(2000), window);
+    assert_eq!(
+        dog.tick(t0 + ms(2000), &beat, p95, false),
+        [hold(3, 1600.0)]
+    );
+    // Fast passes only inside the window: healthy from t0 + 9 s; the clear after clear_ms.
+    for i in 0..10 {
+        hb.pass(t0 + ms(8000 + i * 100), 300);
+    }
+    let at = |t: u64| hb.p95_ms(t0 + ms(t), window);
+    assert_eq!(at(9000), Some(300));
+    let beat = Beat {
+        chunk: Some(t0 + ms(9000)),
+        ..Default::default()
+    };
+    assert!(dog.tick(t0 + ms(9000), &beat, at(9000), false).is_empty());
+    assert!(dog.holding(), "healthy, not yet for clear_ms");
+    let beat = Beat {
+        chunk: Some(t0 + ms(10_500)),
+        ..Default::default()
+    };
+    let cleared = dog.tick(t0 + ms(10_500), &beat, at(10_500), false);
+    assert_eq!(cleared.len(), 1);
+    assert_eq!((cleared[0].reason_code, cleared[0].action), (3, 0));
+    assert!(cleared[0].value >= 1000.0);
+    assert!(!dog.holding());
+    // No pass inside the window: nothing to measure.
+    assert_eq!(hb.p95_ms(t0 + ms(100_000), window), None);
 }
 
-/// RMS 10 dB over the floor for 30 s with no words: `sound_no_words` holds;
-/// only Resume clears it.
+/// RMS over the floor by 10 dB for 30 s with no words: `sound_no_words`
+/// holds; words restart the span; only Resume clears it.
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
 fn watchdog_holds_on_sound_without_words_30s() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let t0 = Instant::now();
+    let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+    let loud = |t: u64| Beat {
+        chunk: Some(t0 + ms(t)),
+        rms_db: Some(-20.0),
+        floor_db: Some(-60.0),
+        ..Default::default()
+    };
+    assert!(dog.tick(t0, &loud(0), None, false).is_empty());
+    assert!(dog
+        .tick(t0 + ms(29_000), &loud(29_000), None, false)
+        .is_empty());
+    assert_eq!(
+        dog.tick(t0 + ms(30_000), &loud(30_000), None, false),
+        [hold(4, 30.0)]
+    );
+    assert!(
+        dog.tick(t0 + ms(40_000), &loud(40_000), None, false)
+            .is_empty(),
+        "no second hold line"
+    );
+    assert!(dog.holding(), "words or quiet do not clear it: Resume does");
+    dog.resume();
+    // Words inside the span restart it: 31 s of sound with words at 25 s is 6 s without words.
+    let mut with_words = loud(31_000);
+    with_words.words = Some(t0 + ms(25_000));
+    assert!(dog
+        .tick(t0 + ms(31_000), &with_words, None, false)
+        .is_empty());
+    assert!(!dog.holding());
+    // Sound within 10 dB of the floor is not "sound".
+    let mut quiet = loud(70_000);
+    quiet.rms_db = Some(-55.0);
+    assert!(dog.tick(t0 + ms(70_000), &quiet, None, false).is_empty());
+    // Without the level line (the input chain off) the signal never fires.
+    let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+    let none = Beat {
+        chunk: Some(t0 + ms(90_000)),
+        ..Default::default()
+    };
+    assert!(dog.tick(t0 + ms(90_000), &none, None, false).is_empty());
 }
 
-/// No audio chunk for 2 s: `audio_gap` holds; 10 s of chunks clears it.
+/// No audio chunk for 2 s: `audio_gap` holds (with its gap in ms); 10 s of
+/// chunks clear it by itself; a closed source is never a gap.
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
 fn watchdog_holds_on_audio_gap_2s() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let t0 = Instant::now();
+    let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+    let chunk = |t: u64| Beat {
+        chunk: Some(t0 + ms(t)),
+        ..Default::default()
+    };
+    assert!(dog.tick(t0 + ms(1900), &chunk(0), None, false).is_empty());
+    assert_eq!(
+        dog.tick(t0 + ms(2100), &chunk(0), None, false),
+        [hold(1, 2100.0)]
+    );
+    assert!(dog.active(1));
+    // Chunks again: healthy from 3 s on; the clear 10 s later.
+    assert!(dog
+        .tick(t0 + ms(3000), &chunk(2900), None, false)
+        .is_empty());
+    assert!(dog
+        .tick(t0 + ms(12_900), &chunk(12_800), None, false)
+        .is_empty());
+    assert!(dog.holding());
+    let cleared = dog.tick(t0 + ms(13_100), &chunk(13_000), None, false);
+    assert_eq!(
+        (cleared.len(), cleared[0].reason_code, cleared[0].action),
+        (1, 1, 0)
+    );
+    assert!(cleared[0].value >= 10_000.0);
+    assert!(!dog.holding());
+    // The file ended or the device was lost: the source is closed, no gap is counted.
+    let closed = Beat {
+        chunk: Some(t0 + ms(13_000)),
+        closed: true,
+        ..Default::default()
+    };
+    assert!(dog.tick(t0 + ms(60_000), &closed, None, false).is_empty());
+    // No chunk ever: the gap counts from the start.
+    let mut fresh = Watchdog::new(WatchdogConfig::default(), t0);
+    assert_eq!(
+        fresh.tick(t0 + ms(2500), &Beat::default(), None, false),
+        [hold(1, 2500.0)]
+    );
 }
 
-/// The real loop with a recogniser whose `feed` sleeps: the watchdog thread
-/// still ticks and holds while the loop thread is blocked in the decoder.
+/// A recogniser whose every feed sleeps: the loop thread is blocked in the decoder.
+struct Sleeper(Duration);
+
+impl Recognizer for Sleeper {
+    fn feed(&mut self, _: &[f32]) -> Vec<Hypothesis> {
+        std::thread::sleep(self.0);
+        Vec::new()
+    }
+    fn bias(&mut self, _: &str) {}
+}
+
+/// The real loop with a recogniser that sleeps 400 ms per chunk: the relay
+/// stamps the eight chunks as they arrive, then nothing arrives while the
+/// loop is inside `feed`, and the watchdog thread holds (`Sent::follow(5)`)
+/// while the loop thread is still blocked. Its lines reach the sink after the
+/// block, and the flag is released when the session ends.
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
 fn watchdog_runs_while_decoder_blocks() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let shared = Arc::new(Shared::default());
+    let sent = Arc::new(tokio::sync::Mutex::new(Sent::default()));
+    let run = Arc::new(AtomicBool::new(true));
+    let seen: Arc<Mutex<Vec<Change>>> = Arc::default();
+    let (tx, rx) = mpsc::channel();
+    let rx = shared.heartbeat.relay(rx);
+    for _ in 0..8 {
+        tx.send(vec![0.0f32; 16_000]).unwrap();
+    }
+    let loop_thread = std::thread::spawn({
+        let (shared, run, seen) = (shared.clone(), run.clone(), seen.clone());
+        move || {
+            let song: Song = serde_json::from_value(json!({ "title": "Alpha Hymn", "slides": [{ "id": 0, "text": "alpha bravo charlie" }] })).unwrap();
+            let conductor =
+                tokio::sync::Mutex::new(Some(Conductor::new(vec![song], SmartConfig::default())));
+            let vad = tokio::sync::Mutex::new(VadEngine::new());
+            let base = Instant::now();
+            let clock = move |n: u64| base + Duration::from_millis(n / 16);
+            let sink = observe(shared.heartbeat.clone(), |_, event| {
+                if let Event::Trace(Trace::Watchdog(c)) = event {
+                    seen.lock().unwrap().push(c);
+                }
+            });
+            listen::run(
+                rx,
+                &run,
+                &vad,
+                None,
+                &conductor,
+                &mut Sleeper(ms(400)),
+                clock,
+                sink,
+            );
+        }
+    });
+    let config = WatchdogConfig {
+        gap_ms: 300,
+        tick_ms: 50,
+        clear_ms: 200,
+        ..Default::default()
+    };
+    let dog = watchdog::spawn_with(config, shared.clone(), sent.clone(), run.clone(), || false);
+    let held = (0..30).find(|_| {
+        std::thread::sleep(ms(100));
+        sent.blocking_lock().following() == 1
+    });
+    assert!(
+        held.is_some(),
+        "the watchdog held within 3 s while the loop was blocked"
+    );
+    assert!(
+        !loop_thread.is_finished(),
+        "the loop was still inside the decoder"
+    );
+    // The hold's line reaches the sink with the loop's next event (the chunk after the block).
+    let logged = |c: &Change| c.reason_code == 1 && c.action == 1;
+    let drained = (0..30).find(|_| {
+        std::thread::sleep(ms(100));
+        seen.lock().unwrap().iter().any(logged)
+    });
+    assert!(
+        drained.is_some(),
+        "the hold line reached the sink: {:?}",
+        seen.lock().unwrap()
+    );
+    run.store(false, Ordering::SeqCst);
+    drop(tx);
+    loop_thread.join().unwrap();
+    dog.join().unwrap();
+    assert_eq!(
+        sent.blocking_lock().following(),
+        0,
+        "released at the session's end"
+    );
+}
+
+/// The trace line is numbers only, under `kind: watchdog` (ADR-003 amendment 1).
+#[test]
+fn the_watchdog_trace_line_carries_numbers_only() {
+    let line = serde_json::to_value(Trace::Watchdog(hold(3, 1620.0))).unwrap();
+    assert_eq!(
+        line,
+        json!({ "kind": "watchdog", "reason_code": 3, "value": 1620.0, "action": 1 })
+    );
+    let event = hold(1, 2100.0).event(1_764_000_000_000);
+    assert_eq!(event["kind"], "watchdog");
+    assert_eq!(
+        event
+            .as_object()
+            .unwrap()
+            .values()
+            .filter(|v| !v.is_number())
+            .count(),
+        1
+    );
 }
 
 /// After STOP FOLLOWING, Off then Songs re-arms only once a check has run
-/// again and was not red (the shared state's rule, pure).
+/// again and allowed Start (only a red Slides-app row blocks, FA-62).
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
 fn rearm_requires_green_check() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let shared = Shared::default();
+    assert!(shared.rearm(0).is_ok(), "no stop pending");
+    assert!(shared.rearm(1).is_ok(), "a hold is not a stop");
+    shared.operator(3);
+    assert!(shared.rearm(2).is_err(), "stopped and no check since");
+    shared.checked(3, false);
+    assert!(
+        shared.rearm(2).is_err(),
+        "a check that blocks Start does not re-arm"
+    );
+    shared.checked(2, true);
+    assert!(shared.rearm(2).is_ok(), "with a note may start");
+    assert_eq!(shared.health(), 2);
+    shared.checked(3, true);
+    assert!(
+        shared.rearm(2).is_ok(),
+        "a red mic row alone does not block Start, so it does not block the re-arm"
+    );
+    shared.operator(3);
+    assert!(
+        shared.rearm(2).is_err(),
+        "every stop asks for a check again"
+    );
+    assert!(shared.rearm(0).is_ok());
+    // Resume reaches the watchdog once.
+    shared.operator(2);
+    assert!(shared.take_resume() && !shared.take_resume());
 }
 
 /// The manifest diff: build, model, backend or FreeShow version differs ->
-/// red; a song differs or is not `promoted` -> that song amber.
+/// red; a song differs or is not `promoted` -> that song amber; the file
+/// round-trips and holds hashes and indices only.
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
 fn manifest_mismatch_is_red_for_build_or_model_amber_for_song() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let songs = songs();
+    let config = SmartConfig::default();
+    let mut old = Manifest::now(
+        "0.1.0",
+        "abc123".into(),
+        &config,
+        &songs,
+        Some("1.6.7".into()),
+        None,
+        1_000,
+    );
+    assert_eq!(old.songs.len(), 3);
+    assert!(old
+        .songs
+        .iter()
+        .all(|s| s.fp.len() == 16 && s.status.is_none()));
+    old.songs[0].status = Some("promoted".into());
+    old.songs[1].status = Some("promoted".into());
+    let now = Manifest::now(
+        "0.1.0",
+        "abc123".into(),
+        &config,
+        &songs,
+        Some("1.6.7".into()),
+        Some(&old),
+        90_000,
+    );
+    let same = old.diff(&now);
+    assert!(!same.red);
+    assert_eq!(same.songs, [0, 0, 2], "two promoted, one not");
+    assert_eq!(Manifest::today(&same), (2, 1));
+    assert_eq!(
+        now.songs[0].status.as_deref(),
+        Some("promoted"),
+        "a known song keeps its fields"
+    );
+    let build = Manifest::now(
+        "0.2.0",
+        "abc123".into(),
+        &config,
+        &songs,
+        Some("1.6.7".into()),
+        Some(&old),
+        90_000,
+    );
+    assert!(old.diff(&build).red && old.diff(&build).build);
+    let model = Manifest::now(
+        "0.1.0",
+        "other".into(),
+        &config,
+        &songs,
+        Some("1.6.7".into()),
+        Some(&old),
+        90_000,
+    );
+    assert!(old.diff(&model).red && old.diff(&model).model && !old.diff(&model).build);
+    let freeshow = Manifest::now(
+        "0.1.0",
+        "abc123".into(),
+        &config,
+        &songs,
+        Some("1.6.8".into()),
+        Some(&old),
+        90_000,
+    );
+    assert!(old.diff(&freeshow).red && old.diff(&freeshow).freeshow);
+    // A song whose text changed is a new fingerprint: amber for that song, nothing red.
+    let mut changed = songs.clone();
+    changed[1].slides[0].text.push_str(" zulu");
+    let edited = Manifest::now(
+        "0.1.0",
+        "abc123".into(),
+        &config,
+        &changed,
+        Some("1.6.7".into()),
+        Some(&old),
+        90_000,
+    );
+    let d = old.diff(&edited);
+    assert!(!d.red);
+    assert_eq!(d.songs, [0, 1, 2]);
+    // The rows: Practice amber with the changed count, Songs amber with the suggest-only count.
+    let inputs = Inputs {
+        songs: 3,
+        statuses: d.songs.clone(),
+        manifest: Some(d.clone()),
+        manifest_age_days: Some(21.0),
+        ..green()
+    };
+    let report = evaluate(&inputs);
+    assert_eq!(
+        (
+            report.rows[3].code,
+            report.rows[3].value,
+            report.rows[3].extra
+        ),
+        (1, Some(21.0), Some(1.0))
+    );
+    assert_eq!(
+        (
+            report.rows[2].code,
+            report.rows[2].value,
+            report.rows[2].extra
+        ),
+        (1, Some(3.0), Some(2.0))
+    );
+    assert_eq!(report.today, Some((1, 2)));
+    // No manifest: Practice amber "no rehearsal on record", every song suggest-only.
+    let none = Inputs {
+        manifest: None,
+        statuses: vec![1; 3],
+        songs: 3,
+        ..green()
+    };
+    assert_eq!(evaluate(&none).rows[3].code, 2);
+    assert_eq!(evaluate(&none).rows[2].code, 1);
+    // Written and read back; the file holds no title or word.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("m.json");
+    old.write(&path).unwrap();
+    assert_eq!(Manifest::read(&path).unwrap(), old);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let v: Value = serde_json::from_str(&text).unwrap();
+    let mut strings = Vec::new();
+    collect_strings(&v, &mut strings);
+    for s in &strings {
+        assert!(s.len() <= 16 || s == "promoted", "{s:?}");
+        assert!(!s.contains(' '), "{s:?}");
+    }
+    assert!(!songs.iter().any(|s| text.contains(&s.title)));
 }
 
-/// `SM_REMOTESESSION` injected as true: the hidden row is red and the hold
-/// reason `remote_session` is set; never by opening a remote session.
+fn collect_strings(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(s) => out.push(s.clone()),
+        Value::Array(a) => a.iter().for_each(|x| collect_strings(x, out)),
+        Value::Object(m) => m.values().for_each(|x| collect_strings(x, out)),
+        _ => {}
+    }
+}
+
+/// `SM_REMOTESESSION` injected as true: the hidden row is red, the page's
+/// health is red, and the watchdog holds with reason 5; never by opening a
+/// remote session.
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
 fn remote_session_is_red() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let report = evaluate(&Inputs {
+        remote: true,
+        ..green()
+    });
+    assert_eq!(
+        (report.hidden[0].code, report.hidden[0].value),
+        (3, Some(1.0))
+    );
+    assert_eq!(report.hidden[0].colour(0), "red");
+    assert_eq!(report.health, 3);
+    assert!(
+        report.can_start,
+        "the Slides-app row is green: the tech lead's row does not block"
+    );
+    assert!(
+        report.lines().iter().any(|l| l == "remote_session 3 1 red"),
+        "{:?}",
+        report.lines()
+    );
+    let fine = evaluate(&green());
+    assert_eq!((fine.hidden[0].code, fine.health), (0, 1));
+    let t0 = Instant::now();
+    let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+    let beat = Beat {
+        chunk: Some(t0),
+        ..Default::default()
+    };
+    assert_eq!(dog.tick(t0, &beat, None, true), [hold(5, 1.0)]);
+    let beat = Beat {
+        chunk: Some(t0 + ms(60_000)),
+        ..Default::default()
+    };
+    assert!(
+        dog.tick(t0 + ms(60_000), &beat, None, false).is_empty(),
+        "clears on Resume only"
+    );
+    dog.resume();
+    assert!(!dog.holding());
+    let later = Beat {
+        chunk: Some(t0 + ms(61_000)),
+        ..Default::default()
+    };
+    assert_eq!(
+        dog.tick(t0 + ms(61_000), &later, None, true),
+        [hold(5, 1.0)]
+    );
 }
 
-/// A device named "Default" (or none) is a red Sound row; a name that is in
-/// the device list is not.
+/// A device named "Default", none, or one the host does not list is a red
+/// Sound row; a listed name with a sample is green, quiet or hum.
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
 fn default_device_is_red() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let sound = |i: Inputs| evaluate(&i).rows[0];
+    assert_eq!(
+        sound(Inputs {
+            device: None,
+            ..green()
+        })
+        .code,
+        3
+    );
+    assert_eq!(
+        sound(Inputs {
+            device: Some("Default".into()),
+            ..green()
+        })
+        .code,
+        3
+    );
+    assert_eq!(
+        sound(Inputs {
+            device: Some("default".into()),
+            ..green()
+        })
+        .code,
+        3
+    );
+    assert_eq!(
+        sound(Inputs {
+            device: Some("Webcam".into()),
+            ..green()
+        })
+        .code,
+        3
+    );
+    assert_eq!(
+        sound(Inputs {
+            peak_db: None,
+            ..green()
+        })
+        .code,
+        3,
+        "no sample is red"
+    );
+    assert_eq!(sound(green()).code, 0);
+    assert_eq!(sound(green()).value, Some(-12.0));
+    assert_eq!(
+        sound(Inputs {
+            peak_db: Some(-30.0),
+            ..green()
+        })
+        .code,
+        1,
+        "quiet"
+    );
+    assert_eq!(
+        sound(Inputs {
+            floor_db: Some(-35.0),
+            ..green()
+        })
+        .code,
+        2,
+        "the floor within 30 dB is hum"
+    );
+    assert_eq!(
+        sound(Inputs {
+            hum: Some(true),
+            ..green()
+        })
+        .code,
+        2
+    );
+    let report = evaluate(&Inputs {
+        device: None,
+        ..green()
+    });
+    assert_eq!(
+        (report.health, report.can_start),
+        (3, true),
+        "a red mic does not block Start"
+    );
+    assert_eq!(report.rows[0].colour(0), "red");
 }
 
-/// The check binds no presenter and starts no loop: a fake driver that
-/// records every call sees none during `--check-ready`.
+/// The page's rule and the printed lines: the worst colour wins, grey is a
+/// note, only a red Slides-app row disables Start; Practice is never red.
 #[test]
-#[ignore = "waits on the founder's answer to ADR-034 § 11 (the readiness row)"]
+fn the_rows_colours_and_the_top_line() {
+    let g = evaluate(&green());
+    assert_eq!(g.rows.map(|r| r.code), [0, 0, 0, 0, 0, 0]);
+    assert_eq!((g.health, g.can_start, g.today), (1, true, Some((5, 0))));
+    assert_eq!(g.lines().last().unwrap(), "top 1 1 green");
+    let not_yet = evaluate(&Inputs { hold: 5, ..green() });
+    assert_eq!((not_yet.rows[4].colour(4), not_yet.health), ("grey", 2));
+    let app_down = evaluate(&Inputs {
+        app: App {
+            kind: "freeshow".into(),
+            answering: Some(false),
+            ..Default::default()
+        },
+        ..green()
+    });
+    assert_eq!(
+        (app_down.rows[1].code, app_down.can_start, app_down.health),
+        (3, false, 3)
+    );
+    let lan = evaluate(&Inputs {
+        app: App {
+            kind: "freeshow".into(),
+            answering: Some(true),
+            lan_answers: true,
+            ..Default::default()
+        },
+        ..green()
+    });
+    assert_eq!((lan.rows[1].code, lan.can_start), (2, true));
+    let presenter = evaluate(&Inputs {
+        app: App {
+            kind: "freeshow".into(),
+            answering: Some(true),
+            presenter_running: true,
+            ..Default::default()
+        },
+        ..green()
+    });
+    assert_eq!(presenter.rows[1].code, 1);
+    let keys = evaluate(&Inputs {
+        app: App {
+            kind: "keystroke".into(),
+            presenter_running: true,
+            ..Default::default()
+        },
+        ..green()
+    });
+    assert_eq!((keys.rows[1].code, keys.can_start), (1, true));
+    let elevated = evaluate(&Inputs {
+        app: App {
+            kind: "keystroke".into(),
+            presenter_running: true,
+            elevated: Some(true),
+            ..Default::default()
+        },
+        ..green()
+    });
+    assert_eq!((elevated.rows[1].code, elevated.can_start), (4, false));
+    let no_songs = evaluate(&Inputs {
+        songs: 0,
+        statuses: Vec::new(),
+        ..green()
+    });
+    assert_eq!((no_songs.rows[2].code, no_songs.today), (3, None));
+    let last_week = evaluate(&Inputs {
+        plan_date_ok: Some(false),
+        ..green()
+    });
+    assert_eq!(last_week.rows[2].code, 2);
+    let one = evaluate(&Inputs {
+        statuses: vec![0, 0, 0, 0, 1],
+        ..green()
+    });
+    assert_eq!(one.rows[2].code, 5);
+    let log = evaluate(&Inputs {
+        reports_writable: false,
+        ..green()
+    });
+    assert_eq!((log.rows[5].code, log.health), (3, 3));
+    let vram = evaluate(&Inputs {
+        vram_mib: Some(1900),
+        ..green()
+    });
+    assert_eq!((vram.hidden[2].code, vram.health), (3, 3));
+    let slow = evaluate(&Inputs {
+        canary: Some(CanaryResult {
+            pass_ms: Some(700),
+            expected_ms: Some(400),
+            actions_ok: true,
+        }),
+        ..green()
+    });
+    assert_eq!(slow.hidden[3].code, 3, "1.5 x the manifest's pass time");
+    let wrong = evaluate(&Inputs {
+        canary: Some(CanaryResult {
+            pass_ms: Some(400),
+            expected_ms: Some(400),
+            actions_ok: false,
+        }),
+        ..green()
+    });
+    assert_eq!(wrong.hidden[3].code, 3);
+    let not_measured = evaluate(&Inputs {
+        vram_mib: None,
+        canary: None,
+        reboot_pending: None,
+        ..green()
+    });
+    assert_eq!(not_measured.health, 1);
+    assert_eq!(
+        not_measured.json()["hidden"][2],
+        json!(["vram_mib", 0, Value::Null])
+    );
+    // The page's shape.
+    let v = g.json();
+    assert_eq!(v["rows"].as_array().unwrap().len(), 6);
+    assert_eq!(v["rows"][0], json!([0, -12.0, Value::Null]));
+    assert_eq!(v["today"], json!({ "moves": 5, "suggests": 0 }));
+    assert_eq!(v["health"], 1);
+    // Every printed line is a name, a code, a number or "-", and a colour.
+    for line in g.lines() {
+        let parts: Vec<&str> = line.split(' ').collect();
+        assert_eq!(parts.len(), 4, "{line}");
+        assert!(parts[1].parse::<u8>().is_ok(), "{line}");
+        assert!(parts[2] == "-" || parts[2].parse::<f64>().is_ok(), "{line}");
+    }
+    assert_eq!(g.lines().len(), 11);
+}
+
+/// The date check and the canary's parser.
+#[test]
+fn the_plan_date_and_the_canary_parser() {
+    let today = time::Date::from_calendar_date(2026, time::Month::December, 3).unwrap();
+    assert_eq!(
+        plan_is_today(Path::new(r"services\2026-12-03-1000.setlist.json"), today),
+        Some(true)
+    );
+    assert_eq!(
+        plan_is_today(Path::new("20261203-1000.json"), today),
+        Some(true)
+    );
+    assert_eq!(
+        plan_is_today(Path::new("2026-11-26-1000.setlist.json"), today),
+        Some(false)
+    );
+    assert_eq!(
+        plan_is_today(Path::new("pd-hymns-setlist.json"), today),
+        None
+    );
+    let stdout = "{\"v\":1,\"t\":100,\"type\":\"action\",\"action\":\"goto\",\"song\":1,\"slide\":0,\"global\":4,\"title\":\"x\"}\n\
+        {\"v\":1,\"t\":200,\"type\":\"hypothesis\",\"text\":\"alpha\"}\n\
+        {\"v\":1,\"t\":300,\"type\":\"action\",\"action\":\"goto\",\"song\":1,\"slide\":1,\"global\":5,\"title\":\"x\"}\n\
+        {\"v\":1,\"t\":400,\"type\":\"status\",\"state\":\"stop\",\"info\":{\"passes\":{\"n\":2,\"median\":410,\"p95\":930,\"max\":930}}}\n";
+    let c = canary::parse(stdout, 1234);
+    assert_eq!(c.actions, [(1, 0), (1, 1)]);
+    assert_eq!((c.pass_p95_ms, c.wall_ms), (Some(930), 1234));
+}
+
+/// `voxxad --check-ready` on the fake second church (the public setlist, the
+/// FreeShow stub on its own loopback port, temp folders, injected system
+/// values): every item prints a code, a number and a colour, the stub sees
+/// the two getters of a connect and no move, the manifest is written and then
+/// diffed, and `--rdp 1` turns the hidden row red.
+#[test]
 fn check_ready_dispatches_nothing() {
-    unimplemented!("{WAITS_ON_THE_ROW}")
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = dir.path().join("manifest.json");
+    let run = |extra: &[&str]| {
+        let mut args: Vec<String> = [
+            "--check-ready",
+            "--setlist",
+            SETLIST,
+            "--presenter",
+            "freeshow",
+            "--host",
+            "localhost",
+            "--seconds",
+            "0",
+            "--rdp",
+            "0",
+            "--vram-mib",
+            "500",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        args.extend(["--port".to_string(), stub.port().to_string()]);
+        args.extend([
+            "--log-dir".to_string(),
+            dir.path().to_str().unwrap().to_string(),
+        ]);
+        args.extend([
+            "--report-dir".to_string(),
+            dir.path().to_str().unwrap().to_string(),
+        ]);
+        args.extend(extra.iter().map(|s| s.to_string()));
+        let out = Command::new(voxxad_exe())
+            .args(&args)
+            .env("VOXXA_FS_KEY", PASSWORD)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let first = run(&["--write-manifest", manifest.to_str().unwrap()]);
+    let lines: Vec<&str> = first.lines().collect();
+    assert_eq!(lines.len(), 11, "{first}");
+    for line in &lines {
+        let parts: Vec<&str> = line.split(' ').collect();
+        assert_eq!(parts.len(), 4, "{line}");
+        assert!(
+            parts[1].parse::<u8>().is_ok() && (parts[2] == "-" || parts[2].parse::<f64>().is_ok()),
+            "{line}"
+        );
+    }
+    assert!(lines.contains(&"slides_app 0 1 green"), "{first}");
+    assert!(
+        lines.contains(&"sound 3 - red"),
+        "no device is pinned: {first}"
+    );
+    assert!(lines.contains(&"hold_test 1 0 amber"), "{first}");
+    assert!(lines.contains(&"log 0 1 green"), "{first}");
+    assert!(lines.contains(&"remote_session 0 0 green"), "{first}");
+    assert!(lines.contains(&"vram_mib 0 500 green"), "{first}");
+    assert!(
+        lines.contains(&"practice 2 - amber"),
+        "no manifest yet: {first}"
+    );
+    assert!(lines.last().unwrap().starts_with("top 3 1 red"), "{first}");
+    // The check asked FreeShow the two getters of a connect and moved nothing.
+    let actions = stub.actions();
+    assert_eq!(actions, ["get_output", "get_shows"], "{actions:?}");
+    // The manifest written holds the songs by fingerprint, no status (suggest-only); the second
+    // run diffs it: Practice green and fresh, every song suggest-only.
+    let m = Manifest::read(&manifest).unwrap();
+    assert_eq!(m.songs.len(), 3);
+    assert!(m.songs.iter().all(|s| s.status.is_none()));
+    let second = run(&["--manifest", manifest.to_str().unwrap()]);
+    assert!(
+        second.lines().any(|l| l.starts_with("practice 0 ")),
+        "{second}"
+    );
+    assert!(second.contains("songs 1 3 amber"), "{second}");
+    assert_eq!(stub.actions().len(), 4, "a connect per run, nothing else");
+    // `--rdp 1`: the hidden row is red; `--json` is the page's shape.
+    let remote = run(&["--rdp", "1", "--json"]);
+    let v: Value = serde_json::from_str(remote.trim()).unwrap();
+    assert_eq!(v["hidden"][0], json!(["remote_session", 3, 1.0]));
+    assert_eq!(v["health"], 3);
+    assert_eq!(v["rows"].as_array().unwrap().len(), 6);
+    // Presenter as the app: the keys-only row is amber when the process runs, red when it does not.
+    let keys = run(&["--presenter", "keystroke"]);
+    assert!(
+        keys.contains("slides_app 3 0 red") || keys.contains("slides_app 1 1 amber"),
+        "{keys}"
+    );
+}
+
+/// The committed public TTS recording through the live build and follower, in
+/// the budget, its actions and pass time written to the manifest and matched on
+/// the next check. Skips without the Tiny model (CI has none); run locally.
+#[test]
+fn the_canary_replays_the_public_recording_within_budget() {
+    let engine = TranscriptionEngine::new();
+    if !engine.is_model_downloaded(&WhisperModel::Tiny) {
+        eprintln!("skipped: ggml-tiny.bin is not in {:?}", engine.model_dir());
+        return;
+    }
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/voxxad");
+    let recording: PathBuf = (std::fs::read_dir(&fixtures).unwrap().flatten())
+        .map(|e| e.path())
+        .find(|p| p.file_stem().and_then(|s| s.to_str()) == Some("tts-it-is-well-v1-zira"))
+        .expect("the committed public recording");
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = dir.path().join("manifest.json");
+    let base = [
+        "--check-ready",
+        "--setlist",
+        SETLIST,
+        "--model",
+        "tiny",
+        "--seconds",
+        "0",
+        "--rdp",
+        "0",
+        "--budget",
+        "90",
+    ];
+    let run = |extra: &[&str]| {
+        let mut args: Vec<String> = base.iter().map(|s| s.to_string()).collect();
+        args.extend([
+            "--canary".to_string(),
+            recording.to_str().unwrap().to_string(),
+        ]);
+        args.extend([
+            "--log-dir".to_string(),
+            dir.path().to_str().unwrap().to_string(),
+        ]);
+        args.extend(extra.iter().map(|s| s.to_string()));
+        let began = Instant::now();
+        let out = Command::new(voxxad_exe()).args(&args).output().unwrap();
+        (
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            began.elapsed(),
+        )
+    };
+    // The budget here is three times the check's default of 30 s: this binary runs its fifteen
+    // tests at once on the 4-core PC, and the canary's two Whisper runs share the cores with them.
+    let (first, took) = run(&["--write-manifest", manifest.to_str().unwrap()]);
+    assert!(took < Duration::from_secs(120), "{took:?}");
+    let canary = first
+        .lines()
+        .find(|l| l.starts_with("canary_ms "))
+        .expect(&first);
+    assert!(
+        canary.starts_with("canary_ms 0 ") && canary.ends_with(" green"),
+        "{canary}"
+    );
+    let m = Manifest::read(&manifest).unwrap();
+    assert!(
+        !m.canary_actions.is_empty(),
+        "the recording moved the follower"
+    );
+    assert!(m.canary_actions.iter().all(|&(song, _)| song < 3));
+    let (second, _) = run(&["--manifest", manifest.to_str().unwrap()]);
+    let again = second
+        .lines()
+        .find(|l| l.starts_with("canary_ms "))
+        .expect(&second);
+    assert!(
+        again.starts_with("canary_ms 0 "),
+        "the same actions on the second run: {again}"
+    );
 }

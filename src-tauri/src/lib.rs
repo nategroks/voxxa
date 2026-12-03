@@ -13,6 +13,7 @@ pub mod listen;
 mod net_stats;
 mod planning_center;
 mod presenters;
+pub mod readiness;
 pub mod transcription;
 mod tray;
 pub mod updater;
@@ -64,6 +65,8 @@ pub struct AppState {
     /// Optional local HTTP API for hardware integrations. None until the user
     /// turns it on in Settings.
     pub http_api: http_api::SharedHttpApi,
+    /// Sunday readiness (ADR-034): the heartbeat, the last check, the re-arm rule.
+    pub readiness: Arc<readiness::Shared>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -106,6 +109,7 @@ pub fn run() {
         sent: Arc::new(Mutex::new(Sent::default())),
         sessions: Arc::default(),
         http_api: http_api.clone(),
+        readiness: Arc::default(),
     };
 
     tauri::Builder::default()
@@ -164,6 +168,8 @@ pub fn run() {
             help::write_help_bundle,
             help::open_help_email,
             help::open_runbook,
+            readiness::gui::check_ready,
+            readiness::gui::release_hotkeys,
             updater::check_for_update,
             updater::install_update,
         ])

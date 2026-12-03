@@ -55,6 +55,7 @@ pub enum Event {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Trace {
     Level(crate::input::Level),
+    Watchdog(crate::readiness::watchdog::Change),
 }
 
 const TICK_EVERY: Duration = Duration::from_millis(200);

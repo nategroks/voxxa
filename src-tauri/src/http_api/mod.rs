@@ -117,13 +117,13 @@ impl HttpApiServer {
 /// `GET /api/v1/state` (ADR-034 § 1): numbers and codes only, no text field.
 /// `following` 0 following, 1 holding, 2 stopped; `song` and `slide` the
 /// conductor's song and setlist-global slide, -1 with no setlist or song;
-/// `position_uncertain` 0 or 1; `health` 0 unknown (V13s fills 1 to 3);
-/// `t` milliseconds since the epoch.
-pub fn state_json(sent: &Sent, song: Option<usize>, slide: Option<usize>, t: u64) -> Value {
+/// `position_uncertain` 0 or 1; `health` 0 before any check, then 1 green,
+/// 2 amber, 3 red from the last one (ADR-034 § 4); `t` milliseconds since the epoch.
+pub fn state_json(sent: &Sent, at: (Option<usize>, Option<usize>), health: u8, t: u64) -> Value {
     let n = |v: Option<usize>| v.map_or(-1, |v| v as i64);
     let (following, uncertain) = (sent.following(), sent.position_uncertain());
-    json!({ "following": following, "song": n(song), "slide": n(slide),
-        "position_uncertain": u8::from(uncertain), "health": 0, "t": t })
+    json!({ "following": following, "song": n(at.0), "slide": n(at.1),
+        "position_uncertain": u8::from(uncertain), "health": health, "t": t })
 }
 
 type Reply = Result<StatusCode, (StatusCode, Json<ApiError>)>;
@@ -206,8 +206,8 @@ async fn get_state(
         None => (None, None),
     };
     let sent = *app_state.sent.lock().await;
-    let t = crate::commands::now_ms();
-    Ok(Json(state_json(&sent, song, song.and(slide), t)))
+    let (health, t) = (app_state.readiness.health(), crate::commands::now_ms());
+    Ok(Json(state_json(&sent, (song, song.and(slide)), health, t)))
 }
 
 /// HOLD (`/pause`), Resume (`/resume`) and STOP FOLLOWING (`/panic`): the

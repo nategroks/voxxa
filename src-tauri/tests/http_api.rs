@@ -89,7 +89,7 @@ fn state_route_is_numbers_only() {
     for (song, slide) in [(None, None), (Some(2), Some(9)), (Some(0), None)] {
         for op in [0, 3, 4, 1, 2] {
             sent.follow(op);
-            let v = state_json(&sent, song, slide, t);
+            let v = state_json(&sent, (song, slide), 2, t);
             let object = v.as_object().unwrap();
             let mut names: Vec<_> = object.keys().map(String::as_str).collect();
             names.sort();
@@ -100,7 +100,7 @@ fn state_route_is_numbers_only() {
         }
     }
     // The codes: 0 following, 1 holding, 2 stopped; no setlist is -1.
-    let at = |s: &Sent| state_json(s, None, None, t);
+    let at = |s: &Sent| state_json(s, (None, None), 0, t);
     let mut sent = Sent::default();
     assert_eq!(at(&sent)["following"], 0);
     assert_eq!(at(&sent)["song"], -1);
@@ -110,11 +110,16 @@ fn state_route_is_numbers_only() {
     assert_eq!(at(&sent)["following"], 2);
     sent.mark_position_uncertain();
     assert_eq!(
-        state_json(&sent, Some(1), Some(5), t)["position_uncertain"],
+        state_json(&sent, (Some(1), Some(5)), 3, t)["position_uncertain"],
         1
     );
-    assert_eq!(state_json(&sent, Some(1), Some(5), t)["slide"], 5);
-    assert_eq!(at(&sent)["health"], 0, "V13s fills the health code");
+    assert_eq!(state_json(&sent, (Some(1), Some(5)), 3, t)["slide"], 5);
+    assert_eq!(at(&sent)["health"], 0, "before any check");
+    assert_eq!(
+        state_json(&sent, (None, None), 3, t)["health"],
+        3,
+        "the last check's code"
+    );
 }
 
 #[test]
