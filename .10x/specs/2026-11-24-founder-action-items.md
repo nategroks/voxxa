@@ -28,6 +28,20 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Founder decisions recorded (2026-12-02, batch 15: FA-105 … FA-108; T-FS-VIDEO closed), from the booth session with the DA
+
+Record: `reviews/2026-12-02-booth-freeshow-session-2.md` (the v10, v11 and v12 changes). Built as W5 (`specs/2026-12-03-prompts-w5.md`).
+
+| Item | Decision | Effect on the plan |
+|---|---|---|
+| FA-105 | The projector output shows the lyrics the lower-third way too: Helvetica Neue bold, ALL CAPS, at most 3 lines (template `projector`, 96 px, box 1820 × 840 at (50, 120)); FreeShow's preview follows the projector (the lower-third output carries `hideFromPreview`). | Kit V17 ships both templates (`lowerthird`, `projector`) and the `hideFromPreview` flag on the lower-third output; `freeshow_project.py` keeps `--max-lines 3` and its box. |
+| FA-106 | The announcements rotation auto-advances: pictures 8 s each, a video plays to its end, loop to the start; the Announcements section holds a manual show, one slide per graphic, no timer. | W5's `freeshow_place.py` builds exactly these two shows (`nextTimer` 8 on a picture, `actions.nextAfterMedia` on a video with `loop: false`, `end: true` on the last; the manual show with neither). |
+| FA-107 | The two Canva folders are the team's interface: a design moved into "FreeShow Announcements Rotation (finalized)" or "FreeShow Announcements (finalized)" is finalized; the weekly pull builds the two FreeShow shows from them (this step, W5); the puller's credentials are a private Canva integration (`design:content:read`, `folder:read`, `asset:read`, redirect on the loopback port 8765, `/callback`), stored outside the repo. | W5's `canva_pull.py`; the client id and secret in Secrets.ts, the refresh token in a file outside the repo; the folder ids in the per-install config, never in the repo. |
+| FA-108 | The full voxxa lockup (mark + lowercase wordmark) is deferred to a first-run welcome card or About panel (ticket V19B1-05); the circle mark alone is the icon and header mark (shipped in rc.5). | V19b slices 2–5 keep the circle mark; V19B1-05 carries the lockup. |
+| T-FS-VIDEO | **Closed.** Cause one: FreeShow's `videoExtensions` / `imageExtensions` lists in `settings.json` were empty since the 2026-12-01 18:05 save, so every file was typed as an image (`src/frontend/components/helpers/media.ts:39-46` falls through to "image"); restored 2026-12-02 16:08 (v10). Cause two: no video was in any show or section. The two Canva exports placed by hand played after that (founder: "the connect video works"). | No ticket left; W5's placer writes `type` per file from the extension lists; proposed for V17: the kit's install check asserts both lists are non-empty. |
+
+---
+
 ## Founder decisions recorded (2026-12-01 evening, batch 14: FA-99 … FA-101), from the booth session
 
 Record: `reviews/2026-12-01-booth-freeshow-session.md`. Given at the booth, in the interactive session FA-93 asked for.
@@ -42,7 +56,7 @@ Record: `reviews/2026-12-01-booth-freeshow-session.md`. Given at the booth, in t
 
 | FA-103 | **Founder direction (2026-12-02, interview): the Sunday order must come from Planning Center Services into FreeShow with the lower-third look (upper-case Helvetica Neue, at most 3 lines per slide).** No date. voxxa's `importers/ + planning_center/` row (1373 / 1600) and `scripts/lab/freeshow_project.py` are the starting points; FreeShow's own Planning Center connection stays off (FS20) until the song-text question is answered. | Needs a prompt: V-step "PCO order to FreeShow" (plan it after V8b and the Sunday-order run-through); TELOS G4. |
 | FA-104 | **Founder requirement (2026-12-02, interview, verbatim in spirit): "the slides need to change within a second at the longest when a singer starts the next segment; really it should be faster than that."** Last measured live read lag 2.15 s (2026-11-27). | The latency target for V3/V3b/V11 work is ≤ 1 s from the segment's first sung word to the slide change, lower preferred; every lane reports its number against it. |
-| T-FS-VIDEO | **Founder report (2026-12-02, late): selecting a graphic in FreeShow does not play its video; both outputs measured black at the time. To be tested by the founder tomorrow** (which screen, still frame vs no picture); until then no change. Both styles carry the background layer again since 2026-12-02 00:01. | Open ticket; first check the media item's type and the output's background layer, then codecs. |
+| T-FS-VIDEO | **Founder report (2026-12-02, late): selecting a graphic in FreeShow does not play its video; both outputs measured black at the time. To be tested by the founder tomorrow** (which screen, still frame vs no picture); until then no change. Both styles carry the background layer again since 2026-12-02 00:01. | Open ticket; first check the media item's type and the output's background layer, then codecs. **Closed 2026-12-02: batch 15 above (the media type was the cause).** |
 
 ## Answers recorded (founder, 2026-12-01, batch 13: FA-81 … FA-98)
 
