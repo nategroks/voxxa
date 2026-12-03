@@ -14,7 +14,13 @@ pub const NAMES: [&str; 6] = [
     "hold_test",
     "log",
 ];
-pub const HIDDEN: [&str; 4] = ["remote_session", "pending_reboot", "vram_mib", "canary_ms"];
+pub const HIDDEN: [&str; 5] = [
+    "remote_session",
+    "pending_reboot",
+    "vram_mib",
+    "canary_ms",
+    "manifest",
+];
 
 /// Singing peaks below this are "quiet" (the kit's band is about -20 to -6 dBFS, soundcheck row 3).
 pub const QUIET_DB: f32 = -26.0;
@@ -105,7 +111,7 @@ impl Row {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
     pub rows: [Row; 6],
-    pub hidden: [Row; 4],
+    pub hidden: [Row; 5],
     /// 1 green, 2 amber, 3 red (`/state`'s `health`); a grey row is a note.
     pub health: u8,
     /// Only a red Slides-app row blocks Start Songs (FA-62).
@@ -181,33 +187,19 @@ pub fn evaluate(i: &Inputs) -> Report {
         },
     };
     let hold = Row::new(i.hold, Some(f64::from(u8::from(i.hold == 0))));
-    let log = Row::new(
-        if i.sessions_writable && i.reports_writable {
-            0
-        } else {
-            3
-        },
-        Some(f64::from(u8::from(i.sessions_writable))),
-    );
+    let bit = |b: bool| Some(f64::from(u8::from(b)));
+    let unwritable = !(i.sessions_writable && i.reports_writable);
+    let log = Row::new(3 * u8::from(unwritable), bit(i.sessions_writable));
     let rows = [sound, app, songs, practice, hold, log];
     // The tech lead's rows: remote session red, a pending reboot a note, VRAM red past the line,
     // the canary red when its actions differ or its pass time is 1.5 x the manifest's.
-    let remote = Row::new(
-        if i.remote { 3 } else { 0 },
-        Some(f64::from(u8::from(i.remote))),
-    );
+    let remote = Row::new(3 * u8::from(i.remote), bit(i.remote));
     let reboot = Row::new(
         u8::from(i.reboot_pending == Some(true)),
         i.reboot_pending.map(|b| f64::from(u8::from(b))),
     );
-    let vram = Row::new(
-        if i.vram_mib.is_some_and(|v| v > VRAM_RED_MIB) {
-            3
-        } else {
-            0
-        },
-        i.vram_mib.map(f64::from),
-    );
+    let vram_red = i.vram_mib.is_some_and(|v| v > VRAM_RED_MIB);
+    let vram = Row::new(3 * u8::from(vram_red), i.vram_mib.map(f64::from));
     let canary = match i.canary {
         None => Row::new(0, None),
         Some(c) => {
@@ -218,7 +210,13 @@ pub fn evaluate(i: &Inputs) -> Report {
             )
         }
     };
-    let hidden = [remote, reboot, vram, canary];
+    // The manifest (ADR-034 § 5): red when the build, model, backend or FreeShow version is not
+    // the rehearsal's; the number says which (1 build, 2 model, 4 backend, 8 FreeShow).
+    let m = i.manifest.as_ref();
+    let which = m.map(|d| [d.build, d.model, d.backend, d.freeshow].map(u8::from));
+    let mask = which.map(|w| f64::from(w[0] + 2 * w[1] + 4 * w[2] + 8 * w[3]));
+    let manifest = Row::new(3 * u8::from(m.is_some_and(|d| d.red)), mask);
+    let hidden = [remote, reboot, vram, canary, manifest];
     let worst = (rows.iter().enumerate().map(|(n, r)| rank(r.colour(n))))
         .chain(hidden.iter().map(|r| rank(r.colour(0))))
         .max()

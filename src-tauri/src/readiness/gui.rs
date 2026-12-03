@@ -5,7 +5,7 @@
 //! is what the page and `voxxad --check-ready` gather the same way.
 
 use super::check::{self, App, Inputs};
-use super::manifest::Manifest;
+use super::manifest::{sha256_file, Manifest};
 use super::remote;
 use crate::presenters::keystroke::{is_presenter_exe, process_paths};
 use crate::{hotkeys, AppState, AudioEngine, PresenterKind, SmartConfig, Song};
@@ -33,6 +33,10 @@ pub async fn check_ready(
         _ => Some(state.presenter.lock().await.current_state().await.is_ok()),
     };
     let songs = songs.unwrap_or_default();
+    let model = {
+        let t = state.transcription.lock().await;
+        t.current_model().map(|m| t.model_dir().join(m.filename()))
+    };
     let kind = match kind {
         PresenterKind::FreeShow => "freeshow",
         PresenterKind::Keystroke if profile.as_deref() == Some("worship_tools_presenter") => {
@@ -48,10 +52,10 @@ pub async fn check_ready(
             seconds: SAMPLE,
             songs: &songs,
             app: App::probe(kind, answering, false),
-            model_sha256: old
-                .as_ref()
-                .map_or(String::new(), |m| m.model_sha256.clone()),
-            freeshow_version: None,
+            // The model loaded now, hashed (ADR-034 § 5); the page has no FreeShow version to
+            // read, so the rehearsal's is carried, as `--check-ready` does without the flag.
+            model_sha256: model.and_then(|p| sha256_file(&p).ok()).unwrap_or_default(),
+            freeshow_version: old.as_ref().and_then(|m| m.freeshow_version.clone()),
             old,
             sessions: data_dir("sessions"),
             reports: data_dir("reports"),

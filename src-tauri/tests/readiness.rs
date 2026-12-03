@@ -628,6 +628,32 @@ fn manifest_mismatch_is_red_for_build_or_model_amber_for_song() {
         90_000,
     );
     assert!(old.diff(&freeshow).red && old.diff(&freeshow).freeshow);
+    // The check itself: a difference is the red `manifest` row, its number saying which (1 build,
+    // 2 model, 4 backend, 8 FreeShow); the top line goes red; an ordinary Start stays allowed.
+    let checked = |d: Diff| {
+        let manifest = Some(Diff {
+            songs: vec![0; 5],
+            ..d
+        });
+        evaluate(&Inputs {
+            manifest,
+            ..green()
+        })
+    };
+    let red = checked(old.diff(&model));
+    let row = red.hidden[4];
+    assert_eq!(
+        (row.code, row.value, red.health, red.can_start),
+        (3, Some(2.0), 3, true)
+    );
+    let red = checked(old.diff(&build));
+    assert_eq!((red.hidden[4].code, red.hidden[4].value), (3, Some(1.0)));
+    assert!(red.lines().contains(&"manifest 3 1 red".to_string()));
+    let same = checked(old.diff(&now));
+    assert_eq!(
+        (same.hidden[4].code, same.hidden[4].value, same.health),
+        (0, Some(0.0), 1)
+    );
     // A song whose text changed is a new fingerprint: amber for that song, nothing red.
     let mut changed = songs.clone();
     changed[1].slides[0].text.push_str(" zulu");
@@ -971,7 +997,7 @@ fn the_rows_colours_and_the_top_line() {
         assert!(parts[1].parse::<u8>().is_ok(), "{line}");
         assert!(parts[2] == "-" || parts[2].parse::<f64>().is_ok(), "{line}");
     }
-    assert_eq!(g.lines().len(), 11);
+    assert_eq!(g.lines().len(), 12);
 }
 
 /// The date check and the canary's parser.
@@ -1056,7 +1082,7 @@ fn check_ready_dispatches_nothing() {
     };
     let first = run(&["--write-manifest", manifest.to_str().unwrap()]);
     let lines: Vec<&str> = first.lines().collect();
-    assert_eq!(lines.len(), 11, "{first}");
+    assert_eq!(lines.len(), 12, "{first}");
     for line in &lines {
         let parts: Vec<&str> = line.split(' ').collect();
         assert_eq!(parts.len(), 4, "{line}");
@@ -1072,6 +1098,7 @@ fn check_ready_dispatches_nothing() {
     );
     assert!(lines.contains(&"hold_test 1 0 amber"), "{first}");
     assert!(lines.contains(&"log 0 1 green"), "{first}");
+    assert!(lines.contains(&"manifest 0 - green"), "{first}");
     assert!(lines.contains(&"remote_session 0 0 green"), "{first}");
     assert!(lines.contains(&"vram_mib 0 500 green"), "{first}");
     assert!(
@@ -1093,7 +1120,15 @@ fn check_ready_dispatches_nothing() {
         "{second}"
     );
     assert!(second.contains("songs 1 3 amber"), "{second}");
+    assert!(second.contains("manifest 0 0 green"), "{second}");
     assert_eq!(stub.actions().len(), 4, "a connect per run, nothing else");
+    // A rehearsal on another build: the manifest line is red (1) and so is the top line.
+    let mut other = m.clone();
+    other.version = "0.0.1".into();
+    other.write(&manifest).unwrap();
+    let third = run(&["--manifest", manifest.to_str().unwrap()]);
+    assert!(third.contains("manifest 3 1 red"), "{third}");
+    assert!(third.lines().last().unwrap().starts_with("top 3 1 red"));
     // `--rdp 1`: the hidden row is red; `--json` is the page's shape.
     let remote = run(&["--rdp", "1", "--json"]);
     let v: Value = serde_json::from_str(remote.trim()).unwrap();
