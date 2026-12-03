@@ -3,7 +3,7 @@
 // command (check_ready) and the operator trace event for the HOLD test, and starts nothing itself.
 // Tokens v2 (ADR-037); nothing animates; no slide text, no heard words, no shadow line (FA-109).
 import "./health.css";
-import { healthState, todayLine, CHECK_FAILED } from "./logic.js";
+import { healthState, todayLine, techColour, TECH, CHECK_FAILED } from "./logic.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -34,17 +34,18 @@ let result = null, failed = false, hold = 5, pressed = false, songs = [], done =
 // The saved choices the check needs (firstrun.js writes them): the device by name, the presenter's key profile.
 const saved = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const LEVEL = { green: "ok", amber: "a note", red: "a problem", grey: "not yet" };
-const HIDDEN_COLOUR = ["green", "amber", "red", "red"];
 
 function render() {
   const rows = result ? result.rows.map((r, i) => (i === 4 ? [hold] : r)) : [];
-  const h = healthState(rows);
+  const hidden = (result && result.hidden) || [];
+  const h = healthState(rows, hidden);
   $("h-top").dataset.colour = failed ? "red" : h.colour;
   put($("h-top-line"), failed ? "Not ready yet" : h.top);
   $("h-rows").replaceChildren(...(failed ? [line("grey", "Check", CHECK_FAILED)] : h.rows.map((r) => line(r.colour, r.name, r.sentence, r.runbook))));
-  const hidden = (result && result.hidden) || [];
   $("h-tech").hidden = hidden.length === 0;
-  $("h-hidden").replaceChildren(...hidden.map(([name, code, value]) => line(HIDDEN_COLOUR[Math.min(code, 3)], name, value === null ? "not measured" : String(value))));
+  // A red tech-lead row is why the top line is red: its section opens so the reason shows.
+  if (hidden.some(([, code]) => techColour(code) === "red")) $("h-tech").open = true;
+  $("h-hidden").replaceChildren(...hidden.map(([name, code, value]) => line(techColour(code), TECH[name] || name, value === null ? "not measured" : String(value))));
   const today = result && result.today;
   $("h-today").hidden = !today;
   put($("h-today"), today ? todayLine(today) : "");

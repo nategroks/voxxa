@@ -3,7 +3,7 @@
 // Run: node --test tests/gui/health_logic.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROWS, TOP, HOLD, RUNBOOKS, healthState, todayLine, at, CHECK_FAILED } from "../../src/health/logic.js";
+import { ROWS, TOP, HOLD, RUNBOOKS, TECH, healthState, techColour, todayLine, at, CHECK_FAILED } from "../../src/health/logic.js";
 
 // The approved list, as the founder read it on the republished mock: row name, code, colour, sentence.
 // The row's two numbers are given where a sentence carries them. Sentences marked new are the ones the
@@ -86,6 +86,17 @@ test("the top lines and the rule: worst colour wins, grey is a note, a note may 
   // Practice is never red, whatever its code; an unknown code is a grey row with no words.
   for (const code of [0, 1, 2, 3, 9]) assert.notEqual(healthState([[0], [0], [0], [code, 3, 1], [0], [0]]).rows[3].colour, "red");
   assert.deepEqual(healthState([[0], [0], [0], [9], [0], [0]]).rows[3].sentence, "");
+});
+
+test("a tech lead's row counts like the backend: red makes the top red, Start stays allowed", () => {
+  const six = [[0, -12], [0, 1], [0, 5], [0, 1], [0], [0, 1]];
+  const hidden = (code) => [["remote_session", 0, 0], ["pending_reboot", 0, 0], ["vram_mib", 0, 500], ["canary_ms", 0, null], ["manifest", code, 1]];
+  const red = healthState(six, hidden(3));
+  assert.deepEqual([red.top, red.colour, red.canStart, red.health], ["Not ready yet", "red", true, 3]);
+  assert.equal(healthState(six, hidden(1)).top, "Good to go, with a note");
+  assert.equal(healthState(six, hidden(0)).top, "Good to go");
+  assert.deepEqual([0, 1, 2, 3, 4].map(techColour), ["green", "amber", "amber", "red", "red"]);
+  assert.deepEqual(Object.keys(TECH), ["remote_session", "pending_reboot", "vram_mib", "canary_ms", "manifest"]);
 });
 
 test("the three post-states V14 draws, word for word, with slide n of m", () => {

@@ -16,7 +16,7 @@
     runbooks: [],
     // The health check (ADR-034 § 4): the page reads codes and numbers, never sentences; `error` makes
     // the command throw. Rows: Sound, Slides app, Songs, Practice, HOLD test, Log as [code, value, extra].
-    health: { result: { rows: [[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [5, 0, 0], [0, 1, 0]], hidden: [["Remote session", 0, 0], ["Pending reboot", 0, 0], ["VRAM MiB", 0, null], ["Canary ms", 0, null]], today: { moves: 5, suggests: 0 }, health: 2 }, error: null },
+    health: { result: { rows: [[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [5, 0, 0], [0, 1, 0]], hidden: [["remote_session", 0, 0], ["pending_reboot", 0, 0], ["vram_mib", 0, null], ["canary_ms", 0, null], ["manifest", 0, 0]], today: { moves: 5, suggests: 0 }, health: 2 }, error: null },
     // Check for updates (ADR-020 § 1): scripted answers only, never a network call. `error` makes
     // the next check or install throw it; `delay` keeps the busy state visible for a moment.
     update: { check: { status: "up_to_date", current: "0.1.0" }, install: { status: "listening" }, error: null, delay: 200 },

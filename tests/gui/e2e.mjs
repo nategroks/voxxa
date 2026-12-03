@@ -970,6 +970,12 @@ try {
   await setHealth([[3, -70, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
   await click("#h-again");
   check("health: a red mic row alone leaves Start allowed", await waitFor(`return document.getElementById("h-top-line").textContent === "Not ready yet" && !document.getElementById("h-start").disabled`, 2000));
+  // A red tech-lead row (a remote session) is red at the top, as /state reads it; its section opens; Start stays allowed.
+  await setHealth([[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
+  await ev(`__mock.st.health.result.hidden[0] = ["remote_session", 3, 1]; return true`);
+  await click("#h-again");
+  check("health: a red tech-lead row turns the top red and opens its section, Start allowed", await waitFor(`return document.getElementById("h-top-line").textContent === "Not ready yet" && document.getElementById("h-tech").open && !document.getElementById("h-start").disabled && document.getElementById("h-hidden").textContent.includes("Remote session")`, 2000), await hText());
+  await ev(`__mock.st.health.result.hidden[0] = ["remote_session", 0, 0]; return true`);
   // Not now: back to Off, nothing started; Esc the same; Off while the page is open closes it.
   const startsBeforeHealth = await calls("start_listening");
   await click("#h-close");

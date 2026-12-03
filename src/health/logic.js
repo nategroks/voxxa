@@ -62,16 +62,23 @@ export const ROWS = [
 // The sentence when the check itself could not run (NEW).
 export const CHECK_FAILED = "I couldn't run the check. Press Check again.";
 
-// A grey "not yet" row is a note; the worst colour wins; "Good to go, with a note" may start;
-// only a red Slides-app row blocks (FA-62 as answered through FA-110). `health` is /state's code.
+// The tech lead's rows as the backend names them, numbers only (ADR-034 § 4), and their colour by
+// code as readiness::check draws it: 0 green, 3 and 4 red, anything else amber.
+export const TECH = { remote_session: "Remote session", pending_reboot: "Pending reboot", vram_mib: "VRAM MiB", canary_ms: "Canary ms", manifest: "Rehearsal match" };
+export const techColour = (code) => (code === 0 ? "green" : code === 3 || code === 4 ? "red" : "amber");
+
+// A grey "not yet" row is a note; the worst colour wins, the tech lead's rows included (as on the
+// backend); "Good to go, with a note" may start; only a red Slides-app row blocks (FA-62 as answered
+// through FA-110). `health` is /state's code.
 export const RANK = { green: 0, grey: 1, amber: 1, red: 2 };
-export function healthState(rows) {
+export function healthState(rows, hidden = []) {
   const out = ROWS.map(([name, runbook, codes], i) => {
     const [code, v, x] = rows[i] || [];
     const [colour, sentence] = codes[code] ? codes[code](v, x) : ["grey", ""];
     return { name, code, colour, sentence, runbook: colour === "red" && runbook ? runbook : null };
   });
-  const worst = out.reduce((w, r) => (RANK[r.colour] > RANK[w] ? r.colour : w), "green");
+  const colours = [...out.map((r) => r.colour), ...hidden.map(([, code]) => techColour(code))];
+  const worst = colours.reduce((w, c) => (RANK[c] > RANK[w] ? c : w), "green");
   const colour = worst === "grey" ? "amber" : worst;
   return { rows: out, colour, top: TOP[colour], canStart: out[1].colour !== "red", health: { green: 1, amber: 2, red: 3 }[colour] };
 }
