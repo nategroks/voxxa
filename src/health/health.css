@@ -1,0 +1,31 @@
+/* The health check page (ADR-034 § 4; src/health/). Every colour is a main.css token (ADR-037, tokens v2);
+   the amber band takes dark text like every hold; nothing here transitions or animates. */
+#simple { position: relative; }
+#health { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 14px; padding: 20px 16px; background: var(--bg); overflow-y: auto; scrollbar-gutter: stable; }
+.h-top { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-surface); background: var(--surface); color: var(--text); font-size: var(--fs-title); font-weight: 700; text-wrap: balance; }
+.h-top-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--idle); }
+.h-top[data-colour="green"] { background: var(--ok); border-color: var(--ok); color: var(--on-status); }
+.h-top[data-colour="amber"] { background: var(--warn); border-color: var(--warn); color: var(--on-status); }
+.h-top[data-colour="red"] { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+.h-top[data-colour] .h-top-dot { background: currentColor; }
+.h-rows, #h-hidden { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.h-rows li, #h-hidden li { display: grid; grid-template-columns: 14px 86px 1fr; gap: 8px; align-items: start; font-size: var(--fs-small); line-height: 1.45; }
+.h-dot { width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; background: var(--idle); }
+.h-dot[data-colour="green"] { background: var(--ok); }
+.h-dot[data-colour="amber"] { background: var(--warn); }
+.h-dot[data-colour="red"] { background: var(--danger); }
+/* At 200 % (210 CSS px) the sentence goes under the name instead of a 90 px column. */
+@media (max-width: 300px) { .h-rows li, #h-hidden li { grid-template-columns: 14px 1fr; } .h-text { grid-column: 2; } }
+.h-name { font-weight: 600; }
+.h-text { font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.h-link { display: inline; padding: 0; font-size: inherit; }
+.h-today { margin: 0; color: var(--text-dim); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.h-tech { font-size: var(--fs-small); color: var(--text-dim); }
+.h-tech summary { cursor: pointer; padding: 6px 0; }
+.h-tech ul { margin-top: 8px; }
+.h-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.h-actions button { min-height: 48px; padding: 12px; border-radius: var(--r-surface); font-size: var(--fs-body); font-weight: 600; cursor: pointer; touch-action: manipulation; }
+.h-start { background: var(--accent); border: 1px solid var(--accent); color: var(--on-accent); }
+.h-start:disabled { opacity: 0.4; cursor: not-allowed; }
+.h-again { background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); }
+.h-close { min-height: 44px; }
