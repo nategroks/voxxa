@@ -33,6 +33,7 @@ def creds():
 
 def call(method, url, body=None, headers=None, label="request", raw=False):
     """One request; the reply as JSON (bytes with raw=True). Any error becomes the label plus a status code or a type name."""
+    url.startswith(("https://" if raw else API + "/", f"http://{LOOPBACK}:")) or fail(label, "not https" if raw else "not the Canva API")
     try:
         with urllib.request.urlopen(urllib.request.Request(url, data=body, method=method, headers=headers or {}), timeout=120) as r:
             data = r.read()
@@ -135,8 +136,7 @@ def pull_slot(api, tok, folder, dest, video_ids):
 
 
 def pull(cfg, token_file, sunday):
-    api = cfg.get("api", API)
-    api.startswith("https://") or api.startswith(f"http://{LOOPBACK}:") or fail("config", "api must be https or the loopback fake")
+    api = cfg.get("api", API)                                  # call() refuses anything but the Canva API or the self-test's loopback fake
     tok, root = refresh(api, token_file), os.path.join(cfg["media_root"], sunday)
     for slot in ("rotation", "announcements"):
         if cfg["folders"].get(slot):
@@ -186,7 +186,7 @@ def self_test():
 
     srv = http.server.ThreadingHTTPServer((LOOPBACK, 0), Fake)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    api, d, buf, consent, errs, POLL = f"http://{LOOPBACK}:{srv.server_address[1]}", tempfile.mkdtemp(), io.StringIO(), [], [], 0
+    api, d, buf, consent, errs, bad, POLL = f"http://{LOOPBACK}:{srv.server_address[1]}", tempfile.mkdtemp(), io.StringIO(), [], [], [], 0
     os.environ["CANVA_CLIENT_ID"], os.environ["CANVA_CLIENT_SECRET"], token_file = "cid-1", SECRET, os.path.join(d, "tok.json")
 
     def browser(state_ok):                                     # authorize in a thread; the "browser" is one GET to the callback
@@ -212,16 +212,18 @@ def self_test():
         rot, ann = (os.path.join(d, "media", "2026-12-06", s) for s in ("rotation", "announcements"))
         assert sorted(os.listdir(rot)) == sorted(names(slug("Connect VIDEO", "DA2"), 1, "mp4") + ["manifest.json"] + names(slug("Welcome Slide", "DA1"), 1, "png") + names(slug(f"{WORD} two pages", "DA3"), 2, "png"))
         assert sorted(os.listdir(ann)) == sorted(["manifest.json"] + names(slug("Study", "DB1"), 1, "mp4") + names(slug("Study", "DB2"), 1, "png")), "a video by config id; one title, two files"
-        assert json.load(open(os.path.join(rot, "manifest.json"))) == {"DA1": {"updated_at": 100, "n": 1}, "DA2": {"updated_at": 200, "n": 1}, "DA3": {"updated_at": 300, "n": 2}}
-        assert WORD not in open(os.path.join(rot, "manifest.json")).read(), "the manifest holds ids and numbers only"
+        assert json.load(open(os.path.join(rot, "manifest.json"))) == {"DA1": {"updated_at": 100, "n": 1}, "DA2": {"updated_at": 200, "n": 1}, "DA3": {"updated_at": 300, "n": 2}} and WORD not in open(os.path.join(rot, "manifest.json")).read(), "the manifest holds ids and numbers only"
         assert (st["fmt"]["DA1"], st["fmt"]["DA2"], st["fmt"]["DB1"], st["items"], st["exports"]) == (PNG, MP4, MP4, 3, 5) and set(st["polls"].values()) == {2}
         fa[0]["updated_at"], fa[:] = 101, fa[:2]                 # DA1 changed, DA3 left the folder, DA2 unchanged
+        for fn, args in ((call, ("POST", "https://example.invalid/rest/v1/oauth/token", b"", {}, "token")), (call, ("GET", "file:///x", None, None, "download", True))):
+            try: fn(*args); bad.append("went through")         # each probe must stop with its label, never reach the wire
+            except SystemExit as e: bad.append(str(e))
+        assert bad == ["token: not the Canva API", "download: not https"], bad
         pull(cfg, token_file, "2026-12-06")
         assert sorted(os.listdir(rot)) == sorted(names(slug("Connect VIDEO", "DA2"), 1, "mp4") + ["manifest.json"] + names(slug("Welcome Slide", "DA1"), 1, "png")) and st["exports"] == 6
         assert json.load(open(os.path.join(rot, "manifest.json")))["DA1"] == {"updated_at": 101, "n": 1}
     out, rows = buf.getvalue(), [json.loads(l) for l in buf.getvalue().splitlines() if l.startswith("{")]
-    assert rows[0] == {"slot": "rotation", "designs": 3, "exported": 3, "skipped": 0, "failed": 0, "files": 4, "removed": 0}, rows[0]
-    assert rows[1] == {"slot": "announcements", "designs": 2, "exported": 2, "skipped": 0, "failed": 0, "files": 2, "removed": 0}, rows[1]
+    assert rows[:2] == [{"slot": "rotation", "designs": 3, "exported": 3, "skipped": 0, "failed": 0, "files": 4, "removed": 0}, {"slot": "announcements", "designs": 2, "exported": 2, "skipped": 0, "failed": 0, "files": 2, "removed": 0}], rows[:2]
     assert rows[3] == {"slot": "rotation", "designs": 2, "exported": 1, "skipped": 1, "failed": 0, "files": 1, "removed": 2}, rows[3]
     assert all(s not in out for s in (SECRET, TOKEN, CODE, WORD, "rt-", "/dl/", "cid-1", d)), "a secret, token, code, URL or path leaked"
     srv.shutdown(), print("canva_pull self-test ok")
