@@ -113,23 +113,17 @@ impl Line {
     }
 }
 
+fn kind(state: String, blank: Option<bool>, info: Option<Value>) -> Kind {
+    Kind::Status { state, blank, info }
+}
+
 pub fn status(state: &str, info: Option<Value>) -> Kind {
-    let state = state.to_string();
-    Kind::Status {
-        state,
-        blank: None,
-        info,
-    }
+    kind(state.to_string(), None, info)
 }
 
 fn machine(state: MachineState, blank: bool) -> Kind {
     let state = json!(state).as_str().unwrap_or_default().to_string();
-    let blank = Some(blank);
-    Kind::Status {
-        state,
-        blank,
-        info: None,
-    }
+    kind(state, Some(blank), None)
 }
 
 /// Identifies a setlist in the `start` line so replay can refuse another one

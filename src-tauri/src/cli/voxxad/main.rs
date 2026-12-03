@@ -165,10 +165,8 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
             let n = cond.blocking_lock().as_ref().and_then(|c| c.bound(action));
             if let Err(e) = rt.block_on(drive(p.as_ref(), &mut sent, action, false, false, n)) {
                 let message = format!("presenter: {e}");
-                emit(
-                    &mut log,
-                    &Line::new(recorder.last_t, Kind::Error { message }),
-                );
+                let line = Line::new(recorder.last_t, Kind::Error { message });
+                emit(&mut log, &line);
             }
         }
     };
@@ -354,10 +352,8 @@ fn open_session(dir: Option<&str>, offset: UtcOffset) -> Result<(PathBuf, File),
     let stamp = format_description!("[year][month][day]-[hour][minute]");
     let stem = format!("session-{}", now.format(stamp).map_err(|e| e.to_string())?);
     for n in 1..1000 {
-        let name = match n {
-            1 => format!("{stem}.jsonl"),
-            _ => format!("{stem}-{n}.jsonl"),
-        };
+        let suffix = (n > 1).then(|| format!("-{n}")).unwrap_or_default();
+        let name = format!("{stem}{suffix}.jsonl");
         let path = dir.join(name);
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(file) => return Ok((path, file)),
