@@ -10,6 +10,7 @@ use crate::presenters::{
     hotkeys, make_controller, Capabilities, KeystrokeProfile, PresenterConfig, PresenterKind,
     PresenterState,
 };
+use crate::session::{self, Session};
 use crate::transcription::{Rolling, WhisperModel};
 use crate::AppState;
 use serde::{Deserialize, Serialize};
@@ -236,6 +237,10 @@ pub async fn start_listening_with_state(
             .sessions
             .begin(|| audio.start().map_err(|e| e.to_string()))?
     };
+    // The app's own Sunday log (ADR-013, FA-114): voxxad's lines with no hypothesis or window line.
+    let info = json!({ "mode": "gui", "shadow": false, "config": state.smart_config.lock().await.clone(),
+        "presenter": state.presenter.lock().await.kind() });
+    *state.sessions.log.lock().unwrap() = Session::app(info);
     // Off then Songs re-arms a STOP FOLLOWING, once a check has passed again, and binds the keys.
     set_following(app, 4, 2).await;
     hotkeys::bind(app);
@@ -258,7 +263,10 @@ pub async fn start_listening_with_state(
         // Passes `gui_sink`'s operator flag through unchanged (always false).
         let mut send =
             |action, total, operator| rt_handle.block_on(dispatch(&app, action, total, operator));
-        let sink = readiness.observe(|_, event| gui_sink(event, &mut emit, &mut send));
+        let sink = readiness.observe(|now, event| {
+            session::record_into(&sessions.log, now, &event);
+            gui_sink(event, &mut emit, &mut send)
+        });
         // `disconnected` distinguishes a clean stop (operator hit stop) from
         // the audio device dropping out underneath us. The frontend listens
         // for `listening-stopped` so it can re-arm the start button either way.
@@ -278,6 +286,10 @@ pub async fn start_listening_with_state(
             // A newer session started meanwhile; this one's end is not news.
             return;
         }
+        session::close(
+            &sessions.log,
+            ["stopped", "device_lost"][usize::from(disconnected)],
+        );
         hotkeys::unbind(&app);
         let _ = app.emit(
             "listening-stopped",
@@ -371,6 +383,8 @@ pub fn now_ms() -> u64 {
 /// are `Sent::follow`'s codes; V14 adds 7 Next, 8 Back one, 9 the Resume card's
 /// Yes, 10 its "behind", 11 its "ahead". `source` 0 a key, 1 the HTTP API, 2 the screen.
 fn operator_trace(app: &tauri::AppHandle, kind_code: u8, source: u8) {
+    use tauri::Manager;
+    session::operator_into(&app.state::<AppState>().sessions.log, kind_code, source);
     let line =
         json!({ "kind": "operator", "t": now_ms(), "kind_code": kind_code, "source": source });
     let _ = app.emit("trace", line);
@@ -418,6 +432,8 @@ pub async fn confirm_position(app: tauri::AppHandle, delta: i64) {
 pub struct Sessions {
     running: AtomicBool,
     current: std::sync::Mutex<Arc<AtomicBool>>,
+    /// The app's own session log (FA-114), open while a session runs.
+    pub log: session::Slot,
 }
 
 impl Sessions {

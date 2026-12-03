@@ -14,6 +14,7 @@ mod net_stats;
 mod planning_center;
 mod presenters;
 pub mod readiness;
+pub mod session;
 pub mod transcription;
 mod tray;
 pub mod updater;

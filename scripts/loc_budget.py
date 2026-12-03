@@ -155,6 +155,13 @@ position = total(["position/"])
 # still owes, never higher; a slimming pass is ticket V13S-13. The review trigger
 # fires at 95 % of the cap, as for every row.
 readiness = total(["readiness/"])
+# Recorded deviation from ADR-010 Decision 3 (ADR-028 amendment 4, founder decision FA-114
+# 2026-12-03, FA-54's "x 3" on the lane's measured 190): the session log (ADR-013's line
+# schema, the recorder and the session file, shared by the app and voxxad since V14 task 1g;
+# the operator's trace line) gets its own row for session/, capped at 570. "Everything else"
+# never counted the path; voxxad's row shrinks by what moved out of cli/voxxad/events.rs and
+# main.rs. The review trigger fires when the row passes 190.
+session = total(["session/"])
 # Recorded deviation from ADR-010 Decision 3 (ADR-028 amendment 3, founder decision
 # FA-112 2026-12-03, FA-54's "x 3" on the measured size, FA-79 c): the per-service
 # report writer (`voxxa-eval --service-report`, ADR-034 section 8) gets its own
@@ -178,6 +185,7 @@ rest = (
     - input_chain
     - position
     - readiness
+    - session
 )
 
 checks = [
@@ -195,6 +203,7 @@ checks = [
     ("voxxa-eval (src/cli/voxxa-eval/)", voxxa_eval - service_report, 600),
     ("service report (src-tauri/src/cli/voxxa-eval/report.rs)", service_report, 720),
     ("readiness (src-tauri/src/readiness/)", readiness, 1300),
+    ("session log (src-tauri/src/session/)", session, 570),
     ("onset (src-tauri/src/aligner/onset/)", onset, 750),
     ("input chain (src-tauri/src/input/)", input_chain, 600),
     ("position (src-tauri/src/position/)", position, 900),

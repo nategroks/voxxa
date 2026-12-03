@@ -20,6 +20,7 @@ use time::{Date, Month};
 use tokio::sync::Mutex;
 use voxxa_lib::input::Level;
 use voxxa_lib::listen::{self, Event, Input, Trace};
+use voxxa_lib::session::Operator;
 use voxxa_lib::transcription::{Decode, DecoderSettings, Hypothesis, Recognizer, Rolling, Word};
 use voxxa_lib::{Action, Conductor, MachineState, Setlist, SmartConfig, Song, VadEngine};
 
@@ -131,6 +132,16 @@ fn every_event_type_serialises_as_documented_and_round_trips() {
             Line::new(1000, Kind::Trace(Trace::Level(level_sample()))),
             r#"{"v":1,"t":1000,"type":"trace","kind":"level","peak_db":-3.5,"rms_db":-34.0,"floor_db":-60.0,"hum_60":0.25,"hum_180":0.125,"hum_300":0.0625,"hum_420":0.0,"degraded":true,"why":3}"#,
         ),
+        (
+            Line::new(
+                2000,
+                Kind::Trace(Trace::Operator(Operator {
+                    kind_code: 1,
+                    source: 2,
+                })),
+            ),
+            r#"{"v":1,"t":2000,"type":"trace","kind":"operator","kind_code":1,"source":2}"#,
+        ),
     ];
     for (line, wire) in cases {
         assert_eq!(line.to_json(), wire);
@@ -159,7 +170,16 @@ fn level_sample() -> Level {
 
 /// One sample per `trace` kind with every field set (ADR-003 amendment 1, point 5); each later kind adds its own.
 fn trace_samples() -> Vec<Line> {
-    vec![Line::new(1000, Kind::Trace(Trace::Level(level_sample())))]
+    vec![
+        Line::new(1000, Kind::Trace(Trace::Level(level_sample()))),
+        Line::new(
+            2000,
+            Kind::Trace(Trace::Operator(Operator {
+                kind_code: 1,
+                source: 2,
+            })),
+        ),
+    ]
 }
 
 /// Whether a JSON value holds a string anywhere inside it.
