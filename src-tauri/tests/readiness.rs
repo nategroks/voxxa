@@ -1005,7 +1005,10 @@ fn the_rows_colours_and_the_top_line() {
 fn the_plan_date_and_the_canary_parser() {
     let today = time::Date::from_calendar_date(2026, time::Month::December, 3).unwrap();
     assert_eq!(
-        plan_is_today(Path::new(r"services\2026-12-03-1000.setlist.json"), today),
+        plan_is_today(
+            &Path::new("services").join("2026-12-03-1000.setlist.json"),
+            today
+        ),
         Some(true)
     );
     assert_eq!(
