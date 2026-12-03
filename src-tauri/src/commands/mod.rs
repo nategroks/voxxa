@@ -224,14 +224,15 @@ pub async fn start_listening_with_state(
             );
         }
     }
+    // A refused re-arm after STOP FOLLOWING (ADR-034 § 2) is decided before the microphone opens.
+    state.readiness.rearm(state.sent.lock().await.following())?;
     let (rx, run) = {
         let mut audio = state.audio.lock().await;
         state
             .sessions
             .begin(|| audio.start().map_err(|e| e.to_string()))?
     };
-    // Off then Songs re-arms a STOP FOLLOWING (ADR-034 § 2), once a check has passed again, and binds the keys.
-    state.readiness.rearm(state.sent.lock().await.following())?;
+    // Off then Songs re-arms a STOP FOLLOWING, once a check has passed again, and binds the keys.
     set_following(app, 4, 2).await;
     hotkeys::bind(app);
     // The watchdog thread (ADR-034 § 3) reads the heartbeat the sink and recogniser wrappers below feed.
