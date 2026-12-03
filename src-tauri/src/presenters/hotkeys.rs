@@ -37,6 +37,8 @@ async fn press(app: tauri::AppHandle, key: Code) {
     let step = match key {
         Code::F15 => return set_following(&app, 0, 0).await,
         Code::F20 => return set_following(&app, 3, 0).await,
+        // The check page binds the keys for its HOLD test; nothing moves during the check (FA-102).
+        _ if !app.state::<AppState>().sessions.is_running() => return,
         Code::F13 => 1,
         _ => -1,
     };

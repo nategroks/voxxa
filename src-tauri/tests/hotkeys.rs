@@ -99,7 +99,11 @@ fn no_route_or_hotkey_stops_listening() {
     // change the two flags in `Sent` and move slides one at a time; none ends
     // the listening session or turns voxxa Off. The one route that stops it is
     // `/listen/stop`, which the three new routes do not reach.
+    // Reading whether a session runs (Next and Back do nothing during the
+    // check page, FA-102) is the one use of the sessions a key may make.
     let hotkeys = code(include_str!("../src/presenters/hotkeys.rs"));
+    assert_eq!(hotkeys.matches("sessions").count(), 1);
+    let hotkeys = hotkeys.replace("sessions.is_running()", "");
     let routes = code(include_str!("../src/http_api/mod.rs"));
     for gone in [
         "stop_session",
