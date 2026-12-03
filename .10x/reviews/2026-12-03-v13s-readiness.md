@@ -1,6 +1,7 @@
 # V13s — Sunday readiness: the build lane's record (2026-12-03)
 
-Branch `v13s/build` off main 002d1cb (rc.5 + W5), one build lane per FA-80; the review transaction runs on the draft PR.
+Branch `v13s/build` off main 002d1cb (rc.5 + W5), one build lane per FA-80; the review transaction runs on the draft PR
+#215 (https://github.com/nategroks/voxxa/pull/215; never merged by the lane).
 Numbers only: no lyric, no slide text, no heard word, no private path. Measured with tokei 15.0.0 and
 `python -I scripts/loc_budget.py` at each commit; `cargo fmt`'d Rust. The founder's overrides since the block was written
 are folded in (FA-80, FA-102, FA-104, FA-109, FA-110, FA-67; the brief of 2026-12-03). Commits, oldest first: ee0be49
