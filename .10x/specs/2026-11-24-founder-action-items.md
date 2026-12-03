@@ -28,9 +28,9 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
-## Founder decisions recorded (2026-12-02, batch 15: FA-105 … FA-108; T-FS-VIDEO closed), from the booth session with the DA
+## Founder decisions recorded (2026-12-02 and 2026-12-03, batch 15: FA-105 … FA-110; T-FS-VIDEO closed), from the booth session with the DA and the V10 mock walkthrough
 
-Record: `reviews/2026-12-02-booth-freeshow-session-2.md` (the v10, v11 and v12 changes). Built as W5 (`specs/2026-12-03-prompts-w5.md`).
+Record: `reviews/2026-12-02-booth-freeshow-session-2.md` (the v10, v11 and v12 changes). FA-105 … FA-108 built as W5 (`specs/2026-12-03-prompts-w5.md`); FA-109 and FA-110 (2026-12-03, the founder's walkthrough of the V10 Run-screen mock) go to V14.
 
 | Item | Decision | Effect on the plan |
 |---|---|---|
@@ -39,6 +39,8 @@ Record: `reviews/2026-12-02-booth-freeshow-session-2.md` (the v10, v11 and v12 c
 | FA-107 | The two Canva folders are the team's interface: a design moved into "FreeShow Announcements Rotation (finalized)" or "FreeShow Announcements (finalized)" is finalized; the weekly pull builds the two FreeShow shows from them (this step, W5); the puller's credentials are a private Canva integration (`design:content:read`, `folder:read`, `asset:read`, redirect on the loopback port 8765, `/callback`), stored outside the repo. | W5's `canva_pull.py`; the client id and secret in Secrets.ts, the refresh token in a file outside the repo; the folder ids in the per-install config, never in the repo. |
 | FA-108 | The full voxxa lockup (mark + lowercase wordmark) is deferred to a first-run welcome card or About panel (ticket V19B1-05); the circle mark alone is the icon and header mark (shipped in rc.5). | V19b slices 2–5 keep the circle mark; V19B1-05 carries the lockup. |
 | T-FS-VIDEO | **Closed.** Cause one: FreeShow's `videoExtensions` / `imageExtensions` lists in `settings.json` were empty since the 2026-12-01 18:05 save, so every file was typed as an image (`src/frontend/components/helpers/media.ts:39-46` falls through to "image"); restored 2026-12-02 16:08 (v10). Cause two: no video was in any show or section. The two Canva exports placed by hand played after that (founder: "the connect video works"). | No ticket left; W5's placer writes `type` per file from the extension lists; proposed for V17: the kit's install check asserts both lists are non-empty. |
+| FA-109 (2026-12-03, from the founder's walkthrough of the V10 Run-screen mock) | No shadow-day wording anywhere in the shipped app; the Run card's shadow line and the health page's seventh line are removed from V14's scope and from the mock (FA-52's "one line" is superseded for the GUI; the `--shadow` CLI flag stays a lab and scoring tool with no GUI trace). | V14's scope and the mock lose the two lines; FA-52's GUI line is superseded. |
+| FA-110 (2026-12-03, the same walkthrough) | The voice of every status, hold, card and health sentence is direct, concise and conversational, like Siri or Cortana: first person ("I can't hear the mic"), each red or amber line ending in the one thing to do next; the founder liked the not-ready and in-between states as designed; the rewritten sentence list is approved pending his read of the republished mock and becomes V14's approved list (the orchestrator holds it; V14's brief carries it word for word). | V14's brief carries the approved list word for word; the orchestrator holds it. |
 
 ---
 

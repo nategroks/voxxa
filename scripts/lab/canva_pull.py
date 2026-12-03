@@ -63,7 +63,7 @@ def authorize(api, token_file, port=PORT, show=print):
             self.send_response(200), self.end_headers(), self.wfile.write(b"canva_pull: done, you can close this tab.")
 
     srv = http.server.HTTPServer((LOOPBACK, port), Callback)
-    redirect = f"http://{LOOPBACK}:{srv.server_address[1]}/callback"
+    srv.timeout, redirect = 900, f"http://{LOOPBACK}:{srv.server_address[1]}/callback"   # 15 min for the consent, then "no code"
     show(CONSENT + "?" + urllib.parse.urlencode({"code_challenge": S256(verifier), "code_challenge_method": "s256", "scope": SCOPES,
                                                  "response_type": "code", "client_id": cid, "redirect_uri": redirect, "state": state}))
     srv.handle_request(), srv.server_close()
