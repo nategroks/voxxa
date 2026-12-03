@@ -160,3 +160,41 @@ fn a_service_report_without_truth_has_null_scores_and_the_start_lines_date() {
     );
     assert!(Path::new(out).join("trend.csv").exists());
 }
+
+/// Holds that overlap count once, for as long as any of them is on: an operator HOLD with a
+/// watchdog hold and clear inside it lasts until the Resume, and two watchdog reasons last until
+/// the later clear (Resume ends every hold, as `Sent::follow(2)` does). A synthetic log, numbers only.
+#[test]
+fn overlapping_holds_are_one_span_until_the_last_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("session-20261206-1000.jsonl");
+    let lines = [
+        r#"{"type":"status","state":"start","t":0,"info":{"version":"0.1.0","config":{},"setlist":{"songs":2,"slides":5,"fnv1a":"0123456789abcdef"}}}"#,
+        r#"{"type":"trace","kind":"operator","t":10000,"kind_code":1,"source":0}"#,
+        r#"{"type":"trace","kind":"watchdog","t":20000,"reason_code":3,"value":1600,"action":1}"#,
+        r#"{"type":"trace","kind":"watchdog","t":30000,"reason_code":3,"value":10000,"action":0}"#,
+        r#"{"type":"trace","kind":"operator","t":60000,"kind_code":2,"source":0}"#,
+        r#"{"type":"trace","kind":"watchdog","t":100000,"reason_code":1,"value":2100,"action":1}"#,
+        r#"{"type":"trace","kind":"watchdog","t":105000,"reason_code":3,"value":1700,"action":1}"#,
+        r#"{"type":"trace","kind":"watchdog","t":110000,"reason_code":1,"value":10000,"action":0}"#,
+        r#"{"type":"trace","kind":"watchdog","t":140000,"reason_code":3,"value":10000,"action":0}"#,
+        r#"{"type":"status","state":"stop","t":150000,"info":{"reason":"stopped","passes":{"median":400,"p95":900,"max":1200}}}"#,
+    ];
+    fs::write(&log, lines.join("\n") + "\n").unwrap();
+    let out = dir.path().to_str().unwrap();
+    let (ok, _, stderr) = run(&["--service-report", log.to_str().unwrap(), "--out", out]);
+    assert!(ok, "{stderr}");
+    let text = fs::read_to_string(dir.path().join("service-2026-12-06-1000.json")).unwrap();
+    let v: Value = serde_json::from_str(&text).unwrap();
+    let s10 = &v["slo"]["S10"];
+    assert_eq!(
+        (s10["n_hold"].as_u64(), s10["hold_s"].as_f64()),
+        (Some(2), Some(90.0)),
+        "{s10}"
+    );
+    let csv = fs::read_to_string(dir.path().join("trend.csv")).unwrap();
+    assert!(
+        csv.lines().nth(1).unwrap().contains(",2,2,90.0,0,"),
+        "{csv}"
+    );
+}

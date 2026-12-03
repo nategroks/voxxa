@@ -117,19 +117,29 @@ fn num(v: Option<f64>) -> Value {
     }
 }
 
-/// Hold spans in ms: an operator HOLD (code 1) or a watchdog hold (action 1) until the next Resume
-/// (code 2) or clear (action 0); one still open at the end runs to `end`.
+/// Hold spans in ms, overlapping holds counted once: a span runs while the operator's HOLD (code 1)
+/// or any watchdog reason (action 1) is on. A watchdog clear (action 0) ends its own reason; a
+/// Resume (code 2) ends them all, as `Sent::follow(2)` does; one still open at the end runs to `end`.
 fn hold_spans(watchdog: &[Vec<Value>], operator: &[Vec<Value>], end: u64) -> Vec<(u64, u64)> {
-    let w = watchdog
-        .iter()
-        .filter_map(|w| Some((w[0].as_u64()?, w[3] == 1)));
+    // (t, who, on): who 0 is the operator, 1 to 5 the watchdog's reasons.
+    let w = (watchdog.iter()).filter_map(|w| {
+        Some((
+            w[0].as_u64()?,
+            w[1].as_u64()?.clamp(1, 5) as usize,
+            w[3] == 1,
+        ))
+    });
     let o = (operator.iter().filter(|o| o[1] == 1 || o[1] == 2))
-        .filter_map(|o| Some((o[0].as_u64()?, o[1] == 1)));
-    let mut events: Vec<(u64, bool)> = w.chain(o).collect();
+        .filter_map(|o| Some((o[0].as_u64()?, 0, o[1] == 1)));
+    let mut events: Vec<(u64, usize, bool)> = w.chain(o).collect();
     events.sort_unstable();
-    let (mut open, mut spans) = (None, Vec::new());
-    for (t, on) in events {
-        match (open, on) {
+    let (mut holding, mut open, mut spans) = ([false; 6], None, Vec::new());
+    for (t, who, on) in events {
+        match (who, on) {
+            (0, false) => holding = [false; 6],
+            _ => holding[who] = on,
+        }
+        match (open, holding.contains(&true)) {
             (None, true) => open = Some(t),
             (Some(from), false) => {
                 spans.push((from, t));
