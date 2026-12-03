@@ -46,4 +46,4 @@
 - Time: the check's level sample is 10 s; `--check-ready` with the canary about 25 s on this PC; the page's check 10 s plus the probes.
 
 ### Open
-- V13S-01 (the row's cap), V13S-02 (VRAM), V13S-06 (the LAN self-probe on the booth), V13S-10 (a change in the last tick before Off is not logged).
+- V13S-02 (VRAM), V13S-06 (the LAN self-probe on the booth), V13S-10 (a change in the last tick before Off is not logged), V13S-13 (the slimming pass on the readiness row; V13S-01 answered (a), cap 1,300).

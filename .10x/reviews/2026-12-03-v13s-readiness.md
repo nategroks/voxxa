@@ -16,7 +16,7 @@ the rows, `scripts/loc_budget.py` has them.
 
 | Row | Path | Cap | Estimate at the check | Measured at the end |
 |---|---|---|---|---|
-| `readiness` | `src-tauri/src/readiness/` | 900 = 300 × 3 (FA-111) | about 680 by module | **1,285**: over the cap; reported for the founder (V13S-01; § 6) |
+| `readiness` | `src-tauri/src/readiness/` | 900 = 300 × 3 at the approval (FA-111); **1,300 since the same-day amendment** (the measured number plus the V12 write it owes, under the founder's "add what lines you need then we can refine later"; never higher) | about 680 by module | **1,285** / 1,300 (reported over the 900 the same hour; V13S-01 answered (a); the slimming pass is V13S-13; § 6) |
 | `service report` | `src-tauri/src/cli/voxxa-eval/report.rs` | 720 = 240 × 3 (FA-112, on the measured number) | about 110 | 240 |
 | `sha2` | direct dependency (FA-113) | — | — | in `Cargo.toml`, `Cargo.lock` +1 line; nothing new downloads |
 
@@ -117,7 +117,7 @@ within its budget.
 
 ## 6. The readiness row (tasks 1, 2, 3, 4's Rust, 5's wiring; commit 1cc7d77)
 
-**Measured: 1,285 code lines against the 900 cap (V13S-01).** By module, with the Phase 2 estimate beside each:
+**Measured: 1,285 code lines against the 900 approved at the check (V13S-01); 1,285 / 1,300 after FA-111's same-day amendment.** By module, with the Phase 2 estimate beside each:
 
 | Module | Holds | Estimate | Measured |
 |---|---|---|---|
@@ -135,7 +135,9 @@ within its budget.
 The factor over the estimate is 1.9, the one V2 measured for rustfmt's widths (the chains, the struct literals, the
 argument lists); the scope is the block's, nothing added, nothing cut. One compaction pass (the `Probe` shared by the page
 and the CLI, the wrappers folded behind four one-line methods) moved lines between files and left the total at 1,285.
-The honest options for the founder are in V13S-01; `loc_budget.py` exits 1 on this row alone until the cap line is set.
+The honest options were put in V13S-01; the answer was (a): the cap at 1,300 = the measured number plus the V12 `--learn`
+write it still owes, under the founder's "add what lines you need then we can refine later", never higher. `loc_budget.py`
+exits 0 with the row at 1,285 / 1,300 (15 left); the slimming pass (about 135 lines on paper, by file) is V13S-13.
 
 **Wiring: 1,376 → 1,384 / 1,438 (+8 of the ≤ 15):** `dispatch.rs` +2 (the flag, § 3), `listen.rs` +1 (`Trace::Watchdog`),
 `http_api/mod.rs` +1 (`state_json` takes the health code; `get_state` reads it), `commands/mod.rs` +4 (the re-arm gate
@@ -181,7 +183,7 @@ that load).
 | voxxad (`src/cli/voxxad/`) | 599 | 593 | 600 |
 | voxxa-eval (`src/cli/voxxa-eval/`, without `report.rs`) | 594 | 599 | 600 |
 | service report (`src-tauri/src/cli/voxxa-eval/report.rs`) | — | 240 | 720 (FA-112) |
-| readiness (`src-tauri/src/readiness/`) | — | **1,285** | 900 (FA-111; over, V13S-01) |
+| readiness (`src-tauri/src/readiness/`) | — | **1,285** | 1,300 (FA-111 as amended the same day; approved at 900; V13S-01 answered, V13S-13 the slimming pass) |
 | every other row | unchanged | unchanged | unchanged |
 
 No cap raised; one dependency, `sha2` (FA-113, already in the lock); the media guard's tracked paths: no media added.
@@ -212,7 +214,7 @@ it is until the clear); `sound_no_words` after 30 s of sound 10 dB over the floo
 2. No seventh "shadow today" line on the page; `--shadow` has no GUI trace (FA-109).
 3. The report writer measures 240, not the Phase 2 message's 110; the readiness row 1,285, not 680: rustfmt's widths
    (the 1.9 factor V2 measured), no scope added. Both reported to the orchestrator the same hour; the readiness row's cap
-   is the founder's (V13S-01).
+   was set at 1,300 under the founder's words (V13S-01 answered (a); FA-111 amended the same day; V13S-13 the slimming pass).
 4. The hidden tech-lead rows are a collapsed `For the tech lead` section on the page (numbers only), not a panel in
    Advanced (V13S-09).
 5. The canary runs from `--check-ready` only (voxxad on itself); the page's row reads "not run" (V13S-07).
@@ -253,7 +255,7 @@ Not in the list and not written: a sentence for Presenter not running (V13S-03; 
 | `cargo clippy --all-targets --features cli -- -D warnings` | clean |
 | `cargo test --features cli` | 351 passed, 0 failed, 1 ignored (36 binaries) |
 | replay / golden tests (`replay_determinism`, `replay_no_sockets`, `voxxa_eval`) | unchanged and green; replay byte-identical |
-| `python -I scripts/loc_budget.py` | **exit 1 on one row: readiness 1,285 / 900 (V13S-01); every other row OK** |
+| `python -I scripts/loc_budget.py` | exit 0, every row OK (readiness 1,285 / 1,300 after the FA-111 amendment; it exited 1 on that row alone while V13S-01 was open) |
 | the media guard (`tests/media_guard.rs`) | 5 passed; no media added |
 | `npm run test:gui` | 42 passed |
 | `npm run test:gui:e2e` | 350 passed, 0 CSP violations |
