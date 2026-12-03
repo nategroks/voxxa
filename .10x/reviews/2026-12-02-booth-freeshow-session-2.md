@@ -65,7 +65,8 @@ Created 2026-12-02 through the founder's Canva connector; an older working folde
 and moves a finished design into one of the two. Exports of this run: MP4 at `horizontal_1080p`, H.264 `avc1`. Folder and
 design ids live in W5's per-install config, never in the repo. The puller is a private Canva integration (scopes
 `design:content:read`, `folder:read`, `asset:read`; redirect on the loopback port 8765, `/callback`); the client id and secret
-in Secrets.ts; the refresh token in a file outside the repo (W5-05).
+go into Secrets.ts (not there yet on 2026-12-03: `Secrets.ts has` answered "no" for both; `specs/2026-12-03-prompts-w5.md` § 3
+step 0); the refresh token in a file outside the repo (W5-05).
 
 ## 5. Decisions recorded (batch 15)
 
