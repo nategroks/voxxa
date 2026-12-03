@@ -30,7 +30,7 @@ const $ = (id) => page.querySelector(`#${id}`);
 // What the page knows: the last check's answer, whether the check itself failed, the HOLD test's code
 // (5 not yet, 1 asked again, 0 seen: a press then a release through the real key or /pause), the loaded
 // songs Simple mode hands over, and the promise of the open page with its resolver.
-let result = null, failed = false, hold = 5, pressed = false, songs = [], done = null, finish = null;
+let result = null, failed = false, hold = 5, pressed = false, songs = [], done = null, finish = null, shown = 0;
 // The saved choices the check needs (firstrun.js writes them): the device by name, the presenter's key profile.
 const saved = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const LEVEL = { green: "ok", amber: "a note", red: "a problem", grey: "not yet" };
@@ -40,6 +40,7 @@ function render() {
   const hidden = (result && result.hidden) || [];
   const h = healthState(rows, hidden);
   $("h-top").dataset.colour = failed ? "red" : h.colour;
+  shown = failed ? 3 : result ? h.health : 0; // what the Run card's Check link shows (V14)
   put($("h-top-line"), failed ? "Not ready yet" : h.top);
   $("h-rows").replaceChildren(...(failed ? [line("grey", "Check", CHECK_FAILED)] : h.rows.map((r) => line(r.colour, r.name, r.sentence, r.runbook))));
   $("h-tech").hidden = hidden.length === 0;
@@ -88,17 +89,22 @@ function leave(go) {
 }
 
 export const healthOpen = () => !page.hidden;
+// The last check's colour as the page showed it (0 none yet, 1 green, 2 amber, 3 red): the Run card's Check link.
+export const lastHealth = () => shown;
 // Off while the page is open: the page closes and nothing starts.
 export const closeHealth = () => leave(false);
 
 // Open the page and run the check on `list` (the loaded songs, as Simple mode has them). Opening it again
-// while it is open re-runs the check and returns the same promise.
-export function openHealth(list) {
+// while it is open re-runs the check and returns the same promise. From the Run card's Check link a session is
+// `running` already: nothing to start, so Start Songs is hidden and the link reads Back (V14).
+export function openHealth(list, running = false) {
   songs = list || [];
   if (!done) {
     if (!page.isConnected) document.getElementById("simple").append(page);
     hold = 5; pressed = false; result = null; failed = false;
     page.hidden = false;
+    $("h-start").hidden = running;
+    put($("h-close"), running ? "Back" : "Not now");
     render();
     page.focus();
     done = new Promise((resolve) => (finish = resolve));

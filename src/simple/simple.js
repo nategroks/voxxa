@@ -6,6 +6,7 @@ import { statusLight, songPosition } from "./logic.js";
 import { openFirstRun, maybeFirstRun, applySavedDevice, reconnectPresenter, savedPresenter } from "./firstrun.js";
 import { openHelp } from "./help.js";
 import { openHealth, healthOpen, closeHealth } from "../health/health.js";
+import * as run from "../run/run.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -27,6 +28,7 @@ root.innerHTML = `
   <button class="s-help" id="s-help">Call for help</button>
   <button class="s-link" id="s-advanced">Advanced</button>`;
 document.body.insertBefore(root, advanced);
+run.mount(root.querySelector(".s-now")); // the Run card takes the "Now showing" lines' place while Songs is on (V14)
 advanced.querySelector(".header").insertAdjacentHTML("beforeend",
   '<span class="s-back"><button class="s-link" id="s-guide">Set-up guide</button><button class="s-link" id="s-simple">Simple mode</button></span>');
 
@@ -52,7 +54,7 @@ let pending = null, want = null, polls = 0;
 const put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 
 function render() {
-  const [light, sentence, runbook] = statusLight(s);
+  const [light, sentence, runbook] = run.light(statusLight(s), s.song); // rows 1-8 stand; the card replaces rows 9 and 10
   $("s-runbook").hidden = !runbook;
   $("s-runbook").dataset.runbook = runbook || "";
   $("s-light").className = `s-light ${light}`;
@@ -63,6 +65,8 @@ function render() {
   const p = s.song;
   put($("s-song"), !p ? "No song on screen yet" : p.songs ? `Song ${p.song} of ${p.songs} · ${p.title}` : p.title);
   put($("s-slide"), p && p.slides ? `Slide ${p.slide} of ${p.slides}` : "");
+  root.querySelector(".s-now").hidden = s.running;
+  run.render();
 }
 
 let polling = false;
@@ -75,6 +79,7 @@ async function refresh() {
     const form = savedPresenter() || {}; // connected means: to the app last chosen
     Object.assign(s, { running: st.is_running, setlist: st.total_slides > 0, model: st.model_loaded, state: st.machine_state, isBlank: !!st.is_blank, presenter, chosen: form.kind || null, profile: form.keystroke_profile || null });
     s.song = songPosition(songs, st.current_slide, st.song_title);
+    run.sync(st, presenter, songs);
     // Settled when the backend and main.js's Listen button (its "active" class) both show it.
     if (pending !== null && st.is_running === pending && $("listen-btn").classList.contains("active") === pending) {
       const next = want;
@@ -107,8 +112,10 @@ function toggle(on) {
 root.querySelector(".s-switch").addEventListener("click", (e) => {
   const mode = e.target.dataset && e.target.dataset.mode;
   if (!mode || e.target.disabled) return;
-  if (healthOpen()) return mode === "off" ? closeHealth() : openHealth(songs); // the check page: Off closes it, Songs re-runs the check
+  if (healthOpen() && (mode !== "off" || !s.running)) return mode === "off" ? closeHealth() : openHealth(songs); // the check page: Off closes it, Songs re-runs the check
+  if (healthOpen()) closeHealth(); // the page the Run card's Check link opened mid-session: Off closes it and goes on
   if (pending !== null) { want = mode === "songs"; return render(); } // no second toggle in flight
+  if (mode === "off" && s.running && run.sangRecently()) return run.confirmOff(() => toggle(false)); // singing heard in the last 5 minutes: ask first (V14)
   if ((mode === "songs") !== s.running) toggle(mode === "songs");
 });
 

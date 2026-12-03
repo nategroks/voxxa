@@ -240,3 +240,55 @@ fn machine_state_blanking_and_manual_step_behave_as_before() {
     ];
     assert_eq!(got, want, "\n{}", got.join("\n"));
 }
+
+/// FA-61 as answered 2026-11-27 (V14 task 1c): a manual move re-anchors the
+/// conductor on the operator's slide and voxxa keeps following from there. The
+/// song is not demoted (no such state exists; `demote_on_manual_move` stays an
+/// off-by-default idea), the slide stays the song's, and the next verse sung
+/// moves on as it would have. The follower's grace after a manual move
+/// (`no_send_within_manual_grace`, ADR-031 amendment 3) is V11's port.
+#[test]
+fn manual_move_reanchors_without_demote() {
+    let mut c = conductor();
+    let t0 = Instant::now();
+    let mut ms = 0;
+    let verse = sing(&slide_words(0, 0), &mut ms);
+    assert_eq!(run(&mut c, t0, &verse), [(1500, 0, 0)]);
+    // The operator presses Next: the conductor moves to the chorus and says so.
+    let step = c.manual_step(1, t0 + Duration::from_millis(ms + 100));
+    assert!(
+        matches!(
+            step,
+            Action::Goto {
+                song_index: 0,
+                slide_in_song: 1,
+                ..
+            }
+        ),
+        "{step:?}"
+    );
+    assert_eq!((c.current_song(), c.current_index()), (Some(0), 1));
+    assert_eq!(c.state(), voxxa_lib::MachineState::Singing);
+    // Back one re-anchors the same way, in the same song.
+    let back = c.manual_step(-1, t0 + Duration::from_millis(ms + 200));
+    assert!(
+        matches!(
+            back,
+            Action::Goto {
+                song_index: 0,
+                slide_in_song: 0,
+                ..
+            }
+        ),
+        "{back:?}"
+    );
+    assert_eq!((c.current_song(), c.current_index()), (Some(0), 0));
+    // voxxa keeps following from the operator's slide: the chorus sung next is one goto, nothing else.
+    let chorus = sing(&slide_words(0, 1), &mut ms);
+    let gotos = run(&mut c, t0, &chorus);
+    assert_eq!(
+        gotos.iter().map(|g| (g.1, g.2)).collect::<Vec<_>>(),
+        [(0, 1)],
+        "{gotos:?}"
+    );
+}

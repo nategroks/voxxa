@@ -101,6 +101,13 @@ simple = sum(n for f, n in gui.items() if f.startswith("src/simple/"))
 # V7 (the path does not exist yet; the code lands with V13s). The review trigger
 # fires when the row passes its 150 estimate.
 health = sum(n for f, n in gui.items() if f.startswith("src/health/"))
+# Recorded deviation from ADR-010 Decision 3 (ADR-028 amendment 4, V14, 2026-12-03; the round-3
+# block's budget line "Run row 350 (new, ADR-028)" of 2026-11-26): the Run card (the badge, NOW
+# and NEXT, the reason line, HOLD / Back one / Next / STOP FOLLOWING, the Resume, suggestion and
+# Off-confirm cards; JS and CSS) gets its own row for src/run/, capped at 350 as the block set it,
+# subtracted from the GUI row the way src/simple/ and src/health/ are. The V10 mock measured the
+# card at 206, the estimate V14 committed to; the review trigger fires when the row passes it.
+run = sum(n for f, n in gui.items() if f.startswith("src/run/"))
 # Recorded deviation from ADR-010 Decision 3 (ADR-019 § 10 and its Q9W amendment,
 # user decision D5 2026-11-20): discovery (183 code lines at b154a55) gets its own
 # row, capped at 250, for finding WorshipTools Presenter by process. "Everything
@@ -191,9 +198,10 @@ checks = [
     ("onset (src-tauri/src/aligner/onset/)", onset, 750),
     ("input chain (src-tauri/src/input/)", input_chain, 600),
     ("position (src-tauri/src/position/)", position, 900),
-    ("GUI (src/, index.html, stage.html)", sum(gui.values()) - simple - health, 3000),
+    ("GUI (src/, index.html, stage.html)", sum(gui.values()) - simple - health - run, 3000),
     ("Simple mode (src/simple/*)", simple, 600),
     ("health check (src/health/)", health, 450),
+    ("Run card (src/run/)", run, 350),
 ]
 for f, n in sorted(rust.items()):
     if f.startswith(RUST + "presenters/") and not f.endswith(("/mod.rs", "/hotkeys.rs")):

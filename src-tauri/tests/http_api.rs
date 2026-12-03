@@ -129,7 +129,7 @@ fn the_new_routes_need_the_token_and_stay_on_loopback() {
     // the token, 403 to a browser and 204 or 200 with it. The listener binds
     // 127.0.0.1 only; the server code names no other address.
     let src = include_str!("../src/http_api/mod.rs");
-    for handler in ["async fn get_state(", "async fn follow("] {
+    for handler in ["async fn get_state(", "async fn follow(", "async fn step("] {
         let body = &src[src.find(handler).unwrap()..];
         let first = body
             .lines()

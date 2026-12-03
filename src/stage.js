@@ -1,8 +1,11 @@
-// Stage Display companion. Listens to the same Tauri events as the main
-// control window, but renders a worship-leader-facing view (big current
-// slide, next slide preview, state + blank indicator).
-// The stage window has its own webview process; it doesn't share JS state
-// with the main window.
+// Stage Display companion: the worship leader's window. It listens to the same
+// Tauri events as the main control window and renders a leader-facing view
+// (big current slide, next slide preview, state + blank indicator) and V14's
+// three-state strip: "▶ voxxa following", "‖ voxxa holding", "✋ You're driving"
+// (44 § 2.4; FA-60). No heard words: nothing here listens to the transcription
+// event (ADR-011). The stage window has its own webview process; it doesn't
+// share JS state with the main window.
+import { STRIP } from "./run/logic.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -13,21 +16,31 @@ const songEl = document.getElementById("stage-song");
 const currentText = document.getElementById("stage-current-text");
 const nextText = document.getElementById("stage-next-text");
 const counterEl = document.getElementById("stage-counter");
-const heardEl = document.getElementById("stage-heard");
 const progressFill = document.getElementById("stage-progress-fill");
+const strip = document.getElementById("stage-strip"), chip = document.getElementById("stage-chip"), stripPos = document.getElementById("stage-pos");
 
 let totalSlides = 0;
+// The strip's inputs, numbers only: following 0, 1 holding, 2 stopped (get_status; the operator trace), the
+// watchdog's own hold (its trace) and the uncertain position (get_status, cleared by the operator's move).
+const f = { following: 0, watchdog: false, uncertain: false };
 
 function applyState(state, isBlank) {
   const label = {
     listening: "Listening",
     singing: "Singing",
-    inter_verse_silence: "Holding",
-    blank_hold: "Blank — no match",
+    inter_verse_silence: "Waiting for the next verse",
+    blank_hold: "Hearing talking, not a song",
   }[state] || "Listening";
   stateEl.textContent = label;
   stateEl.dataset.state = state || "listening";
   blankPill.hidden = !isBlank;
+}
+
+// One state at a time; a change is instant (the constant tier, ADR-037).
+function applyStrip() {
+  const state = f.following === 2 || f.uncertain ? "driving" : f.following === 1 || f.watchdog ? "holding" : "following";
+  strip.dataset.state = state;
+  chip.textContent = STRIP[state];
 }
 
 async function setupListeners() {
@@ -39,6 +52,7 @@ async function setupListeners() {
     songEl.textContent = song_title || "—";
     totalSlides = total_slides;
     counterEl.textContent = `${slide_index + 1} / ${total_slides}`;
+    stripPos.textContent = `${song_title || "—"} · ${slide_index + 1} of ${total_slides}`;
     const pct = total_slides > 1 ? (slide_index / (total_slides - 1)) * 100 : 100;
     progressFill.style.width = `${pct}%`;
   });
@@ -47,9 +61,13 @@ async function setupListeners() {
     applyState(event.payload.state, event.payload.is_blank);
   });
 
-  await listen("transcription", (event) => {
-    const text = event.payload.text || "";
-    heardEl.textContent = text;
+  // The operator and watchdog trace lines, with the codes src/run/logic.js reads: 1 HOLD on, 2 HOLD off,
+  // 3 STOP FOLLOWING, 4 re-arm, 7 and up the operator's own move or confirm; watchdog action 1 hold, 0 clear.
+  await listen("trace", (event) => {
+    const t = event.payload || {}, c = t.kind_code;
+    if (t.kind === "operator") { f.following = c === 1 ? 1 : c === 2 && f.following !== 2 ? 0 : c === 3 ? 2 : c === 4 ? 0 : f.following; if (c >= 7) f.uncertain = false; }
+    if (t.kind === "watchdog") f.watchdog = t.action === 1;
+    applyStrip();
   });
 }
 
@@ -62,6 +80,8 @@ async function initFromStatus() {
       totalSlides = status.total_slides;
       counterEl.textContent = `${status.current_slide + 1} / ${status.total_slides}`;
     }
+    Object.assign(f, { following: status.following || 0, uncertain: !!status.position_uncertain });
+    applyStrip();
   } catch (err) {
     console.error("status:", err);
   }
