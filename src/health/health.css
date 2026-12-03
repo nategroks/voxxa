@@ -14,6 +14,9 @@
 .h-dot[data-colour="green"] { background: var(--ok); }
 .h-dot[data-colour="amber"] { background: var(--warn); }
 .h-dot[data-colour="red"] { background: var(--danger); }
+/* The six rows are the page's reading text, so body size; the tech lead's rows stay small. */
+.h-rows li { grid-template-columns: 14px 96px 1fr; font-size: var(--fs-body); }
+.h-rows .h-dot { margin-top: 5px; }
 /* At 200 % (210 CSS px) the sentence goes under the name instead of a 90 px column. */
 @media (max-width: 300px) { .h-rows li, #h-hidden li { grid-template-columns: 14px 1fr; } .h-text { grid-column: 2; } }
 .h-name { font-weight: 600; }
