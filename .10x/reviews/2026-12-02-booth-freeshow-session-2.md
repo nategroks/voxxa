@@ -31,8 +31,10 @@ Exports of this run landed in `Documents\FreeShow\Canva\2026-12-06\` (the next S
   must carry `actions.nextAfterMedia` and its background must be the media that ended; a looping media entry never ends,
   hence `loop: false`.
 - Media typing: `getMediaType` (`src/frontend/components/helpers/media.ts:39-46`) answers "video" only for an extension in
-  `videoExtensions` and falls through to "image" for anything else: cause one of T-FS-VIDEO (§ 3). The default lists:
-  `src/electron/data/media.ts:1-30`.
+  `videoExtensions` and falls through to "image" for anything else. The list it reads is the static constant
+  `src/frontend/values/extensions.ts:2-3` (imported at `media.ts:14`), the same as `src/electron/data/media.ts:1-30`; no 1.6.7
+  code reads `videoExtensions` from `settings.json` (review 2026-12-03, `reviews/2026-12-03-review-w5.md` § 3). A show's media
+  entry carries its own `type`, which the placer writes per file.
 - Projects: `Documents\FreeShow\Config\projects.json` (the portable store, session 1 § 2); `projects[<id>].shows` is the
   ordered item list, a section `{id, type: "section", name, notes}`, a show `{id, type: "show"}` (`src/types/Projects.ts:24-44`).
   `mediaFolders` in `%APPDATA%\FreeShow\settings.json`: `{id: {name, icon: "folder", path}}` (`src/electron/data/defaults.ts:42`).
@@ -45,6 +47,12 @@ Cause one: `videoExtensions` and `imageExtensions` in `settings.json` were empty
 media file was typed as an image (§ 2, `getMediaType`); restored by v10 at 16:08 with FreeShow's defaults from the pre-write
 backup. Cause two: at the time of the report no video was in any show or section, so nothing could have played. After v10, v11
 and v12 the two Canva exports played on the outputs. No ticket left (batch 15, `specs/2026-11-24-founder-action-items.md`).
+
+**Review note (2026-12-03, `reviews/2026-12-03-review-w5.md` § 3):** the FreeShow 1.6.7 source does not support the mechanism of
+cause one. `getMediaType` reads the static list in `src/frontend/values/extensions.ts:2-3`, and no 1.6.7 code reads the
+`videoExtensions` or `imageExtensions` key of `settings.json` (cited: every hit of either name is the static list or an import of
+it). The empty lists were real, but on 1.6.7 they could not have typed a file as an image (inferred). What the fix changed is
+cause two: v11 and v12 placed the videos in shows with media entries typed `video`. The founder's closure stands.
 
 ## 4. The Canva side (the team's interface, FA-107)
 
