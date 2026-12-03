@@ -198,3 +198,28 @@ fn overlapping_holds_are_one_span_until_the_last_release() {
         "{csv}"
     );
 }
+
+/// `--truth-from-screen` is its own run: beside `--service-report` it is refused, not silently
+/// dropped (the report would have no scored block and nobody would know).
+#[test]
+fn the_report_refuses_truth_from_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().to_str().unwrap();
+    let (ok, _, stderr) = run(&[
+        "--service-report",
+        PD_HYMNS,
+        "--truth-from-screen",
+        PD_HYMNS,
+        "--out",
+        out,
+    ]);
+    assert!(
+        !ok && stderr.contains("--truth-from-screen runs on its own"),
+        "{stderr}"
+    );
+    assert_eq!(
+        fs::read_dir(dir.path()).unwrap().count(),
+        0,
+        "nothing written"
+    );
+}

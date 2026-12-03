@@ -15,6 +15,11 @@ const HEADER: &str = "date,slot,songs,occurrences,S1,S2,S3,S4,S5,S6,S7,S8,S9,S10
 /// The flag: `--service-report <session.jsonl> [--truth <file>] [--out <dir>]`. The two paths
 /// written go to stdout.
 pub fn run(opt: &HashMap<String, String>) -> Result<bool, String> {
+    if opt.contains_key("--truth-from-screen") {
+        return Err(
+            "--truth-from-screen runs on its own; --service-report scores with --truth".into(),
+        );
+    }
     let log = Path::new(&opt["--service-report"]);
     let text = crate::read(log)?;
     let scored = match opt.get("--truth") {

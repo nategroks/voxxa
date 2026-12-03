@@ -56,8 +56,10 @@ The minder is today's name on the rota; the tapper is the consented volunteer wh
 
 ## After the service (tech lead, 5 minutes)
 - [ ] `voxxa-eval --service-report sessions\session-<date>-<time>.jsonl --out reports` (add `--truth
-      recordings\<date>-<slot>\truth.jsonl` when the service was tapped, `--truth-from-screen` when FreeShow was
-      live): `reports\service-<date>-<slot>.json` and one row in `reports\trend.csv`, numbers only
+      recordings\<date>-<slot>\truth.jsonl` when the service was tapped): `reports\service-<date>-<slot>.json`
+      and one row in `reports\trend.csv`, numbers only
+- [ ] When FreeShow was live, also run `voxxa-eval --truth-from-screen sessions\session-<date>-<time>.jsonl` on
+      its own (today's `setlist.json` beside the log): the scores against what the screen showed
 - [ ] Any red line, hold or STOP FOLLOWING during the service: an incident note from `incident.template.md`
       (the row number from `sunday-window.md`, song positions, slide numbers, seconds; no words)
 - [ ] Songs the report lists for demotion: ______ (prompt 07 applies them next week)
