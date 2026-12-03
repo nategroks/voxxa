@@ -90,8 +90,9 @@ def place(a):
     for it in items[rot_sec + 1:]:
         if it.get("type") == "section": break
         if it.get("type", "show") == "show" and it.get("id") in index: rid = it["id"]; break
-    rid = rid or hid("rotation", a.project, a.rotation_section)
-    aid = next((k for k, v in index.items() if (v.get("name") or "").strip().lower() == ANNOUNCE_NAME.lower()), None) or hid("announcements", a.project)
+    named = lambda n: next((k for k, v in index.items() if (v.get("name") or "").strip().lower() == n.lower()), None)   # one show per file name
+    rid = rid or named(ROTATION_NAME) or hid("rotation", a.project, a.rotation_section)   # FreeShow keys its index on the file name
+    aid = named(ANNOUNCE_NAME) or hid("announcements", a.project)                          # (src/electron/utils/files.ts:1190-1193)
     rot_name, ann_name = index.get(rid, {}).get("name") or ROTATION_NAME, index.get(aid, {}).get("name") or ANNOUNCE_NAME
     rot_p, ann_p = os.path.join(shows_dir, rot_name + ".show"), os.path.join(shows_dir, ann_name + ".show")
     bdir = os.path.join(os.path.dirname(os.path.abspath(a.data)), "FreeShow-backup-" + time.strftime("%Y-%m-%d"))
@@ -144,7 +145,8 @@ def self_test():
     sections = [{"id": "sec1", "type": "section", "name": "Announcements Rotation", "notes": ""}, {"id": "rot00000001"},
                 {"id": "sec2", "type": "section", "name": "WORSHIP", "notes": ""}, {"id": "wel00000001"}, {"id": "sec3", "type": "section", "name": "Announcements", "notes": ""}]
     save(os.path.join(data, "Config", "projects.json"), {"projects": {"prj00000001": {"name": "Service", "created": 1, "parent": "/", "shows": sections},
-                                                                       "prj00000002": {"name": "Empty", "created": 1, "parent": "/", "shows": [dict(sections[0]), dict(sections[2])]}}, "folders": {}})
+                                                                       "prj00000002": {"name": "Empty", "created": 1, "parent": "/", "shows": [dict(sections[0]), dict(sections[2])]},
+                                                                       "prj00000003": {"name": "Next", "created": 1, "parent": "/", "shows": [dict(sections[0])]}}, "folders": {}})
     args = lambda **kw: argparse.Namespace(**{**dict(data=data, appdata=app, project="prj00000001", media=sunday, rotation_section="ANNOUNCEMENTS ROTATION",
                                                      announce_section="ANNOUNCEMENTS", seconds=8, media_folder_name="Canva", force_no_process_check=True), **kw})
     buf, paths = io.StringIO(), [os.path.join(app, "shows.json"), os.path.join(app, "settings.json"), os.path.join(data, "Config", "projects.json")]
@@ -181,6 +183,8 @@ def self_test():
     assert items2[1] == {"id": r3["rotation_id"], "type": "show"} and r3["rotation_id"] != sid, items2
     assert items2[3]["type"] == "section" and items2[3]["name"] == "ANNOUNCEMENTS" and items2[4] == {"id": aid, "type": "show"}, items2
     assert os.path.exists(os.path.join(data, "Shows", ROTATION_NAME + ".show")) and r3["project_items_added"] == 2 and len(items2) == 5
+    with redirect_stdout(buf): r4 = place(args(project="prj00000003"))   # the next empty project: the show of that name is reused, not overwritten
+    assert r4["rotation_id"] == r3["rotation_id"] == load(os.path.join(data, "Shows", ROTATION_NAME + ".show"))[0] and sum(v["name"] == ROTATION_NAME for v in load(paths[0]).values()) == 1
     before, freeshow_running = {p: open(p, "rb").read() for p in paths}, lambda: True
     try:
         with redirect_stdout(buf): place(args(force_no_process_check=False))
