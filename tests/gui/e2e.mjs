@@ -1260,8 +1260,10 @@ try {
   await light("red", "slice 2: mic lost, the red row with What to do", /Can't hear the mic/);
   await reset();
   await walkIs("Simple mode, a red row: Off → Songs → What to do → Call for help → Advanced", ["off", "songs", "s-runbook", "s-help", "s-advanced"]);
-  // The first run on a fresh profile: Simple mode behind it is inert (2e), so Tab goes round the card: device → Skip → Next → device.
-  await ev(`localStorage.removeItem("voxxa.firstLaunchDone"); return true`);
+  // The first run on a fresh profile (no key of the three steps either, since T-17 resumes at the first unfinished step): Simple
+  // mode behind it is inert (2e), so Tab goes round the card: device → Skip → Next → device.
+  const freshProfile = () => ev(`for (const k of ["voxxa.firstLaunchDone", "voxxa.audioDevice", "voxxa.presenterForm", "voxxa.lastModel"]) localStorage.removeItem(k); return true`);
+  await freshProfile();
   await load();
   check("the first run makes Simple mode inert (V19b slice 2)", (await visible("#firstrun")) && (await ev(`return document.getElementById("simple").inert`)));
   await named("the first run, step 1");
@@ -1414,7 +1416,7 @@ try {
   // steps 1 and 2 and Skip at the end pass the click guard; the 20-second test button is reachable by scrolling the card.
   const frShots = async (name) => { await shot(`v19b3-420-${name}`); await metrics(210, 300, 2); await sleep(200); await ev(`document.querySelector("#firstrun .fr-card").scrollTop = 0; return true`); await shot(`v19b3-200pct-${name}-top`); await ev(`document.querySelector("#firstrun .fr-card").scrollTop = 1e4; return true`); await shot(`v19b3-200pct-${name}-actions`); await metrics(420, 600, 1); await sleep(200); };
   const frStep = (n) => waitFor(`return document.getElementById("fr-step").textContent === "Step ${n} of 4"`, 3000);
-  await ev(`localStorage.removeItem("voxxa.firstLaunchDone"); return true`);
+  await freshProfile();
   await load();
   await ev(`__mock.st.found = [{ kind: "pro_presenter7_rest", host: "localhost", port: 1025, name: "ProPresenter on this computer", source: "localhost" }]; return true`);
   await waitFor(`return document.querySelectorAll("#fr-device option").length === 3`);
@@ -1449,6 +1451,7 @@ try {
   await frShots("S-02-step-4");
   await metrics(210, 300, 2);
   check("200 %: the 20-second test button is reachable by scrolling the card (T-03)", await reachable("#fr-extra .primary-btn"));
+  check("200 %: the actions row wraps inside the card, Next at the right edge (T-03)", await ev(`const c = document.querySelector("#firstrun .fr-card").getBoundingClientRect(), n = document.getElementById("fr-next").getBoundingClientRect(), b = document.getElementById("fr-back").getBoundingClientRect(); return n.right <= c.right && n.top >= b.bottom`));
   await click("#fr-skip");
   check("200 %: Skip passes the click guard and closes the guide (T-03)", !(await visible("#firstrun")));
   await metrics(420, 600, 1);

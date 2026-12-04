@@ -40,7 +40,7 @@ function button(label, onclick, cls = "secondary-btn") {
 // Resume (T-17): the first step whose key was never written (null; the Default device is ""), else the test.
 const RESUME_KEYS = ["voxxa.audioDevice", "voxxa.presenterForm", "voxxa.lastModel"];
 const resumeAt = () => { const i = RESUME_KEYS.findIndex((k) => read(k) === null); return i < 0 ? 3 : i; };
-// Simple mode behind the guide is inert, as behind Call for help (Tab stays in the card); the Set-up guide link opens at step 1.
+// Simple mode behind the guide is inert, as behind Call for help (Tab stays in the card); the guide link opens at step 1.
 export function openFirstRun(at = 0) { box.hidden = false; $("simple").inert = true; go(at); }
 export function maybeFirstRun() { if (read(DONE_KEY) !== 1) openFirstRun(resumeAt()); } // DONE_KEY is stored as "1"
 function finish() { write(DONE_KEY, 1); box.hidden = true; $("simple").inert = false; step = -1; }
