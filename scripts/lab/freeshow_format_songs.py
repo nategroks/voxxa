@@ -32,7 +32,7 @@ MARK = r"(?:\bx\s*\d+\b|\b\d+\s*x\b)"                                   # x2, 2x
 WRAP = lambda body: r"(?:[\(\[]\s*" + body + r"\s*[\)\]]|" + body + ")"   # (body), [body] or bare
 LABEL_LINE = re.compile(r"^" + WRAP(LABEL + r"(?:\s+" + MARK + ")?") + r":?$", re.I)
 MARK_LINE = re.compile(r"^" + WRAP(MARK) + r"$", re.I)
-TRAIL = re.compile(r"\s*(?:[\(\[]\s*(?:" + LABEL + "|" + MARK + r")\s*[\)\]]|" + MARK + r")$", re.I)
+TRAIL = re.compile(r"\s*(?:[\(\[]\s*(?:" + LABEL + r"(?:\s+" + MARK + ")?|" + MARK + r")\s*[\)\]]|" + MARK + r")$", re.I)   # the label line's body
 FILLER = {"oh", "yeah", "yea", "whoa", "woah", "hey", "ah", "la", "na", "m", "hm"}   # with doubled letters collapsed: ooh → oh, hmm → hm
 LETTERS = re.compile(r"[^\W\d_]+")
 
@@ -192,7 +192,7 @@ def self_test():
     assert [sizes(n, 3) for n in range(1, 17)] == [[1], [2], [3], [2, 2], [3, 2], [3, 3], [3, 2, 2], [3, 3, 2], [3, 3, 3], [3, 3, 2, 2], [3, 3, 3, 2], [3, 3, 3, 3], [3, 3, 3, 2, 2],
                                                    [3, 3, 3, 3, 2], [3, 3, 3, 3, 3], [3, 3, 3, 3, 2, 2]] and sizes(5, 2) == [2, 2, 1] and sizes(0, 3) == [], "the most even cut"
     assert clean("Repeat the sounding joy") == "Repeat the sounding joy" and clean("box 2") == "box 2" and clean("Introduce") == "Introduce" and clean("O") == "O", "whole lines only; word boundaries"
-    assert clean("Holy, holy, holy (REPEAT) x2") == "Holy, holy, holy" and clean("(REPEAT) x2") is None and clean("Oh yeah x2") is None and clean(" \t") is None
+    assert clean("Holy, holy, holy (REPEAT) x2") == "Holy, holy, holy" and clean("Holy, holy, holy [Repeat 2x]") == "Holy, holy, holy" and clean("(REPEAT) x2") is None and clean("Oh yeah x2") is None and clean(" \t") is None
     orig = snap(); r0 = run(dry_run=True)
     assert snap() == orig and nbk() == 0, "a dry run writes nothing and takes no backup"; r1 = run()
     assert r1 == {"shows": 3, "formatted": 3, "skipped_unchanged": 0, "skipped_hand_edited": 0, "lines_dropped": 25, "slides_before": 8, "slides_after": 15, "backups": 4}, r1
