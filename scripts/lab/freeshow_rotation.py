@@ -104,7 +104,7 @@ def self_test():
     from contextlib import redirect_stdout
     global freeshow_running
     WORD = "quxlor"                                            # made up: a filename stem that must never be printed
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(); tag = os.path.basename(d)              # a path in JSON or repr has its backslashes doubled; its last part does not
     data, app, pc = (os.path.join(d, x) for x in ("FreeShow", "AppData", "pc"))
     for sub in ("Config", "Shows"): os.makedirs(os.path.join(data, sub))
     os.makedirs(app), os.makedirs(pc)
@@ -141,15 +141,16 @@ def self_test():
     args = lambda **kw: argparse.Namespace(**{**dict(data=data, appdata=app, project=None, project_name="service", anchor="Slides Rotation Start",
                                                      until="Announcements", show_name="Announcements rotation", seconds=8, force_no_process_check=True), **kw})
     buf, paths = io.StringIO(), [os.path.join(app, "shows.json"), os.path.join(data, "Config", "projects.json"), os.path.join(data, "Shows", "Announcements Rotation.show")]
-    snap = lambda: {p: open(p, "rb").read() for p in paths}
+    snap, bd = lambda: {p: open(p, "rb").read() for p in paths}, os.path.join(d, "FreeShow-backup-" + time.strftime("%Y-%m-%d"))
+    nbk, orig = lambda: len(os.listdir(bd)) if os.path.isdir(bd) else 0, snap()
 
     def refuses(code=None, **kw):
-        before = snap()
+        before, nb = snap(), nbk()
         try:
             with redirect_stdout(buf): rotate(args(**kw))
             raise AssertionError("must refuse: %s" % kw)
-        except SystemExit as e: assert code is None or e.code == code, e.code
-        assert before == snap(), "nothing written on a refusal: %s" % kw
+        except SystemExit as e: assert (code is None or e.code == code) and WORD not in str(e.code) and tag not in str(e.code), e.code
+        assert before == snap() and nb == nbk(), "nothing written and no backup on a refusal: %s" % kw
 
     with redirect_stdout(buf):
         r1 = rotate(args())
@@ -173,6 +174,8 @@ def self_test():
     assert (r1["project_items_added"], r2["project_items_added"], r1["slides"], r1["videos"], r1["skipped"], r1["backups"], r2["backups"]) == (1, 0, 3, 1, 1, 3, 3)
     assert (r1["startup_sync"], r2["startup_sync"]) == (1, 1) and open(st_p, "rb").read() == st0, "auto sync on startup reported; settings.json untouched"
     assert len(os.listdir(os.path.join(d, "FreeShow-backup-" + time.strftime("%Y-%m-%d")))) == 6, "every touched file backed up on each run"
+    oldest = {p: min(x for x in os.listdir(bd) if x.startswith(os.path.basename(p) + ".")) for p in paths}
+    assert all(open(os.path.join(bd, oldest[p]), "rb").read() == orig[p] for p in paths), "the backups hold the files as they were before the first write"
     first[1]["timestamps"]["modified"] = rot["timestamps"]["modified"]
     assert first == [sid, rot], "a second run changes only the modified stamp"
     with redirect_stdout(buf): r3 = rotate(args(project="p1"))        # by id: the anchor any case; an item named --until ends the range
@@ -205,8 +208,9 @@ def self_test():
     freeshow_running = lambda: True
     refuses(code=2, force_no_process_check=False)                      # FreeShow runs
     out = buf.getvalue()
-    assert WORD not in out and d not in out and sid not in out and "Service" not in out, "a filename, path, id or title leaked"
+    assert WORD not in out and tag not in out and sid not in out and "Service" not in out, "a filename, path, id or title leaked"
     assert all(l.startswith("FreeShow is running") or json.loads(l) for l in out.splitlines()), "counts only"
+    assert "ann00000001" not in out and not [x for _, _, fs in os.walk(d) for x in fs if x.endswith(".voxxa-tmp")], "an id leaked, or a save left its temp file"
     shutil.rmtree(d)
     print("freeshow_rotation self-test ok")
 
