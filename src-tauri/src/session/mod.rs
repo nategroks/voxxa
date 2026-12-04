@@ -230,6 +230,10 @@ pub struct Session {
     /// The app's rule (FA-114): no `hypothesis` or `window` line, so no heard
     /// word reaches disk from it. `voxxad` writes both.
     numbers_only: bool,
+    /// The app's lines of one event, held through its dispatch and written
+    /// after it, or before an operator line that lands meanwhile: `t` never
+    /// goes back in the file (V14 review).
+    held: Vec<Line>,
 }
 
 impl Session {
@@ -278,6 +282,7 @@ impl Session {
                         file,
                         recorder,
                         numbers_only,
+                        held: Vec::new(),
                     });
                 }
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
@@ -309,8 +314,16 @@ impl Session {
         lines
     }
 
-    /// The operator's line, at the session's clock now.
+    /// Write the held lines, oldest first.
+    fn flush(&mut self) {
+        for line in std::mem::take(&mut self.held) {
+            self.write(&line);
+        }
+    }
+
+    /// The operator's line, at the session's clock now, after any held line.
     pub fn operator(&mut self, kind_code: u8, source: u8) {
+        self.flush();
         let t = self.recorder.elapsed(Instant::now());
         let trace = Trace::Operator(Operator { kind_code, source });
         self.write(&Line::new(t, Kind::Trace(trace)));
@@ -329,6 +342,7 @@ impl Session {
     /// The `stop` line, written and returned: `reason` (`stopped`, `end_of_audio`,
     /// `device_lost`) and whatever else the front door knows, at the latest `t`.
     pub fn stop(&mut self, mut info: Value, reason: &str) -> Line {
+        self.flush();
         info["reason"] = json!(reason);
         let line = Line::new(self.last_t(), status("stop", Some(info)));
         self.write(&line);
@@ -368,19 +382,20 @@ impl Session {
     }
 }
 
-/// One loop event's lines from the open log, unwritten (none while no log is
-/// open): the app builds them before the event's dispatch and writes them
-/// after it, so no disk write waits in front of a key (FA-104).
-pub fn lines_into(slot: &Slot, now: Instant, event: &Event) -> Vec<Line> {
-    lock(slot)
-        .as_mut()
-        .map_or_else(Vec::new, |s| s.lines(now, event))
+/// Hold one loop event's lines in the open log, if any: the app builds them
+/// before the event's dispatch and writes them after it (`flush_into`), so no
+/// disk write waits in front of a key (FA-104).
+pub fn hold_into(slot: &Slot, now: Instant, event: &Event) {
+    if let Some(s) = lock(slot).as_mut() {
+        let lines = s.lines(now, event);
+        s.held.extend(lines);
+    }
 }
 
-/// Write `lines` into the open log, if any.
-pub fn write_into(slot: &Slot, lines: &[Line]) {
+/// Write the held lines into the open log, if any.
+pub fn flush_into(slot: &Slot) {
     if let Some(s) = lock(slot).as_mut() {
-        lines.iter().for_each(|l| s.write(l));
+        s.flush();
     }
 }
 

@@ -9,9 +9,12 @@ use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use time::{Date, Month, UtcOffset};
+use time::macros::format_description;
+use time::{Date, Month, OffsetDateTime, UtcOffset};
 use voxxa_lib::listen::{Event, Input, Trace};
-use voxxa_lib::session::{expired, lines_into, write_into, Kind, Line, Operator, Session, Slot};
+use voxxa_lib::session::{
+    expired, flush_into, hold_into, operator_into, Kind, Line, Operator, Session, Slot,
+};
 use voxxa_lib::MachineState;
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -138,28 +141,76 @@ fn the_apps_lines_are_built_before_the_dispatch_and_written_after_it() {
     let slot: Slot = std::sync::Mutex::new(Some(open));
     let heard = Event::Input(Input::Heard("alpha bravo".into()));
     let tick = Event::Input(Input::Tick);
-    assert!(lines_into(&slot, base + Duration::from_millis(100), &heard).is_empty());
-    let lines = lines_into(&slot, base + Duration::from_millis(200), &tick);
-    assert_eq!(lines.len(), 1);
+    hold_into(&slot, base + Duration::from_millis(100), &heard);
+    hold_into(&slot, base + Duration::from_millis(200), &tick);
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
         "",
         "nothing on disk yet"
     );
-    write_into(&slot, &lines);
-    assert!(fs::read_to_string(&path)
-        .unwrap()
-        .contains("\"type\":\"tick\""));
+    flush_into(&slot);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("\"type\":\"tick\"") && !text.contains("alpha"));
     let none: Slot = std::sync::Mutex::new(None);
-    assert!(
-        lines_into(&none, base, &tick).is_empty(),
-        "no log while Off"
-    );
-    write_into(&none, &lines);
-    // The app's sink: built, dispatched, written, in that order.
+    hold_into(&none, base, &tick);
+    flush_into(&none);
+    // The app's sink: held, dispatched, written, in that order.
     let src = include_str!("../src/commands/mod.rs");
     let at = |s: &str| src.find(s).unwrap();
-    assert!(at("session::lines_into(") < at("gui_sink(event,"));
-    assert!(at("gui_sink(event,") < at("session::write_into("));
+    assert!(at("session::hold_into(") < at("gui_sink(event,"));
+    assert!(at("gui_sink(event,") < at("session::flush_into("));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_app_stamps_in_its_offset_and_t_never_goes_back() {
+    // The stamp the lane removed (V14 review): it compared a synthetic event
+    // clock with the operator line's wall clock. The app stamps both on one
+    // clock, `Instant::now()` since the session opened, and names the file in
+    // the given offset. An event's lines are held through its dispatch, and an
+    // operator line that lands meanwhile writes them first: `t` never goes back.
+    let dir = temp_dir("stamp");
+    let offset = UtcOffset::from_hms(5, 30, 0).unwrap();
+    let stamp = || {
+        let fmt = format_description!("[year][month][day]-[hour][minute]");
+        OffsetDateTime::now_utc()
+            .to_offset(offset)
+            .format(fmt)
+            .unwrap()
+    };
+    let before = stamp();
+    let open = Session::open(Some(&dir), offset, Instant::now(), true).unwrap();
+    let after = stamp();
+    let name = open.path.file_name().unwrap().to_string_lossy().to_string();
+    assert!(
+        [before, after]
+            .iter()
+            .any(|s| name == format!("session-{s}.jsonl")),
+        "{name}"
+    );
+    let path = open.path.clone();
+    let slot: Slot = std::sync::Mutex::new(Some(open));
+    // An automatic move's line, held while its keys go; a HOLD lands meanwhile.
+    hold_into(&slot, Instant::now(), &Event::Input(Input::Tick));
+    std::thread::sleep(Duration::from_millis(20));
+    operator_into(&slot, 1, 0);
+    flush_into(&slot);
+    let singing = Event::State(MachineState::Singing, false);
+    hold_into(&slot, Instant::now(), &singing);
+    flush_into(&slot);
+    operator_into(&slot, 2, 0);
+    let lines: Vec<serde_json::Value> = fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let kinds: Vec<&str> = lines.iter().map(|l| l["type"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["tick", "trace", "status", "trace"]);
+    let t: Vec<u64> = lines.iter().map(|l| l["t"].as_u64().unwrap()).collect();
+    assert!(t.windows(2).all(|w| w[0] <= w[1]), "t went back: {t:?}");
+    assert!(
+        t[1] >= t[0] + 20,
+        "one clock for events and operator lines: {t:?}"
+    );
     let _ = fs::remove_dir_all(&dir);
 }
