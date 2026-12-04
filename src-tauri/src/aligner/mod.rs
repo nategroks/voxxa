@@ -15,7 +15,7 @@ use evidence::{EvidenceConfig, Section, Tracker};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Slide {
     pub id: usize,
     pub text: String,
@@ -37,7 +37,7 @@ impl Slide {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Song {
     pub title: String,
     pub slides: Vec<Slide>,

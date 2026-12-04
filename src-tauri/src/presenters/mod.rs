@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 use crate::dispatch::Sent;
+use crate::setsource::ShowSlides;
 
 /// Where a stepping driver starts from, in setlist-global slides, for a Goto to
 /// `slide` (global `target`) of `song`; `None` while unknown: press nothing.
@@ -227,6 +228,17 @@ pub trait PresentationController: Send + Sync {
     }
     async fn current_state(&self) -> Result<PresenterState, CtlError> {
         Err(CtlError::Unsupported("current_state"))
+    }
+    /// The show behind `title` as the app counts its slides (ADR-038): `Ok(None)`
+    /// when the title names no one show, or the driver has no such reader.
+    async fn show_slides(&self, _title: &str) -> Result<Option<ShowSlides>, CtlError> {
+        Ok(None)
+    }
+    /// Does the app answer at all? The health check's probe (ADR-034 § 4): a
+    /// cleared output is an answer, so a driver that can tell the two apart
+    /// overrides this (FreeShow reads `get_output`, not the slide on it).
+    async fn answers(&self) -> bool {
+        self.current_state().await.is_ok()
     }
 }
 

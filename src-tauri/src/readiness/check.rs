@@ -4,6 +4,7 @@
 //! inputs their own way and nothing here dispatches.
 
 use super::manifest::Diff;
+use crate::setsource::SetCheck;
 use serde_json::{json, Value};
 
 pub const NAMES: [&str; 6] = [
@@ -76,6 +77,8 @@ pub struct Inputs {
     pub reboot_pending: Option<bool>,
     pub vram_mib: Option<u32>,
     pub canary: Option<CanaryResult>,
+    /// The set against FreeShow now (ADR-038): `None` unless FreeShow is the connected presenter.
+    pub set: Option<SetCheck>,
 }
 
 /// One row: the code the page reads, the number `--check-ready` prints, a second number where
@@ -95,13 +98,13 @@ impl Row {
             extra: None,
         }
     }
-    /// The colour as the page draws it: 0 green; 3 and 4 red; 5 grey (the HOLD test's "not
-    /// yet"), else amber. Practice is never red.
+    /// The colour as the page draws it: 0 green; 3, 4 and the Songs row's 6 to 8 red; 5 grey
+    /// (the HOLD test's "not yet"), else amber. Practice is never red.
     pub fn colour(&self, row: usize) -> &'static str {
         match (row, self.code) {
             (3, _) if self.code != 0 => "amber",
             (_, 0) => "green",
-            (_, 3 | 4) => "red",
+            (_, 3 | 4 | 6..=8) => "red",
             (4, 5) => "grey",
             _ => "amber",
         }
@@ -159,14 +162,17 @@ pub fn evaluate(i: &Inputs) -> Report {
             a.answering == Some(true) || a.presenter_running,
         ))),
     );
-    // Songs: loaded, today's, and how many voxxa only suggests on.
+    // Songs: loaded; against FreeShow now (ADR-038: codes 6 to 8 with their count); today's;
+    // and how many voxxa only suggests on.
     let suggest = i.statuses.iter().filter(|&&s| s != 0).count();
-    let songs = match (i.songs, i.plan_date_ok, suggest) {
-        (0, _, _) => Row::new(3, Some(0.0)),
-        (_, Some(false), _) => Row::new(2, Some(i.songs as f64)),
-        (_, _, 0) => Row::new(0, Some(i.songs as f64)),
-        (_, _, 1) => Row::new(5, Some(i.songs as f64)),
-        (n, _, k) => Row {
+    let set = i.set.and_then(SetCheck::worst);
+    let songs = match (i.songs, set, i.plan_date_ok, suggest) {
+        (0, ..) => Row::new(3, Some(0.0)),
+        (_, Some((code, n)), _, _) => Row::new(code, Some(n as f64)),
+        (_, _, Some(false), _) => Row::new(2, Some(i.songs as f64)),
+        (_, _, _, 0) => Row::new(0, Some(i.songs as f64)),
+        (_, _, _, 1) => Row::new(5, Some(i.songs as f64)),
+        (n, _, _, k) => Row {
             code: 1,
             value: Some(n as f64),
             extra: Some(k as f64),

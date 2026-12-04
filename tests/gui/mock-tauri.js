@@ -90,6 +90,8 @@
     open_runbook: ({ name }) => { st.runbooks.push(name); },
     check_ready: async ({ device, profile, songs }) => { await new Promise((r) => setTimeout(r, 50)); st.health.asked = { device, profile, songs: (songs || []).length }; if (st.health.error) throw st.health.error; return JSON.parse(JSON.stringify(st.health.result)); },
     release_hotkeys: () => { st.health.released = (st.health.released || 0) + 1; },
+    // ADR-038: the set re-sliced from FreeShow's slides; the mock hands the loaded songs back.
+    refresh_set_from_freeshow: () => { st.refreshed = (st.refreshed || 0) + 1; if (!st.songs) throw "No setlist loaded"; return st.songs; },
     check_for_update: async () => { await new Promise((r) => setTimeout(r, st.update.delay)); if (st.update.error) throw st.update.error; return st.update.check; },
     install_update: async () => { await new Promise((r) => setTimeout(r, st.update.delay)); if (st.update.error) throw st.update.error; return st.update.install; },
     toggle_stage_display: () => false,

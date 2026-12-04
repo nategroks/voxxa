@@ -153,7 +153,12 @@ position = total(["position/"])
 # the same day under the founder's "add what lines you need then we can refine
 # later": the cap is 1300 = the measured number plus the V12 --learn write it
 # still owes, never higher; a slimming pass is ticket V13S-13. The review trigger
-# fires at 95 % of the cap, as for every row.
+# fires at 95 % of the cap, as for every row. V17a (ADR-038, FA-122, 2026-12-04):
+# the Songs row's three set codes and the Slides-app probe fix measured 1,307; its
+# review moved the set check's presenter and slot reads into setsource/ and took
+# the set out of the Probe both front doors fill (the page sets it alone), so the
+# row measured 1,298 and the cap stayed 1300 (caps only go down). V13S-13's
+# slimming pass stands.
 readiness = total(["readiness/"])
 # Recorded deviation from ADR-010 Decision 3 (ADR-028 amendment 4, founder decision FA-114
 # 2026-12-03, FA-54's "x 3" on the lane's measured 190): the session log (ADR-013's line
@@ -168,6 +173,13 @@ session = total(["session/"])
 # row for cli/voxxa-eval/report.rs, capped at 720 = the 240 lines measured at
 # V13s x 3; the voxxa-eval row no longer counts the file and keeps its 600 cap.
 service_report = total(["cli/voxxa-eval/report.rs"])
+# Recorded deviation from ADR-010 Decision 3 (ADR-028 amendment 5, founder mandate FA-122
+# 2026-12-04, FA-54's "x 3" on the lane's estimate of 220): the set source (ADR-038: the
+# get_show parser, the re-slice of the loaded order from FreeShow's flattened layout, the
+# sections, the per-set JSON file and the readiness set check) gets its own row for
+# setsource/, capped at 660 = 220 x 3. "Everything else" never counted the path. The review
+# trigger fires when the row passes its 220 estimate.
+setsource = total(["setsource/"])
 rest = (
     sum(rust.values())
     - conductor
@@ -186,6 +198,7 @@ rest = (
     - position
     - readiness
     - session
+    - setsource
 )
 
 checks = [
@@ -204,6 +217,7 @@ checks = [
     ("service report (src-tauri/src/cli/voxxa-eval/report.rs)", service_report, 720),
     ("readiness (src-tauri/src/readiness/)", readiness, 1300),
     ("session log (src-tauri/src/session/)", session, 570),
+    ("set source (src-tauri/src/setsource/)", setsource, 660),
     ("onset (src-tauri/src/aligner/onset/)", onset, 750),
     ("input chain (src-tauri/src/input/)", input_chain, 600),
     ("position (src-tauri/src/position/)", position, 900),

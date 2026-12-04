@@ -1,0 +1,15 @@
+{
+  "action": "get_show",
+  "id": "a1b2c3d4e5f",
+  "data": {
+    "name": "Amazing Grace",
+    "origin": "pco",
+    "category": "hymns",
+    "settings": { "activeLayout": "l1a2y3o4u5t", "template": null },
+    "timestamps": { "created": 1764000000000, "modified": null, "used": null },
+    "meta": { "title": "Amazing Grace", "copyright": "xq7sentinelword" },
+    "slides": {},
+    "layouts": { "l1a2y3o4u5t": { "name": "Default", "notes": "xq7sentinelword", "slides": [] } },
+    "media": {}
+  }
+}

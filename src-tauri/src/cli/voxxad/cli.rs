@@ -23,6 +23,8 @@ pub struct Args {
     pub bias: bool,
     pub decoder: DecoderSettings,
     pub input: Option<InputConfig>,
+    /// ADR-038: the order re-sliced from FreeShow's slides before the loop runs.
+    pub set_from_freeshow: bool,
     pub help: bool,
 }
 
@@ -49,6 +51,7 @@ pub fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> 
             "--realtime" => a.realtime = true,
             "--shadow" => a.shadow = true,
             "--bias" => a.bias = true,
+            "--set-from-freeshow" => a.set_from_freeshow = true,
             // whisper.cpp starts n_threads - 1 threads every pass (so 1 to 64), fails
             // every pass whose audio_ctx is over 1500, and never ends its list of
             // temperatures on a tiny step (so 0, or 0.01 to 1).

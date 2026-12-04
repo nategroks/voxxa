@@ -239,7 +239,7 @@
     "get_show_layout",
     "get_show"
   ],
-  "getters_allowed_note": "get_show_layout (added by V8b for FA-102) answers the active layout's refs: ids, indices and flags, never text (actions/apiGet.ts:21-24; types/Show.ts:180-194, SlideData :372-388). The driver keeps only their count, once per show, and refuses a jump past the last slide before any request (freeshow.rs goto_slide; test freeshow_goto_beyond_the_shows_slides_is_refused_before_sending). get_show is parsed-only and not called by the driver.",
+  "getters_allowed_note": "get_show_layout (added by V8b for FA-102) answers the active layout's refs: ids, indices and flags, never text (actions/apiGet.ts:21-24; types/Show.ts:180-194, SlideData :372-388). The driver keeps only their count, once per show, and refuses a jump past the last slide before any request (freeshow.rs goto_slide; test freeshow_goto_beyond_the_shows_slides_is_refused_before_sending). get_show is parsed-only and called by the driver's show_slides (V17a, ADR-038): the set voxxa follows is re-sliced from its reply, and the show's slide count becomes the layout length.",
   "never_read": [
     "get_output_slide_text",
     "get_output_group_name",
@@ -278,5 +278,5 @@
     "get_shows",
     "get_show"
   ],
-  "parsed_only_note": "Either reply may carry slide text. They are called only through one parser that keeps each show's id and name and discards the rest of the body before anything is logged or stored; a test asserts the raw body is never written (freeshow_show_list_body_never_written). V8b's driver calls get_shows only, at connect; get_show is on the driver's never-call list until a parser needs it (V17's layout file, ADR-032 Decision 13). get_output_slide_text and get_output_group_name stay never-call. V3e's probe records which getters carry text (ruling after integration)."
+  "parsed_only_note": "Either reply may carry slide text. They are called only through one parser that keeps each show's id and name and discards the rest of the body before anything is logged or stored; a test asserts the raw body is never written (freeshow_show_list_body_never_written). V8b's driver calls get_shows at connect; since V17a (ADR-038, ADR-032 amendment 1) it calls get_show from show_slides, once per song of the loaded order at a set load, a Refresh from FreeShow and a health check (between services only, and only once get_output answers: the V17a review), and the parser (src-tauri/src/setsource/parse.rs) keeps the active layout id and, per entry of the flattened active layout (shows.ts:393-459: a parent, then its children), its index, group, text and disabled flag, a SHA-256 fingerprint and the formatter's stamp; the reply is dropped (tests freeshow_show_slides_flattens_children_after_their_parent and the no-body test). get_output_slide_text and get_output_group_name stay never-call. V3e's probe records which getters carry text (ruling after integration)."
 }

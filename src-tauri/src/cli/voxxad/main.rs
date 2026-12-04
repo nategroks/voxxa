@@ -21,6 +21,7 @@ use tokio::sync::Mutex;
 use voxxa_lib::listen::{self, check_setlist, Event};
 use voxxa_lib::readiness::{self, Shared};
 use voxxa_lib::session::Session;
+use voxxa_lib::setsource;
 use voxxa_lib::transcription::recognizer::{PassTimes, SLOW_PASS_MS};
 use voxxa_lib::{
     drive, make_controller, AudioEngine, Conductor, KeystrokeProfile, PresentationController,
@@ -44,6 +45,7 @@ options:
   --log-dir <dir>  session logs (default <data dir>/voxxa/sessions)
   --bias      bias Whisper towards the slides around the current one
   --input <json>  input chain: {gain_db, band_gate_db} (default off)
+  --set-from-freeshow  re-slice the order from FreeShow's slides first (--setlist names the order)
   --reuse-state --temperature-inc <f> --max-tokens <n> --n-threads <n> --audio-ctx <n>
               Whisper decoder (default: whisper.cpp's own; the start line logs them)
 The WAV must be 16 kHz mono, 16-bit PCM or 32-bit float. It is read at file
@@ -89,6 +91,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     ];
     let flags = args.shadow
         || args.bias
+        || args.set_from_freeshow
         || args.port.is_some()
         || args.input.is_some()
         || args.decoder != Default::default();
@@ -126,6 +129,15 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     };
     let rt = Runtime::new().map_err(|e| e.to_string())?;
     let presenter = connect_presenter(&args, &rt)?;
+    // ADR-038: the order re-sliced from FreeShow's slides, the set file written as the app writes it.
+    let (songs, set_file) = match (&presenter, args.set_from_freeshow) {
+        (Some(p), true) => {
+            let built = rt.block_on(setsource::rebuild(p.as_ref(), songs));
+            (built.songs, built.file)
+        }
+        (None, true) => return Err("--set-from-freeshow needs --presenter freeshow".into()),
+        _ => (songs, None),
+    };
     let mut engine = TranscriptionEngine::new();
     engine.set_decoder(args.decoder.clone());
     let model = pick_model(&engine, args.model.as_deref())?;
@@ -140,7 +152,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     let info = json!({
         "mode": mode, "shadow": args.shadow, "model": model.filename(), "presenter": driving,
         "bias": args.bias, "decoder": args.decoder,
-        "setlist": fingerprint(&songs), "config": config,
+        "setlist": fingerprint(&songs), "set_file": set_file, "config": config,
         "log": log.path.display().to_string(), "version": env!("CARGO_PKG_VERSION"),
     });
     emit(&mut log, &Line::new(0, status("start", Some(info))));

@@ -8,6 +8,7 @@ use super::check::{self, App, Inputs};
 use super::manifest::{sha256_file, Manifest};
 use super::remote;
 use crate::presenters::keystroke::{is_presenter_exe, process_paths};
+use crate::setsource;
 use crate::{hotkeys, AppState, AudioEngine, PresenterKind, SmartConfig, Song};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -31,10 +32,13 @@ pub async fn check_ready(
         state.sent.lock().await.follow(2);
     }
     let kind = state.presenter.lock().await.kind();
+    // A cleared output is an answer (ADR-038); the set against FreeShow is asked only between
+    // services, and only of a FreeShow that answers (the V17a review).
     let answering = match kind {
         PresenterKind::Keystroke => None,
-        _ => Some(state.presenter.lock().await.current_state().await.is_ok()),
+        _ => Some(state.presenter.lock().await.answers().await),
     };
+    let set = setsource::check_app(&state).await;
     let songs = songs.unwrap_or_default();
     let model = {
         let t = state.transcription.lock().await;
@@ -71,7 +75,8 @@ pub async fn check_ready(
     })
     .await
     .map_err(|e| e.to_string())?;
-    let report = check::evaluate(&inputs);
+    // The set against FreeShow is the page's alone (ADR-038); `--check-ready` has none.
+    let report = check::evaluate(&Inputs { set, ..inputs });
     state.readiness.checked(report.health);
     hotkeys::bind(&app);
     Ok(report.json())
@@ -163,6 +168,7 @@ impl Probe<'_> {
             reboot_pending: remote::reboot_pending(),
             vram_mib: self.vram_mib,
             canary: None,
+            set: None,
         };
         (inputs, current)
     }

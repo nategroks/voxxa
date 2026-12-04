@@ -25,6 +25,7 @@ use voxxa_lib::readiness::heartbeat::{observe, Beat, Heartbeat};
 use voxxa_lib::readiness::manifest::{Diff, Manifest};
 use voxxa_lib::readiness::watchdog::{self, Change, Watchdog, WatchdogConfig};
 use voxxa_lib::readiness::Shared;
+use voxxa_lib::setsource::SetCheck;
 use voxxa_lib::transcription::{Hypothesis, Recognizer};
 use voxxa_lib::{
     Conductor, Sent, Setlist, SmartConfig, Song, TranscriptionEngine, VadEngine, WhisperModel,
@@ -89,6 +90,7 @@ fn green() -> Inputs {
             expected_ms: Some(420),
             actions_ok: true,
         }),
+        set: None,
     }
 }
 
@@ -945,6 +947,54 @@ fn the_rows_colours_and_the_top_line() {
         ..green()
     });
     assert_eq!(one.rows[2].code, 5);
+    // ADR-038: the set against FreeShow now. Missing before changed before long, each red
+    // with its count; no songs loaded still wins; the Slides-app row alone blocks Start; the
+    // CLI line carries the code and the count.
+    let set = |missing, changed, long| {
+        evaluate(&Inputs {
+            set: Some(SetCheck {
+                missing,
+                changed,
+                long,
+            }),
+            ..green()
+        })
+    };
+    let missing = set(2, 1, 1);
+    assert_eq!(
+        (missing.rows[2].code, missing.rows[2].value),
+        (6, Some(2.0))
+    );
+    assert_eq!(
+        (missing.rows[2].colour(2), missing.health, missing.can_start),
+        ("red", 3, true)
+    );
+    assert_eq!(missing.lines()[2], "songs 6 2 red");
+    let changed = set(0, 3, 1);
+    assert_eq!(
+        (changed.rows[2].code, changed.rows[2].value),
+        (7, Some(3.0))
+    );
+    let long = set(0, 0, 4);
+    assert_eq!((long.rows[2].code, long.rows[2].value), (8, Some(4.0)));
+    assert_eq!(long.lines()[2], "songs 8 4 red");
+    let agreed = set(0, 0, 0);
+    assert_eq!(
+        (agreed.rows[2].code, agreed.health),
+        (0, 1),
+        "a set that agrees is the green row"
+    );
+    let empty = evaluate(&Inputs {
+        songs: 0,
+        statuses: Vec::new(),
+        set: Some(SetCheck {
+            missing: 1,
+            changed: 0,
+            long: 0,
+        }),
+        ..green()
+    });
+    assert_eq!(empty.rows[2].code, 3, "no songs loaded comes first");
     let log = evaluate(&Inputs {
         reports_writable: false,
         ..green()

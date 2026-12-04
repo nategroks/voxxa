@@ -36,6 +36,7 @@ use super::{
     Capabilities, CtlError, PresentationController, PresenterConfig, PresenterKind, PresenterState,
 };
 use crate::dispatch::{norm_name, title_key};
+use crate::setsource::{parse, ShowSlides};
 
 const DEFAULT_PORT: u16 = 5506;
 const SEND_TIMEOUT: Duration = Duration::from_secs(3);
@@ -55,10 +56,13 @@ pub const SHORT_SHOW: &str = "FreeShow's show has no such slide.";
 /// The output has no slide, and the driver knows none to put there.
 const NO_SLIDE: &str = "FreeShow has no slide on its output";
 /// The only actions this driver sends (Decisions 4, 5 and 10; ADR-025 § 7).
-const SENT: [&str; 7] = [
+/// `get_show` joined in V17a (ADR-038): its reply goes through the parser in
+/// `setsource::parse` and is dropped (Decision 11).
+const SENT: [&str; 8] = [
     "get_output",
     "get_shows",
     "get_show_layout",
+    "get_show",
     "index_select_slide",
     "next_slide",
     "previous_slide",
@@ -66,12 +70,10 @@ const SENT: [&str; 7] = [
 ];
 /// Never called (Decision 10; the kit binding's `refused` list): getters that
 /// return slide words or a group label, and the free-text write actions.
-/// `get_show` stays here until a parser needs it (Decision 11).
-pub const NEVER_CALL: [&str; 9] = [
+pub const NEVER_CALL: [&str; 8] = [
     "get_output_slide_text",
     "get_output_group_name",
     "get_plain_text",
-    "get_show",
     "get_slide",
     "start_slide_recording",
     "send_rest_command",
@@ -255,6 +257,20 @@ impl FreeShowDriver {
         self.send_action("index_select_slide", fields).await?;
         self.verify(target, t_sent).await
     }
+
+    /// The show a setlist title names (Decision 5, FA-102): the show named as
+    /// the title wins, then the one named as the title without its bracket;
+    /// else the title must name one show, or `None`, never a guess.
+    fn find_show(&self, title: &str) -> Option<String> {
+        let (full, want) = (norm_name(title), title_key(title));
+        let hits: Vec<&(String, String)> = (self.shows.iter())
+            .filter(|(name, _)| !want.is_empty() && name.contains(&want))
+            .collect();
+        let found = (hits.iter().find(|(name, _)| *name == full))
+            .or_else(|| hits.iter().find(|(name, _)| *name == want))
+            .or_else(|| hits.first().filter(|_| hits.len() == 1));
+        found.map(|(_, id)| id.clone())
+    }
 }
 
 /// `get_shows`' reply as (name as compared, show id), nothing else kept: the
@@ -402,24 +418,15 @@ impl PresentationController for FreeShowDriver {
     /// own string and is never logged. A read-back that fails is `Ok(false)`:
     /// `dispatch` then blanks and asks.
     async fn select_presentation(&self, title: &str) -> Result<bool, CtlError> {
-        let (full, want) = (norm_name(title), title_key(title));
-        let hits: Vec<&(String, String)> = (self.shows.iter())
-            .filter(|(name, _)| !want.is_empty() && name.contains(&want))
-            .collect();
-        // The show named as the title wins, then the one named as the title
-        // without its bracket; else the title must name one show, or voxxa
-        // asks (FA-102: never a guess).
-        let found = (hits.iter().find(|(name, _)| *name == full))
-            .or_else(|| hits.iter().find(|(name, _)| *name == want))
-            .or_else(|| hits.first().filter(|_| hits.len() == 1));
-        let Some((_, id)) = found else {
+        // FA-102: a title that names no one show is asked for, never guessed.
+        let Some(id) = self.find_show(title) else {
             *self.selected.lock().unwrap() = None;
             return Ok(false);
         };
         let fields = json!({ "showId": id, "index": 1 });
         self.send_action("index_select_slide", fields).await?;
         let out = self.read_output().await.ok().flatten();
-        let on = out.as_ref().is_some_and(|o| o.0 == *id);
+        let on = out.as_ref().is_some_and(|o| o.0 == id);
         *self.selected.lock().unwrap() = on.then(|| id.clone());
         if on {
             *self.shown.lock().unwrap() = out;
@@ -437,5 +444,26 @@ impl PresentationController for FreeShowDriver {
             presentation_id: Some(id),
             ..Default::default()
         })
+    }
+
+    /// ADR-038: the show behind `title` through `get_show` and the parser
+    /// (Decision 11); the reply is dropped here. Its slide count is the show's
+    /// layout length (the same array `get_show_layout` answers). Counts only in
+    /// the log.
+    async fn show_slides(&self, title: &str) -> Result<Option<ShowSlides>, CtlError> {
+        let Some(id) = self.find_show(title) else {
+            return Ok(None);
+        };
+        let reply = self.send_action("get_show", json!({ "id": id })).await?;
+        let shows = parse::show_slides(&id, &reply)
+            .map_err(|e| CtlError::Other(format!("FreeShow's show has {e}")))?;
+        *self.layout.lock().unwrap() = Some((id, shows.slides.len()));
+        log::info!("[FREESHOW] show_slides {} slides", shows.slides.len());
+        Ok(Some(shows))
+    }
+
+    /// The health check's probe: `get_output` answered, cleared or not.
+    async fn answers(&self) -> bool {
+        self.read_output().await.is_ok()
     }
 }

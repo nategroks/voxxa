@@ -42,6 +42,10 @@ export const ROWS = [
     2: () => ["amber", "This looks like last week's plan. Check the date in Advanced."],
     3: () => ["red", "No songs loaded yet. Load today's plan in Advanced."],
     5: () => ["amber", "1 song isn't rehearsed. I'll suggest on it; you move it."],
+    // ADR-038 (V17a): the set against FreeShow now; each row carries its count and ends in the one thing to do. NEW, the brief's words.
+    6: (v) => ["red", `I can't find ${v} of your songs in FreeShow. What to do: check the title in FreeShow matches the plan.`],
+    7: (v) => ["red", `FreeShow changed ${v === 1 ? "1 song" : `${v} songs`} since I built the set. What to do: Refresh from FreeShow.`],
+    8: (v) => ["red", v === 1 ? "1 slide is longer than 3 lines, so I'd fall behind on it. What to do: run the formatter, then Refresh." : `${v} slides are longer than 3 lines, so I'd fall behind on them. What to do: run the formatter, then Refresh.`],
   }],
   ["Practice", null, {
     0: (v) => ["green", `Learned ${ago(v)}.`],
@@ -71,11 +75,13 @@ export const techColour = (code) => (code === 0 ? "green" : code === 3 || code =
 // backend); "Good to go, with a note" may start; only a red Slides-app row blocks (FA-62 as answered
 // through FA-110). `health` is /state's code.
 export const RANK = { green: 0, grey: 1, amber: 1, red: 2 };
+// The Songs codes whose fix is the page's "Refresh from FreeShow" link (ADR-038): the set re-sliced from FreeShow's slides now.
+export const REFRESH = [6, 7, 8];
 export function healthState(rows, hidden = []) {
   const out = ROWS.map(([name, runbook, codes], i) => {
     const [code, v, x] = rows[i] || [];
     const [colour, sentence] = codes[code] ? codes[code](v, x) : ["grey", ""];
-    return { name, code, colour, sentence, runbook: colour === "red" && runbook ? runbook : null };
+    return { name, code, colour, sentence, runbook: colour === "red" && runbook ? runbook : null, refresh: i === 2 && REFRESH.includes(code) };
   });
   const colours = [...out.map((r) => r.colour), ...hidden.map(([, code]) => techColour(code))];
   const worst = colours.reduce((w, c) => (RANK[c] > RANK[w] ? c : w), "green");

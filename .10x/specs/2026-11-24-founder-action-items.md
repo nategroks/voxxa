@@ -28,6 +28,19 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Founder decisions recorded (2026-12-04, batch 19: FA-122 … FA-124, the set-from-FreeShow mandate), relayed by the orchestrator
+
+Verbatim in spirit (2026-12-04): "Format FreeShow however you need to make voxxa operational, but keep it to where the slides are still human
+readable … account for the json file and metadata associated with each set that voxxa will generate based on the information that it pulls
+from FreeShow … identify the best way for voxxa to interact directly with the software as it needs, and interact with it as a volunteer would
+based on audio input." Built as V17a (`specs/2026-12-04-prompts-v17a.md`, ADR-038); the tickets: `reviews/2026-12-04-v17a-tickets.md`.
+
+| Item | Decision | Effect on the plan |
+|---|---|---|
+| FA-122 (2026-12-04) | **The mandate:** FreeShow may be formatted as voxxa needs while the slides stay human readable (W7's 3-line slides); voxxa generates a JSON file with the metadata of each set from what it pulls from FreeShow; voxxa interacts with FreeShow directly, as a volunteer would, from the audio. | V17a (ADR-038): `get_show` joins ADR-032 Decision 11's parser; the loaded order is re-sliced from each show's flattened active layout (parents, then children, every entry one slide) at load, from the health page's "Refresh from FreeShow" and from `voxxad --set-from-freeshow`; the set file `<data_dir>/voxxa/sets/<date>-<fnv1a>.json` (`{v, built_at, presenter, songs: [{title, app: {show_id, layout_id, slide_count, fingerprint, formatted}, slides: [{app_index, text}], sections}]}`); the follower is unchanged (bounded moves, FA-102). |
+| FA-123 (2026-12-04) | **Max lines off on both outputs' styles** on the booth (the paging safety net of FA-120 is off): every FreeShow slide is one output and voxxa's index is the slide; W7's real slides are the only cut. | Design fact 2 of V17a: no line paging anywhere; a slide over 3 lines is the health check's red row 8 until the formatter runs. |
+| FA-124 (2026-12-04) | **The formatter runs after every sync before Sunday** (`scripts/lab/freeshow_format_songs.py`, W7 § 3), so the slides voxxa re-slices are the formatted ones. | The Sunday order: sync → formatter (FreeShow closed) → FreeShow → voxxa loads the plan (re-sliced) → Check. A set built before the formatter ran shows row 8, then Refresh. |
+
 ## Founder decisions recorded (2026-12-04, batch 18: FA-119 … FA-121 from the booth session with the DA), relayed by the orchestrator
 
 Verbatim in spirit (2026-12-04): "max 3 lines per slide, no label lines, no filler-only lines, everything else kept in order" and "we need to format ALL songs like this moving forward". Record: `reviews/2026-12-04-booth-session-4.md` (the raw-import observations, counts only; FreeShow `file:line`); the step: W7, `specs/2026-12-04-prompts-w7.md`; the tickets: `reviews/2026-12-04-w7-tickets.md`.

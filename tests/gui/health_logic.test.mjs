@@ -3,7 +3,7 @@
 // Run: node --test tests/gui/health_logic.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROWS, TOP, HOLD, RUNBOOKS, TECH, healthState, techColour, todayLine, at, CHECK_FAILED } from "../../src/health/logic.js";
+import { ROWS, TOP, HOLD, RUNBOOKS, TECH, REFRESH, healthState, techColour, todayLine, at, CHECK_FAILED } from "../../src/health/logic.js";
 
 // The approved list, as the founder read it on the republished mock: row name, code, colour, sentence.
 // The row's two numbers are given where a sentence carries them. Sentences marked new are the ones the
@@ -37,6 +37,15 @@ const NEW = [
   ["Practice", 1, "amber", "Learned 3 weeks ago, and 2 songs' words changed. I'll suggest on those.", 21, 2],
   ["Practice", 2, "amber", "No rehearsal on record yet. I'll suggest on every song today."],
 ];
+// ADR-038 (V17a): the Songs row against FreeShow now, the brief's words; the singular forms are the lane's.
+const SET_ROWS = [
+  ["Songs", 6, "red", "I can't find 2 of your songs in FreeShow. What to do: check the title in FreeShow matches the plan.", 2],
+  ["Songs", 6, "red", "I can't find 1 of your songs in FreeShow. What to do: check the title in FreeShow matches the plan.", 1],
+  ["Songs", 7, "red", "FreeShow changed 3 songs since I built the set. What to do: Refresh from FreeShow.", 3],
+  ["Songs", 7, "red", "FreeShow changed 1 song since I built the set. What to do: Refresh from FreeShow.", 1],
+  ["Songs", 8, "red", "4 slides are longer than 3 lines, so I'd fall behind on them. What to do: run the formatter, then Refresh.", 4],
+  ["Songs", 8, "red", "1 slide is longer than 3 lines, so I'd fall behind on it. What to do: run the formatter, then Refresh.", 1],
+];
 
 const row = (name) => ROWS.find((r) => r[0] === name);
 
@@ -47,11 +56,24 @@ test("the six rows carry the approved sentences, word for word, with their colou
   }
 });
 
-test("the sentences the list lacks are the four recorded ones and no other", () => {
-  for (const [name, code, colour, sentence, v, x] of NEW) assert.deepEqual(row(name)[2][code](v, x), [colour, sentence], `${name} ${code}`);
+test("the sentences the list lacks are the four recorded ones, the three set rows, and no other", () => {
+  for (const [name, code, colour, sentence, v, x] of [...NEW, ...SET_ROWS]) assert.deepEqual(row(name)[2][code](v, x), [colour, sentence], `${name} ${code}`);
   const codes = ROWS.map(([name, , c]) => [name, Object.keys(c).map(Number)]);
-  assert.deepEqual(codes, [["Sound", [0, 1, 2, 3]], ["Slides app", [0, 1, 2, 3, 4]], ["Songs", [0, 1, 2, 3, 5]], ["Practice", [0, 1, 2]], ["HOLD test", [0, 1, 3, 5]], ["Log", [0, 3]]]);
+  assert.deepEqual(codes, [["Sound", [0, 1, 2, 3]], ["Slides app", [0, 1, 2, 3, 4]], ["Songs", [0, 1, 2, 3, 5, 6, 7, 8]], ["Practice", [0, 1, 2]], ["HOLD test", [0, 1, 3, 5]], ["Log", [0, 3]]]);
   assert.equal(CHECK_FAILED, "I couldn't run the check. Press Check again.");
+});
+
+test("the three set rows are red, block nothing but say what to do, and carry the Refresh link; no other row does", () => {
+  assert.deepEqual(REFRESH, [6, 7, 8]);
+  for (const code of REFRESH) {
+    const h = healthState([[0, -12], [0, 1], [code, 2], [0, 1], [0], [0, 1]]);
+    assert.deepEqual([h.rows[2].colour, h.rows[2].refresh, h.rows[2].runbook, h.canStart, h.top], ["red", true, null, true, "Not ready yet"], `code ${code}`);
+    assert.ok(h.rows.filter((r) => r.refresh).length === 1);
+  }
+  const green = healthState([[0, -12], [0, 1], [0, 5], [0, 1], [0], [0, 1]]);
+  assert.ok(green.rows.every((r) => !r.refresh));
+  const redApp = healthState([[0, -12], [3, 0], [3, 0], [0, 1], [0], [0, 1]]);
+  assert.ok(redApp.rows.every((r) => !r.refresh), "No songs loaded is not a refresh");
 });
 
 test("every red or amber line ends in the one thing to do next (a sentence, first person), and no line says AI or shadow", () => {
