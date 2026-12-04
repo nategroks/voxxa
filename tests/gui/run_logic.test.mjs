@@ -185,3 +185,25 @@ test("a hold, a stop or the watchdog ends the manual-move sentence", () => {
   assert.equal(applyTrace(moved, { kind: "watchdog", reason_code: 3, value: 1800, action: 1 }, 2).manual, 0);
   assert.equal(applyTrace(moved, { kind: "watchdog", reason_code: 3, value: 10000, action: 0 }, 2).manual, 2);
 });
+
+test("V21: the watchdog hold names its reason, from the trace and from the poll", () => {
+  const pos = { song: 2, songs: 5, title: "Bravo Hymn", slide: 4, slides: 8 };
+  const sentence = (s) => runState(s, pos).sentence;
+  // The watchdog trace's internal reason_code maps to the named hold: 2 decoder_stall -> "can't make out the singing".
+  let s = applyTrace(initial(), { kind: "watchdog", reason_code: 2, value: 20000, action: 1 }, 1000);
+  assert.equal(s.watchdog, true);
+  assert.equal(s.holdReason, 4);
+  assert.equal(sentence(s), "I can't make out the singing. Holding slide 4 of 8 until I hear it clearly.");
+  // 1 audio_gap -> "lost the sound feed"; 4 sound_no_words -> "sound but no singing"; 3 slow -> the approved slow line.
+  assert.equal(sentence(applyTrace(initial(), { kind: "watchdog", reason_code: 1, value: 2500, action: 1 }, 1)), "I've lost the sound feed. Holding slide 4 of 8 until it's back.");
+  assert.equal(sentence(applyTrace(initial(), { kind: "watchdog", reason_code: 4, value: 30, action: 1 }, 1)), "I'm hearing sound but no singing. Holding slide 4 of 8 until a song starts.");
+  assert.equal(sentence(applyTrace(initial(), { kind: "watchdog", reason_code: 3, value: 9185, action: 1 }, 1)), "I'm running slow. Holding slide 4 of 8 until I catch up.");
+  // The clear drops the hold; a remote reason (5) falls back to the slow line, no named chip.
+  assert.equal(applyTrace(s, { kind: "watchdog", reason_code: 2, value: 5000, action: 0 }, 2).watchdog, false);
+  assert.equal(sentence(applyTrace(initial(), { kind: "watchdog", reason_code: 5, value: 1, action: 1 }, 1)), "I'm running slow. Holding slide 4 of 8 until I catch up.");
+  // get_status is the authority on a reload: hold_reason 4 is a named watchdog hold, 1 the operator's HOLD, 2 a stop.
+  const poll = (hr, following) => syncStatus(initial(), { following, hold_reason: hr }, 5000);
+  assert.equal(sentence(poll(4, 1)), "I can't make out the singing. Holding slide 4 of 8 until I hear it clearly.");
+  assert.equal(sentence(poll(1, 1)), "Holding slide 4 of 8. Press HOLD again when you want me to move.");
+  assert.equal(sentence(poll(2, 2)), "Stopped. You're driving for the rest of the service. I'll keep listening and logging.");
+});

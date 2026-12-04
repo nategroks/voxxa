@@ -43,7 +43,7 @@ $("s-runbook").onclick = () => invoke("open_runbook", { name: $("s-runbook").dat
 root.addEventListener("keydown", (e) => { if (e.target.tagName === "BUTTON" && (e.key === " " || e.key === "Enter")) e.stopPropagation(); });
 
 // Everything the light needs (ADR-017 § 2), from existing commands and events.
-const s = { running: false, setlist: false, model: false, state: null, isBlank: false, presenter: null, presenterError: null, micLost: false, song: null };
+const s = { running: false, setlist: false, model: false, state: null, isBlank: false, presenter: null, presenterError: null, micLost: false, song: null, heardVoice: true };
 let songs = [];
 // One toggle at a time: `pending` is the running state asked for until get_status shows
 // it (or 3 polls pass); a click meanwhile is kept in `want` and sent once it settled.
@@ -77,7 +77,7 @@ async function refresh() {
     const [st, presenter] = await Promise.all([invoke("get_status"), invoke("get_presenter_info")]);
     if (st.is_running && !s.running) s.micLost = s.presenterError = false; // a new session
     const form = savedPresenter() || {}; // connected means: to the app last chosen
-    Object.assign(s, { running: st.is_running, setlist: st.total_slides > 0, model: st.model_loaded, state: st.machine_state, isBlank: !!st.is_blank, presenter, chosen: form.kind || null, profile: form.keystroke_profile || null });
+    Object.assign(s, { running: st.is_running, setlist: st.total_slides > 0, model: st.model_loaded, state: st.machine_state, isBlank: !!st.is_blank, presenter, chosen: form.kind || null, profile: form.keystroke_profile || null, heardVoice: st.heard_voice !== false });
     s.song = songPosition(songs, st.current_slide, st.song_title);
     run.sync(st, presenter, songs);
     // Settled when the backend and main.js's Listen button (its "active" class) both show it.

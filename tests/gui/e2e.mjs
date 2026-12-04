@@ -963,6 +963,29 @@ try {
   check("health: the green band is dark text on --ok", (await hStyle("#h-top", "backgroundColor")) === "rgb(34, 197, 94)" && (await hStyle("#h-top", "color")) === ON_ACCENT);
   check("health: the six rows, the words of the list", JSON.stringify(await hRows()) === JSON.stringify(["green | Sound | Hearing the singers' mic loud and clear.", "green | Slides app | FreeShow is open and answering.", "green | Songs | 5 songs loaded for today.", "green | Practice | Learned yesterday.", "green | HOLD test | HOLD works.", "green | Log | I can save my log."]), (await hRows()).join(" || "));
   check("health: the today line", (await ev(`return document.getElementById("h-today").textContent`)) === "Today I'll move all 5 songs.");
+  // V21 (ADR-034 amendment 2): the last session's pass p95: no line before a session this run, green within the slow
+  // threshold, red past it with the thing to do; a red pass line never blocks Start (only the Slides-app row does).
+  check("health (V21): no pass line before a session", !(await ev(`return document.getElementById("h-pass").checkVisibility()`)));
+  await ev(`__mock.st.health.result.pass_p95 = 2300; return true`);
+  await click("#h-again");
+  check("health (V21): the pass line, green", await waitFor(`const p = document.getElementById("h-pass"); return p.checkVisibility() && p.dataset.colour === "green" && p.textContent === "My passes take 2.3 s on this PC."`, 2000), await ev(`return document.getElementById("h-pass").textContent`));
+  await ev(`__mock.st.health.result.pass_p95 = 9185; return true`);
+  await click("#h-again");
+  check("health (V21): the pass line, red past slow, with what to do", await waitFor(`const p = document.getElementById("h-pass"); return p.dataset.colour === "red" && p.textContent === "My passes take 9.2 s on this PC; I'll be late. What to do: close other apps, pick the tiny model."`, 2000), await ev(`return document.getElementById("h-pass").textContent`));
+  check("health (V21): a red pass line does not block Start", !(await ev(`return document.getElementById("h-start").disabled`)));
+  await hShots("02b-pass-red");
+  await ev(`__mock.st.health.result.pass_p95 = null; return true`);
+  // V21: FreeShow configured (the saved form) while a keystroke driver is the active presenter (a failed reconnect's
+  // fallback, booth session 5 cause 1): the Slides-app row goes red with what to do and Start Songs is refused.
+  const savedForm = await ev(`return localStorage.getItem("voxxa.presenterForm")`);
+  const savedPresenter = await ev(`return JSON.stringify(__mock.st.presenter)`);
+  await ev(`localStorage.setItem("voxxa.presenterForm", JSON.stringify({ kind: "free_show" })); __mock.st.presenter = { kind: "keystroke", display_name: "Keystroke (any app)", connected: true }; return true`);
+  await click("#h-again");
+  check("health (V21): FreeShow configured but keystroke active: the Slides-app row is red and Start is refused", await waitFor(`return [...document.querySelectorAll("#h-rows .h-text")].some((e) => e.textContent.startsWith("I'm set to type keystrokes, but you've set up FreeShow. What to do: connect FreeShow in Advanced.")) && document.getElementById("h-start").disabled && document.getElementById("h-top-line").textContent === "Not ready yet"`, 2000), (await hRows()).join(" || "));
+  await hShots("02c-presenter-mismatch");
+  await ev(`${savedForm === null ? 'localStorage.removeItem("voxxa.presenterForm")' : `localStorage.setItem("voxxa.presenterForm", ${JSON.stringify(savedForm)})`}; __mock.st.presenter = ${savedPresenter}; return true`);
+  await click("#h-again");
+  check("health (V21): the saved form and presenter restored: green again, Start allowed", await waitFor(`return document.getElementById("h-top-line").textContent === "Good to go" && !document.getElementById("h-start").disabled`, 2000), (await hRows()).join(" || "));
   check("health: the tech lead's rows are collapsed, numbers only", !(await ev(`return document.getElementById("h-tech").open`)) && (await ev(`return document.getElementById("h-hidden").textContent`)).includes("not measured"));
   check("health: no AI, no shadow, no slide text on the page", !/\bAI\b|shadow|echo foxtrot|golf hotel/i.test(await hText()));
   check("health: the live controls are at least 44 px tall", await ev(`return ["h-start", "h-again", "h-close"].every((id) => document.getElementById(id).getBoundingClientRect().height >= 44)`));
@@ -1146,6 +1169,24 @@ try {
   await rShots("05-watchdog");
   await ev(`__mock.watchdog(0); return true`);
   await light("green", "run: the watchdog clears", /^Following Bravo Hymn/);
+  // V21 (ADR-034 amendment 2): the watchdog names its reason. From the trace: 2 decoder_stall, 1 audio_gap, 4 sound_no_words
+  // (3 slow is the row above); the Simple sentence and the Run card carry the same words; the chip stays amber, not the person's HOLD.
+  await ev(`__mock.watchdog(1, 2); return true`);
+  await light("amber", "run (V21): the watchdog names decoder_stall", /^I can't make out the singing\. Holding slide 1 of 3 until I hear it clearly\.$/);
+  check("run (V21): a named watchdog hold is not the person's HOLD, amber chip", (await pressed()) === "false" && (await style("#run-badge", "backgroundColor")) === "rgb(245, 158, 11)");
+  await ev(`__mock.watchdog(1, 1); return true`);
+  await light("amber", "run (V21): the watchdog names audio_gap", /^I've lost the sound feed\. Holding slide 1 of 3 until it's back\.$/);
+  await ev(`__mock.watchdog(1, 4); return true`);
+  await light("amber", "run (V21): the watchdog names sound_no_words", /^I'm hearing sound but no singing\. Holding slide 1 of 3 until a song starts\.$/);
+  await rShots("05b-watchdog-named");
+  await ev(`__mock.watchdog(0, 4); return true`);
+  await light("green", "run (V21): the named hold clears", /^Following Bravo Hymn/);
+  // The poll is the authority after a reload: get_status.hold_reason 4 with following 1 names the hold with no trace at all.
+  await sleep(1600);
+  await ev(`__mock.st.following = 1; __mock.st.holdReason = 4; return true`);
+  await light("amber", "run (V21): hold_reason from the poll names the hold", /^I can't make out the singing\. Holding slide 1 of 3 until I hear it clearly\.$/);
+  await ev(`__mock.st.following = 0; __mock.st.holdReason = 0; return true`);
+  await light("green", "run (V21): the poll clears it", /^Following Bravo Hymn/);
   // The follower's line (V11, numbers only): not sure after two windows (hysteresis), lost, the pace reason, a predicted NEXT.
   const follow = (why, certainty, next) => ev(`__mock.emit("trace", { kind: "follow", t: Date.now(), why: ${why}, certainty: ${certainty}${next === undefined ? "" : `, next: ${next}`} }); return true`);
   await follow(1, 1);

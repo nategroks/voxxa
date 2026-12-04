@@ -23,14 +23,15 @@ let totalSlides = 0, traced = 0;
 // The strip's inputs, numbers only: following 0, 1 holding, 2 stopped (get_status; the operator trace), the
 // watchdog's own hold (its trace), the uncertain position (get_status, cleared by the operator's move) and whether
 // Songs is on (get_status: Off is "You're driving"; so is the page before its first answer).
-const f = { following: 0, watchdog: false, uncertain: false, running: false };
+const f = { following: 0, watchdog: false, uncertain: false, running: false, heardVoice: true };
 
 function applyState(state, isBlank) {
   const label = {
     listening: "Listening",
     singing: "Singing",
     inter_verse_silence: "Waiting for the next verse",
-    blank_hold: "Hearing talking, not a song",
+    // V21: before any voice is heard (heardVoice false, from get_status), the blank-hold chip says so plainly.
+    blank_hold: f.heardVoice ? "Hearing talking, not a song" : "Hearing nothing yet",
   }[state] || "Listening";
   stateEl.textContent = label;
   stateEl.dataset.state = state || "listening";
@@ -75,6 +76,7 @@ async function setupListeners() {
 async function initFromStatus() {
   try {
     const status = await invoke("get_status");
+    f.heardVoice = status.heard_voice !== false; // V21: before applyState, so the blank-hold chip reads right
     if (status.machine_state) applyState(status.machine_state, status.is_blank ?? true);
     if (status.song_title) songEl.textContent = status.song_title;
     if (status.total_slides > 0 && status.current_slide != null) {

@@ -15,6 +15,23 @@ export const HOLD = {
   watchdog: (n, m) => ["amber", `I'm running slow. Holding ${at(n, m)} until I catch up.`, RUNBOOKS.watchdog],
   stopped: () => ["red", "Stopped. You're driving for the rest of the service. I'll keep listening and logging.", RUNBOOKS.panic],
 };
+// The watchdog's hold by get_status reason (V21, ADR-034 amendment 2): 3 audio_gap, 4 decoder_stall, 5 slow,
+// 6 sound_no_words. Code 5 is the approved slow sentence; 3, 4 and 6 are NEW (listed in the V21 record).
+export const WATCHDOG = {
+  3: (n, m) => ["amber", `I've lost the sound feed. Holding ${at(n, m)} until it's back.`, RUNBOOKS.watchdog],
+  4: (n, m) => ["amber", `I can't make out the singing. Holding ${at(n, m)} until I hear it clearly.`, RUNBOOKS.watchdog],
+  5: HOLD.watchdog,
+  6: (n, m) => ["amber", `I'm hearing sound but no singing. Holding ${at(n, m)} until a song starts.`, RUNBOOKS.watchdog],
+};
+// The last session's pass p95 line on the health page (V21): red past the slow threshold, nothing before a
+// session this run. NEW sentences (listed in the V21 record); the slow one is the brief's words.
+export const passLine = (p95, slow) => {
+  if (p95 == null) return null;
+  const s = (p95 / 1000).toFixed(1);
+  return p95 > slow
+    ? ["red", `My passes take ${s} s on this PC; I'll be late. What to do: close other apps, pick the tiny model.`]
+    : ["green", `My passes take ${s} s on this PC.`];
+};
 
 // How long ago a rehearsal was, from its age in days.
 const ago = (days) => (days < 1 ? "today" : days < 2 ? "yesterday" : days < 14 ? `${Math.floor(days)} days ago` : `${Math.floor(days / 7)} weeks ago`);
@@ -35,6 +52,7 @@ export const ROWS = [
     2: () => ["amber", "FreeShow answers on the network, not just this PC. Tell the tech lead."], // NEW (the loopback self-probe, ADR-032 § 9)
     3: () => ["red", "FreeShow isn't answering. Open it, then press Check again."],
     4: () => ["red", "Presenter is running as administrator, so my keys can't reach it. Restart it the normal way."],
+    9: () => ["red", "I'm set to type keystrokes, but you've set up FreeShow. What to do: connect FreeShow in Advanced."], // NEW (V21, presenter mismatch)
   }],
   ["Songs", null, {
     0: (v) => ["green", v === 1 ? "1 song loaded for today." : `${v} songs loaded for today.`], // the singular is NEW
