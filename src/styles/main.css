@@ -98,9 +98,9 @@ body {
 .status-badge.listening { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .status-badge.hold { background: var(--warn); color: var(--on-status); border-color: var(--warn); }
 
-/* Tabs */
+/* Tabs: they wrap at 200 % rather than push Settings off the window (T-03, review). */
 .tabs {
-  display: flex;
+  display: flex; flex-wrap: wrap;
   gap: 4px;
   background: var(--surface);
   border-radius: var(--r-surface);
@@ -224,9 +224,9 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Controls */
+/* Controls: the rows wrap at 200 % so Next stays in the Slides panel at its 44 px, never behind a sideways scroll (review). */
 .controls {
-  display: flex;
+  display: flex; flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 12px;

@@ -1566,6 +1566,9 @@ try {
     return { scroll: h.scrollWidth, client: h.clientWidth, badgeWidth: Math.round(b.width), badgeLines: Math.round(b.height / 20), linksUnder: g.top >= b.bottom - 1, nowrap: getComputedStyle(document.getElementById("status-badge")).whiteSpace }`);
   check("4c: at 210 CSS px the links wrap under the badge and the badge holds one line (its width reported for V19B1-02)", header.linksUnder && header.badgeLines === 1 && header.nowrap === "nowrap", JSON.stringify(header));
   await shot("v19b4-200pct-S-04-header-longest-badge");
+  const wide = await ev(`const sec = document.querySelector(".slide-section"), tabs = document.querySelector(".tabs"), n = document.getElementById("next-btn").getBoundingClientRect(), s = document.querySelector('.tab[data-tab="settings"]').getBoundingClientRect();
+    return { section: sec.scrollWidth - sec.clientWidth, tabs: tabs.scrollWidth - tabs.clientWidth, nextRight: Math.round(n.right), nextWidth: Math.round(n.width), settingsRight: Math.round(s.right) }`);
+  check("review: at 210 CSS px the tabs and the Slides controls wrap: no sideways overflow, Settings and Next inside the window, Next keeps 44 px (T-03)", wide.section <= 0 && wide.tabs <= 0 && wide.nextRight <= 210 && wide.settingsRight <= 210 && wide.nextWidth >= 44, JSON.stringify(wide));
   await click("#s-simple");
   check("200 %: Simple mode passes the click guard in the wrapped header (T-03)", await visible("#simple"));
   await click("#s-advanced");
