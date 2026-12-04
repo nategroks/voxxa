@@ -120,7 +120,8 @@ def same(a, b): return (a or "").strip().lower() == (b or "").strip().lower()
 
 def fmt(a):
     if not a.force_no_process_check and freeshow_running(): print("FreeShow is running; nothing written."); sys.exit(2)
-    index_p, shows_dir = os.path.join(a.appdata, "shows.json"), os.path.join(a.data, "Shows"); index, picked = load(index_p), []
+    index_p, shows_dir = os.path.join(a.appdata, "shows.json"), os.path.join(a.data, "Shows")   # checked first: a traceback would print the path
+    os.path.isfile(index_p) and os.path.isdir(shows_dir) or sys.exit("no shows.json under --appdata or no Shows folder under --data; nothing written"); index, picked = load(index_p), []
     for name in sorted(os.listdir(shows_dir)):                          # a show file is [id, show], named after the show (save.ts:85)
         try: sid, show = load(os.path.join(shows_dir, name)) if name.lower().endswith(".show") else (None, None)
         except (ValueError, TypeError): continue
@@ -222,7 +223,7 @@ def self_test():
     assert (r5["shows"], r5["formatted"], r5["slides_before"], r5["slides_after"]) == (1, 1, 7, 10) and [len(texts(b5["slides"][s])) for s in ["s0b"] + b5["slides"]["s0b"]["children"]] == [2] * 8, "a new --max-lines with --force"
     assert r6 == {"shows": 1, "formatted": 1, "skipped_unchanged": 0, "skipped_hand_edited": 0, "lines_dropped": 2, "slides_before": 1, "slides_after": 1, "backups": 2}, r6
     assert texts(d6["slides"]["s0d"]) == ["Pellam dor", "Hask veyl", "Grint sabe"] and "children" not in d6["slides"]["s0d"] and "origin" not in d6, "one show by name, any case"; before, nb = snap(), nbk()
-    for kw, code in ((dict(show_name="nobody"), str), (dict(force_no_process_check=False), 2)):   # no such show (a count-only sentence); FreeShow runs
+    for kw, code in ((dict(show_name=WORD), str), (dict(data=os.path.join(d, "nope")), str), (dict(force_no_process_check=False), 2)):   # no such show; no folder; FreeShow runs
         freeshow_running = lambda: True
         try: run(**kw); raise AssertionError("must refuse: %s" % kw)
         except SystemExit as e: assert (isinstance(e.code, str) and WORD not in e.code and tag not in e.code) if code is str else e.code == code, e.code
