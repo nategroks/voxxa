@@ -7,8 +7,8 @@ use serde_json::Value;
 use std::path::PathBuf;
 use voxxa_lib::evidence::SectionKind;
 use voxxa_lib::setsource::{
-    check, read_set, rebuild_into, sections_of, to_json, write_set, BuiltSet, SetCheck, ShowSlide,
-    MAX_LINES,
+    check, check_slot, may_refresh, read_set, rebuild_into, sections_of, to_json, write_set,
+    BuiltSet, SetCheck, ShowSlide, Slot, MAX_LINES,
 };
 use voxxa_lib::{
     init_logger, make_controller, recent_log, Conductor, PresentationController, PresenterConfig,
@@ -557,4 +557,83 @@ async fn the_order_is_freeshows_ref_and_each_index_lands_on_its_slide() {
         .map(|s| s.text.as_str())
         .collect();
     assert_eq!(texts, EVERY_CASE.iter().map(|e| e.2).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn a_closed_freeshow_leaves_the_set_and_its_file_alone() {
+    // The V17a review, lens 3: FreeShow closed after connect is the Slides-app row's red,
+    // not "I can't find 3 of your songs", and a load or a refresh then writes no set file
+    // over the one FreeShow built (the same songs on the same day are the same name).
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let dir = temp_dir("closed");
+    // A cleared output is an open FreeShow: the set is built from it (the probe fix).
+    stub.state.lock().unwrap().out = None;
+    let built = rebuild_into(d.as_ref(), songs(), Some(&dir)).await;
+    assert!(
+        built.apps.iter().all(Option::is_some),
+        "built with the output cleared"
+    );
+    let file = dir.join(built.file.as_deref().unwrap());
+    let good = std::fs::read_to_string(&file).unwrap();
+    stub.state.lock().unwrap().down = true;
+    assert!(!d.answers().await);
+    assert_eq!(
+        check(d.as_ref(), &built).await,
+        None,
+        "no song counted missing"
+    );
+    let again = rebuild_into(d.as_ref(), built.songs.clone(), Some(&dir)).await;
+    assert_eq!(again.file, None, "no set file from a closed FreeShow");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        good,
+        "the built file stays"
+    );
+    assert_eq!(again.songs, built.songs, "the slides stay");
+    let gets = stub.actions().iter().filter(|a| *a == "get_show").count();
+    assert_eq!(gets, 3, "no get_show sent to a closed FreeShow");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn nothing_is_pulled_or_rebuilt_while_a_session_runs() {
+    // The V17a review, lens 3: the Run card's Check opens the health page while Songs runs
+    // (V14). Then no `get_show` may hold the presenter a slide change waits on, and the
+    // Refresh link may not rebuild the conductor under the singer; between services both
+    // run, and a closed FreeShow refuses the refresh so the set keeps its `app`s.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let built = rebuild_into(d.as_ref(), songs(), None).await;
+    let slot: Slot = std::sync::Mutex::new(Some(built));
+    let gets = || stub.actions().iter().filter(|a| *a == "get_show").count();
+    assert_eq!(gets(), 3);
+    assert_eq!(check_slot(d.as_ref(), &slot, true).await, None);
+    assert_eq!(
+        may_refresh(d.as_ref(), true).await,
+        Err("Songs is running, so I kept the set as it was.".into())
+    );
+    assert_eq!(gets(), 3, "nothing asked of FreeShow while a session runs");
+    let between = check_slot(d.as_ref(), &slot, false).await;
+    let agreed = SetCheck {
+        missing: 0,
+        changed: 0,
+        long: 1,
+    };
+    assert_eq!(between, Some(agreed), "between services the check runs");
+    assert_eq!(gets(), 6);
+    assert_eq!(may_refresh(d.as_ref(), false).await, Ok(()));
+    stub.state.lock().unwrap().down = true;
+    assert_eq!(
+        may_refresh(d.as_ref(), false).await,
+        Err("FreeShow isn't answering, so I kept the set as it was.".into())
+    );
+    assert_eq!(check_slot(d.as_ref(), &slot, false).await, None);
+    assert_eq!(gets(), 6, "a closed FreeShow is not asked for shows");
+    let empty: Slot = std::sync::Mutex::new(None);
+    assert_eq!(
+        check_slot(d.as_ref(), &empty, false).await,
+        None,
+        "no set, no check"
+    );
 }

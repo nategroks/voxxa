@@ -267,7 +267,6 @@ fn gather(
             .setlist
             .as_deref()
             .and_then(|s| plan_is_today(Path::new(s), today)),
-        set: None,
     };
     let (mut inputs, mut current) = probe.inputs();
     if let Some(wav) = &a.canary {

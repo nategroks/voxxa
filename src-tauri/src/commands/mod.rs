@@ -163,9 +163,11 @@ pub async fn load_setlist(
 }
 
 /// The health page's "Refresh from FreeShow" (ADR-038): the loaded order re-sliced
-/// from FreeShow's slides now, the set file written again, the conductor rebuilt.
+/// from FreeShow's slides now, the set file written again, the conductor rebuilt. Refused
+/// while a session runs and while FreeShow does not answer (the V17a review).
 #[tauri::command]
 pub async fn refresh_set_from_freeshow(state: State<'_, AppState>) -> Result<Vec<Song>, String> {
+    setsource::may_refresh_app(&state).await?;
     let songs = (state.sessions.set.lock().unwrap().as_ref()).map(|s| s.songs.clone());
     install(&state, songs.ok_or("No setlist loaded")?).await
 }

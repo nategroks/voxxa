@@ -100,7 +100,9 @@ pub fn sets_dir() -> Option<PathBuf> {
 /// voxxa slide per entry of each show's flattened active layout, the sections from the
 /// groups, `app` filled; a song whose show is missing, ambiguous, empty or unreadable
 /// keeps its slides with `app: None`. Then the set file is written into [`sets_dir`].
-/// With any other presenter the set is returned as loaded.
+/// With any other presenter, or a FreeShow that does not answer, the set is returned as
+/// loaded and no file is written (the same songs on the same day are the same file name,
+/// so a closed FreeShow must not write `app: null` over the set it built: the V17a review).
 pub async fn rebuild(p: &dyn PresentationController, songs: Vec<Song>) -> BuiltSet {
     rebuild_into(p, songs, sets_dir().as_deref()).await
 }
@@ -111,7 +113,7 @@ pub async fn rebuild_into(
     songs: Vec<Song>,
     dir: Option<&Path>,
 ) -> BuiltSet {
-    if p.kind() != PresenterKind::FreeShow || !p.is_connected() {
+    if p.kind() != PresenterKind::FreeShow || !p.is_connected() || !p.answers().await {
         return BuiltSet::plain(songs);
     }
     let (mut out, mut apps, mut next_id) = (Vec::new(), Vec::new(), 0);
@@ -285,9 +287,48 @@ impl SetCheck {
     }
 }
 
+/// The health page's set check in the app (ADR-034 § 4 as amended): the app's presenter,
+/// its built set, and whether a session runs.
+pub async fn check_app(state: &crate::AppState) -> Option<SetCheck> {
+    let running = state.sessions.is_running();
+    check_slot(
+        state.presenter.lock().await.as_ref(),
+        &state.sessions.set,
+        running,
+    )
+    .await
+}
+
+/// The health page's "Refresh from FreeShow" in the app: [`may_refresh`] on its presenter.
+pub async fn may_refresh_app(state: &crate::AppState) -> Result<(), String> {
+    let running = state.sessions.is_running();
+    may_refresh(state.presenter.lock().await.as_ref(), running).await
+}
+
+/// Whether a refresh may rebuild the set now (the V17a review): never while a session runs
+/// (it rebuilds the conductor and clears what was sent), and only from a FreeShow that
+/// answers, so a closed one leaves the set, its `app`s and its file as they were.
+pub async fn may_refresh(p: &dyn PresentationController, running: bool) -> Result<(), String> {
+    if running {
+        return Err("Songs is running, so I kept the set as it was.".into());
+    }
+    match p.answers().await {
+        true => Ok(()),
+        false => Err("FreeShow isn't answering, so I kept the set as it was.".into()),
+    }
+}
+
 /// [`check`] of the set in `slot`, if any, against `p`; the slot is read and released
-/// before FreeShow is asked.
-pub async fn check_slot(p: &dyn PresentationController, slot: &Slot) -> Option<SetCheck> {
+/// before FreeShow is asked. `None` while a session runs (the Run card's Check opens the
+/// page then, V14): no `get_show` may hold the presenter a slide change waits on.
+pub async fn check_slot(
+    p: &dyn PresentationController,
+    slot: &Slot,
+    running: bool,
+) -> Option<SetCheck> {
+    if running {
+        return None;
+    }
     let built = slot
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -298,9 +339,10 @@ pub async fn check_slot(p: &dyn PresentationController, slot: &Slot) -> Option<S
     }
 }
 
-/// [`SetCheck`] for `set` against `p`; `None` unless `p` is a connected FreeShow.
+/// [`SetCheck`] for `set` against `p`; `None` unless `p` is a connected FreeShow that
+/// answers (a closed one is the Slides-app row's red, never "I can't find" every song).
 pub async fn check(p: &dyn PresentationController, set: &BuiltSet) -> Option<SetCheck> {
-    if p.kind() != PresenterKind::FreeShow || !p.is_connected() {
+    if p.kind() != PresenterKind::FreeShow || !p.is_connected() || !p.answers().await {
         return None;
     }
     let mut c = SetCheck::default();

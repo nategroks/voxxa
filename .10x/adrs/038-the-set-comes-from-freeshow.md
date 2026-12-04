@@ -59,6 +59,13 @@ defines), and ADR-034 § 4 (three Songs-row codes and the Slides-app probe). Num
    carry a "Refresh from FreeShow" link; the Run screen is untouched.
 7. **Budget:** a new row `setsource (src-tauri/src/setsource/)` at the estimate × 3 (ADR-028 amendment 5); `app` is not a field of
    `Song` (the conductor row); the built set lives in `Sessions.set`.
+8. **Between services, from a FreeShow that answers (the V17a review, 2026-12-04).** The Run card's Check opens the health page while
+   Songs runs (V14), so the set check pulls nothing while a session runs (`check_slot`'s `running`: no `get_show` holds the presenter
+   a slide change waits on) and Refresh is refused then (`may_refresh`: it rebuilds the conductor and clears what was sent). A FreeShow
+   that does not answer `get_output` gets no set check (the Slides-app row's red is the one reason, never "I can't find" every song),
+   no refresh (the set keeps its `app`s), and no rebuild at a load (`BuiltSet::plain`, no file: the same songs on the same day are the
+   same file name, so a closed FreeShow never writes `app: null` over the set it built). The order is proved against a port of
+   `ref()` with every case it handles (test `the_order_is_freeshows_ref_and_each_index_lands_on_its_slide`).
 
 ## Alternatives Considered
 | Alternative | Pros | Cons | Why Not |
@@ -67,7 +74,7 @@ defines), and ADR-034 § 4 (three Songs-row codes and the Slides-app probe). Num
 | Un-format FreeShow (one slide per Planning Center block) | the set matches again | 10–16-line slides on the projector; FA-119 forbids it | the founder's standard |
 | Rebuild the set from the show files on disk (as W7 reads them) | no `get_show` | a second reader beside the API, FreeShow's data path in the app, stale while FreeShow runs | the API already holds the live show |
 | `app` as a field of `aligner::Song` | one struct | the conductor row (23 left), every `Song {}` literal, no consumer yet | D6 of the spec |
-| Resolve a show by its recorded id at check time | finds a renamed show | a renamed show would then be followed under the old title; the volunteer sees a mismatch | title-keyed: a rename is "missing", which is the truth on Sunday |
+| Resolve a show by its recorded id at check time | finds a renamed show | a renamed show would then be followed under the old title; the volunteer sees a mismatch | title-keyed: a rename is "missing" once voxxa reconnects (the show list is read at connect, `freeshow.rs` `connect`; until then the old name still finds the show by its id), which is the truth on Sunday |
 
 ## Consequences
 ### Positive

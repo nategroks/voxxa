@@ -8,7 +8,7 @@ use super::check::{self, App, Inputs};
 use super::manifest::{sha256_file, Manifest};
 use super::remote;
 use crate::presenters::keystroke::{is_presenter_exe, process_paths};
-use crate::setsource::{self, SetCheck};
+use crate::setsource;
 use crate::{hotkeys, AppState, AudioEngine, PresenterKind, SmartConfig, Song};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -32,18 +32,13 @@ pub async fn check_ready(
         state.sent.lock().await.follow(2);
     }
     let kind = state.presenter.lock().await.kind();
-    // The app asked once (a cleared output is an answer, ADR-038), then the set against it now.
-    let (answering, set) = {
-        let p = state.presenter.lock().await;
-        let answering = match kind {
-            PresenterKind::Keystroke => None,
-            _ => Some(p.answers().await),
-        };
-        (
-            answering,
-            setsource::check_slot(p.as_ref(), &state.sessions.set).await,
-        )
+    // A cleared output is an answer (ADR-038); the set against FreeShow is asked only between
+    // services, and only of a FreeShow that answers (the V17a review).
+    let answering = match kind {
+        PresenterKind::Keystroke => None,
+        _ => Some(state.presenter.lock().await.answers().await),
     };
+    let set = setsource::check_app(&state).await;
     let songs = songs.unwrap_or_default();
     let model = {
         let t = state.transcription.lock().await;
@@ -75,13 +70,13 @@ pub async fn check_ready(
             remote: None,
             vram_mib: None,
             plan_date_ok: None,
-            set,
         };
         probe.inputs().0
     })
     .await
     .map_err(|e| e.to_string())?;
-    let report = check::evaluate(&inputs);
+    // The set against FreeShow is the page's alone (ADR-038); `--check-ready` has none.
+    let report = check::evaluate(&Inputs { set, ..inputs });
     state.readiness.checked(report.health);
     hotkeys::bind(&app);
     Ok(report.json())
@@ -126,8 +121,6 @@ pub struct Probe<'a> {
     pub remote: Option<bool>,
     pub vram_mib: Option<u32>,
     pub plan_date_ok: Option<bool>,
-    /// The set against FreeShow now (ADR-038); the page's alone, the CLI passes `None`.
-    pub set: Option<SetCheck>,
 }
 
 impl Probe<'_> {
@@ -175,7 +168,7 @@ impl Probe<'_> {
             reboot_pending: remote::reboot_pending(),
             vram_mib: self.vram_mib,
             canary: None,
-            set: self.set,
+            set: None,
         };
         (inputs, current)
     }
