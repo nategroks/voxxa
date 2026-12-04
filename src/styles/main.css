@@ -76,7 +76,7 @@ body {
 .download-btn.downloaded { border-color: var(--ok); color: var(--ok); cursor: default; }
 .primary-btn:disabled, .secondary-btn:disabled, .file-btn:disabled, .listen-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .primary-btn:active, .file-btn:active { background: var(--accent-hover); }
-.secondary-btn:active, .listen-btn:active, .download-btn:active { background: var(--surface-3); }
+.secondary-btn:active, .listen-btn:active, .download-btn:active { background: var(--surface-3); color: var(--text); }
 
 /* Header: the links wrap under the name and the badge at 200 % (T-03); the badge never breaks its words (V19B1-06). */
 .header {

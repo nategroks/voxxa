@@ -1558,6 +1558,9 @@ try {
   // one line; the width of the longest state is reported (V19B1-02 stays open with the founder's cell).
   await click("#listen-btn");
   check("slice 4: listening from Advanced", await waitFor(`return __mock.st.running`, 3000));
+  await held("#listen-btn", "Listen while listening", "rgb(29, 39, 40)");
+  check("review: the pressed Listen keeps a readable label while listening (--text on surface-3)", (await style("#listen-btn", "color")) === "rgb(229, 237, 238)", await style("#listen-btn", "color"));
+  await release();
   await ev(`__mock.machine("blank_hold", true); return true`);
   check("4c: the badge's longest state", await waitFor(`return document.getElementById("status-badge").textContent === "Blank (no match) · BLANK"`, 2000), await ev(`return document.getElementById("status-badge").textContent`));
   await metrics(210, 300, 2);
@@ -1587,6 +1590,7 @@ try {
   await advTall("Advanced, Models");
   check("4a: the In use button keeps its green outline at full opacity (no shared :disabled)", (await style(".download-btn.downloaded", "opacity")) === "1" && (await style(".download-btn.downloaded", "borderTopColor")) === "rgb(34, 197, 94)" && (await ev(`return document.querySelector(".download-btn.downloaded").disabled`)));
   await held("#model-list .download-btn:not(.downloaded)", "a model's Download button", "rgb(29, 39, 40)");
+  check("review: a pressed Download keeps a readable label under the pointer (--text on surface-3, never the hover's dark ink)", (await style("#model-list .download-btn:not(.downloaded)", "color")) === "rgb(229, 237, 238)", await style("#model-list .download-btn:not(.downloaded)", "color"));
   await shot("v19b4-420-states-pressed-download");
   await release();
   await shots4("S-06-models-idle");
