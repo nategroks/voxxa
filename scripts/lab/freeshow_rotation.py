@@ -11,10 +11,10 @@ FreeShow's Planning Center sync turns a plan into a project keyed on the plan id
 project's item list on every sync), a plan header into {type: "section", name} (request.ts:998-1008) and a media item into
 {type: "image" | "video", name, id: <the downloaded file's path>} (request.ts:983-989: "video" when the PCO media has a length;
 the file lands under <data>/Planning Center/<service type>/, src/electron/utils/files.ts:347, 379-383). Those items do not
-rotate by themselves. This script reads the project only: the media items after the anchor section up to the next section (or
-an item named --until), in plan order, become one show with one slide per file (pictures nextTimer = --seconds, videos
-actions.nextAfterMedia with loop: false and no timer, end: true on the last so it loops), placed right after the anchor
-section once as {id, type: "show"}; the plan's own media items stay. The show id is reused by name (any case) across runs and
+rotate by themselves. This script reads the project only: the media items after the anchor (a section, or a plain plan item's
+show ref named in shows.json) up to the next section (or an item or show ref named --until), in plan order, become one show
+with one slide per file (pictures nextTimer = --seconds, videos actions.nextAfterMedia with loop: false and no timer, end: true
+on the last so it loops), placed right after the anchor once as {id, type: "show"}; the plan's own media items stay. The show id is reused by name (any case) across runs and
 Sundays; a new one is a hash of the name. Media type from the file extension against FreeShow's own lists (imported from
 freeshow_place, src/frontend/values/extensions.ts:2-3); another extension is skipped and counted. Refuses while a FreeShow.exe
 process exists (its quit-time save would overwrite the files; --force-no-process-check is for the self-test only), when the
@@ -54,8 +54,9 @@ def media_range(items, anchor, until, index, sid):
     sec = next((i for i, it in enumerate(items) if it.get("type", "show") in ("section", "show") and it.get("id") != sid
                 and same(label(it, index), anchor)), None)
     out, skipped, missing = [], 0, 0
-    for it in items[sec + 1:] if sec is not None else []:
-        if it.get("type") == "section" or (until and it.get("id") != sid and same(label(it, index), until)): break
+    for j, it in enumerate(items[sec + 1:] if sec is not None else [], (sec or 0) + 1):
+        if it.get("id") == sid and j == sec + 1: continue       # the ref a run placed; elsewhere it is a plan item FreeShow mapped
+        if it.get("type") == "section" or (until and same(label(it, index), until)): break   # onto the show by name (responsesMain.ts:437-451)
         if it.get("type") not in ("image", "video") or not it.get("id"): continue
         path = os.path.abspath(it["id"]); stem, ext = os.path.splitext(os.path.basename(path))
         typ = "image" if ext.lower().lstrip(".") in IMAGE else "video" if ext.lower().lstrip(".") in VIDEO else None
@@ -90,7 +91,7 @@ def rotate(a):
     show = build(sid, old, name, files, a.seconds, True, now)
     save(show_p, [sid, show])
     index[sid] = {**index.get(sid, {}), "name": name, "category": show["category"], "timestamps": show["timestamps"], "quickAccess": show["quickAccess"]}
-    if not any(it.get("id") == sid for it in items): items.insert(sec + 1, {"id": sid, "type": "show"}); n["project_items_added"] = 1
+    if items[sec + 1].get("id") != sid: items.insert(sec + 1, {"id": sid, "type": "show"}); n["project_items_added"] = 1   # once, right after
     pr["modified"] = now
     save(index_p, index), save(projects_p, projects)
     n.update(slides=len(files), videos=sum(t == "video" for *_, t in files), skipped=skipped, startup_sync=int(pco.get("autoSync") is not False))
@@ -185,6 +186,17 @@ def self_test():
     with redirect_stdout(buf): r6 = rotate(args(project="p6")); r6b = rotate(args(project="p6"))   # the anchor and Announcements as plain
     items6 = [it.get("id") for it in load(paths[1])["projects"]["p6"]["shows"]]           # plan items: show refs named in shows.json (request.ts:959-967)
     assert (r6["slides"], r6["project_items_added"], r6b["project_items_added"]) == (1, 1, 0) and items6 == ["pcosong_9", sid, f["seven.gif"], "pcosong_10", f["five.jpg"], "sec10"], items6
+    # the booth's first run: --show-name "Announcements" reuses the show of that name; a plain "Announcements" plan item is mapped onto
+    # that local show at sync (responsesMain.ts:437-451), so its ref sits at the Announcements position and must end the range there
+    ix = load(paths[0]); ix["ann00000001"] = dict(ix.pop("pcosong_10"), category=None); save(paths[0], ix)
+    save(os.path.join(data, "Shows", "Announcements.show"), ["ann00000001", dict(old, name="Announcements")])
+    p7 = [sec(11, "Slides Rotation Start"), med("one-%s.png" % WORD, "image"), {"type": "show", "id": "ann00000001", "scheduleLength": 0}, med("six.mov", "video"), sec(12, "Worship")]
+    pj = load(paths[1]); pj["projects"]["p7"] = {"name": "Mapped", "created": 7, "parent": "/", "shows": p7}; save(paths[1], pj)
+    with redirect_stdout(buf): r7 = rotate(args(project="p7", show_name="Announcements")); r7b = rotate(args(project="p7", show_name="Announcements"))
+    items7 = [it.get("id") for it in load(paths[1])["projects"]["p7"]["shows"]]
+    assert (r7["show_id"], r7["slides"], r7["project_items_added"], r7b["project_items_added"]) == ("ann00000001", 1, 1, 0), (r7, r7b)
+    assert items7 == ["sec11", "ann00000001", f["one-%s.png" % WORD], "ann00000001", f["six.mov"], "sec12"], items7
+    assert sum(same(v.get("name"), "announcements") for v in load(paths[0]).values()) == 1 and load(os.path.join(data, "Shows", "Announcements.show"))[0] == "ann00000001", "refreshed, not doubled"
     refuses(project="p3")                                              # no anchor section
     refuses(project="p4")                                              # the anchor, then the next section: no media
     refuses(project="p5")                                              # a media file FreeShow has not downloaded
