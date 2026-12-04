@@ -13,18 +13,18 @@ use voxxa_lib::{
 
 #[path = "common/freeshow_stub.rs"]
 mod stub;
-use stub::{State, Stub, LAYOUT_A, LAYOUT_B, SENTINEL, SHOW_A, SHOW_B, SHOW_D};
+use stub::{State, Stub, LAYOUT_A, LAYOUT_B, SENTINEL, SHOW_A, SHOW_B, SHOW_C, SHOW_D};
 
 const PASSWORD: &str = "stub-password-v8b";
 /// Decision 7's amber ask and Decision 9's red sentence, word for word.
 const DIFFERENT_SLIDE: &str = "FreeShow shows a different slide.";
 const NO_PASSWORD: &str = "FreeShow's API has no password. Set one in Settings → Connections.";
-/// The prompt's never-call list (Decision 10 plus `get_show`).
-const NEVER_CALL: [&str; 9] = [
+/// The prompt's never-call list (Decision 10; `get_show` left it for the parser
+/// in V17a, ADR-038).
+const NEVER_CALL: [&str; 8] = [
     "get_output_slide_text",
     "get_output_group_name",
     "get_plain_text",
-    "get_show",
     "get_slide",
     "start_slide_recording",
     "send_rest_command",
@@ -32,11 +32,13 @@ const NEVER_CALL: [&str; 9] = [
     "set_plain_text",
 ];
 /// Everything the driver may send (Decisions 4, 5, 6 and 10; FA-102's layout
-/// count; `restore_output` is not among them: the review of 2026-12-02).
-const ALLOWED: [&str; 7] = [
+/// count; ADR-038's `get_show`; `restore_output` is not among them: the review
+/// of 2026-12-02).
+const ALLOWED: [&str; 8] = [
     "get_output",
     "get_shows",
     "get_show_layout",
+    "get_show",
     "index_select_slide",
     "next_slide",
     "previous_slide",
@@ -257,14 +259,120 @@ async fn freeshow_show_list_body_never_written() {
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
     assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
+    // ADR-038: `get_show` goes through the same door. The show's words (the
+    // hymn lines the stub serves), its notes and its meta (the sentinel) stay
+    // out of the log; only a count is written.
+    let shows = d.show_slides("Be Thou My Vision").await.unwrap().unwrap();
+    assert_eq!(shows.slides.len(), 4);
     let log = recent_log().join("\n");
     assert!(
         log.contains("[FREESHOW] connected to"),
         "the sink is captured"
     );
+    assert!(log.contains("[FREESHOW] show_slides 4 slides"));
     assert!(!log.contains(SENTINEL));
     assert!(!log.contains(SHOW_A) && !log.contains(SHOW_B));
     assert!(!log.contains("Be Thou"), "the title is never logged");
+    for line in shows.slides.iter().flat_map(|s| s.text.lines()) {
+        assert!(
+            !line.is_empty() && !log.contains(line),
+            "a slide line in the log"
+        );
+    }
+    assert!(
+        !log.contains(stub::STAMP),
+        "the stamp is a value, not a log line"
+    );
+}
+
+#[tokio::test]
+async fn freeshow_show_slides_flattens_children_after_their_parent() {
+    // ADR-038: the flattened active layout as `ref()` builds it (`shows.ts:393-459`):
+    // a parent, then its children, each one index; a child inherits the parent's
+    // group; the stamp and the fingerprint come back; the count is the layout
+    // length `goto_slide` bounds by, so no `get_show_layout` follows it.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let b = d.show_slides("Be Thou My Vision").await.unwrap().unwrap();
+    assert_eq!(
+        (b.show_id.as_str(), b.layout_id.as_str()),
+        (SHOW_B, LAYOUT_B)
+    );
+    let indices: Vec<u32> = b.slides.iter().map(|s| s.app_index).collect();
+    assert_eq!(indices, [0, 1, 2, 3]);
+    let groups: Vec<Option<&str>> = b.slides.iter().map(|s| s.group.as_deref()).collect();
+    assert_eq!(
+        groups,
+        [
+            Some("Verse 1"),
+            Some("Verse 1"),
+            Some("Verse 2"),
+            Some("Verse 2")
+        ],
+        "a child inherits its parent's group"
+    );
+    assert!(b
+        .slides
+        .iter()
+        .all(|s| s.text.lines().count() == 2 && !s.disabled));
+    assert_eq!(
+        b.slides[1].text.lines().next(),
+        Some("Thou my best Thought, by day or by night,"),
+        "the child's own text, in its place after the parent"
+    );
+    assert_eq!(b.formatted.as_deref(), Some(stub::STAMP));
+    assert_eq!(b.fingerprint.len(), 64);
+    assert!(b.fingerprint.chars().all(|c| c.is_ascii_hexdigit()));
+    // The count bounds the jump (FA-102): slide 5 of a 4-entry show is refused
+    // with no `get_show_layout`, the array is the one `get_show` gave.
+    assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
+    let err = d.goto_slide(4).await.unwrap_err();
+    assert_eq!(err.to_string(), "FreeShow's show has no such slide.");
+    let count = |a: &str| stub.actions().iter().filter(|x| *x == a).count();
+    assert_eq!((count("get_show_layout"), count("get_show")), (0, 1));
+    // An unformatted show: the refrain's group, a 4-line slide, a disabled last
+    // entry that keeps its index, no stamp.
+    let c = d
+        .show_slides("It Is Well with My Soul")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(c.slides.len(), 5);
+    assert_eq!(c.slides[2].group.as_deref(), Some("Refrain"));
+    assert_eq!(c.slides[3].text.lines().count(), 4);
+    assert!(c.slides[4].disabled && !c.slides[3].disabled);
+    assert_eq!((c.slides[4].app_index, c.formatted), (4, None));
+    assert_ne!(c.fingerprint, b.fingerprint);
+    // An edit in FreeShow changes the fingerprint and nothing else voxxa keeps.
+    stub.state.lock().unwrap().extra_line = Some(SHOW_C.into());
+    let c2 = d
+        .show_slides("It Is Well with My Soul")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_ne!(c2.fingerprint, c.fingerprint);
+    assert_eq!(c2.slides[0].text.lines().count(), 3);
+    assert_eq!(c2.slides.len(), 5);
+    // No show, or two shows, for a title: `None` and no request (FA-102).
+    let before = stub.requests().len();
+    assert_eq!(d.show_slides("No Such Song").await.unwrap(), None);
+    assert_eq!(d.show_slides("It Is Well").await.unwrap(), None);
+    assert_eq!(stub.requests().len(), before);
+}
+
+#[tokio::test]
+async fn freeshow_answers_while_the_output_is_cleared() {
+    // The V13s defect (ADR-038 § 6): an open FreeShow whose output is cleared
+    // answers `get_output` with no slide. The probe reads "answering"; the
+    // follower still has no slide to stand on (`current_state` keeps NO_SLIDE).
+    let mut st = State::with_password(PASSWORD);
+    st.out = None;
+    let stub = Stub::start(st);
+    let d = connected(&stub).await;
+    assert!(d.answers().await);
+    assert!(d.current_state().await.is_err());
+    let unconnected = make_controller(PresenterKind::FreeShow);
+    assert!(!unconnected.answers().await, "not connected: no answer");
 }
 
 #[tokio::test]
@@ -354,16 +462,21 @@ async fn freeshow_refused_actions_never_sent() {
     for a in stub.actions() {
         assert!(!refused.contains(&a), "{a} is refused by the binding");
     }
-    // The binding and the driver stay in step (Decisions 10 and 11).
+    // The binding and the driver stay in step (Decisions 10 and 11; ADR-038:
+    // `get_show` is parsed-only and allowed, no longer never-call).
     for name in NEVER_CALL {
-        if name == "get_show" {
-            assert!(list("parsed_only").contains(&name.to_string()));
-        } else {
-            assert!(
-                refused.contains(&name.to_string()),
-                "{name} missing from refused"
-            );
-        }
+        assert!(
+            refused.contains(&name.to_string()),
+            "{name} missing from refused"
+        );
+    }
+    for name in ["get_shows", "get_show"] {
+        assert!(list("parsed_only").contains(&name.to_string()), "{name}");
+        assert!(
+            list("getters_allowed").contains(&name.to_string()),
+            "{name}"
+        );
+        assert!(!refused.contains(&name.to_string()), "{name}");
     }
     for name in list("never_read") {
         assert!(NEVER_CALL.contains(&name.as_str()), "{name}");

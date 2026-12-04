@@ -14,7 +14,11 @@
 //! - `clear_slide` empties the slide layer, locked or not (`output/clear.ts:122`);
 //!   `restore_output` restores a Clear All only (`clear.ts:24`, `:59-60`), so
 //!   after a `clear_slide` it is a no-op 204;
-//! - a reply delay after N moves, for the verify timeout.
+//! - a reply delay after N moves, for the verify timeout;
+//! - `get_show` answers the whole show (`actions/apiGet.ts:16-19`), built here
+//!   from public-domain hymn lines in the shapes of `types/Show.ts:18-64`,
+//!   `:89-112` and `:320-327`: parents with `children` (ADR-038, V17a), one
+//!   disabled layout entry, one slide over 3 lines, one formatter stamp.
 //!
 //! Reply bodies: `tests/fixtures/freeshow/*.json`.
 
@@ -37,7 +41,195 @@ pub const LAYOUT_C: &str = "l3c4y5o6u7t";
 pub const GET_OUTPUT: &str = include_str!("../fixtures/freeshow/get_output.json");
 pub const GET_SHOWS: &str = include_str!("../fixtures/freeshow/get_shows.json");
 pub const GET_SHOW_LAYOUT: &str = include_str!("../fixtures/freeshow/get_show_layout.json");
+pub const GET_SHOW: &str = include_str!("../fixtures/freeshow/get_show.json");
 pub const UNAUTHORIZED: &str = include_str!("../fixtures/freeshow/unauthorized.json");
+/// The formatter's stamp hash planted on the one formatted show (`SHOW_B`).
+pub const STAMP: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+
+/// One layout slide of a stub show: (group label, the parent slot it is a child
+/// of, its lines). Public-domain hymns only (Newton 1779; Hull's 1912 translation;
+/// Spafford 1873), the titles of `get_shows.json`; never a licensed lyric.
+type Lines = (&'static str, Option<usize>, &'static [&'static str]);
+const AMAZING_GRACE: &[Lines] = &[
+    (
+        "Verse 1",
+        None,
+        &[
+            "Amazing grace! How sweet the sound",
+            "That saved a wretch like me!",
+        ],
+    ),
+    (
+        "Verse 1",
+        None,
+        &[
+            "I once was lost, but now am found;",
+            "Was blind, but now I see.",
+        ],
+    ),
+    (
+        "Verse 2",
+        None,
+        &[
+            "'Twas grace that taught my heart to fear,",
+            "And grace my fears relieved;",
+        ],
+    ),
+    (
+        "Verse 2",
+        None,
+        &[
+            "How precious did that grace appear",
+            "The hour I first believed.",
+        ],
+    ),
+];
+/// A formatted song (W7): the second and fourth slides are children of the first
+/// and third, so the flattened layout has four entries from two parents.
+const BE_THOU_MY_VISION: &[Lines] = &[
+    (
+        "Verse 1",
+        None,
+        &[
+            "Be Thou my Vision, O Lord of my heart;",
+            "Naught be all else to me, save that Thou art.",
+        ],
+    ),
+    (
+        "Verse 1",
+        Some(0),
+        &[
+            "Thou my best Thought, by day or by night,",
+            "Waking or sleeping, Thy presence my light.",
+        ],
+    ),
+    (
+        "Verse 2",
+        None,
+        &[
+            "Be Thou my Wisdom, and Thou my true Word;",
+            "I ever with Thee and Thou with me, Lord;",
+        ],
+    ),
+    (
+        "Verse 2",
+        Some(2),
+        &[
+            "Thou my great Father, I Thy true son;",
+            "Thou in me dwelling, and I with Thee one.",
+        ],
+    ),
+];
+/// An unformatted song: a refrain (a chorus by its first word), a 4-line slide
+/// (over the 3-line standard, FA-119) and a disabled last entry.
+const IT_IS_WELL: &[Lines] = &[
+    (
+        "Verse 1",
+        None,
+        &[
+            "When peace, like a river, attendeth my way,",
+            "When sorrows like sea billows roll;",
+        ],
+    ),
+    (
+        "Verse 1",
+        None,
+        &[
+            "Whatever my lot, Thou hast taught me to say,",
+            "It is well, it is well with my soul.",
+        ],
+    ),
+    (
+        "Refrain",
+        None,
+        &[
+            "It is well with my soul,",
+            "It is well, it is well with my soul.",
+        ],
+    ),
+    (
+        "Verse 2",
+        None,
+        &[
+            "Though Satan should buffet, though trials should come,",
+            "Let this blest assurance control,",
+            "That Christ hath regarded my helpless estate,",
+            "And hath shed His own blood for my soul.",
+        ],
+    ),
+    (
+        "Refrain",
+        None,
+        &[
+            "It is well with my soul,",
+            "It is well, it is well with my soul.",
+        ],
+    ),
+];
+
+fn show_lines(show: &str) -> &'static [Lines] {
+    match show {
+        SHOW_B => BE_THOU_MY_VISION,
+        SHOW_C | "e5f6a7b8c9d" => IT_IS_WELL,
+        _ => AMAZING_GRACE,
+    }
+}
+
+/// `get_show`'s reply for `show`: the fixture's shape with the slides and the
+/// active layout filled from the lines table (`n` entries when the layout length
+/// is overridden, all parents then; else the table, children as children), the
+/// sentinel in `meta` and every `notes`, the stamp on `SHOW_B`, and one more
+/// line on the first slide when `extra_line` names this show.
+fn show_body(show: &str, n: Option<usize>, extra_line: bool) -> Value {
+    let mut body: Value = serde_json::from_str(GET_SHOW).unwrap();
+    let layout = active_layout(show);
+    let table = show_lines(show);
+    let entries: Vec<Lines> = match n {
+        Some(n) => (0..n)
+            .map(|i| (table[i % table.len()].0, None, table[i % table.len()].2))
+            .collect(),
+        None => table.to_vec(),
+    };
+    let mut slides = serde_json::Map::new();
+    let mut refs: Vec<Value> = Vec::new();
+    for (i, (group, parent, lines)) in entries.iter().enumerate() {
+        let id = format!("s{i}x{show}");
+        let mut lines: Vec<&str> = lines.to_vec();
+        if extra_line && i == 0 {
+            lines.push(lines[0]);
+        }
+        let lines: Vec<Value> = (lines.iter())
+            .map(|l| json!({ "align": "", "text": [{ "value": l, "style": "" }] }))
+            .collect();
+        let item = json!({ "style": "", "lines": lines });
+        let mut slide = json!({ "group": group, "color": null, "settings": {}, "notes": SENTINEL, "items": [item] });
+        match parent {
+            Some(p) => {
+                slide["group"] = Value::Null;
+                let parent = slides.get_mut(&format!("s{p}x{show}")).unwrap();
+                let kids = parent["children"].as_array_mut();
+                match kids {
+                    Some(k) => k.push(id.clone().into()),
+                    None => parent["children"] = json!([id]),
+                }
+            }
+            None => refs.push(json!({ "id": id })),
+        }
+        slides.insert(id, slide);
+    }
+    if n.is_none() && show_lines(show) == IT_IS_WELL {
+        refs.last_mut().unwrap()["disabled"] = true.into();
+    }
+    if show == SHOW_B {
+        body["data"]["meta"]["voxxaFormat"] = json!({ "v": 1, "hash": STAMP });
+    }
+    body["id"] = show.into();
+    body["data"]["settings"]["activeLayout"] = layout.clone().into();
+    body["data"]["slides"] = Value::Object(slides);
+    body["data"]["layouts"] =
+        json!({ layout: { "name": "Default", "notes": SENTINEL, "slides": refs } });
+    body
+}
 
 /// One request as received: the target, the headers (names lower-cased),
 /// the parsed body and the whole request text.
@@ -69,9 +261,12 @@ pub struct State {
     pub out: Option<(String, String, u32)>,
     /// A select lands on this index instead of the one sent.
     pub land_on: Option<u32>,
-    /// Slides in every show's active layout (`get_show_layout`); `None` is the
-    /// setlist's counts (4, 4, 5).
+    /// Slides in every show's active layout (`get_show_layout` and `get_show`);
+    /// `None` is the setlist's counts (4, 4, 5).
     pub layout_len: Option<usize>,
+    /// This show's first slide carries one more line from now on (an edit in
+    /// FreeShow after the set was built, ADR-038 row 7).
+    pub extra_line: Option<String>,
     pub requests: Vec<Request>,
 }
 
@@ -86,6 +281,7 @@ impl Default for State {
             out: Some((SHOW_A.into(), LAYOUT_A.into(), 0)),
             land_on: None,
             layout_len: None,
+            extra_line: None,
             requests: Vec::new(),
         }
     }
@@ -256,8 +452,13 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
         "get_shows" => (200, Some(serde_json::from_str(GET_SHOWS).unwrap()), delay),
         "get_show_layout" => {
             let show = body["id"].as_str().unwrap_or("");
-            let n = st.layout_len.unwrap_or(if show == SHOW_C { 5 } else { 4 });
+            let n = st.layout_len.unwrap_or(show_lines(show).len());
             (200, Some(layout_refs(show, n)), delay)
+        }
+        "get_show" => {
+            let show = body["id"].as_str().unwrap_or("");
+            let extra = st.extra_line.as_deref() == Some(show);
+            (200, Some(show_body(show, st.layout_len, extra)), delay)
         }
         // The fields are read at the top level, the index decremented: a body
         // without a top-level `index` (one nested under `data`) moves nothing.

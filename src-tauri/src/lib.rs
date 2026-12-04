@@ -15,6 +15,7 @@ mod planning_center;
 mod presenters;
 pub mod readiness;
 pub mod session;
+pub mod setsource;
 pub mod transcription;
 mod tray;
 pub mod updater;
@@ -23,8 +24,7 @@ mod vad;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-pub use aligner::evidence;
-pub use aligner::{Action, Conductor, MachineState, Setlist, Slide, SmartConfig, Song};
+pub use aligner::{evidence, Action, Conductor, MachineState, Setlist, Slide, SmartConfig, Song};
 pub use audio::{choose_config, AudioEngine, Resampler};
 pub use commands::{gui_event, gui_sink, presenter_error, GuiEvent, Sessions};
 pub use diagnostics::{init_logger, recent_log};
