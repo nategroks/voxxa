@@ -16,7 +16,7 @@
     runbooks: [],
     // The health check (ADR-034 § 4): the page reads codes and numbers, never sentences; `error` makes
     // the command throw. Rows: Sound, Slides app, Songs, Practice, HOLD test, Log as [code, value, extra].
-    health: { result: { rows: [[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [5, 0, 0], [0, 1, 0]], hidden: [["remote_session", 0, 0], ["pending_reboot", 0, 0], ["vram_mib", 0, null], ["canary_ms", 0, null], ["manifest", 0, 0]], today: { moves: 5, suggests: 0 }, health: 2 }, error: null },
+    health: { result: { rows: [[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [5, 0, 0], [0, 1, 0]], hidden: [["remote_session", 0, 0], ["pending_reboot", 0, 0], ["vram_mib", 0, null], ["canary_ms", 0, null], ["manifest", 0, 0]], today: { moves: 5, suggests: 0 }, health: 2, pass_p95: null, pass_slow_ms: 4000 }, error: null }, // V21: pass p95 and the slow threshold
     // Check for updates (ADR-020 § 1): scripted answers only, never a network call. `error` makes
     // the next check or install throw it; `delay` keeps the busy state visible for a moment.
     update: { check: { status: "up_to_date", current: "0.1.0" }, install: { status: "listening" }, error: null, delay: 200 },
@@ -35,6 +35,7 @@
       machine_state: st.songs ? st.machine || "listening" : null, is_blank: st.songs ? st.isBlank : null,
       following: st.following || 0, position_uncertain: !!st.uncertain, // V14: Sent::following and ADR-025 § 2's flag
       sent_slide: st.sent ?? st.current, // Sent::global: `st.sent` scripts a count that trails the conductor's slide
+      hold_reason: st.holdReason || 0, heard_voice: st.heardVoice !== false, // V21: the named hold and "heard anything yet"
     }),
     get_presenter_info: () => ({ ...st.presenter, capabilities: st.presenter.capabilities || {} }),
     list_presenters: () => ["keystroke", "pro_presenter7_rest", "free_show", "open_lp_v2"].map((kind) => ({ kind, display_name: presenterOf(kind) })),

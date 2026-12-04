@@ -131,12 +131,18 @@ fn the_watchdogs_hold_is_beside_the_operators() {
     assert_eq!(sent.following(), 0);
 }
 
-/// Voice heard after the last window and no window for 8 s: `decoder_stall`
-/// holds; a window later does not clear it, Resume does; silence is no stall.
+/// Voice heard after the last window and no window for the stall window: `decoder_stall`
+/// holds; a window again clears it by itself after `clear_ms` (V21); a persisting stall
+/// re-trips; silence is no stall. `stall_ms` is pinned (the booth default is 20 s, V21).
 #[test]
-fn watchdog_holds_when_no_window_8s_while_voice() {
+fn watchdog_holds_when_no_window_while_voice_and_self_clears() {
     let t0 = Instant::now();
-    let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+    let config = WatchdogConfig {
+        stall_ms: 8000,
+        clear_ms: 1000,
+        ..Default::default()
+    };
+    let mut dog = Watchdog::new(config, t0);
     let beat = Beat {
         chunk: Some(t0 + ms(8400)),
         window: Some(t0 + ms(500)),
@@ -156,19 +162,86 @@ fn watchdog_holds_when_no_window_8s_while_voice() {
         [hold(2, 8500.0)]
     );
     assert!(dog.holding() && dog.active(2));
-    // A window again does not clear it (only Resume), and the hold is not repeated.
-    let later = Beat {
-        chunk: Some(t0 + ms(25_000)),
-        window: Some(t0 + ms(10_000)),
-        ..beat
+    // V21: a decoded window again is healthy; the watchdog clears decoder_stall itself after clear_ms.
+    let healthy = |t: u64| Beat {
+        chunk: Some(t0 + ms(t)),
+        window: Some(t0 + ms(t)),
+        voice: Some(t0 + ms(1000)),
+        ..Default::default()
     };
-    assert!(dog.tick(t0 + ms(25_000), &later, None, false).is_empty());
-    assert!(dog.holding());
-    dog.resume();
+    assert!(dog
+        .tick(t0 + ms(10_000), &healthy(10_000), None, false)
+        .is_empty());
+    assert!(dog.holding(), "healthy, not yet for clear_ms");
+    let cleared = dog.tick(t0 + ms(11_100), &healthy(11_000), None, false);
+    assert_eq!(
+        (cleared.len(), cleared[0].reason_code, cleared[0].action),
+        (1, 2, 0)
+    );
+    assert!(cleared[0].value >= 1000.0);
     assert!(!dog.holding());
+    // A stall that persists holds again (the resume rule): voice after the last window, none for 8 s.
+    let stall = Beat {
+        chunk: Some(t0 + ms(30_000)),
+        window: Some(t0 + ms(11_000)),
+        voice: Some(t0 + ms(20_000)),
+        ..Default::default()
+    };
+    assert_eq!(
+        dog.tick(t0 + ms(30_000), &stall, None, false),
+        [hold(2, 19_000.0)]
+    );
     // Voice before the last window is silence since: nothing is owed, no stall.
-    assert!(dog.tick(t0 + ms(26_000), &later, None, false).is_empty());
+    dog.resume();
+    assert!(dog
+        .tick(t0 + ms(31_000), &healthy(31_000), None, false)
+        .is_empty());
     assert!(!dog.holding());
+}
+
+/// The defaults fit the measured booth PC (V21, ADR-034 amendment 2): slow at 4 s (4 × HOP),
+/// stall at 20 s; the other thresholds are unchanged.
+#[test]
+fn watchdog_defaults_fit_the_booth_pc() {
+    let d = WatchdogConfig::default();
+    assert_eq!((d.slow_p95_ms, d.stall_ms), (4000, 20_000));
+    assert_eq!(
+        (d.gap_ms, d.sound_no_words_ms, d.clear_ms),
+        (2000, 30_000, 10_000)
+    );
+}
+
+/// The hold's name for `get_status` (V21): 2 STOP, 1 the operator's HOLD, else the watchdog's
+/// reason (the code the thread set), 0 none; `follow` clears the reason with the flag.
+#[test]
+fn hold_reason_names_the_hold() {
+    let mut sent = Sent::default();
+    assert_eq!(sent.hold_reason(), 0);
+    sent.follow(5);
+    sent.set_watchdog_reason(4);
+    assert_eq!(
+        (sent.following(), sent.hold_reason()),
+        (1, 4),
+        "a named watchdog hold"
+    );
+    sent.follow(6);
+    assert_eq!(sent.hold_reason(), 0, "cleared with the flag");
+    sent.follow(1);
+    assert_eq!(
+        sent.hold_reason(),
+        1,
+        "the operator's HOLD outranks a watchdog reason"
+    );
+    sent.follow(5);
+    sent.set_watchdog_reason(5);
+    assert_eq!(sent.hold_reason(), 1, "still the operator's HOLD");
+    sent.follow(3);
+    assert_eq!(sent.hold_reason(), 2, "a stop outranks every hold");
+    // Resume drops the watchdog flag and its reason; the operator's HOLD and the stop stay as follow keeps them.
+    sent.follow(2);
+    assert_eq!(sent.hold_reason(), 2);
+    sent.follow(4);
+    assert_eq!(sent.hold_reason(), 0);
 }
 
 /// Pass times whose p95 over the window passes 1,500 ms: `slow` holds; the
@@ -179,6 +252,7 @@ fn watchdog_holds_when_pass_time_p95_over_1500ms() {
     let config = WatchdogConfig {
         p95_window_ms: 5000,
         clear_ms: 1000,
+        slow_p95_ms: 1500,
         ..Default::default()
     };
     let hb = Heartbeat::default();
@@ -247,7 +321,24 @@ fn watchdog_holds_on_sound_without_words_30s() {
             .is_empty(),
         "no second hold line"
     );
-    assert!(dog.holding(), "words or quiet do not clear it: Resume does");
+    assert!(dog.holding());
+    // V21: quiet for clear_ms (10 s) is healthy, so the watchdog clears sound_no_words itself.
+    let quiet_at = |t: u64| Beat {
+        chunk: Some(t0 + ms(t)),
+        rms_db: Some(-58.0),
+        floor_db: Some(-60.0),
+        ..Default::default()
+    };
+    assert!(dog
+        .tick(t0 + ms(45_000), &quiet_at(45_000), None, false)
+        .is_empty());
+    assert!(dog.holding(), "healthy, not yet for clear_ms");
+    let cleared = dog.tick(t0 + ms(55_500), &quiet_at(55_500), None, false);
+    assert_eq!(
+        (cleared.len(), cleared[0].reason_code, cleared[0].action),
+        (1, 4, 0)
+    );
+    assert!(!dog.holding());
     dog.resume();
     // Words inside the span restart it: 31 s of sound with words at 25 s is 6 s without words.
     let mut with_words = loud(31_000);

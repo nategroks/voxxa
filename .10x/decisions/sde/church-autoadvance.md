@@ -1156,3 +1156,52 @@ Merged `q10/10x` with `--no-ff` (b5d8df0), then one commit each:
 **Tech debt and hand-offs:** V17A-01 … V17A-15 (`reviews/2026-12-04-v17a-tickets.md`); the first booth run (V17A-09) is the orchestrator's: connect, load the Sunday plan, Check, one file in `sets/`.
 
 **SDE position: ready for the review transaction; not for merge until it passes and CI is green.** UNVERIFIED on the booth (V17A-09).
+
+## 2026-12-04 — V21 (`v21/watchdog-visible` off main 38d1d2f; one build lane per FA-80, then the review transaction): the watchdog self-clears, names its hold, and logs each move's fate (ADR-034 amendment 2)
+
+Built from booth session 5 (`reviews/2026-12-04-booth-session-5.md`, FA-127): the first green live follow took four
+silent fixes, the watchdog among them. Six changes, numbers only in every log.
+
+**Built:**
+- **Self-clear every reason** (`readiness/watchdog.rs`): the `AUTO_CLEAR` table is gone; the clear branch runs for any
+  active reason after `clear_ms` healthy (`decoder_stall` and `sound_no_words` now included), a persisting cause
+  re-trips. The purpose is unchanged: a real freeze still holds.
+- **Defaults for this PC**: `stall_ms` 8,000 → 20,000, `slow_p95_ms` 1,500 → 4,000 (4 x the 1,000 ms HOP); the booth's
+  `%APPDATA%\voxxa\watchdog.json` override stays (FA-126).
+- **The hold is named**: `Sent` gains `watchdog_reason` with `set_watchdog_reason` and `hold_reason` (2 STOP, 1
+  operator HOLD, else the watchdog's reason; `follow` zeroes the reason with the flag). The thread sets it each tick
+  (first active reason as 3..6, `remote_session` → 0). `get_status` carries `hold_reason` and `heard_voice`. The Run
+  card and Simple name the reason (`src/run/logic.js` `WATCHDOG` + `src/health/logic.js`); the stage strip shows
+  "‖ voxxa holding" without it (corrected by the V21 review, V21-08).
+- **Each move's fate**: `Trace::Dispatch { result, reason_code }` (`listen.rs`), written by `Session::dispatch` /
+  `dispatch_into` / `trace_dispatch` and classified by `session::refusal_code`; the app's send closure and `voxxad`'s
+  sink write it after the action line.
+- **Pass time**: `check_ready` returns `pass_p95` (from the heartbeat, kept until the next `relay()`) and
+  `pass_slow_ms`; `src/health/logic.js` `passLine` shows it, red past slow; `session::close` takes the p95 and the
+  stop line carries `passes`.
+- **Presenter sanity at Songs**: `src/health/health.js` reads the saved form vs `get_presenter_info`; FreeShow
+  configured with a keystroke driver active forces the Slides-app row to code 9 and disables Start.
+
+**Budget** (tokei 15.0.0, no cap raised or shrunk): readiness 1,298 → **1,300 / 1,300** (the thread was compacted);
+wiring 1,421 → **1,433 / 1,438** (`use tauri::Manager;` hoisted to the module import in `commands/mod.rs`, 7 per-fn
+copies removed, to stay under cap — V21-06); session 300 → ~330 / 570; voxxad 433 → 436 / 600; Run card ~253 / 350;
+health ~226 / 450; Simple 462 / 600; GUI ~2,784 / 3,000. `loc_budget.py` exit 0.
+
+**Tests:** `cargo test --features cli` 370 → **376 passed, 0 failed, 1 ignored** (38 binaries; new: `watchdog_holds_when_no_window_while_voice_and_self_clears`,
+`watchdog_defaults_fit_the_booth_pc`, `hold_reason_names_the_hold`, the sound-no-words self-clear, a dispatch-trace
+test in `session_log.rs`, refusal_code checks in `dispatch.rs`); `npm run test:gui` 60 → **62 passed**; e2e 564 →
+**578 passed, 0 failed, 0 CSP violations** (+14: the named chip for decoder_stall, audio_gap and sound_no_words from the
+trace, the named hold from the poll's `hold_reason`, the pass line green and red with Start still allowed, the
+presenter-mismatch row red with Start refused and restored).
+
+**Decisions / deviations (with the reason):** (1) `refusal_code` lives in `session`, not `dispatch`, so the wiring row
+did not grow; (2) the health pass p95 is read from the live heartbeat rather than persisted (V21-02); (3) the
+presenter-mismatch row is decided in the GUI from the saved form (V21-03); (4) `remote_session` maps to no chip code
+(V21-01); (5) the `Manager` hoist is a dedup to fit the budget (V21-06); (6) the thread locks `Sent` every tick to set
+the reason (V21-07); (7) the stage-bundle `heard` regex was tightened so `heard_voice` (a VAD flag, no words) is
+allowed.
+
+**Tech debt and hand-offs:** V21-01 … V21-07 (`reviews/2026-12-04-v21-tickets.md`); the booth run (V21-05) is the
+orchestrator's: a live follow with the override removed, a forced slow pass, a keystroke/FreeShow mismatch.
+
+**SDE position: ready for the review transaction; not for merge until it passes and CI is green.** UNVERIFIED on the booth (V21-05).

@@ -58,6 +58,12 @@ pub enum Trace {
     Watchdog(crate::readiness::watchdog::Change),
     /// The operator's HOLD, STOP FOLLOWING, move or confirm (V14; the app's session log).
     Operator(crate::session::Operator),
+    /// The fate of one conductor move after dispatch (V21; numbers only): `result` 1 sent,
+    /// 0 refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other.
+    Dispatch {
+        result: u8,
+        reason_code: u8,
+    },
 }
 
 const TICK_EVERY: Duration = Duration::from_millis(200);

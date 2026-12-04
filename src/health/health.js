@@ -3,7 +3,7 @@
 // command (check_ready) and the operator trace event for the HOLD test, and starts nothing itself.
 // Tokens v2 (ADR-037); nothing animates; no slide text, no heard words, no shadow line (FA-109).
 import "./health.css";
-import { healthState, todayLine, techColour, TECH, CHECK_FAILED } from "./logic.js";
+import { healthState, todayLine, techColour, TECH, CHECK_FAILED, passLine } from "./logic.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -17,6 +17,7 @@ page.setAttribute("aria-label", "Health check");
 page.innerHTML = `
   <div class="h-top" id="h-top"><span class="h-top-dot" aria-hidden="true"></span><span id="h-top-line" role="status" aria-live="polite"></span></div>
   <ul class="h-rows" id="h-rows"></ul>
+  <p class="h-pass" id="h-pass" hidden></p>
   <p class="h-today" id="h-today" hidden></p>
   <details class="h-tech" id="h-tech"><summary>For the tech lead</summary><ul id="h-hidden"></ul></details>
   <div class="h-actions">
@@ -30,19 +31,24 @@ const $ = (id) => page.querySelector(`#${id}`);
 // What the page knows: the last check's answer, whether the check itself failed, the HOLD test's code
 // (5 not yet, 1 asked again, 0 seen: a press then a release through the real key or /pause), the loaded
 // songs Simple mode hands over, and the promise of the open page with its resolver.
-let result = null, failed = false, hold = 5, pressed = false, songs = [], done = null, finish = null, shown = 0;
+let result = null, failed = false, hold = 5, pressed = false, songs = [], done = null, finish = null, shown = 0, mismatch = false;
 // The saved choices the check needs (firstrun.js writes them): the device by name, the presenter's key profile.
 const saved = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const LEVEL = { green: "ok", amber: "a note", red: "a problem", grey: "not yet" };
 
 function render() {
-  const rows = result ? result.rows.map((r, i) => (i === 4 ? [hold] : r)) : [];
+  // V21: a keystroke driver active while FreeShow is configured forces the Slides-app row red (code 9).
+  const rows = result ? result.rows.map((r, i) => (i === 4 ? [hold] : i === 1 && mismatch ? [9] : r)) : [];
   const hidden = (result && result.hidden) || [];
   const h = healthState(rows, hidden);
   $("h-top").dataset.colour = failed ? "red" : h.colour;
   shown = failed ? 3 : result ? h.health : 0; // what the Run card's Check link shows (V14)
   put($("h-top-line"), failed ? "Not ready yet" : h.top);
   $("h-rows").replaceChildren(...(failed ? [line("grey", "Check", CHECK_FAILED)] : h.rows.map((r) => line(r.colour, r.name, r.sentence, r.runbook, r.refresh))));
+  // V21: the last session's pass p95, red past the slow threshold.
+  const pass = result ? passLine(result.pass_p95, result.pass_slow_ms) : null;
+  $("h-pass").hidden = !pass;
+  if (pass) { $("h-pass").dataset.colour = pass[0]; put($("h-pass"), pass[1]); }
   $("h-tech").hidden = hidden.length === 0;
   // A red tech-lead row is why the top line is red: its section opens so the reason shows.
   if (hidden.some(([, code]) => techColour(code) === "red")) $("h-tech").open = true;
@@ -88,6 +94,9 @@ async function run() {
   const form = saved("voxxa.presenterForm") || {};
   const args = { device: saved("voxxa.audioDevice") || null, profile: form.keystroke_profile || null, songs };
   try { result = await invoke("check_ready", args); failed = false; } catch (err) { failed = true; console.error("check_ready:", err); }
+  // V21: FreeShow configured but a keystroke driver active (a failed reconnect fell back): refuse Songs.
+  const info = form.kind === "free_show" ? await invoke("get_presenter_info").catch(() => null) : null;
+  mismatch = !!(info && info.kind !== "free_show");
   render();
 }
 

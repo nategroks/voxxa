@@ -2,7 +2,7 @@
 // Tauri, so tests/gui runs it in Node. Every sentence is the founder's approved list word for word; the three
 // post-state sentences come from src/health/logic.js (no second copy); the ones the list lacks are marked NEW here
 // and listed in the V14 record for him. Nothing here holds a heard word or a slide's text.
-import { HOLD, at } from "../health/logic.js";
+import { HOLD, WATCHDOG, at } from "../health/logic.js";
 
 export const BADGE = { moves: ["▶", "voxxa moves it"], suggests: ["?", "voxxa suggests"], you: ["✋", "You move it"] };
 export const CHIP = { moves: "green", suggests: "amber", you: "grey" };
@@ -46,7 +46,10 @@ export function partLabel(song, slideInSong) {
 // V11 emits it); `manual` windows left on the "Got it" sentence; `why` and `movedAt` the last move; `suggests` the song
 // is suggest-only (V11's tiers and V12's practice runs; false until they land); `keysOnly` a keystroke driver (Tier B);
 // `rehearsed` the song's practice status (true until V12's manifest reaches the screen); `at` the last trace's time.
-export const initial = () => ({ following: 0, held: false, watchdog: false, uncertain: false, certainty: 2, wanted: null, manual: 0, why: 1, movedAt: null, suggests: false, keysOnly: false, rehearsed: true, at: 0 });
+export const initial = () => ({ following: 0, held: false, watchdog: false, holdReason: 0, uncertain: false, certainty: 2, wanted: null, manual: 0, why: 1, movedAt: null, suggests: false, keysOnly: false, rehearsed: true, at: 0 });
+// The watchdog trace's internal reason_code (1 audio_gap, 2 decoder_stall, 3 slow, 4 sound_no_words, 5 remote)
+// mapped to the get_status hold_reason scale (V21): 3..6; a remote hold shows no named chip (0, falls back to slow).
+const WATCHDOG_CODE = { 1: 3, 2: 4, 3: 5, 4: 6 };
 
 export const HYSTERESIS = 2;
 // The follower's certainty with hysteresis (44 risk 3): a new value must arrive in HYSTERESIS consecutive windows
@@ -71,7 +74,7 @@ export function applyTrace(s, t, now) {
     if (c === 7 || c === 8) Object.assign(r, { manual: 2, why: c - 4, movedAt: now, uncertain: false, certainty: 2, wanted: null });
     if (c >= 9) Object.assign(r, { uncertain: false, certainty: 2, wanted: null });
   }
-  if (t.kind === "watchdog") Object.assign(r, { watchdog: t.action === 1, manual: t.action === 1 ? 0 : r.manual, following: t.action === 1 && r.following === 0 ? 1 : !r.held && r.following === 1 && t.action !== 1 ? 0 : r.following });
+  if (t.kind === "watchdog") Object.assign(r, { watchdog: t.action === 1, holdReason: t.action === 1 ? WATCHDOG_CODE[t.reason_code] || 5 : 0, manual: t.action === 1 ? 0 : r.manual, following: t.action === 1 && r.following === 0 ? 1 : !r.held && r.following === 1 && t.action !== 1 ? 0 : r.following });
   if (t.kind === "follow") {
     Object.assign(r, settle(r, t.certainty ?? r.certainty), { why: t.why || r.why, predicted: t.next ?? null, manual: Math.max(0, r.manual - 1), followAt: now });
   }
@@ -85,14 +88,17 @@ export function applyMove(s, now) {
   return { ...s, why: now - (s.followAt || 0) < 1500 ? s.why : 1, movedAt: now, manual: Math.max(0, s.manual - (s.movedAt === null ? 0 : 1)) };
 }
 
-// get_status, polled every second, is the authority on `following` and `position_uncertain`; a trace that arrived in
-// the last 1.5 s wins over a poll that may have left before it. A hold no trace explained (a reload mid-session) shows
-// as the person's.
+// get_status, polled every second, is the authority on `following`, `position_uncertain` and `hold_reason` (V21:
+// 1 operator HOLD, 2 STOP, 3..6 a named watchdog hold); a trace that arrived in the last 1.5 s wins over a poll that
+// may have left before it. A hold the poll explains names itself even after a reload mid-session.
 export function syncStatus(s, st, now) {
   if (now - s.at < 1500) return s;
   const following = st.following || 0;
-  const r = { ...s, following, uncertain: !!st.position_uncertain };
+  const hr = st.hold_reason || 0;
+  const r = { ...s, following, uncertain: !!st.position_uncertain, holdReason: hr };
   if (following !== 1) Object.assign(r, { held: false, watchdog: false });
+  else if (hr >= 3) Object.assign(r, { watchdog: true, held: false });
+  else if (hr === 1) Object.assign(r, { held: true, watchdog: false });
   else if (!r.held && !r.watchdog) r.held = true;
   return r;
 }
@@ -113,7 +119,7 @@ export function runState(s, pos) {
     const [light, sentence, runbook] = HOLD.stopped();
     return Object.assign(r, { light, sentence, runbook });
   }
-  if (s.watchdog) return hold(HOLD.watchdog);
+  if (s.watchdog) return hold(WATCHDOG[s.holdReason] || HOLD.watchdog); // the named watchdog reason (V21)
   if (s.following === 1) return hold(HOLD.holding);
   if (s.uncertain || s.certainty === 1) return hold(NOT_SURE);
   if (s.certainty === 0) return hold(LOST);

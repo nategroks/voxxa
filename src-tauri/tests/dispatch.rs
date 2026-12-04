@@ -385,6 +385,8 @@ async fn an_unverified_goto_holds_until_the_operator_confirms() {
     assert_eq!((sent.global, sent.song), (Some(1), Some(0)));
     let err = auto(&p, &mut sent, goto(0, 3)).await.unwrap_err();
     assert!(err.to_string().contains("Next or Back"), "{err}");
+    // V21: the dispatch trace's reason code for a position-uncertain refusal is 2.
+    assert_eq!(voxxa_lib::session::refusal_code(&err.to_string()), 2);
     assert_eq!(p.take(), Vec::<String>::new());
     drive(&p, &mut sent, &goto(0, 3), false, true, None)
         .await
@@ -683,6 +685,8 @@ async fn hold_cancels_pending_moves() {
     assert_eq!(sent.following(), 1);
     let err = auto(&p, &mut sent, goto(0, 2)).await.unwrap_err();
     assert!(err.to_string().contains("holding"), "{err}");
+    // V21: the dispatch trace's reason code for a held refusal is 1.
+    assert_eq!(voxxa_lib::session::refusal_code(&err.to_string()), 1);
     assert!(auto(&p, &mut sent, Action::Blank).await.is_err());
     assert!(auto(&p, &mut sent, Action::Unblank).await.is_err());
     assert_eq!(p.take(), Vec::<String>::new(), "nothing is sent under HOLD");

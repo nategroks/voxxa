@@ -37,6 +37,10 @@ pub struct Sent {
     /// auto-clear never releases a HOLD a person pressed. Private: written
     /// only by [`Sent::follow`], set by 5, cleared by 6 and by Resume (2).
     watchdog: bool,
+    /// The watchdog's current hold reason as the `get_status` code (V21, ADR-034
+    /// amendment 2): 0 none, 3 `audio_gap`, 4 `decoder_stall`, 5 `slow`,
+    /// 6 `sound_no_words`. Private: written only by [`Sent::set_watchdog_reason`].
+    watchdog_reason: u8,
 }
 
 impl Sent {
@@ -50,12 +54,25 @@ impl Sent {
         self.holding = op == 1 || (self.holding && op != 2);
         self.stopped = op == 3 || (self.stopped && op != 4);
         self.watchdog = op == 5 || (self.watchdog && !matches!(op, 2 | 6));
+        // The reason follows the flag (V21): cleared with it, so `hold_reason` never names a
+        // stale watchdog hold after a Resume.
+        self.watchdog_reason *= u8::from(self.watchdog);
         op
     }
     /// 0 following, 1 holding (a person's HOLD or the watchdog's), 2 stopped
     /// (a stop outranks a hold): `/state`.
     pub fn following(&self) -> u8 {
         u8::from(self.holding || self.watchdog).max(2 * u8::from(self.stopped))
+    }
+    /// The watchdog thread's current reason as the `get_status` code (V21): 0
+    /// none, else 3..6. Kept beside the flag so a persisting cause names itself.
+    pub fn set_watchdog_reason(&mut self, code: u8) {
+        self.watchdog_reason = code;
+    }
+    /// Why the follower is holding, for `get_status` (V21, ADR-034 amendment 2): 2 STOP (outranks),
+    /// 1 the operator's HOLD, else the watchdog's named reason (3..6, or 0 none, kept 0 by `follow`).
+    pub fn hold_reason(&self) -> u8 {
+        [[self.watchdog_reason, 1][usize::from(self.holding)], 2][usize::from(self.stopped)]
     }
     /// The one setter (ADR-025 § 2): the stepping loop on a failed key; V8b's
     /// verify and V13s's hold call it too. While set, `drive` sends no

@@ -37,8 +37,10 @@ impl Default for WatchdogConfig {
     fn default() -> Self {
         WatchdogConfig {
             gap_ms: 2000,
-            stall_ms: 8000,
-            slow_p95_ms: 1500,
+            // V21 (ADR-034 amendment 2): defaults for the measured 4-core booth PC (tiny median
+            // 2.3 s, spikes to 18.1 s): stall 20 s, slow 4,000 ms = 4 × the loop's 1,000 ms HOP.
+            stall_ms: 20_000,
+            slow_p95_ms: 4000,
             p95_window_ms: 30_000,
             sound_no_words_ms: 30_000,
             sound_over_floor_db: 10.0,
@@ -59,9 +61,9 @@ impl WatchdogConfig {
 }
 
 /// The hold reasons, by `reason_code`: 1 `audio_gap`, 2 `decoder_stall`, 3 `slow`,
-/// 4 `sound_no_words`, 5 `remote_session`. 1 and 3 clear by themselves; the rest on Resume.
+/// 4 `sound_no_words`, 5 `remote_session`. Every reason clears by itself after `clear_ms`
+/// healthy (V21, ADR-034 amendment 2), and a cause that persists trips again; Resume drops them all.
 pub const REASONS: usize = 5;
-const AUTO_CLEAR: [bool; REASONS] = [true, false, true, false, false];
 
 /// One `trace` line of `kind: watchdog`: the reason, the measured number (the gap or stall in
 /// ms, the p95 in ms, the seconds of sound, 1 for a remote session; on a clear the ms healthy)
@@ -174,7 +176,7 @@ impl Watchdog {
                         action: 1,
                     });
                 }
-            } else if self.active[i] && AUTO_CLEAR[i] {
+            } else if self.active[i] {
                 let healthy = ms(*self.healthy_since[i].get_or_insert(now));
                 if healthy >= c.clear_ms {
                     self.active[i] = false;
@@ -191,9 +193,10 @@ impl Watchdog {
 }
 
 /// The thread: every `tick_ms` while `run` is set, one tick against the shared heartbeat; a
-/// change goes to the heartbeat's pending lines, and the hold state to `Sent` (5 on, 6 off, only
-/// when it changes). A Resume (`Shared::operator(2)`) drops the reasons. On exit the flag is
-/// released so a later session does not start held.
+/// change goes to the heartbeat's pending lines, and the hold state plus its reason to `Sent`
+/// (`follow` 5 on, 6 off; `set_watchdog_reason` the `get_status` code, V21). A Resume
+/// (`Shared::operator(2)`) drops the reasons. On exit the flag is released so a later session
+/// does not start held.
 pub fn spawn(
     shared: Arc<Shared>,
     sent: Arc<tokio::sync::Mutex<Sent>>,
@@ -213,13 +216,10 @@ pub fn spawn_with(
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let mut dog = Watchdog::new(config, Instant::now());
-        let mut held = false;
         while run.load(SeqCst) {
             thread::sleep(Duration::from_millis(config.tick_ms));
             if shared.take_resume() {
                 dog.resume();
-                // Resume released `Sent`'s flag too: a cause that persists must hold it again.
-                held = false;
             }
             let now = Instant::now();
             let p95 = shared
@@ -228,13 +228,17 @@ pub fn spawn_with(
             for change in dog.tick(now, &shared.heartbeat.beat(), p95, remote()) {
                 shared.heartbeat.push_change(change);
             }
-            if dog.holding() != held {
-                held = dog.holding();
-                sent.blocking_lock().follow(if held { 5 } else { 6 });
+            // The hold and its named reason go to `Sent` each tick (V21): the first active
+            // reason as the `get_status` code (1..4 -> 3..6; `remote_session` -> 0, a check-time
+            // red). `follow(6)` zeroes the reason with the flag, so only a hold sets it.
+            let holding = dog.holding();
+            let mut s = sent.blocking_lock();
+            s.follow(if holding { 5 } else { 6 });
+            if holding {
+                let i = dog.active.iter().position(|&a| a).unwrap_or(4);
+                s.set_watchdog_reason((i as u8 + 3) * u8::from(i < 4));
             }
         }
-        if held {
-            sent.blocking_lock().follow(6);
-        }
+        sent.blocking_lock().follow(6);
     })
 }

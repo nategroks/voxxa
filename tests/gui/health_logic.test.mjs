@@ -3,7 +3,7 @@
 // Run: node --test tests/gui/health_logic.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROWS, TOP, HOLD, RUNBOOKS, TECH, REFRESH, healthState, techColour, todayLine, at, CHECK_FAILED } from "../../src/health/logic.js";
+import { ROWS, TOP, HOLD, WATCHDOG, RUNBOOKS, TECH, REFRESH, healthState, techColour, todayLine, at, CHECK_FAILED, passLine } from "../../src/health/logic.js";
 
 // The approved list, as the founder read it on the republished mock: row name, code, colour, sentence.
 // The row's two numbers are given where a sentence carries them. Sentences marked new are the ones the
@@ -59,8 +59,27 @@ test("the six rows carry the approved sentences, word for word, with their colou
 test("the sentences the list lacks are the four recorded ones, the three set rows, and no other", () => {
   for (const [name, code, colour, sentence, v, x] of [...NEW, ...SET_ROWS]) assert.deepEqual(row(name)[2][code](v, x), [colour, sentence], `${name} ${code}`);
   const codes = ROWS.map(([name, , c]) => [name, Object.keys(c).map(Number)]);
-  assert.deepEqual(codes, [["Sound", [0, 1, 2, 3]], ["Slides app", [0, 1, 2, 3, 4]], ["Songs", [0, 1, 2, 3, 5, 6, 7, 8]], ["Practice", [0, 1, 2]], ["HOLD test", [0, 1, 3, 5]], ["Log", [0, 3]]]);
+  assert.deepEqual(codes, [["Sound", [0, 1, 2, 3]], ["Slides app", [0, 1, 2, 3, 4, 9]], ["Songs", [0, 1, 2, 3, 5, 6, 7, 8]], ["Practice", [0, 1, 2]], ["HOLD test", [0, 1, 3, 5]], ["Log", [0, 3]]]);
   assert.equal(CHECK_FAILED, "I couldn't run the check. Press Check again.");
+});
+
+test("V21: the named watchdog holds, the pass line, and the presenter-mismatch Slides-app row", () => {
+  // The watchdog hold by get_status reason (3 audio_gap, 4 decoder_stall, 5 slow, 6 sound_no_words): first person,
+  // ends in what to do or why, no AI or shadow word; code 5 is the approved slow sentence.
+  assert.deepEqual(WATCHDOG[3](4, 8), ["amber", "I've lost the sound feed. Holding slide 4 of 8 until it's back.", RUNBOOKS.watchdog]);
+  assert.deepEqual(WATCHDOG[4](4, 8), ["amber", "I can't make out the singing. Holding slide 4 of 8 until I hear it clearly.", RUNBOOKS.watchdog]);
+  assert.deepEqual(WATCHDOG[5](4, 8), ["amber", "I'm running slow. Holding slide 4 of 8 until I catch up.", RUNBOOKS.watchdog]);
+  assert.deepEqual(WATCHDOG[6](4, 8), ["amber", "I'm hearing sound but no singing. Holding slide 4 of 8 until a song starts.", RUNBOOKS.watchdog]);
+  assert.equal(WATCHDOG[5], HOLD.watchdog); // one copy of the slow sentence
+  for (const code of [3, 4, 6]) assert.ok(!/\bAI\b|shadow/i.test(WATCHDOG[code](1, 2)[1]));
+  // The pass line: nothing before a session, green within the threshold, red (with what to do) past it.
+  assert.equal(passLine(null, 4000), null);
+  assert.deepEqual(passLine(2300, 4000), ["green", "My passes take 2.3 s on this PC."]);
+  assert.deepEqual(passLine(9185, 4000), ["red", "My passes take 9.2 s on this PC; I'll be late. What to do: close other apps, pick the tiny model."]);
+  // The presenter-mismatch row (code 9) is red and blocks Start; the other Slides-app codes are unchanged.
+  assert.deepEqual(ROWS[1][2][9](), ["red", "I'm set to type keystrokes, but you've set up FreeShow. What to do: connect FreeShow in Advanced."]);
+  const m = healthState([[0, -12], [9], [0, 5], [0, 1], [0], [0, 1]]);
+  assert.deepEqual([m.rows[1].colour, m.canStart, m.colour], ["red", false, "red"]);
 });
 
 test("the three set rows are red, block nothing but say what to do, and carry the Refresh link; no other row does", () => {

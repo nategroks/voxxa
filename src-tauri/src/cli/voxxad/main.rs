@@ -20,7 +20,7 @@ use tokio::runtime::Runtime;
 use tokio::sync::Mutex;
 use voxxa_lib::listen::{self, check_setlist, Event};
 use voxxa_lib::readiness::{self, Shared};
-use voxxa_lib::session::Session;
+use voxxa_lib::session::{refusal_code, Session};
 use voxxa_lib::setsource;
 use voxxa_lib::transcription::recognizer::{PassTimes, SLOW_PASS_MS};
 use voxxa_lib::{
@@ -188,7 +188,11 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
             // released the conductor before this sink ran.
             let n = cond.blocking_lock().as_ref().and_then(|c| c.bound(action));
             let mut sent = sent.blocking_lock();
-            if let Err(e) = rt.block_on(drive(p.as_ref(), &mut sent, action, false, false, n)) {
+            let r = rt.block_on(drive(p.as_ref(), &mut sent, action, false, false, n));
+            // V21: the move's fate in the log, right after its action line (numbers only).
+            let code = r.as_ref().err().map_or(0, |e| refusal_code(&e.to_string()));
+            log.dispatch(action, u8::from(r.is_ok()), code);
+            if let Err(e) = r {
                 let message = format!("presenter: {e}");
                 let line = Line::new(log.last_t(), Kind::Error { message });
                 emit(&mut log, &line);

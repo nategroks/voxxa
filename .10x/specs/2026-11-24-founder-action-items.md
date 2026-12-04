@@ -28,7 +28,20 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
-## Founder decisions recorded (2026-12-04, batch 19: FA-122 … FA-124, the set-from-FreeShow mandate), relayed by the orchestrator
+## Founder decisions recorded (2026-12-04, batch 20: FA-125 … FA-127 from booth session 5, the first green live follow), relayed by the orchestrator
+
+Verbatim in spirit (2026-12-04, booth session 5): the first live follow worked (480 s, 245 speech events, 26 slide
+moves, 0 wrong) but only after four silent fixes; raise the watchdog so it stops holding on this PC's normal spikes,
+and make it say when it holds. Record: `reviews/2026-12-04-booth-session-5.md`; the step: V21
+(`specs/2026-12-04-prompts-v21.md`, ADR-034 amendment 2); the tickets: `reviews/2026-12-04-v21-tickets.md`.
+
+| Item | Decision | Effect on the plan |
+|---|---|---|
+| FA-125 (2026-12-04) | **Windows 11 Voice Clarity off on the voxxa input.** On the Scarlett Solo, Voice Clarity fed pure silence to shared-mode capture (stream open at 48 kHz x2, meter never moved, VAD never fired, no error, every version). Turning it off on the voxxa input restored audio. | A setup step, not code: the kit/first-run guide names it. V21's "Hearing nothing yet" does not show in the deaf state (without speech the conductor stays `listening`, ticket V21-04); the pre-flight Sound row is what sees it: a dead-silent feed reads amber "The mic is quiet" (`readiness/check.rs:141-143`; inferred by the V21 review, not measured on the deaf feed). |
+| FA-126 (2026-12-04) | **The booth watchdog override stays.** `%APPDATA%\voxxa\watchdog.json` = {slow_p95_ms 30000, stall_ms 30000, clear_ms 5000} unblocked the run and stays until the founder removes it. | V21's new defaults (4,000 / 20,000) fit this PC, so the override can come off after a green run with the defaults; left to the founder. |
+| FA-127 (2026-12-04) | **The first green live run is the record.** 480 s, 245 speech events, 0 holds (after the override), 26 slide moves in FreeShow, 0 wrong, tiny model, Scarlett set from FreeShow, one formatted song. | Booth session 5; the facts and the four fixes are in the record. Gate 1 (ADR-034 § 10) needs scored shadow Sundays, not a single run; this is the first evidence toward it. |
+
+---
 
 Verbatim in spirit (2026-12-04): "Format FreeShow however you need to make voxxa operational, but keep it to where the slides are still human
 readable … account for the json file and metadata associated with each set that voxxa will generate based on the information that it pulls
