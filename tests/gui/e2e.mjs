@@ -999,6 +999,7 @@ try {
   await click("#h-again");
   check("health: FreeShow changed 2 songs: a red Songs row with the Refresh link, Start allowed", await waitFor(`return [...document.querySelectorAll("#h-rows .h-text")].some((e) => e.textContent.startsWith("FreeShow changed 2 songs since I built the set. What to do: Refresh from FreeShow.")) && !!document.getElementById("h-refresh") && !document.getElementById("h-start").disabled && document.getElementById("h-top-line").textContent === "Not ready yet"`, 2000), (await hRows()).join(" || "));
   check("health: the Refresh link keeps the sentence's line height", await ev(`return document.getElementById("h-refresh").getBoundingClientRect().height < 30`));
+  await hShots("05a-set-changed"); // the V17a review: each of the three red states at the default window and at 200 %
   const refreshesBefore = await calls("refresh_set_from_freeshow");
   const checksBefore = await calls("check_ready");
   const startsBeforeRefresh = await calls("start_listening");
@@ -1009,11 +1010,19 @@ try {
   await setHealth([[0, -12, 0], [0, 1, 0], [6, 1, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
   await click("#h-again");
   check("health: a song FreeShow lacks: the red words and the link", await waitFor(`return [...document.querySelectorAll("#h-rows .h-text")].some((e) => e.textContent.startsWith("I can't find 1 of your songs in FreeShow. What to do: check the title in FreeShow matches the plan.")) && !!document.getElementById("h-refresh")`, 2000), (await hRows()).join(" || "));
+  await hShots("05b-set-missing");
   await setHealth([[0, -12, 0], [0, 1, 0], [8, 3, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
   await click("#h-again");
   check("health: slides over 3 lines: the red words and the link", await waitFor(`return [...document.querySelectorAll("#h-rows .h-text")].some((e) => e.textContent.startsWith("3 slides are longer than 3 lines, so I'd fall behind on them. What to do: run the formatter, then Refresh.")) && !!document.getElementById("h-refresh")`, 2000), (await hRows()).join(" || "));
   check("health: no red on the set rows but the row and the band", (await reds()).filter((n) => /#health|\.h-/.test(n)).every((n) => /h-top|h-dot/.test(n)), JSON.stringify(await reds()));
   await hShots("05-set-rows");
+  // The V17a review (lens 4): the Refresh link is a Tab stop in the row's reading order, before Start Songs, with the 2 px accent ring (T-11).
+  await reset();
+  const setStops = await walk(12);
+  check("health: Tab reaches Refresh from FreeShow before Start Songs, with the accent ring", setStops.includes("h-refresh") && setStops.includes("h-start") && setStops.indexOf("h-refresh") < setStops.indexOf("h-start"), setStops.join(" > "));
+  await reset();
+  await walk(setStops.indexOf("h-refresh") + 1);
+  await hShots("05c-set-refresh-focused");
   // A red tech-lead row (a remote session) is red at the top, as /state reads it; its section opens; Start stays allowed.
   await setHealth([[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
   await ev(`__mock.st.health.result.hidden[0] = ["remote_session", 3, 1]; return true`);
