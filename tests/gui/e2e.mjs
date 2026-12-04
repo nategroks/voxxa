@@ -329,6 +329,7 @@ try {
   await shot("10-first-run-test-pass");
   await click("#fr-next");
   check("Finish closes the first run", !(await visible("#firstrun")) && (await ev(`return localStorage.getItem("voxxa.firstLaunchDone")`)) === "1");
+  check("Finish lets Tab back into Simple mode (V19b slice 2)", !(await ev(`return document.getElementById("simple").inert`)));
   await click("#s-simple");
 
   // 5. The status light, row by row, through the real events.
@@ -420,6 +421,19 @@ try {
   // Tab cannot reach Simple mode's switch behind the review, so Enter on it cannot start listening.
   check("review open: Simple mode behind it is inert", await ev(`return document.getElementById("simple").inert`));
   const tab = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 };
+  // One Tab press; a stop's name (its id, data attribute, summary text or label) and whether the 2 px accent ring shows on it (T-11);
+  // a walk of n presses, "body" being the browser's own stop between the page's last element and its first (V19b slice 2).
+  const tabKey = async () => { await send("Input.dispatchKeyEvent", { type: "keyDown", ...tab }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...tab }); };
+  const STOP = `const stopName = (e) => !e || e === document.body ? "body" : e.id || e.dataset.mode || e.dataset.tab || (e.tagName === "SUMMARY" ? "summary " + e.textContent.split(" (")[0].trim() : e.textContent.trim());
+    const ringOk = (e) => { const cs = getComputedStyle(e); return cs.outlineWidth === "2px" && cs.outlineStyle === "solid" && cs.outlineColor === "rgb(9, 194, 199)" && cs.outlineOffset === "2px"; };`;
+  const walk = async (n) => { const stops = []; for (let i = 0; i < n; i++) { await tabKey(); stops.push(await ev(`${STOP} const e = document.activeElement; return stopName(e) + (e === document.body || ringOk(e) ? "" : " (no ring)")`)); } return stops; };
+  const walkIs = async (screen, want, n = want.length) => { const got = (await walk(n)).filter((s) => s !== "body"); check(`Tab order, ${screen} (T-11)`, JSON.stringify(got.slice(0, want.length)) === JSON.stringify(want), got.join(" > ")); };
+  // A walk from the top of the page: a blur alone leaves Chrome's Tab starting point at the last focused element (hidden or not),
+  // so a click on the page's top-left corner (padding, no control there on any screen) puts it at the document's start.
+  const reset = async () => {
+    await ev(`if (document.activeElement) document.activeElement.blur(); return true`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: 2, y: 2, button: "left", clickCount: 1 });
+  };
   let tabbedIn = 0;
   for (let i = 1; i <= 8 && !tabbedIn; i++) {
     await send("Input.dispatchKeyEvent", { type: "keyDown", ...tab });
@@ -468,7 +482,7 @@ try {
   check("unchecked: the zip has no words file", (await waitFor(`return __mock.st.help.written.length === 1`, 4000)) && (await ev(`return __mock.st.help.written[0].join("|")`)) === "diagnostic-report.json|operator-settings.json", await ev(`return JSON.stringify(__mock.st.help.written)`));
   check("Save is sent once and asks for no words", (await calls("write_help_bundle")) === 1 && (await ev(`return __mock.calls.find((c) => c.cmd === "write_help_bundle").args.includeWords`)) === false);
   check("after saving: the e-mail draft and folder are opened once", (await waitFor(`return __mock.st.help.opened === 1`)) && (await ev(`const c = __mock.calls.map((c) => c.cmd); return c.lastIndexOf("open_help_email") > c.lastIndexOf("write_help_bundle")`)));
-  check("after saving: the path and what to do next are shown", (await helpMsg()).startsWith("Saved C:\\Users\\booth\\Desktop\\voxxa-help-20261119-101500.zip. Your e-mail program opens now: type your tech lead's address, drag that file"), await helpMsg());
+  check("after saving: the path and what to do next are shown (FA-83 S3, word for word)", /^Saved .+\.zip\. Your e-mail program opens now\. Type your tech lead's address, drag the file in, and send it\.$/.test(await helpMsg()), await helpMsg());
   check("after saving: only Close is left", !(await visible("#help-save")) && (await ev(`return document.getElementById("help-cancel").textContent`)) === "Close" && (await helpFiles()) === "");
   await shot("20-help-saved");
   await click("#help-cancel");
@@ -495,13 +509,14 @@ try {
 
   // The e-mail step fails: the backend opens the folder first, so the message says the folder is
   // open unless the error starts with "folder: " (ADR-018 § 5).
-  for (const [err, want] of [["no mail program", /Its folder is open, but Voxxa couldn't open your e-mail program \(no mail program\)\. Send that file/],
-    ["folder: no Explorer", /Voxxa couldn't open its folder \(folder: no Explorer\)\. Send that file/]]) {
+  for (const [err, want] of [["no mail program", /^Saved .+\.zip\. Its folder is open, but Voxxa couldn't open your e-mail program\. Send that file to your tech lead yourself\.$/],
+    ["folder: no Explorer", /^Saved .+\.zip\. Voxxa couldn't open its folder\. Send that file to your tech lead yourself\.$/]]) {
     await ev(`__mock.st.help.openError = ${JSON.stringify(err)}; return true`);
     await click("#s-help");
     await helpReady(3);
     await click("#help-save");
-    check(`e-mail step fails (${err}): the message says what is open`, await waitFor(`return ${want}.test(document.getElementById("help-msg").textContent)`, 3000), await helpMsg());
+    check(`e-mail step fails (${err}): the message says what is open (FA-83 S4, word for word)`, await waitFor(`return ${want}.test(document.getElementById("help-msg").textContent)`, 3000), await helpMsg());
+    check(`e-mail step fails (${err}): the error's text stays off the card (T-09)`, !(await helpMsg()).includes(err));
     await click("#help-cancel");
   }
   await ev(`__mock.st.help.openError = null; return true`);
@@ -970,6 +985,7 @@ try {
   const runbooksBefore = await ev(`return __mock.st.runbooks.length`);
   await ev(`${PRESS} return press([...document.querySelectorAll("#h-rows .h-link")][1], "the Slides-app What to do");`);
   check("health: a red row's What to do opens its runbook", await waitFor(`return __mock.st.runbooks.length === ${runbooksBefore + 1} && __mock.st.runbooks.at(-1) === "presentation-app-not-reachable"`, 2000), await ev(`return JSON.stringify(__mock.st.runbooks)`));
+  check("review: a What to do link inside a health sentence keeps the sentence's line height (no 44 px box in the text)", await ev(`const l = [...document.querySelectorAll("#h-rows .h-link")].filter((e) => e.checkVisibility()); return l.length === 2 && l.every((e) => e.getBoundingClientRect().height < 30)`), await ev(`return JSON.stringify([...document.querySelectorAll("#h-rows .h-link")].map((e) => Math.round(e.getBoundingClientRect().height)))`));
   await hShots("04-red");
   // A red mic alone does not block: only the Slides-app row does.
   await setHealth([[3, -70, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
@@ -1051,12 +1067,14 @@ try {
   check("run: only STOP paints red while following", JSON.stringify((await reds()).filter((n) => !/\.toast-error/.test(n))) === JSON.stringify(["button#run-stop.run-stop"]), JSON.stringify(await reds()));
   check("run: nothing in Simple mode moves (the constant tier)", (await movingIn("#simple, #simple *")).length === 0, JSON.stringify(await movingIn("#simple, #simple *")));
   check("run: no AI, no shadow, no heard word in the window", !/\bAI\b|shadow|Hearing the|alpha bravo charlie/i.test(await ev(`return document.getElementById("simple").innerText`)));
-  // Tab order NOW → HOLD → Back → Next → STOP (task 2).
-  await ev(`document.getElementById("run-now").focus(); return true`);
-  const order = [];
-  for (let i = 0; i < 4; i++) { await send("Input.dispatchKeyEvent", { type: "keyDown", ...tab }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...tab }); order.push(await ev(`return document.activeElement.id`)); }
-  check("run: Tab order NOW → HOLD → Back → Next → STOP", JSON.stringify(order) === JSON.stringify(["run-hold", "run-back", "run-next-btn", "run-stop"]), order.join(" > "));
+  // Tab order in DOM order with the ring at every stop (task 2; V19b slice 2 adds the stops before and after the card on the
+  // merged DOM): Off → Songs → NOW → HOLD → Back → Next → STOP → Check → Call for help → Advanced.
+  await reset();
+  await walkIs("Simple mode, Songs on: Off → Songs → NOW → HOLD → Back → Next → STOP → Check → Call for help → Advanced", ["off", "songs", "run-now", "run-hold", "run-back", "run-next-btn", "run-stop", "run-check", "s-help", "s-advanced"]);
   await ev(`document.activeElement.blur(); return true`);
+  // The Check link's box (left, top, width, height at 420 × 600): V19b slice 3's .s-link change reaches it (V19B234-02), so the
+  // number is recorded here, before and after.
+  check("run: the Check link's rect (left top width height)", true, await ev(`const r = document.getElementById("run-check").getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(" ")`));
   await rShots("02-following");
   // HOLD: the button, then Space on the page (in place of main.js's start / stop while Songs is on).
   const follows = await calls("follow");
@@ -1214,6 +1232,424 @@ try {
   check("stage strip: nothing moves (the constant tier)", (await movingIn("*")).length === 0, JSON.stringify(await movingIn("*")));
   check("stage strip: no red on the stage", (await reds()).length === 0, JSON.stringify(await reds()));
   await metrics(420, 600, 1);
+
+  // 15. V19b slice 2 (keyboard and focus order; T-10, T-11's order half; ADR-037): on every shown screen each button, link, summary
+  // and role=button has an accessible name with a letter in it (from its text, aria-label or aria-labelledby; a title does not
+  // count); the Tab walk per screen lands on the stops in DOM order, the reading order, with the 2 px ring at every stop; the first
+  // run and Call for help keep Tab inside their card (Simple mode behind them is inert); Escape is blocked on the first run and
+  // closes Call for help and the health page. Screenshots with a stop focused at 420 px and at 200 %, titles only.
+  const unnamed = () => ev(`${NAME} const text = (e) => (e.getAttribute("aria-labelledby") || "").split(/\\s+/).filter(Boolean).map((id) => (document.getElementById(id) || {}).textContent || "").join(" ") || e.getAttribute("aria-label") || e.textContent;
+    return [...document.querySelectorAll("button, a, summary, [role=button]")].filter((e) => e.checkVisibility() && !/\\p{L}/u.test(text(e))).map(name);`);
+  const named = async (screen) => { const u = await unnamed(); check(`names: every control on ${screen} has a name with a letter (T-10)`, u.length === 0, JSON.stringify(u)); };
+  const shots2 = async (name) => { await shot(`v19b2-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`v19b2-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
+  const escape = async () => { await send("Input.dispatchKeyEvent", { type: "keyDown", ...esc }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...esc }); };
+  const loadSetlist = () => ev(`const input = document.getElementById("file-input"); const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify(setlist))}], "placeholder.json", { type: "application/json" })); input.files = dt.files; input.dispatchEvent(new Event("change")); return true`);
+  await load();
+  await ev(`__mock.st.songs = ${JSON.stringify(setlist.setlist)}; __mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await light("grey", "slice 2: ready, grey", /Choose Songs/);
+  await named("Simple mode, Off");
+  await reset();
+  await walkIs("Simple mode, Off: Off → Songs → Call for help → Advanced (Songs + Scripture is disabled; the status is not a stop)", ["off", "songs", "s-help", "s-advanced"]);
+  await shots2("01-simple-off");
+  await songs();
+  await light("amber", "slice 2: listening", /Waiting for a song/);
+  await named("Simple mode, Songs on (the Run card)");
+  await reset();
+  await walk(4); // Off → Songs → NOW → HOLD (the full order is section 13's row)
+  await shots2("02-simple-songs-on");
+  await ev(`__mock.micLost(); return true`);
+  await light("red", "slice 2: mic lost, the red row with What to do", /Can't hear the mic/);
+  await reset();
+  await walkIs("Simple mode, a red row: Off → Songs → What to do → Call for help → Advanced", ["off", "songs", "s-runbook", "s-help", "s-advanced"]);
+  // The first run on a fresh profile (no key of the three steps either, since T-17 resumes at the first unfinished step): Simple
+  // mode behind it is inert (2e), so Tab goes round the card: device → Skip → Next → device.
+  const freshProfile = () => ev(`for (const k of ["voxxa.firstLaunchDone", "voxxa.audioDevice", "voxxa.presenterForm", "voxxa.lastModel"]) localStorage.removeItem(k); return true`);
+  await freshProfile();
+  await load();
+  check("the first run makes Simple mode inert (V19b slice 2)", (await visible("#firstrun")) && (await ev(`return document.getElementById("simple").inert`)));
+  await named("the first run, step 1");
+  await reset();
+  const fr = (await walk(8)).filter((s) => s !== "body");
+  check("Tab order, the first run step 1: device → Skip → Next, then round again; never Simple mode (T-11)", JSON.stringify(fr.slice(0, 3)) === JSON.stringify(["fr-device", "fr-skip", "fr-next"]) && fr.length >= 6 && fr.every((s) => ["fr-device", "fr-skip", "fr-next"].includes(s)), fr.join(" > "));
+  await shots2("03-first-run-step-1");
+  await escape();
+  check("the first run: Escape does not close it (spec § 8)", await visible("#firstrun"));
+  await click("#fr-skip");
+  check("Skip lets Tab back into Simple mode (V19b slice 2)", !(await visible("#firstrun")) && !(await ev(`return document.getElementById("simple").inert`)));
+  // Call for help: the files in order with the words box in its row, Cancel, then Save; Escape closes it.
+  await click("#s-help");
+  await helpReady(3);
+  await reset();
+  await walkIs("Call for help: the files in order → the words box → Cancel → Save", ["summary diagnostic-report.json", "summary operator-settings.json", "help-words", "summary words-last-2-minutes.txt", "help-cancel", "help-save"]);
+  await escape();
+  check("Call for help: Escape closes it (V19b slice 2)", await waitFor(`return !document.getElementById("help").checkVisibility()`, 2000));
+  await ev(`__mock.st.help.words = null; return true`); // the shot without the words record: titles and file names only
+  await click("#s-help");
+  await helpReady(2);
+  await reset();
+  await walk(3); // Cancel focused
+  await shots2("04-help");
+  await click("#help-cancel");
+  // Advanced: the header links, the tabs, then the shown panel's first stop (Slides with a setlist, Models, Settings, the loader with
+  // both details open); the diagnostic modal's controls are named, and Tab leaves the modal after Copy (V19B234-09).
+  await load();
+  await ev(`__mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await loadSetlist();
+  await click("#s-advanced");
+  check("Advanced, Slides: the setlist is on screen", await waitFor(`return document.getElementById("slide-view").checkVisibility()`, 3000));
+  await named("Advanced, Slides");
+  await reset();
+  await walkIs("Advanced, Slides: Set-up guide → Simple mode → the tabs → Export", ["s-guide", "s-simple", "home", "models", "settings", "export-setlist-btn"]);
+  await shots2("05-advanced-slides");
+  await click('.tab[data-tab="models"]');
+  await named("Advanced, Models");
+  await reset();
+  await walkIs("Advanced, Models: … → the first live model button (In use is disabled)", ["s-guide", "s-simple", "home", "models", "settings", "Download"]);
+  await click('.tab[data-tab="settings"]');
+  await named("Advanced, Settings");
+  await reset();
+  await walkIs("Advanced, Settings: … → the first field", ["s-guide", "s-simple", "home", "models", "settings", "select-presenter"]);
+  await click("#diag-btn");
+  await waitFor(`return document.getElementById("diag-overlay").checkVisibility()`);
+  await named("the diagnostic modal");
+  await ev(`document.getElementById("diag-close").focus(); return true`);
+  const dm = (await walk(4)).filter((s) => s !== "body");
+  check("the diagnostic modal: Close → the report → Copy, then Tab leaves the modal (no trap; V19B234-09)", JSON.stringify(dm.slice(0, 2)) === JSON.stringify(["diag-text", "diag-copy"]) && dm.length >= 3 && !["diag-close", "diag-text", "diag-copy"].includes(dm[2]), dm.join(" > "));
+  await click("#diag-close");
+  await ev(`localStorage.removeItem("voxxa.recentSetlists"); return true`); // the loader without its recent list, so the walk is the same on every run
+  await load();
+  await ev(`__mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await click("#s-advanced");
+  await ev(`document.getElementById("hymnary-section").open = document.getElementById("pco-section").open = true; return true`);
+  await named("Advanced, the loader with both details open");
+  await reset();
+  await walkIs("Advanced, the loader: … → Choose files (a button since V19b 4, V19B234-01) → the first summary → its field", ["s-guide", "s-simple", "home", "models", "settings", "file-btn", "summary Or search Hymnary.org for a public-domain hymn", "hymnary-q", "hymnary-search-btn", "summary Or import from Planning Center"]);
+  await click("#s-simple");
+  // The health page opened by Songs: its focus starts on the page; a red row's What to do, the tech lead's summary, Start Songs,
+  // Check again, Not now; the Tab after Not now wraps to the switch under the page (V19B234-07); Escape closes it.
+  await load();
+  await ev(`__mock.st.songs = ${JSON.stringify(setlist.setlist)}; __mock.models[0].downloaded = __mock.models[0].loaded = true; __mock.st.health.result.rows = [[3, -70, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]]; return true`);
+  await click('[data-mode="songs"]');
+  check("the health page opens for the walk", await checkOpen());
+  await named("the health page");
+  await walkIs("the health page: What to do → For the tech lead → Start Songs → Check again → Not now", ["What to do", "summary For the tech lead", "h-start", "h-again", "h-close"]);
+  await shots2("06-health");
+  const past = (await walk(2)).filter((s) => s !== "body");
+  check("the health page: the Tab after Not now wraps to the switch under the page (V19B234-07)", past[0] === "off", past.join(" > "));
+  await ev(`document.getElementById("h-close").focus(); return true`); // Escape reaches the page's own listener only from a stop inside it (V19B234-07)
+  await escape();
+  check("the health page: Escape closes it (V19b slice 2)", await waitFor(`return !document.getElementById("health").checkVisibility()`, 2000));
+
+  // 16. V19b slice 3 (Simple mode, the first run and Call for help; T-03, T-04 and T-15's Simple shares, FA-83 S3 / S4, V19B1-01):
+  // every control on the three screens is at least 44 px tall, a checkbox by its label row, except the shared button classes
+  // slice 4 grows (.primary-btn, .secondary-btn, .discovered-row; the bridge drops that exception) and the Run card's own
+  // (#run-card *); a mouse held down on Call for help and on the Advanced link paints the pressed colour within a frame (rule 16);
+  // at 200 % (210 × 300 CSS px) the first-run and help cards scroll inside the window, so Next, Skip, the 20-second test and
+  // Cancel pass the click guard; the longest 6-second toast is measured against the status, STOP and HOLD (V19B1-09, slice 4's
+  // 4j reads the numbers). Screenshots S-01 … S-03 at 420 px and 200 %, titles and the mock's made-up words only.
+  const shots3 = async (name) => { await shot(`v19b3-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`v19b3-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
+  const under44 = () => ev(`${NAME} const row = (e) => (e.type === "checkbox" && e.closest("label")) || e;
+    return [...document.querySelectorAll("#simple button, #simple input, #simple select, #simple summary, #firstrun button, #firstrun input, #firstrun select, #help button, #help input, #help summary")]
+      .filter((e) => e.checkVisibility() && !e.matches("#run-card *"))
+      .map((e) => [name(e), Math.round(row(e).getBoundingClientRect().height)]).filter(([, h]) => h < 44);`);
+  // The bridge (V19b 4) dropped the .primary-btn, .secondary-btn, .discovered-row exception slice 3 carried until slice 4's base grew them.
+  const tall = async (screen) => { const u = await under44(); check(`44 px: every control on ${screen} is at least 44 px tall, a checkbox by its label row, except #run-card * (T-04)`, u.length === 0, JSON.stringify(u)); };
+  const held = async (sel, what, want) => {
+    const p = await ev(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", clickCount: 1 });
+    await sleep(20); // one frame
+    const got = { active: await ev(`return document.querySelector(${JSON.stringify(sel)}).matches(":active")`), fill: await style(sel, "backgroundColor"), ink: await style(sel, "color") };
+    check(`pressed: ${what} held down is :active with its pressed colour within a frame (rule 16, override 17)`, got.active && (got.fill === want || got.ink === want), JSON.stringify(got));
+  };
+  const release = async () => { for (const type of ["mouseMoved", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: 2, y: 2, button: "left", clickCount: 1 }); }; // released off the button: no click
+  const reachable = (sel) => ev(`${SEEN} const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; if (!seen(e)) scroll(e); return seen(e);`);
+  const clearToasts = async () => { await ev(`document.querySelectorAll(".toast").forEach((t) => t.click()); return true`); await sleep(400); };
+  // The longest 6-second toast (the WorshipTools ask, through main.js's Next and a refused step) over Simple mode: its box and
+  // whether it crosses the status, STOP or HOLD (numbers for 4j; the row asserts that the toast showed).
+  const toastOver = async (when) => {
+    await ev(`__mock.st.stepError = "Bring WorshipTools Presenter to the front."; document.getElementById("next-btn").click(); return true`);
+    const got = await waitFor(`const t = [...document.querySelectorAll(".toast")].at(-1); if (!t) return false;
+      const box = (e) => { if (!e || !e.checkVisibility()) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };
+      const hits = (a, b) => !!(a && b) && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      const s = box(document.querySelector(".s-status")), stop = box(document.getElementById("run-stop")), hold = box(document.getElementById("run-hold")), toast = box(t);
+      return JSON.stringify({ toast, status: s, stop, hold, overStatus: hits(toast, s), overStop: hits(toast, stop), overHold: hits(toast, hold) });`, 2000);
+    check(`toast over Simple mode, ${when}: its box against the status, STOP and HOLD (V19B1-09, 4j's measurement)`, !!got, String(got));
+    await ev(`__mock.st.stepError = null; return true`);
+  };
+  await load();
+  await ev(`__mock.st.songs = ${JSON.stringify(setlist.setlist)}; __mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await light("grey", "slice 3: ready, grey", /Choose Songs/);
+  await tall("Simple mode, Off");
+  check("slice 3: the status sentence is 17 px, the links 14 px, nothing in Simple mode under 14 px (T-15)", (await style(".s-status", "fontSize")) === "17px" && (await style("#s-advanced", "fontSize")) === "14px" && (await ev(`return [...document.querySelectorAll("#simple *")].every((e) => parseFloat(getComputedStyle(e).fontSize) >= 14)`)), `${await style(".s-status", "fontSize")} ${await style("#s-advanced", "fontSize")}`);
+  await shots3("S-01-off");
+  await toastOver("Songs off, 420 × 600");
+  await shot("v19b3-420-S-01-toast-off");
+  await clearToasts();
+  await metrics(210, 300, 2);
+  await toastOver("Songs off, 210 × 300");
+  await shot("v19b3-200pct-S-01-toast-off");
+  await clearToasts();
+  await metrics(420, 600, 1);
+  await held("#s-help", "Call for help", "rgb(29, 39, 40)"); // --surface-3
+  await shot("v19b3-420-S-01-pressed-help");
+  await release();
+  await held("#s-advanced", "the Advanced link", "rgb(229, 237, 238)"); // --text
+  await shot("v19b3-420-S-01-pressed-link");
+  await release();
+  await songs();
+  await light("amber", "slice 3: listening, the Run card", /Waiting for a song/);
+  await tall("Simple mode, Songs on");
+  check("slice 3: the Check link's rect after the .s-link change (left top width height; V19B234-02)", true, await ev(`const r = document.getElementById("run-check").getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(" ")`));
+  await shots3("S-01-songs-on-run-card");
+  await toastOver("Songs on, 420 × 600");
+  await shot("v19b3-420-S-01-toast-on");
+  await clearToasts();
+  await metrics(210, 300, 2);
+  await toastOver("Songs on, 210 × 300");
+  await shot("v19b3-200pct-S-01-toast-on");
+  await clearToasts();
+  await metrics(420, 600, 1);
+  await ev(`__mock.micLost(); return true`);
+  await light("red", "slice 3: the red row with What to do", /Can't hear the mic/);
+  await tall("Simple mode, a red row with What to do");
+  await shots3("S-01-red-what-to-do");
+  // The first run, every step, at 420 px and at 200 % (two shots at 200 %: the card's top and its actions row); Next at 200 % on
+  // steps 1 and 2 and Skip at the end pass the click guard; the 20-second test button is reachable by scrolling the card.
+  const frShots = async (name) => { await shot(`v19b3-420-${name}`); await metrics(210, 300, 2); await sleep(200); await ev(`document.querySelector("#firstrun .fr-card").scrollTop = 0; return true`); await shot(`v19b3-200pct-${name}-top`); await ev(`document.querySelector("#firstrun .fr-card").scrollTop = 1e4; return true`); await shot(`v19b3-200pct-${name}-actions`); await metrics(420, 600, 1); await sleep(200); };
+  const frStep = (n) => waitFor(`return document.getElementById("fr-step").textContent === "Step ${n} of 4"`, 3000);
+  await freshProfile();
+  await load();
+  await ev(`__mock.st.found = [{ kind: "pro_presenter7_rest", host: "localhost", port: 1025, name: "ProPresenter on this computer", source: "localhost" }]; return true`);
+  await waitFor(`return document.querySelectorAll("#fr-device option").length === 3`);
+  await tall("the first run, step 1");
+  // 3f (V19B1-05): the lockup on a light tile above the heading, the first open's device step only; no sentence (override 10).
+  check("3f: the lockup tile shows on the first open's device step, on the light tile", (await visible("#fr-lockup")) && (await style("#fr-lockup", "backgroundColor")) === "rgb(229, 237, 238)" && (await ev(`return document.getElementById("fr-lockup").naturalWidth`)) === 480, `${await style("#fr-lockup", "backgroundColor")} ${await ev(`return document.getElementById("fr-lockup").naturalWidth`)}`);
+  check("3f: the tile sits above the step line and the heading", await ev(`const t = document.getElementById("fr-lockup").getBoundingClientRect(), s = document.getElementById("fr-step").getBoundingClientRect(); return t.bottom <= s.top`));
+  await frShots("S-02-step-1");
+  await metrics(210, 300, 2);
+  await click("#fr-next");
+  check("200 %: Next on step 1 passes the click guard, step 2 shows (T-03)", await frStep(2));
+  await metrics(420, 600, 1);
+  check("the first run, step 2: the found app", await waitFor(`return !!document.querySelector("#fr-extra .discovered-row")`, 4000));
+  check("3f: the tile is gone on step 2", !(await visible("#fr-lockup")));
+  await tall("the first run, step 2");
+  await frShots("S-02-step-2");
+  await click("#fr-extra .discovered-row");
+  await metrics(210, 300, 2);
+  await click("#fr-next");
+  check("200 %: Next on step 2 passes the click guard, step 3 shows (T-03)", await frStep(3));
+  await metrics(420, 600, 1);
+  await waitFor(`return /Tiny \\(75MB\\)/.test(document.getElementById("fr-msg").textContent)`);
+  await tall("the first run, step 3");
+  await frShots("S-02-step-3");
+  await clickButton("#fr-extra", /^Download$/);
+  check("the first run, step 3: the model downloads", await waitFor(`return /ready: Tiny/.test(document.getElementById("fr-msg").textContent)`, 4000));
+  await click("#fr-next");
+  check("the first run, step 4 asks for songs", await frStep(4) && (await waitFor(`return /Load this Sunday's songs/.test(document.getElementById("fr-msg").textContent)`)));
+  await loadSetlist();
+  check("the first run, step 4: the 20-second test button", await waitFor(`return [...document.querySelectorAll("#fr-extra button")].some((b) => /20-second/.test(b.textContent))`, 3000));
+  await tall("the first run, step 4");
+  await frShots("S-02-step-4");
+  await metrics(210, 300, 2);
+  check("200 %: the 20-second test button is reachable by scrolling the card (T-03)", await reachable("#fr-extra .primary-btn"));
+  check("200 %: the actions row wraps inside the card, Next at the right edge (T-03)", await ev(`const c = document.querySelector("#firstrun .fr-card").getBoundingClientRect(), n = document.getElementById("fr-next").getBoundingClientRect(), b = document.getElementById("fr-back").getBoundingClientRect(); return n.right <= c.right && n.top >= b.bottom`));
+  await click("#fr-skip");
+  check("200 %: Skip passes the click guard and closes the guide (T-03)", !(await visible("#firstrun")));
+  await metrics(420, 600, 1);
+  // Call for help: loading, ready with the words box, Save disabled while saving, saved (S3), the e-mail failure (S4), at 420 px and
+  // at 200 % (the card and the list each scroll); Cancel at 200 % passes the click guard.
+  await ev(`__mock.st.help.previewDelay = 600; return true`);
+  await click("#s-help");
+  await shot("v19b3-420-S-03-loading");
+  check("Call for help: Save waits while the files load", await ev(`return document.getElementById("help-save").disabled && /Getting the files ready/.test(document.getElementById("help-msg").textContent)`));
+  await helpReady(3);
+  check("review: Call for help's Save sits at the right edge of its actions row, as the first run's Next does", await ev(`const a = document.querySelector("#help .fr-actions").getBoundingClientRect(), s = document.getElementById("help-save").getBoundingClientRect(); return Math.abs(a.right - s.right) < 1`), await ev(`return Math.round(document.querySelector("#help .fr-actions").getBoundingClientRect().right) + " / " + Math.round(document.getElementById("help-save").getBoundingClientRect().right)`));
+  await ev(`__mock.st.help.previewDelay = 200; return true`);
+  await tall("Call for help, ready");
+  await shots3("S-03-ready");
+  await ev(`__mock.st.help.writeDelay = 1500; return true`);
+  await click("#help-save");
+  await sleep(200);
+  await shot("v19b3-420-S-03-saving");
+  check("Call for help: a save in flight disables Save", await ev(`return document.getElementById("help-save").disabled`));
+  check("Call for help: saved, S3 word for word", await waitFor(`return /^Saved .+\\.zip\\. Your e-mail program opens now\\. Type your tech lead's address, drag the file in, and send it\\.$/.test(document.getElementById("help-msg").textContent)`, 4000), await helpMsg());
+  await ev(`__mock.st.help.writeDelay = 200; return true`);
+  await tall("Call for help, saved");
+  await shots3("S-03-saved");
+  await click("#help-cancel");
+  await ev(`__mock.st.help.openError = "no mail program"; return true`);
+  await click("#s-help");
+  await helpReady(3);
+  await click("#help-save");
+  check("Call for help: the e-mail failure, S4 word for word, no error text on the card", await waitFor(`return /^Saved .+\\.zip\\. Its folder is open, but Voxxa couldn't open your e-mail program\\. Send that file to your tech lead yourself\\.$/.test(document.getElementById("help-msg").textContent)`, 4000), await helpMsg());
+  await shots3("S-03-email-failed");
+  await ev(`__mock.st.help.openError = null; return true`);
+  await metrics(210, 300, 2);
+  await click("#help-cancel");
+  check("200 %: Cancel passes the click guard and closes Call for help (T-03)", !(await helpShown()));
+  await metrics(420, 600, 1);
+  // T-17 (3e): a relaunch with the device and the app saved and the guide unfinished reopens at step 3 (the first step whose key
+  // was never written); Back on steps 2-4 runs the step before again; step 1 has no Back; the Set-up guide link opens at step 1;
+  // the step-2 Tab walk is the step's own button → Back → Skip → Next.
+  await ev(`localStorage.removeItem("voxxa.firstLaunchDone"); localStorage.removeItem("voxxa.lastModel"); return true`);
+  await load();
+  check("T-17: a relaunch with the device and the app saved reopens at step 3", (await visible("#firstrun")) && (await frStep(3)) && (await ev(`return localStorage.getItem("voxxa.audioDevice") !== null && localStorage.getItem("voxxa.presenterForm") !== null`)), await ev(`return document.getElementById("fr-step").textContent`));
+  check("T-17: step 3 shows Back", await visible("#fr-back"));
+  await click("#fr-back");
+  check("T-17: Back from step 3 shows step 2, which searches again", (await frStep(2)) && (await waitFor(`return [...document.querySelectorAll("#fr-extra button")].some((b) => /^Search again$/.test(b.textContent))`, 4000)));
+  await reset();
+  await walkIs("the first run step 2: the step's button → Back → Skip → Next (T-17)", ["Search again", "fr-back", "fr-skip", "fr-next"]);
+  await click("#fr-back");
+  check("T-17: Back from step 2 shows step 1, which has no Back", (await frStep(1)) && !(await visible("#fr-back")));
+  await click("#fr-skip");
+  await click("#s-advanced");
+  await click("#s-guide");
+  check("T-17: the Set-up guide link opens at step 1 after setup", (await visible("#firstrun")) && (await frStep(1)));
+  check("3f: no tile for a returning tech lead (the guide link after setup)", !(await visible("#fr-lockup")));
+  await click("#fr-skip");
+  await click("#s-simple");
+
+  // 17. V19b slice 4 (Advanced: T-03's header wrap, T-04, T-07, T-13, T-15, V19B1-01, V19B1-06's badge half, V19B1-08; 4j was
+  // measured in section 16 and ships nothing): one button base with five looks (pressed by a held mouse, the hover only where a
+  // pointer hovers), every Advanced control at least 44 px tall (a slider by its own box or its label row, a checkbox by its label
+  // row), the current-slide card's first two lines at 420 × 600 with the controls still on screen, the header wrapping and the
+  // badge holding one line at 210 CSS px, nothing a tech lead reads under 14 px but the diagnostic report, the shadow token on the
+  // toast and the modal, the Models heading (S7). Screenshots S-04 … S-07 and the button states sheet at 420 px and 200 %, titles
+  // and the mock's made-up words only.
+  const shots4 = async (name) => { await shot(`v19b4-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`v19b4-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
+  const advUnder44 = () => ev(`${NAME} const row = (e) => { const r = e.getBoundingClientRect().height; if (r >= 44 || !["checkbox", "range"].includes(e.type)) return r;
+      const l = e.closest("label") || (e.id && document.querySelector('label[for="' + e.id + '"]')); return l ? Math.max(r, l.getBoundingClientRect().height) : r; };
+    return [...document.querySelectorAll("#app button, #app input, #app select, #app textarea, #app summary, #app a, #diag-overlay button, #diag-overlay textarea")]
+      .filter((e) => e.checkVisibility()).map((e) => [name(e), Math.round(row(e))]).filter(([, h]) => h < 44);`);
+  const advTall = async (screen) => { const u = await advUnder44(); check(`44 px: every control on ${screen} is at least 44 px tall, a slider or a checkbox by its label row where its own box is not (T-04)`, u.length === 0, JSON.stringify(u)); };
+  const smallText = () => ev(`${NAME} return [...document.querySelectorAll("#app *, #diag-overlay *")].filter((e) => e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => name(e) + " " + getComputedStyle(e).fontSize);`);
+  const hoverAt = async (sel) => { const p = await ev(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y }); await sleep(20); };
+  await ev(`localStorage.removeItem("voxxa.recentSetlists"); return true`);
+  await load();
+  await ev(`__mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await loadSetlist();
+  await click("#s-advanced");
+  check("slice 4: the setlist is on the Slides tab", await waitFor(`return document.getElementById("slide-view").checkVisibility()`, 3000));
+  await ev(`__mock.emit("song-detection", { rows: [{ song_title: "Alpha Hymn", probability: 0.7 }] }); return true`);
+  await waitFor(`return document.getElementById("detect-section").checkVisibility()`);
+  // T-07 (4e): the current card keeps room for two lines of its 18 px text; the meter and detection rows shrink first, so the
+  // controls under them stay inside the 600 px window.
+  const slide = await ev(`const r = (sel) => document.querySelector(sel).getBoundingClientRect(); const c = r("#current-slide"), t = r("#current-slide-text");
+    return { card: Math.round(c.height), textTop: Math.round(t.top - c.top), firstLineIn: t.top + 27 <= c.bottom, listenBottom: Math.round(r("#listen-btn").bottom), nextBottom: Math.round(r("#next-btn").bottom), blankBottom: Math.round(r("#blank-btn").bottom), helpBottom: Math.round(r("#help-btn").bottom), heard: Math.round(r(".heard-section").height), detect: Math.round(r("#detect-section").height) }`);
+  check("T-07: at 420 × 600 the current card is at least 105 px with its first line inside it, and every control stays on screen", slide.card >= 105 && slide.textTop >= 0 && slide.firstLineIn && slide.listenBottom <= 600 && slide.nextBottom <= 600 && slide.blankBottom <= 600 && slide.helpBottom <= 600, JSON.stringify(slide));
+  const strip = await ev(`const s = document.getElementById("song-strip").getBoundingClientRect(), c = [...document.querySelectorAll("#song-strip .song-chip")];
+    return { strip: Math.round(s.height), chips: c.length, whole: c.every((e) => { const r = e.getBoundingClientRect(); return r.top >= s.top - 0.5 && r.bottom <= s.bottom + 0.5; }) }`);
+  check("review: at 420 × 600 with detection shown the song strip shows every chip whole (the strip never shrinks under its 44 px chips)", strip.chips === 3 && strip.whole, JSON.stringify(strip));
+  await advTall("Advanced, Slides");
+  const smallSlides = await smallText();
+  check("4f (T-15): nothing on the Slides tab is under 14 px", smallSlides.length === 0, JSON.stringify(smallSlides));
+  await shots4("S-04-slides");
+  // 4a / 4b on the Slides tab: Listen rests as the outline pill, hovers to surface-2, presses to surface-3; the song chips and
+  // Export are 44 px boxes in the same rows as before.
+  check("4a: Listen rests as the outline pill (accent border and text on the surface)", (await style("#listen-btn", "borderTopColor")) === ACCENT && (await style("#listen-btn", "color")) === ACCENT && (await style("#listen-btn", "backgroundColor")) === "rgb(15, 21, 22)" && (await style("#listen-btn", "minHeight")) === "44px", `${await style("#listen-btn", "borderTopColor")} ${await style("#listen-btn", "backgroundColor")}`);
+  await hoverAt("#listen-btn");
+  check("4b: the Listen hover lifts to surface-2 and never paints the accent (hover: hover)", (await style("#listen-btn", "backgroundColor")) === "rgb(21, 29, 30)" && (await style("#listen-btn", "color")) === ACCENT, await style("#listen-btn", "backgroundColor"));
+  await held("#listen-btn", "Listen (the outline pill)", "rgb(29, 39, 40)");
+  await shot("v19b4-420-states-pressed-listen");
+  await release();
+  check("4d: Export and the song chips are 44 px boxes", await ev(`return document.getElementById("export-setlist-btn").getBoundingClientRect().height >= 44 && [...document.querySelectorAll("#song-strip .song-chip")].every((c) => c.getBoundingClientRect().height >= 44)`));
+  // 4c: the badge in its longest state and the header at 210 CSS px: the links wrap under the name and the badge, the badge holds
+  // one line; the width of the longest state is reported (V19B1-02 stays open with the founder's cell).
+  await click("#listen-btn");
+  check("slice 4: listening from Advanced", await waitFor(`return __mock.st.running`, 3000));
+  await held("#listen-btn", "Listen while listening", "rgb(29, 39, 40)");
+  check("review: the pressed Listen keeps a readable label while listening (--text on surface-3)", (await style("#listen-btn", "color")) === "rgb(229, 237, 238)", await style("#listen-btn", "color"));
+  await release();
+  await ev(`__mock.machine("blank_hold", true); return true`);
+  check("4c: the badge's longest state", await waitFor(`return document.getElementById("status-badge").textContent === "Blank (no match) · BLANK"`, 2000), await ev(`return document.getElementById("status-badge").textContent`));
+  await metrics(210, 300, 2);
+  await sleep(200);
+  const header = await ev(`const h = document.querySelector("#app .header"), b = document.getElementById("status-badge").getBoundingClientRect(), g = document.getElementById("s-guide").getBoundingClientRect();
+    return { scroll: h.scrollWidth, client: h.clientWidth, badgeWidth: Math.round(b.width), badgeLines: Math.round(b.height / 20), linksUnder: g.top >= b.bottom - 1, nowrap: getComputedStyle(document.getElementById("status-badge")).whiteSpace }`);
+  check("4c: at 210 CSS px the links wrap under the badge and the badge holds one line (its width reported for V19B1-02)", header.linksUnder && header.badgeLines === 1 && header.nowrap === "nowrap", JSON.stringify(header));
+  await shot("v19b4-200pct-S-04-header-longest-badge");
+  const wide = await ev(`const sec = document.querySelector(".slide-section"), tabs = document.querySelector(".tabs"), n = document.getElementById("next-btn").getBoundingClientRect(), s = document.querySelector('.tab[data-tab="settings"]').getBoundingClientRect();
+    return { section: sec.scrollWidth - sec.clientWidth, tabs: tabs.scrollWidth - tabs.clientWidth, nextRight: Math.round(n.right), nextWidth: Math.round(n.width), settingsRight: Math.round(s.right) }`);
+  check("review: at 210 CSS px the tabs and the Slides controls wrap: no sideways overflow, Settings and Next inside the window, Next keeps 44 px (T-03)", wide.section <= 0 && wide.tabs <= 0 && wide.nextRight <= 210 && wide.settingsRight <= 210 && wide.nextWidth >= 44, JSON.stringify(wide));
+  await click("#s-simple");
+  check("200 %: Simple mode passes the click guard in the wrapped header (T-03)", await visible("#simple"));
+  await click("#s-advanced");
+  await click("#s-guide");
+  check("200 %: Set-up guide passes the click guard in the wrapped header (T-03)", await visible("#firstrun"));
+  await click("#fr-skip");
+  await ev(`__mock.machine("listening", false); return true`);
+  await sleep(100);
+  const headerListening = await ev(`const h = document.querySelector("#app .header"); return { scroll: h.scrollWidth, client: h.clientWidth }`);
+  check("4c: at 210 CSS px the header with the Listening badge has no horizontal overflow", headerListening.scroll <= headerListening.client, JSON.stringify(headerListening));
+  await metrics(420, 600, 1);
+  await click("#listen-btn");
+  await waitFor(`return !__mock.st.running`, 3000);
+  // Models (S-06): the download button idle, downloading with its bar, and the downloaded model's In use at full opacity.
+  await click('.tab[data-tab="models"]');
+  await advTall("Advanced, Models");
+  check("4a: the In use button keeps its green outline at full opacity (no shared :disabled)", (await style(".download-btn.downloaded", "opacity")) === "1" && (await style(".download-btn.downloaded", "borderTopColor")) === "rgb(34, 197, 94)" && (await ev(`return document.querySelector(".download-btn.downloaded").disabled`)));
+  await held("#model-list .download-btn:not(.downloaded)", "a model's Download button", "rgb(29, 39, 40)");
+  check("review: a pressed Download keeps a readable label under the pointer (--text on surface-3, never the hover's dark ink)", (await style("#model-list .download-btn:not(.downloaded)", "color")) === "rgb(229, 237, 238)", await style("#model-list .download-btn:not(.downloaded)", "color"));
+  await shot("v19b4-420-states-pressed-download");
+  await release();
+  await shots4("S-06-models-idle");
+  await clickButton("#model-list", /^Download$/);
+  await sleep(150);
+  await shot("v19b4-420-S-06-models-downloading");
+  check("S-06: the download shows its bar", await ev(`return [...document.querySelectorAll("#model-list .progress-bar")].some((b) => b.checkVisibility())`));
+  await waitFor(`return __mock.models.filter((m) => m.downloaded).length === 2`, 3000);
+  await sleep(300);
+  await shots4("S-06-models-downloaded");
+  // Settings (S-05) and the button states sheet: default, hover (a pointer), pressed (held), disabled, per look.
+  await click('.tab[data-tab="settings"]');
+  await advTall("Advanced, Settings");
+  const smallSettings = await smallText();
+  check("4f (T-15): nothing on the Settings tab is under 14 px", smallSettings.length === 0, JSON.stringify(smallSettings));
+  check("4d: the sliders and the checkbox rows are 44 px targets", await ev(`const h = (id) => document.getElementById(id).getBoundingClientRect().height; return h("input-threshold") >= 44 && h("smart-silence") >= 44 && document.getElementById("toggle-vad").closest("label").getBoundingClientRect().height >= 44 && document.getElementById("http-api-toggle").closest("label").getBoundingClientRect().height >= 44`));
+  await shots4("S-05-settings");
+  check("4a: the primary and secondary looks (Connect, Auto-detect)", (await style("#connect-presenter-btn", "backgroundColor")) === ACCENT && (await style("#connect-presenter-btn", "color")) === ON_ACCENT && (await style("#discover-btn", "backgroundColor")) === "rgb(21, 29, 30)" && (await style("#discover-btn", "borderTopColor")) === "rgba(255, 255, 255, 0.4)" && (await style("#connect-presenter-btn", "minHeight")) === "44px");
+  await hoverAt("#discover-btn");
+  check("4b: the secondary hover is one surface up (hover: hover)", (await style("#discover-btn", "backgroundColor")) === "rgb(29, 39, 40)", await style("#discover-btn", "backgroundColor"));
+  await shot("v19b4-420-states-hover-secondary");
+  await held("#connect-presenter-btn", "Connect (primary)", "rgb(6, 173, 178)"); // --accent-hover
+  await shot("v19b4-420-states-pressed-primary");
+  await release();
+  await held("#discover-btn", "Auto-detect (secondary)", "rgb(29, 39, 40)");
+  await shot("v19b4-420-states-pressed-secondary");
+  await release();
+  await ev(`document.getElementById("discover-btn").disabled = true; document.getElementById("connect-presenter-btn").disabled = true; return true`);
+  check("4a: a disabled primary or secondary dims to 0.5", (await style("#discover-btn", "opacity")) === "0.5" && (await style("#connect-presenter-btn", "opacity")) === "0.5");
+  await shot("v19b4-420-states-disabled");
+  await ev(`document.getElementById("discover-btn").disabled = false; document.getElementById("connect-presenter-btn").disabled = false; return true`);
+  check("4b: no transition on any button (press and hover are instant colour changes)", (await movingIn("#app button")).length === 0, JSON.stringify(await movingIn("#app button")));
+  // The diagnostic modal (S-07): Close at 44 × 44, the report's monospace at 11 px as the one kept size, the modal's shadow token.
+  await click("#diag-btn");
+  await waitFor(`return document.getElementById("diag-overlay").checkVisibility()`);
+  await advTall("the diagnostic modal");
+  const smallModal = (await smallText()).filter((n) => !/^textarea#diag-text/.test(n));
+  check("4f (T-15): in the modal only the diagnostic report is under 14 px (11 px, kept on purpose)", smallModal.length === 0 && (await style("#diag-text", "fontSize")) === "11px", JSON.stringify(smallModal));
+  check("4i: the modal card carries --shadow-overlay; 4d: Close is 44 × 44", (await style(".modal-card", "boxShadow")).includes("rgba(8, 13, 14, 0.5)") && (await ev(`const r = document.getElementById("diag-close").getBoundingClientRect(); return r.width >= 44 && r.height >= 44`)), await style(".modal-card", "boxShadow"));
+  await shots4("S-07-diag-modal");
+  await click("#diag-close");
+  // The loader (S-07): the file picker is a button with a name and a Tab stop (4h, V19B234-01), Hymnary and Planning Center open.
+  await load();
+  await click("#s-advanced");
+  await ev(`document.getElementById("hymnary-section").open = document.getElementById("pco-section").open = true; return true`);
+  check("4h: Choose files is a button (not a label) with a name, and the file input sits beside it, hidden", await ev(`const b = document.getElementById("file-btn"); return !!b && b.tagName === "BUTTON" && b.textContent.trim() === "Choose files" && b.nextElementSibling === document.getElementById("file-input") && document.getElementById("file-input").hidden`));
+  check("4h: the file picker's button opens the native picker through the input (click counted, never pressed here)", await ev(`let n = 0; const i = document.getElementById("file-input"); const orig = i.click; i.click = () => { n += 1; }; document.getElementById("file-btn").click(); i.click = orig; return n === 1`));
+  await advTall("Advanced, the loader with both details open");
+  await held("#file-btn", "Choose files (the file look)", "rgb(6, 173, 178)");
+  await shot("v19b4-420-states-pressed-file");
+  await release();
+  await shots4("S-07-loader");
+  check("4k: the Models heading reads Voice models (FA-83 S7)", (await ev(`return document.querySelector("#section-models h2").textContent`)) === "Voice models");
+  // The toast (4i, 4f): --shadow-overlay in place of the raw black shadow, body size; 44 px tall (it takes a click).
+  await ev(`__mock.st.stepError = "Bring WorshipTools Presenter to the front."; document.getElementById("next-btn").click(); return true`);
+  check("4i: the toast carries --shadow-overlay at body size and 44 px", await waitFor(`const t = document.querySelector(".toast"); return !!t && getComputedStyle(t).boxShadow.includes("rgba(8, 13, 14, 0.5)") && getComputedStyle(t).fontSize === "16px" && t.getBoundingClientRect().height >= 44`, 2000));
+  await ev(`__mock.st.stepError = null; return true`);
+  await clearToasts();
+  await click("#s-simple");
 
   // The detector bites: a planted inline style is refused and counted, then left out of the total.
   const before = csp.length;

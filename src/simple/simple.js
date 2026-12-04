@@ -35,7 +35,7 @@ advanced.querySelector(".header").insertAdjacentHTML("beforeend",
 const show = (adv) => { advanced.hidden = !adv; root.hidden = adv; };
 $("s-advanced").onclick = () => show(true);
 $("s-simple").onclick = () => show(false);
-$("s-guide").onclick = openFirstRun;
+$("s-guide").onclick = () => openFirstRun(); // at step 1 (never the click event as the step)
 $("s-help").onclick = openHelp;
 // The runbook for a red (or model-missing) row, opened on GitHub by the backend (ADR-018 § 7).
 $("s-runbook").onclick = () => invoke("open_runbook", { name: $("s-runbook").dataset.runbook }).catch((err) => console.error("open_runbook:", err));

@@ -26,6 +26,7 @@ const listenLabel = document.getElementById("listen-label");
 const prevBtn = document.getElementById("prev-btn");
 const nextBtn = document.getElementById("next-btn");
 const fileInput = document.getElementById("file-input");
+document.getElementById("file-btn").onclick = () => fileInput.click(); // the picker by keyboard too (V19B234-01, V19b slice 4)
 const tabs = document.querySelectorAll(".tab");
 const modelList = document.getElementById("model-list");
 const blankBtn = document.getElementById("blank-btn");

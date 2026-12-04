@@ -5,10 +5,7 @@ const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 const WORDS = "words-last-2-minutes.txt";
 
-const box = document.createElement("div");
-box.id = "help";
-box.className = "fr";
-box.hidden = true;
+const box = Object.assign(document.createElement("div"), { id: "help", className: "fr", hidden: true });
 box.innerHTML = `<div class="fr-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
   <h2 id="help-title">Call for help</h2><p id="help-msg"></p><ul class="help-files" id="help-files"></ul>
   <div class="fr-actions"><button class="s-link" id="help-cancel">Cancel</button><button class="primary-btn" id="help-save">Save to Desktop</button></div>
@@ -74,10 +71,12 @@ $("help-save").onclick = async () => {
   $("help-files").replaceChildren();
   $("help-save").hidden = true;
   $("help-cancel").textContent = "Close";
-  say(`Saved ${path}. Your e-mail program opens now: type your tech lead's address, drag that file into the message (its folder opens too) and send it.`);
-  // The backend opens the folder first, so only an error that starts with "folder: " means it is not open.
+  say(`Saved ${path}. Your e-mail program opens now. Type your tech lead's address, drag the file in, and send it.`);
+  // The backend opens the folder first, so only an error that starts with "folder: " means it is not open; the error
+  // itself goes to the webview console, not the card (FA-83 row S4); nothing saves that console yet (V19B234-13).
   try { await invoke("open_help_email"); } catch (err) {
+    console.error("open_help_email:", err);
     const folderOpen = !String(err).startsWith("folder: ");
-    say(`Saved ${path}. ` + (folderOpen ? `Its folder is open, but Voxxa couldn't open your e-mail program (${err}).` : `Voxxa couldn't open its folder (${err}).`) + " Send that file to your tech lead yourself.");
+    say(`Saved ${path}. ` + (folderOpen ? "Its folder is open, but Voxxa couldn't open your e-mail program." : "Voxxa couldn't open its folder.") + " Send that file to your tech lead yourself.");
   }
 };
