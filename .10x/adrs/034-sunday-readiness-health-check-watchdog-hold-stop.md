@@ -87,3 +87,36 @@ The founder's answer on the two rows (§ 11); the first watchdog hold on a live 
 - **§ 4 Songs:** when FreeShow is the connected presenter the check asks it again for every song of the built set (`setsource::check`, through `check_slot`) and the row is red with code **6** when a show is missing or ambiguous ("I can't find n of your songs in FreeShow. What to do: check the title in FreeShow matches the plan."), **7** when a song's fingerprint differs from the set's, a song the set never matched included ("FreeShow changed n songs since I built the set. What to do: Refresh from FreeShow."), **8** when a slide has more than 3 lines ("n slides are longer than 3 lines, so I'd fall behind on them. What to do: run the formatter, then Refresh."), in that precedence after "no songs loaded" (3), each carrying its count (`SetCheck::worst`); `Row::colour` reads 6 to 8 as red; the page's `REFRESH` codes carry a "Refresh from FreeShow" link that re-slices the set, hands the songs to the window and runs the check again. The singular forms ("1 song", "1 slide is … on it") are the lane's. `voxxad --check-ready` passes no set (ticket V17A-01). A red Songs row never blocks Start Songs; only the Slides-app row does, unchanged.
 - **§ 4 Slides app:** the probe asks the driver `answers()` (the trait's new method; FreeShow: `get_output` answered at all) instead of `current_state().is_ok()`, so an open FreeShow with a cleared output reads "open and answering" (the V13s defect, closed); the follower keeps `NO_SLIDE`.
 - **§ 11 Budget:** the readiness row measured 1,307 after the step (the set logic sits in `setsource/`, its own row at 361 / 660, ADR-028 amendment 5); the cap is 1,307 = the measured number, under the founder's standing word, stated in the PR (ticket V17A-05); V13S-13 stands.
+
+## Amendment 2 (2026-12-04, V21): the watchdog self-clears, names its hold, and logs each move's fate
+
+Booth session 5 (2026-12-04, FA-127) was the first green live follow, but only after four invisible fixes. The watchdog
+held the follower for the rest of a song and never said so: `decoder_stall` tripped at p95 9,185 ms and `slow` at 15,374 ms
+against defaults made for a faster PC, `decoder_stall` has no self-clear, and the Run card showed nothing because the only
+visible line was "action goto", written before dispatch. This amendment closes those four.
+
+- **§ 3 Self-clear (every reason).** The old rule was "only `audio_gap` and `slow` clear by themselves; the rest on Resume."
+  Now **every reason self-clears after `clear_ms` healthy** (`decoder_stall` and `sound_no_words` included): a hold the watchdog
+  set is released by the watchdog, never left for the operator. A cause that persists trips again on the next tick (the resume
+  rule is unchanged). The watchdog's purpose is unchanged: a real freeze still holds, and holds again while it lasts.
+- **§ 3 Defaults for the measured PC.** On this 4-core booth PC the tiny model's pass median is 2.3 s with spikes to 4.1 / 9.2 /
+  18.1 s (FreeShow rendering, Defender, other load). The defaults become `slow_p95_ms` **4,000** (4 × the loop's 1,000 ms HOP)
+  and `stall_ms` **20,000**; the others are unchanged. The booth's `%APPDATA%\voxxa\watchdog.json` override (`slow_p95_ms` 30000,
+  `stall_ms` 30000, `clear_ms` 5000; FA-126) stays until the founder removes it.
+- **§ 2/§ 4 The hold is named.** `get_status` carries `hold_reason` (0 none, 1 operator HOLD, 2 STOP, 3 `audio_gap`,
+  4 `decoder_stall`, 5 `slow`, 6 `sound_no_words`); `Sent` keeps the watchdog's current reason (0 none, the get_status code
+  otherwise; the internal `remote_session` reason maps to 0 because it is a check-time red, not a live-hold chip). The Run card,
+  the Simple sentence and the stage strip name the reason in the founder's voice (FA-110); the new per-reason hold sentences are
+  listed for the founder in the V21 record. The stage and Simple status stop saying "Hearing talking, not a song" when no voice
+  has been heard (`last_speech` None, from `get_status.heard_voice`): they say "Hearing nothing yet".
+- **§ 3 Each move's fate.** After each conductor move a `trace` line `{"kind":"dispatch","result":0|1,"reason_code":n}` is
+  written to the session log beside the "action" line (numbers only): result 1 sent, 0 refused; `reason_code` 0 sent, 1 held,
+  2 position uncertain, 3 other. A refused move is now visible in the log.
+- **§ 4/§ 8 Pass time.** The health page shows the last session's pass p95 and reads red when p95 > `slow_p95_ms`; the GUI's
+  session stop line gains `passes` (p95) like `voxxad`'s.
+- **Presenter sanity at Songs (new).** When the saved presenter is FreeShow but the active presenter is a keystroke driver (a
+  failed reconnect falls back to keystroke, booth session 5 cause 1), the health page's Slides-app row is red with a
+  What-to-do and Start Songs is refused; the diagnostic report names only the active presenter (unchanged: it already does).
+- **§ 11 Budget.** The watchdog thread was compacted (the `held` change-tracking replaced by the reason report), so `readiness/`
+  stays within its 1,300 cap; the hold-reason and dispatch-trace plumbing sits in the wiring and session rows, the pass-time and
+  presenter-sanity display in the GUI and health rows. No cap is raised. The exact rows are in the V21 record and the PR.
