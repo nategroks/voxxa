@@ -20,7 +20,10 @@ freeshow_place, src/frontend/values/extensions.ts:2-3); another extension is ski
 process exists (its quit-time save would overwrite the files; --force-no-process-check is for the self-test only), when the
 anchor is missing, when the range holds no media, or when a file is not on disk yet (FreeShow queues the download:
 src/electron/data/downloadMedia.ts:71). Backs up every file it touches to <data>/../FreeShow-backup-<date>/ before the first
-write; atomic saves; counts only on stdout, never a title or a path. Run it after every FreeShow sync of the plan."""
+write; atomic saves; counts only on stdout, never a title or a path. Run it after every FreeShow sync of the plan.
+startup_sync 1 in the counts: Planning Center's "auto sync on startup" is on (FreeShow's default; settings.json, read only), so the
+next launch syncs (src/frontend/utils/startup.ts:80, 154-171) and replaces the project's items, this show's place with them
+(src/frontend/components/helpers/historyActions.ts:152-153); the show itself stays. Turn it off and use "Sync now" instead."""
 import argparse, io, json, os, shutil, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))          # python -I keeps the script's folder off sys.path
@@ -58,6 +61,8 @@ def rotate(a):
     if not a.force_no_process_check and freeshow_running(): print("FreeShow is running; nothing written."); sys.exit(2)
     index_p, projects_p = os.path.join(a.appdata, "shows.json"), os.path.join(a.data, "Config", "projects.json")
     index, projects = load(index_p), load(projects_p)
+    st_p = os.path.join(a.appdata, "settings.json")                     # read only: Planning Center's "auto sync on startup" (on unless
+    pco = ((load(st_p) if os.path.exists(st_p) else {}).get("contentProviderData") or {}).get("planningcenter") or {}   # autoSync is false)
     pid, pr = pick_project(projects.get("projects", {}), a.project, a.project_name)
     items = pr.setdefault("shows", [])
     sec, files, skipped, missing = media_range(items, a.anchor, a.until)
@@ -80,7 +85,7 @@ def rotate(a):
     if not any(it.get("id") == sid for it in items): items.insert(sec + 1, {"id": sid, "type": "show"}); n["project_items_added"] = 1
     pr["modified"] = now
     save(index_p, index), save(projects_p, projects)
-    n.update(slides=len(files), videos=sum(t == "video" for *_, t in files), skipped=skipped)
+    n.update(slides=len(files), videos=sum(t == "video" for *_, t in files), skipped=skipped, startup_sync=int(pco.get("autoSync") is not False))
     print(json.dumps(n))
     return dict(n, show_id=sid, project_id=pid)
 
@@ -118,6 +123,8 @@ def self_test():
     save(os.path.join(data, "Shows", "Announcements Rotation.show"), ["rot00000001", old])
     save(os.path.join(app, "shows.json"), {"rot00000001": {"name": "Announcements Rotation", "category": None, "timestamps": old["timestamps"], "quickAccess": {}},
                                            "pcosong_1": {"name": "Song", "category": "pco", "timestamps": {"created": 1, "modified": 1, "used": None}, "quickAccess": {}}})
+    st_p = os.path.join(app, "settings.json")                  # FreeShow's default (defaults.ts:80-83): no autoSync key, so auto sync on
+    save(st_p, {"mediaFolders": {}, "contentProviderData": {"planningcenter": {"localAlways": False}}}); st0 = open(st_p, "rb").read()
     args = lambda **kw: argparse.Namespace(**{**dict(data=data, appdata=app, project=None, project_name="service", anchor="Slides Rotation Start",
                                                      until="Announcements", show_name="Announcements rotation", seconds=8, force_no_process_check=True), **kw})
     buf, paths = io.StringIO(), [os.path.join(app, "shows.json"), os.path.join(data, "Config", "projects.json"), os.path.join(data, "Shows", "Announcements Rotation.show")]
@@ -151,6 +158,7 @@ def self_test():
     assert [it.get("id") for it in items] == ["sec1", f["five.jpg"], "sec2", sid, f["one-%s.png" % WORD], "pcosong_1", f["two.webm"], f["three.PNG"], f["four.pdf"], "sec3", f["six.mov"], "sec4"], "placed once, right after the anchor; the plan's media left in place"
     assert items[3] == {"id": sid, "type": "show"} and load(paths[1])["projects"]["p2"]["modified"] > 0
     assert (r1["project_items_added"], r2["project_items_added"], r1["slides"], r1["videos"], r1["skipped"], r1["backups"], r2["backups"]) == (1, 0, 3, 1, 1, 3, 3)
+    assert (r1["startup_sync"], r2["startup_sync"]) == (1, 1) and open(st_p, "rb").read() == st0, "auto sync on startup reported; settings.json untouched"
     assert len(os.listdir(os.path.join(d, "FreeShow-backup-" + time.strftime("%Y-%m-%d")))) == 6, "every touched file backed up on each run"
     first[1]["timestamps"]["modified"] = rot["timestamps"]["modified"]
     assert first == [sid, rot], "a second run changes only the modified stamp"
@@ -159,6 +167,9 @@ def self_test():
     assert sid3 == sid == r3["show_id"] and r3["project_id"] == "p1" and (r3["slides"], r3["videos"], r3["skipped"]) == (1, 0, 0), "one show for every Sunday"
     assert [rot3["media"][s["background"]]["name"] for s in lay3] == ["seven"] and lay3[0].get("end") is True and lay3[0].get("nextTimer") == 8
     assert [it.get("id") for it in load(paths[1])["projects"]["p1"]["shows"]][:3] == ["sec5", sid, f["seven.gif"]] and r3["project_items_added"] == 1
+    cfg = load(st_p); cfg["contentProviderData"]["planningcenter"]["autoSync"] = False; save(st_p, cfg)
+    with redirect_stdout(buf): r4 = rotate(args(project="p1"))
+    assert (r4["startup_sync"], r4["project_items_added"]) == (0, 0), "auto sync off: the show's place survives the next launch"
     refuses(project="p3")                                              # no anchor section
     refuses(project="p4")                                              # the anchor, then the next section: no media
     refuses(project="p5")                                              # a media file FreeShow has not downloaded
