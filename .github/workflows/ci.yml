@@ -166,6 +166,7 @@ jobs:
           python3 scripts/lab/freeshow_place.py --self-test
           python3 scripts/lab/freeshow_rotation.py --self-test
           python3 scripts/lab/freeshow_format_songs.py --self-test
+          python3 scripts/lab/freeshow_observe.py --self-test
       # V3b task 1: the onset trigger's gate cases (synthetic signals, made-up words, fixed
       # seed, standard library only; about 3 s) must agree with their own reference rules.
       - name: Onset gate cases self-test
