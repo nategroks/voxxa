@@ -333,3 +333,228 @@ fn sections_follow_the_groups_first_word() {
     );
     assert!(sections_of(&[]).is_empty());
 }
+
+/// One slide of the review's every-case show: (id, group, the lines of its first text
+/// item as `text[]` runs, children, a media item first, a second text box after).
+type CaseSlide = (
+    &'static str,
+    Option<&'static str>,
+    &'static [&'static [&'static str]],
+    Value,
+    bool,
+);
+
+/// What voxxa must read, slot by slot: (FreeShow slide id, group, text, disabled). The
+/// order is `ref()`'s; a child inherits its parent's group; the first text item's lines are
+/// joined with `\n`, an empty line kept where it stands; a slide with no text item is "".
+const EVERY_CASE: [(&str, Option<&str>, &str, bool); 13] = [
+    ("p1", Some("Chorus"), "p1 one\np1 two", false),
+    ("c1a", Some("Chorus"), "c1a one", false),
+    ("c1b", Some("Chorus"), "c1b one", true),
+    ("p2", Some("Verse"), "p2 one", true),
+    ("c2a", Some("Verse"), "c2a one", false),
+    ("c2b", Some("Verse"), "c2b one", false),
+    ("p3", None, "", false),
+    ("p4", Some("Bridge"), "p4 one\n\np4 three\n", false),
+    ("p1", Some("Chorus"), "p1 one\np1 two", false),
+    ("c1a", Some("Chorus"), "c1a one", false),
+    ("c1b", Some("Chorus"), "c1b one", false),
+    ("p5", Some("Verse 2"), "p5 one", false),
+    ("c5a", Some("Verse 2"), "c5a one", false),
+];
+
+/// A show with every case `ref()` handles, in made-up words (never a lyric), in the
+/// shapes of `types/Show.ts`: two layouts with the active one not the first; a parent
+/// with two children, the second disabled in this entry only; a null entry; a missing
+/// parent; a disabled parent whose children are stored half as an array (the bug
+/// `shows.ts:416-424` flattens) with a missing child between; a slide with only a media
+/// item; a media item before the text item, an empty line inside and at the end, and a
+/// second text box; the first parent again; a child with a group of its own.
+fn every_case_show() -> Value {
+    let line = |runs: &[&str]| {
+        let runs: Vec<Value> = (runs.iter())
+            .map(|r| serde_json::json!({ "value": r, "style": "" }))
+            .collect();
+        serde_json::json!({ "align": "", "text": runs })
+    };
+    let none = Value::Null;
+    let table: [CaseSlide; 12] = [
+        (
+            "p1",
+            Some("Chorus"),
+            &[&["p1 one"], &["p1 ", "two"]],
+            serde_json::json!(["c1a", "c1b"]),
+            false,
+        ),
+        ("c1a", None, &[&["c1a one"]], none.clone(), false),
+        ("c1b", None, &[&["c1b one"]], none.clone(), false),
+        (
+            "p2",
+            Some("Verse"),
+            &[&["p2 one"]],
+            serde_json::json!([["c2a"], "c2x", "c2b"]),
+            false,
+        ),
+        ("c2a", None, &[&["c2a one"]], none.clone(), false),
+        ("c2b", None, &[&["c2b one"]], none.clone(), false),
+        ("p3", None, &[], none.clone(), true),
+        (
+            "p4",
+            Some("Bridge"),
+            &[&["p4 one"], &[], &["p4 three"], &[""]],
+            none.clone(),
+            true,
+        ),
+        (
+            "p5",
+            Some("Verse 2"),
+            &[&["p5 one"]],
+            serde_json::json!(["c5a"]),
+            false,
+        ),
+        ("c5a", Some("Tag"), &[&["c5a one"]], none.clone(), false),
+        (
+            "unused",
+            Some("Verse"),
+            &[&["unused one"]],
+            none.clone(),
+            false,
+        ),
+        ("p6", Some("Ending"), &[&["p6 one"]], none, false),
+    ];
+    let mut slides = serde_json::Map::new();
+    for (id, group, lines, children, media) in table {
+        let mut items: Vec<Value> = Vec::new();
+        if media {
+            items.push(serde_json::json!({ "type": "media", "src": "a.png" }));
+        }
+        if !lines.is_empty() {
+            let lines: Vec<Value> = lines.iter().map(|l| line(l)).collect();
+            items.push(serde_json::json!({ "style": "", "lines": lines }));
+        }
+        if id == "p4" {
+            items.push(serde_json::json!({ "style": "", "lines": [line(&["p4 second box"])] }));
+        }
+        let mut slide = serde_json::json!({ "group": group, "settings": {}, "items": items });
+        if !children.is_null() {
+            slide["children"] = children;
+        }
+        slides.insert(id.into(), slide);
+    }
+    serde_json::json!({
+        "name": "Be Thou My Vision",
+        "settings": { "activeLayout": LAYOUT_B },
+        "meta": {},
+        "slides": slides,
+        "layouts": {
+            "a0other": { "name": "Other", "slides": [{ "id": "unused" }, { "id": "p6" }, { "id": "p5" }] },
+            LAYOUT_B: { "name": "Default", "slides": [
+                { "id": "p1", "children": { "c1b": { "disabled": true } } },
+                null,
+                { "id": "gone" },
+                { "id": "p2", "disabled": true },
+                { "id": "p3" },
+                { "id": "p4" },
+                { "id": "p1" },
+                { "id": "p5" },
+            ] },
+        },
+    })
+}
+
+/// FreeShow 1.6.7's `ref()` over the active layout (`shows.ts:393-459`, tag `v1.6.7`)
+/// once its cache is clean, read line for line: a falsy entry and an entry whose slide is
+/// missing add nothing (`:401-412`); a parent, then its children with an array child
+/// flattened (`:416-424`), a missing child adding nothing (`:432-446`). The ids in array
+/// order: the array `index_select_slide` subscripts once `triggerAction` takes 1 off the
+/// wire index (`api.ts:452`, `apiHelper.ts:197-206`). The first `ref()` after a load also
+/// splices a missing parent out of the array it walks, so that one call skips the entry
+/// after it; the cache is clean from then on (the review record's ticket).
+fn freeshow_ref(show: &Value) -> Vec<String> {
+    let slide = |id: &Value| (id.as_str().map(|id| &show["slides"][id])).filter(|s| !s.is_null());
+    let layout = show["settings"]["activeLayout"].as_str().unwrap();
+    let mut ids = Vec::new();
+    for entry in show["layouts"][layout]["slides"].as_array().unwrap() {
+        if entry.is_null() || *entry == Value::Bool(false) {
+            continue;
+        }
+        let Some(parent) = slide(&entry["id"]) else {
+            continue;
+        };
+        ids.push(entry["id"].as_str().unwrap().to_string());
+        let mut children: Vec<Value> = Vec::new();
+        for c in parent["children"].as_array().into_iter().flatten() {
+            match c {
+                Value::Array(a) => children.extend(a.iter().cloned()),
+                c => children.push(c.clone()),
+            }
+        }
+        for c in children.iter().filter(|c| slide(c).is_some()) {
+            ids.push(c.as_str().unwrap().to_string());
+        }
+    }
+    ids
+}
+
+#[tokio::test]
+async fn the_order_is_freeshows_ref_and_each_index_lands_on_its_slide() {
+    // The V17a review, lens 1: the parser's `app_index` order is `ref()`'s for every case
+    // it handles, the text and the flags are the slide's, and voxxa slide k goes out as
+    // k + 1 and lands on the FreeShow slide it was read from. An off-by-one here is the
+    // wrong words on the screen.
+    let show = every_case_show();
+    let order = freeshow_ref(&show);
+    let ids: Vec<&str> = EVERY_CASE.iter().map(|e| e.0).collect();
+    assert_eq!(order, ids, "the port reads `ref()` as the review does");
+    let mut st = State::with_password(PASSWORD);
+    st.show = Some(show);
+    let stub = Stub::start(st);
+    let d = connected(&stub).await;
+    let got = d.show_slides("Be Thou My Vision").await.unwrap().unwrap();
+    assert_eq!(
+        got.layout_id, LAYOUT_B,
+        "the active layout, not the first one"
+    );
+    let read: Vec<(u32, Option<&str>, &str, bool)> = (got.slides.iter())
+        .map(|s| (s.app_index, s.group.as_deref(), s.text.as_str(), s.disabled))
+        .collect();
+    let want: Vec<(u32, Option<&str>, &str, bool)> = (EVERY_CASE.iter().enumerate())
+        .map(|(i, e)| (i as u32, e.1, e.2, e.3))
+        .collect();
+    assert_eq!(read, want);
+    // The same show read twice is the same fingerprint (the readiness row 7 compares them).
+    let again = d.show_slides("Be Thou My Vision").await.unwrap().unwrap();
+    assert_eq!(again.fingerprint, got.fingerprint);
+    // The wire: every slot, in order, through the driver's jump.
+    assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
+    for k in 0..order.len() as u32 {
+        d.goto_slide(k).await.unwrap();
+    }
+    let wire: Vec<usize> = (stub.selects().iter().skip(1))
+        .map(|b| b["index"].as_u64().unwrap() as usize)
+        .collect();
+    assert_eq!(
+        wire,
+        (1..=order.len()).collect::<Vec<_>>(),
+        "1-based on the wire"
+    );
+    let landed: Vec<&str> = wire.iter().map(|&w| order[w - 1].as_str()).collect();
+    assert_eq!(
+        landed, ids,
+        "each voxxa slide lands on the slide it was read from"
+    );
+    let past = d.goto_slide(order.len() as u32).await.unwrap_err();
+    assert_eq!(past.to_string(), "FreeShow's show has no such slide.");
+    assert!(
+        !stub.actions().iter().any(|a| a == "get_show_layout"),
+        "the count is the array `get_show` gave"
+    );
+    // The re-slice keeps every slot, the disabled ones too (FreeShow addresses them).
+    let set = rebuild_into(d.as_ref(), vec![songs()[1].clone()], None).await;
+    let texts: Vec<&str> = set.songs[0]
+        .slides
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect();
+    assert_eq!(texts, EVERY_CASE.iter().map(|e| e.2).collect::<Vec<_>>());
+}

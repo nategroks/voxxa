@@ -267,6 +267,12 @@ pub struct State {
     /// This show's first slide carries one more line from now on (an edit in
     /// FreeShow after the set was built, ADR-038 row 7).
     pub extra_line: Option<String>,
+    /// `get_show` answers this show's data for any id (the V17a review's show
+    /// with every case `ref()` handles).
+    pub show: Option<Value>,
+    /// FreeShow closed after connect: every request is recorded and dropped
+    /// unanswered.
+    pub down: bool,
     pub requests: Vec<Request>,
 }
 
@@ -282,6 +288,8 @@ impl Default for State {
             land_on: None,
             layout_len: None,
             extra_line: None,
+            show: None,
+            down: false,
             requests: Vec::new(),
         }
     }
@@ -401,6 +409,9 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) {
         raw: format!("{head}{text}"),
     };
     let (status, reply, delay) = respond(state, request);
+    if status == 0 {
+        return;
+    }
     thread::sleep(delay);
     let text = reply.map(|v| v.to_string()).unwrap_or_default();
     let status = match status {
@@ -424,6 +435,9 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
         .map(|t| t.trim().to_string());
     let body = request.body.clone();
     st.requests.push(request);
+    if st.down {
+        return (0, None, Duration::ZERO);
+    }
     if st.password.is_some() && bearer != st.password {
         let reply = serde_json::from_str(UNAUTHORIZED).unwrap();
         return (401, Some(reply), Duration::ZERO);
@@ -454,6 +468,11 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
             let show = body["id"].as_str().unwrap_or("");
             let n = st.layout_len.unwrap_or(show_lines(show).len());
             (200, Some(layout_refs(show, n)), delay)
+        }
+        "get_show" if st.show.is_some() => {
+            let data = st.show.clone();
+            let reply = json!({ "action": action, "id": body["id"], "data": data });
+            (200, Some(reply), delay)
         }
         "get_show" => {
             let show = body["id"].as_str().unwrap_or("");
