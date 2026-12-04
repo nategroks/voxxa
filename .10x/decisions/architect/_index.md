@@ -151,3 +151,6 @@ The statements above were checked against the code at `f7b56e6`; the full log is
   - Local release builds need `scripts/dev/msvc-release-flags.ps1` dot-sourced, and nothing warns without it (V0-02).
   - ADR-021's references to ADR-022, FA items and plan steps (V3, V4, V6) point to the 2026-11-24 strategy draft, not yet committed.
 - **Status:** built on `fix/59-msvc-release-flags`, not merged. Records: `reviews/2026-11-25-ponytail-v0.md` (the lane record, the adjudication and the verifier round), `reviews/2026-11-25-v0-tickets.md` (3 low candidates), `decisions/{devops,qa}/church-autoadvance.md` ("V0"). Proof still open: the next founder-approved rc draft's Windows job must pass the check. Review triggers (ADR-021): Small ≤ 1.0 s per pass on CPU, the Vulkan proof fails its bar, or the check fails on a runner image update.
+
+## 2026-12-04 — V17a: ADR-038, the set comes from FreeShow's slides
+- **Decision:** `get_show` joins ADR-032 Decision 11's parser; `setsource/` (new row) re-slices the loaded order from FreeShow's flattened active layout and writes the per-set JSON file (FA-122, ADR-032 Decision 13's layout file); three red Songs codes (6 missing, 7 changed, 8 long) and the Slides-app probe fix amend ADR-034 § 4. Entry in `church-autoadvance.md`; records `specs/2026-12-04-prompts-v17a.md`.
