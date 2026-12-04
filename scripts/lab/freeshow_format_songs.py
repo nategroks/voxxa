@@ -134,7 +134,7 @@ def fmt(a):
         n["shows"] += 1
         lid, stamp = layout_id(show), (show.get("meta") or {}).get("voxxaFormat") or {}
         if stamp and not a.force:
-            n["skipped_unchanged" if stamp.get("hash") == digest(show["slides"], show["layouts"][lid].get("slides") or []) else "skipped_hand_edited"] += 1; continue
+            n["skipped_unchanged" if isinstance(stamp, dict) and stamp.get("hash") == digest(show["slides"], show["layouts"][lid].get("slides") or []) else "skipped_hand_edited"] += 1; continue
         d, b, af = reformat(show, lid, a.max_lines)
         n["lines_dropped"] += d; n["slides_before"] += b; n["slides_after"] += af; n["formatted"] += 1
         show.setdefault("meta", {})["voxxaFormat"] = {"v": 1, "hash": digest(show["slides"], show["layouts"][lid]["slides"])}
@@ -215,8 +215,8 @@ def self_test():
     assert open(P("Not Pco"), "rb").read() == orig[P("Not Pco")], "a show without origin pco untouched by --all-pco"; first = snap(); r2 = run()
     assert r2 == {"shows": 3, "formatted": 0, "skipped_unchanged": 3, "skipped_hand_edited": 0, "lines_dropped": 0, "slides_before": 0, "slides_after": 0, "backups": 0} and snap() == first and nbk() == 4, "idempotent: no write, no backup"
     a["slides"][kids[1]]["items"][0]["lines"][0]["text"][0]["value"] = "Fendrel wollen"; save(P("Song A"), [sidA, a])   # the founder's hand edit
-    r3 = run(); r4 = run(force=True); a4 = load(P("Song A"))[1]
-    assert (r3["skipped_hand_edited"], r3["skipped_unchanged"], r3["formatted"], r3["backups"]) == (1, 2, 0, 0) and (r4["formatted"], r4["slides_before"], r4["slides_after"], r4["lines_dropped"], r4["backups"]) == (3, 15, 15, 0, 4) and nbk() == 8
+    c = load(P("Song C")); c[1]["meta"]["voxxaFormat"] = "[object Object]"; save(P("Song C"), c); r3 = run(); r4 = run(force=True); a4 = load(P("Song A"))[1]   # C: typed over
+    assert (r3["skipped_hand_edited"], r3["skipped_unchanged"], r3["formatted"], r3["backups"]) == (2, 1, 0, 0) and isinstance(load(P("Song C"))[1]["meta"]["voxxaFormat"], dict) and (r4["formatted"], r4["slides_before"], r4["slides_after"], r4["lines_dropped"], r4["backups"]) == (3, 15, 15, 0, 4) and nbk() == 8
     assert a4["slides"]["s0a"]["children"] == kids and texts(a4["slides"][kids[1]]) == ["Fendrel wollen", "O come all ye faithful"] and a4["meta"]["voxxaFormat"]["hash"] != st["hash"], "--force re-chunks the edited text, same ids"
     r5 = run(show_name="song b", max_lines=2, force=True); b5 = load(P("Song B"))[1]; r6 = run(show_name="not pco"); d6 = load(P("Not Pco"))[1]
     assert (r5["shows"], r5["formatted"], r5["slides_before"], r5["slides_after"]) == (1, 1, 7, 10) and [len(texts(b5["slides"][s])) for s in ["s0b"] + b5["slides"]["s0b"]["children"]] == [2] * 8, "a new --max-lines with --force"
