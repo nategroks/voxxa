@@ -320,6 +320,10 @@ pub async fn step(
     delta: i32,
     voxxa_focused: bool,
 ) -> Result<(), CtlError> {
+    // One key is one slide whatever `delta` says, and 0 is no step (V14 review).
+    if delta == 0 {
+        return Err(Other("no step: Next is 1, Back one -1".into()));
+    }
     refuse_if_focused(p, voxxa_focused)?;
     if is_toggle(p.kind()) {
         set_blank(p, sent, false, voxxa_focused).await?;
@@ -331,7 +335,7 @@ pub async fn step(
     }
     // An unknown position stays unknown until a detection places the deck.
     if let Some(g) = sent.global.as_mut() {
-        *g += delta as i64;
+        *g += i64::from(delta.signum());
     }
     // The operator's own key is the confirm (ADR-025 § 2).
     sent.confirm_position();

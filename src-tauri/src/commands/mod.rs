@@ -662,6 +662,9 @@ pub async fn manual_step(
     delta: i32,
     source: u8,
 ) -> Result<(), String> {
+    // One slide either way, whatever the caller sent: the screen's command takes a
+    // number (V14 review); a 0 reaches `dispatch::step`, which refuses it.
+    let delta = delta.signum();
     refuse_keys_from_voxxa(state, app).await?;
     // Under HOLD or STOP the follower keeps aligning ahead of the screen, so the
     // operator's key is the raw step below, from the slide on screen: no slide

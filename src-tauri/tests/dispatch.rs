@@ -932,3 +932,19 @@ async fn the_resume_answer_corrects_the_count_it_asked_about_by_one_and_once() {
     assert!(sent.resume(-1));
     assert_eq!((sent.global, sent.position_uncertain()), (Some(5), false));
 }
+
+#[tokio::test]
+async fn a_raw_step_is_one_key_and_one_slide_whatever_its_delta() {
+    // V14 review, finding 4: the screen's `step_manual` takes a number. A raw
+    // step presses one key, so it counts one slide; a 0 presses nothing.
+    let p = Fake::toggle();
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    p.take();
+    step(&p, &mut sent, 5, false).await.unwrap();
+    assert_eq!((p.take(), sent.global), (vec!["next".to_string()], Some(2)));
+    step(&p, &mut sent, -3, false).await.unwrap();
+    assert_eq!((p.take(), sent.global), (vec!["prev".to_string()], Some(1)));
+    assert!(step(&p, &mut sent, 0, false).await.is_err());
+    assert_eq!((p.take(), sent.global), (Vec::<String>::new(), Some(1)));
+}
