@@ -19,7 +19,7 @@
 .s-help { margin-top: auto; padding: 14px; border: 1px solid var(--border-strong); border-radius: var(--r-surface); background: var(--surface); color: var(--text); font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
 .s-what { margin-top: -10px; }
 .s-link { align-self: center; background: none; border: none; color: var(--text-dim); font-size: var(--fs-small); text-decoration: underline; cursor: pointer; }
-.s-link:hover { color: var(--text); }
+@media (hover: hover) { .s-link:hover { color: var(--text); } }
 .s-back { display: flex; gap: 10px; margin-left: auto; padding-left: 10px; }
 
 .fr { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
