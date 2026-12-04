@@ -1463,6 +1463,7 @@ try {
   await shot("v19b3-420-S-03-loading");
   check("Call for help: Save waits while the files load", await ev(`return document.getElementById("help-save").disabled && /Getting the files ready/.test(document.getElementById("help-msg").textContent)`));
   await helpReady(3);
+  check("review: Call for help's Save sits at the right edge of its actions row, as the first run's Next does", await ev(`const a = document.querySelector("#help .fr-actions").getBoundingClientRect(), s = document.getElementById("help-save").getBoundingClientRect(); return Math.abs(a.right - s.right) < 1`), await ev(`return Math.round(document.querySelector("#help .fr-actions").getBoundingClientRect().right) + " / " + Math.round(document.getElementById("help-save").getBoundingClientRect().right)`));
   await ev(`__mock.st.help.previewDelay = 200; return true`);
   await tall("Call for help, ready");
   await shots3("S-03-ready");

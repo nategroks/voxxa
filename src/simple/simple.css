@@ -32,7 +32,7 @@
 .fr-extra select, .fr-extra progress { width: 100%; }
 .fr-extra select { padding: 8px; min-height: 44px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--r-control); }
 .fr-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
-#fr-next { margin-left: auto; }
+.fr-actions .primary-btn { margin-left: auto; }
 
 /* Call for help's review screen (ADR-018 § 3): every file, scrollable inside the window. */
 #help-msg { overflow-wrap: anywhere; }
