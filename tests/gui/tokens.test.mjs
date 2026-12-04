@@ -55,7 +55,7 @@ test("every colour token ships as hex and matches its OKLCH source comment (over
     assert.doesNotMatch(css, /#6366f1|#818cf8|#5457e8|99, 102, 241|--accent-glow|--accent-strong|--field-border|--success|--radius\b/i, `${name}: no indigo, no V10 token name`);
   }
   // The spec's names, the two kept ones included (§ 3.3 item 1), and the type, radius and motion tokens.
-  for (const k of ["--bg", "--surface", "--surface-2", "--surface-3", "--text", "--text-dim", "--border", "--border-strong", "--scrim", "--ok", "--warn", "--danger", "--idle", "--on-status", "--on-danger", "--accent", "--accent-hover", "--on-accent", "--focus", "--r-control", "--r-surface", "--r-pill", "--inset", "--dur-fast", "--dur-base", "--dur-slow", "--ease-out", "--ease-in", "--fs-small", "--fs-body", "--fs-status", "--fs-title"]) assert.ok(root[k], k);
+  for (const k of ["--bg", "--surface", "--surface-2", "--surface-3", "--text", "--text-dim", "--border", "--border-strong", "--scrim", "--ok", "--warn", "--danger", "--idle", "--on-status", "--on-danger", "--accent", "--accent-hover", "--on-accent", "--focus", "--r-control", "--r-surface", "--r-pill", "--inset", "--dur-fast", "--dur-base", "--dur-slow", "--ease-out", "--ease-in", "--fs-small", "--fs-body", "--fs-status", "--fs-title", "--shadow-overlay"]) assert.ok(root[k], k);
   assert.deepEqual([root["--r-control"], root["--r-surface"], root["--r-pill"], root["--inset"]], ["8px", "12px", "999px", "4px"]);
   assert.deepEqual([root["--fs-small"], root["--fs-body"], root["--fs-status"], root["--fs-title"]], ["14px", "16px", "17px", "20px"]);
 });
@@ -165,7 +165,8 @@ test("red is reserved for stop and problems (T-05): the only rules that paint --
 });
 
 test("secondary text is a colour, never opacity (T-06): opacity only on disabled controls, the edit hint and the toast keyframes", () => {
-  assert.deepEqual(selectorsWith(main, /opacity:/), ["#update-text", ".edit-hint", ".primary-btn:disabled", ".secondary-btn:disabled", ".slide-card:hover .edit-hint", "from", "to"]);
+  // V19b slice 4: the four disabled looks share one grouped rule under the button base, so the list carries it as one string.
+  assert.deepEqual(selectorsWith(main, /opacity:/), ["#update-text", ".edit-hint", ".primary-btn:disabled, .secondary-btn:disabled, .file-btn:disabled, .listen-btn:disabled", ".slide-card:hover .edit-hint", "from", "to"]);
   assert.deepEqual(selectorsWith(simple, /opacity:/), [".s-switch button:disabled"]);
   assert.deepEqual(selectorsWith(stage, /opacity:/), []);
   assert.match(block(main, ".helper-sub"), /color: var\(--text-dim\)/);
@@ -194,4 +195,35 @@ test("V19b slice 3 (T-15, Simple share): nothing a volunteer reads in Simple mod
   assert.match(block(simple, ".s-status"), /font-size: var\(--fs-status\)/);
   assert.match(block(simple, ".s-link"), /font-size: var\(--fs-small\)/);
   assert.match(block(simple, ".fr-card"), /font-size: var\(--fs-body\)/);
+});
+
+test("V19b slice 4 (T-04, T-13, T-15, V19B1-01, V19B1-08): one button base, every hover in one (hover: hover) block, the type and radius tokens, the shadow token", () => {
+  // 4a: the base is one grouped rule at column 0 with the five classes, 44 px, no transition; each look its own rule; the states after the block.
+  const base = block(main, ".primary-btn, .secondary-btn, .file-btn, .listen-btn, .download-btn");
+  assert.match(base, /min-height: 44px;[^}]*border-radius: var\(--r-control\);[^}]*font-size: var\(--fs-body\);[^}]*touch-action: manipulation/);
+  assert.doesNotMatch(base, /transition/);
+  for (const sel of [".secondary-btn", ".listen-btn", ".download-btn", ".download-btn.downloaded", ".listen-btn.active", ".primary-btn:active, .file-btn:active", ".secondary-btn:active, .listen-btn:active, .download-btn:active"]) block(main, sel);
+  assert.match(block(main, ".secondary-btn"), /background: var\(--surface-2\); color: var\(--text\); border-color: var\(--border-strong\)/);
+  assert.match(block(main, ".listen-btn"), /border-radius: var\(--r-pill\); background: var\(--surface\); color: var\(--accent\)/);
+  // 4b: every :hover in main.css sits inside the one @media (hover: hover) block (a touch screen keeps no hover).
+  const [before, rest] = strip(main).split("@media (hover: hover) {");
+  assert.ok(rest, "one @media (hover: hover) block");
+  const [inside, after] = rest.split("\n}\n");
+  assert.equal((before.match(/:hover/g) || []).length + (after.match(/:hover/g) || []).length, 0, "no :hover outside the block");
+  assert.ok((inside.match(/:hover/g) || []).length >= 14);
+  assert.ok(inside.indexOf(".listen-btn:hover") < strip(main).indexOf(".listen-btn.active {"), "the active Listen beats its hover by source order");
+  assert.ok(inside.indexOf(".download-btn:hover") < strip(main).indexOf(".download-btn.downloaded {"), "the downloaded model beats its hover by source order");
+  // 4f (T-15): the one size under 14 px in main.css is the diagnostic report's 11 px monospace.
+  const small = [...strip(main).matchAll(/font-size:\s*(\d+)px/g)].map((m) => Number(m[1])).filter((n) => n < 14);
+  assert.deepEqual(small, [11]);
+  assert.match(block(main, ".modal-text"), /font-size: 11px/);
+  // 4g (T-13): literal radii only for the bars (half their height) and the round buttons; everything else a token.
+  const literal = [...strip(main).matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--r-/.test(v)).sort();
+  assert.deepEqual(literal, ["2px", "3px", "3px", "4px", "50%"]);
+  assert.deepEqual([...strip(simple).matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--r-/.test(v) && !/^calc\(var\(--r-/.test(v)), ["50%"]);
+  // 4i (V19B1-08): the shadow token, two layers of --bg's rgb, on the toast, the modal card and the first-run card; no other box-shadow.
+  assert.match(root["--shadow-overlay"], /^0 8px 24px rgba\(8, 13, 14, 0\.5\), 0 2px 6px rgba\(8, 13, 14, 0\.35\)$/);
+  assert.deepEqual(selectorsWith(main, /box-shadow:/), [".modal-card", ".toast"]);
+  for (const sel of [".modal-card", ".toast"]) assert.match(block(main, sel), /box-shadow: var\(--shadow-overlay\)/);
+  assert.doesNotMatch(strip(main).replace(block(main, ":root"), ""), /rgba\(0, 0, 0/, "no raw black outside :root");
 });
