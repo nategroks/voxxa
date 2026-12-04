@@ -3,7 +3,7 @@
 // listening through the existing Listen button, so main.js stays in step.
 import "./simple.css";
 import { statusLight, songPosition } from "./logic.js";
-import { openFirstRun, maybeFirstRun, applySavedDevice, reconnectPresenter, savedPresenter } from "./firstrun.js";
+import { openFirstRun, maybeFirstRun, applySavedDevice, reconnectPresenter, loadTodaysSet, savedPresenter } from "./firstrun.js";
 import { openHelp } from "./help.js";
 import { openHealth, healthOpen, closeHealth } from "../health/health.js";
 import * as run from "../run/run.js";
@@ -129,5 +129,5 @@ render();
 refresh();
 setInterval(refresh, 1000);
 applySavedDevice();
-reconnectPresenter();
+reconnectPresenter().then(loadTodaysSet);
 maybeFirstRun();

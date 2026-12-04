@@ -10,6 +10,7 @@ pub mod parse;
 pub use parse::{ShowSlide, ShowSlides};
 
 use crate::aligner::evidence::{Section, SectionKind};
+use crate::aligner::{check_setlist, Conductor, MachineState};
 use crate::presenters::{PresentationController, PresenterKind};
 use crate::session::{fingerprint, Session};
 use crate::{Slide, Song};
@@ -378,5 +379,92 @@ pub fn start_info(slot: &Slot) -> (Value, Value) {
     match set.as_ref() {
         Some(s) => (fingerprint(&s.songs), json!(s.file)),
         None => (Value::Null, Value::Null),
+    }
+}
+
+/// One Songs start, Refresh or launch load at a time (V22): each holds this from its checks to its
+/// install or the microphone's start, so no set is installed under a session that has begun.
+pub static ARMING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// `built` becomes the app's set (ADR-038): kept in the set slot, the conductor built from its songs
+/// so its offsets are FreeShow's indices, and what was sent cleared (a new set numbers slides afresh;
+/// the blank state is the presenter's). The songs go back for the window.
+pub async fn install_app(state: &crate::AppState, built: BuiltSet) -> Vec<Song> {
+    let songs = built.songs.clone();
+    *lock(&state.sessions.set) = Some(built);
+    let cfg = state.smart_config.lock().await.clone();
+    *state.conductor.lock().await = Some(Conductor::new(songs.clone(), cfg));
+    let mut sent = state.sent.lock().await;
+    (sent.global, sent.song) = (None, None);
+    log::info!("Loaded setlist with {} songs", songs.len());
+    songs
+}
+
+fn lock(slot: &Slot) -> std::sync::MutexGuard<'_, Option<BuiltSet>> {
+    slot.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Songs armed (V22, ADR-038 amendment 1): the set in `slot` re-sliced from `p` as Refresh does.
+/// `None` keeps the set as loaded: no set, `p` not a connected FreeShow that answers, or a rebuild
+/// that found no show at all (never `plain` over a built set: D8).
+pub async fn at_songs(
+    p: &dyn PresentationController,
+    slot: &Slot,
+    dir: Option<&Path>,
+) -> Option<BuiltSet> {
+    let songs = lock(slot).as_ref()?.songs.clone();
+    let built = rebuild_into(p, songs, dir).await;
+    built.apps.iter().any(Option::is_some).then_some(built)
+}
+
+/// [`at_songs`] in the app, before the microphone opens: never while a session runs, nor inside a
+/// song (Off then Songs keeps its slide). The songs go back for the window when the set changed.
+pub async fn at_songs_app(state: &crate::AppState) -> Option<Vec<Song>> {
+    let in_song = (state.conductor.lock().await.as_ref()).is_some_and(|c| {
+        matches!(
+            c.state(),
+            MachineState::Singing | MachineState::InterVerseSilence
+        )
+    });
+    if state.sessions.is_running() || in_song {
+        return None;
+    }
+    let p = state.presenter.lock().await;
+    let built = at_songs(p.as_ref(), &state.sessions.set, sets_dir().as_deref()).await;
+    drop(p);
+    let how = ["kept as loaded", "re-sliced from FreeShow"][usize::from(built.is_some())];
+    log::info!("[SETSOURCE] Songs armed: the set {how}");
+    Some(install_app(state, built?).await)
+}
+
+/// The newest set file built on `day` (`YYYY-MM-DD`) in `dir`, read back and checked (V22): files of
+/// another day are not looked at; `None` when there is none or it does not read as a set.
+pub fn today_set(dir: &Path, day: &str) -> Option<BuiltSet> {
+    let ours = |n: &str| n.starts_with(&format!("{day}-")) && n.ends_with(".json");
+    let newest = (std::fs::read_dir(dir).ok()?.flatten())
+        .filter(|e| e.file_name().to_str().is_some_and(ours))
+        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
+    match read_set(&newest.path()) {
+        Ok(set) if check_setlist(&set.songs).is_ok() => Some(set),
+        _ => {
+            log::warn!("[SETSOURCE] today's set file does not read as a set");
+            None
+        }
+    }
+}
+
+/// Today's set at launch (V22, ADR-038 amendment 1): the newest set file built today becomes the set
+/// without asking FreeShow (a closed one must keep the `app`s); nothing is sent. No songs when a set
+/// is already loaded, a session runs, or no file was built today.
+pub async fn today_app(state: &crate::AppState) -> Vec<Song> {
+    let _one = ARMING.lock().await;
+    if lock(&state.sessions.set).is_some() || state.sessions.is_running() {
+        return Vec::new();
+    }
+    let day = now_local();
+    match sets_dir().and_then(|d| today_set(&d, day.get(..10)?)) {
+        Some(set) => install_app(state, set).await,
+        None => Vec::new(),
     }
 }

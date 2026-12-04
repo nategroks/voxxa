@@ -506,3 +506,14 @@ fn the_quick_start_names_no_download_page_while_there_is_no_release() {
     );
     assert!(text.contains("tech lead gives you the installer"));
 }
+
+/// V22: the Planning Center pair the window saves (`voxxa.pcoForm`, `appId` and `secret`) leaves
+/// the help bundle redacted; the names already in the redaction list cover both.
+#[test]
+fn the_saved_planning_center_pair_is_redacted() {
+    let pair = json!({ "appId": "pco-app-placeholder", "secret": "pco-secret-placeholder" });
+    let out = help::operator_settings(&storage(&[("voxxa.pcoForm", pair)]));
+    assert_eq!(out["voxxa.pcoForm"]["appId"], "[redacted]");
+    assert_eq!(out["voxxa.pcoForm"]["secret"], "[redacted]");
+    assert!(!out.to_string().contains("placeholder"), "{out}");
+}

@@ -387,3 +387,20 @@ fn a_reused_state_hears_what_a_fresh_state_hears() {
     let tuned = heard(tuned);
     assert!(tuned.iter().all(|&n| n > 0), "{tuned:?}");
 }
+
+/// V22 / ADR-021 amendment 2: a Songs start sets the app's decoder (voxxad's `--temperature-inc 0
+/// --max-tokens 48 --reuse-state`) before it asks for a model, and refuses with none loaded.
+#[test]
+fn a_songs_start_sets_the_apps_decoder() {
+    let dir = std::env::temp_dir().join(format!("voxxa-arm-{}", std::process::id()));
+    let mut engine = TranscriptionEngine::with_model_dir(dir);
+    assert_eq!(engine.decoder(), &DecoderSettings::default());
+    let refused = voxxa_lib::transcription::arm(&mut engine).unwrap_err();
+    assert!(refused.starts_with("No Whisper model loaded"), "{refused}");
+    let d = engine.decoder();
+    assert_eq!(
+        (d.temperature_inc, d.max_tokens, d.reuse_state),
+        (Some(0.0), Some(48), true)
+    );
+    assert_eq!((d.n_threads, d.audio_ctx), (None, None));
+}

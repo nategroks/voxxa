@@ -1,4 +1,4 @@
-use crate::aligner::{Action, Conductor, MachineState, Setlist, SmartConfig, Song};
+use crate::aligner::{Action, MachineState, Setlist, SmartConfig, Song};
 use crate::discovery::{self, DiscoveredService};
 use crate::dispatch::{self, Sent};
 use crate::hymnary::{HymnaryClient, HymnaryResult};
@@ -158,13 +158,17 @@ pub struct PresenterInfo {
     pub capabilities: Capabilities,
 }
 
-/// Load a setlist JSON file and prepare the smart-blanking conductor.
+/// Load a setlist JSON file and prepare the smart-blanking conductor. With no JSON, the
+/// launch's today's set (V22, `setsource::today_app`): no FreeShow asked, nothing sent.
 #[tauri::command]
 pub async fn load_setlist(
     state: State<'_, AppState>,
-    setlist_json: String,
+    setlist_json: Option<String>,
 ) -> Result<Vec<Song>, String> {
-    let setlist: Setlist = serde_json::from_str(&setlist_json).map_err(|e| e.to_string())?;
+    let Some(json) = setlist_json else {
+        return Ok(setsource::today_app(&state).await);
+    };
+    let setlist: Setlist = serde_json::from_str(&json).map_err(|e| e.to_string())?;
     install(&state, setlist.setlist).await
 }
 
@@ -173,26 +177,18 @@ pub async fn load_setlist(
 /// while a session runs and while FreeShow does not answer (the V17a review).
 #[tauri::command]
 pub async fn refresh_set_from_freeshow(state: State<'_, AppState>) -> Result<Vec<Song>, String> {
+    let _one = setsource::ARMING.lock().await;
     setsource::may_refresh_app(&state).await?;
     let songs = (state.sessions.set.lock().unwrap().as_ref()).map(|s| s.songs.clone());
     install(&state, songs.ok_or("No setlist loaded")?).await
 }
 
 /// `songs` becomes the set: re-sliced from FreeShow when it is the connected presenter
-/// (ADR-038, `setsource::rebuild`, which also writes the set file), kept in the set
-/// slot, and the conductor built from the result so its offsets are FreeShow's indices.
+/// (ADR-038, `setsource::rebuild`, which also writes the set file), then installed.
 async fn install(state: &AppState, songs: Vec<Song>) -> Result<Vec<Song>, String> {
     crate::aligner::check_setlist(&songs)?;
     let built = setsource::rebuild(state.presenter.lock().await.as_ref(), songs).await;
-    let songs = built.songs.clone();
-    *state.sessions.set.lock().unwrap() = Some(built);
-    let cfg = state.smart_config.lock().await.clone();
-    *state.conductor.lock().await = Some(Conductor::new(songs.clone(), cfg));
-    // A new setlist numbers slides afresh; the blank state is the presenter's.
-    let mut sent = state.sent.lock().await;
-    (sent.global, sent.song) = (None, None);
-    log::info!("Loaded setlist with {} songs", songs.len());
-    Ok(songs)
+    Ok(setsource::install_app(state, built).await)
 }
 
 /// The operator's inline slide edit: replace one slide's text in the running
@@ -243,33 +239,34 @@ pub async fn start_listening_with_state(
     state: &AppState,
     app: &tauri::AppHandle,
 ) -> Result<(), String> {
-    {
-        let c = state.conductor.lock().await;
-        if c.is_none() {
-            return Err("No setlist loaded. Load a setlist first.".to_string());
-        }
+    let _one = setsource::ARMING.lock().await;
+    if state.conductor.lock().await.is_none() {
+        return Err("No setlist loaded. Load a setlist first.".to_string());
     }
-    {
-        let t = state.transcription.lock().await;
-        if t.current_model().is_none() {
-            return Err(
-                "No Whisper model loaded. Download one from the Models tab first.".to_string(),
-            );
-        }
-    }
+    // The app's decoder (ADR-021 amendment 2, V22), as voxxad's flags set it.
+    crate::transcription::arm(&mut *state.transcription.lock().await)?;
     // A refused re-arm after STOP FOLLOWING (ADR-034 § 2) is decided before the microphone opens.
     state.readiness.rearm(state.sent.lock().await.following())?;
+    // Songs armed (V22): the set re-sliced from FreeShow as Refresh does, unless inside a song.
+    if let Some(songs) = setsource::at_songs_app(state).await {
+        let _ = app.emit("set-refreshed", songs);
+    }
     let (rx, run) = {
         let mut audio = state.audio.lock().await;
         state
             .sessions
             .begin(|| audio.start().map_err(|e| e.to_string()))?
     };
+    // Off then Songs inside a song keeps the slide: the conductor's clocks start now (V22).
+    if let Some(c) = state.conductor.lock().await.as_mut() {
+        c.resume(Instant::now());
+    }
     // The app's own Sunday log (ADR-013, FA-114): voxxad's lines with no hypothesis or window line;
-    // the set's fingerprint and file as voxxad's start line has them (ADR-038).
+    // the set's fingerprint and file, and the decoder (V22), as voxxad's start line has them (ADR-038).
     let (setlist, set_file) = setsource::start_info(&state.sessions.set);
     let info = json!({ "mode": "gui", "shadow": false, "config": state.smart_config.lock().await.clone(),
-        "presenter": state.presenter.lock().await.kind(), "setlist": setlist, "set_file": set_file });
+        "presenter": state.presenter.lock().await.kind(), "setlist": setlist, "set_file": set_file,
+        "decoder": crate::transcription::DecoderSettings::app() });
     *state.sessions.log.lock().unwrap() = Session::app(info);
     // Off then Songs re-arms a STOP FOLLOWING, once a check has passed again, and binds the keys.
     set_following(app, 4, 2).await;

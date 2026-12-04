@@ -65,6 +65,29 @@ pub struct DecoderSettings {
     pub audio_ctx: Option<u16>,
 }
 
+impl DecoderSettings {
+    /// The app's decoder (ADR-021 amendment 2, V22): `voxxad --temperature-inc 0 --max-tokens 48
+    /// --reuse-state`, the settings that took the lab's p95 from 2.57 to 0.53 s; threads and the
+    /// encoder context stay whisper.cpp's.
+    pub fn app() -> DecoderSettings {
+        DecoderSettings {
+            reuse_state: true,
+            temperature_inc: Some(0.0),
+            max_tokens: Some(48),
+            ..DecoderSettings::default()
+        }
+    }
+}
+
+/// A Songs start's recogniser (V22): the app's decoder set, then a model must be loaded.
+pub fn arm(engine: &mut TranscriptionEngine) -> Result<(), String> {
+    engine.set_decoder(DecoderSettings::app());
+    match engine.current_model() {
+        Some(_) => Ok(()),
+        None => Err("No Whisper model loaded. Download one from the Models tab first.".into()),
+    }
+}
+
 /// Manages Whisper model loading and transcription.
 pub struct TranscriptionEngine {
     model_dir: PathBuf,
@@ -104,6 +127,10 @@ impl TranscriptionEngine {
 
     pub fn set_decoder(&mut self, decoder: DecoderSettings) {
         self.decoder = decoder;
+    }
+
+    pub fn decoder(&self) -> &DecoderSettings {
+        &self.decoder
     }
 
     /// Get the directory where models are stored.

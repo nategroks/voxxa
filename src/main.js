@@ -126,7 +126,9 @@ async function loadHymnaryHymn(result) {
   }
 }
 
-// Planning Center (in-memory credentials only).
+// Planning Center. The pair is saved once it connects (V22, as voxxa.presenterForm keeps FreeShow's
+// key) and restored at launch; the help bundle redacts appId and secret (help::redact); Forget clears it.
+const PCO_STORAGE_KEY = "voxxa.pcoForm";
 const pcoAppId = document.getElementById("pco-app-id");
 const pcoSecret = document.getElementById("pco-secret");
 const pcoConnectBtn = document.getElementById("pco-connect-btn");
@@ -136,8 +138,22 @@ const pcoServiceType = document.getElementById("pco-service-type");
 const pcoStepPlan = document.getElementById("pco-step-plan");
 const pcoPlan = document.getElementById("pco-plan");
 const pcoImportBtn = document.getElementById("pco-import-btn");
+const pcoForget = document.getElementById("pco-forget");
 let pcoCreds = null;
 
+const savedPco = readJsonStorage(PCO_STORAGE_KEY);
+if (savedPco && pcoAppId && pcoSecret) {
+  pcoAppId.value = savedPco.appId || "";
+  pcoSecret.value = savedPco.secret || "";
+  pcoForget.hidden = false;
+}
+pcoForget?.addEventListener("click", () => {
+  try { localStorage.removeItem(PCO_STORAGE_KEY); } catch {}
+  pcoAppId.value = pcoSecret.value = "";
+  pcoCreds = null;
+  pcoForget.hidden = true;
+  setPcoStatus("Forgotten. Enter them again to import a plan.");
+});
 if (pcoConnectBtn) {
   pcoConnectBtn.addEventListener("click", pcoConnect);
 }
@@ -160,6 +176,8 @@ async function pcoConnect() {
   try {
     const name = await invoke("pco_verify", { appId, secret });
     pcoCreds = { appId, secret };
+    writeJsonStorage(PCO_STORAGE_KEY, pcoCreds);
+    if (pcoForget) pcoForget.hidden = false;
     setPcoStatus(`Connected as ${name}`, "ok");
     const types = await invoke("pco_list_service_types", { appId, secret });
     pcoServiceType.innerHTML = "";
@@ -823,6 +841,9 @@ async function setupListeners() {
   await listen("song-detection", (event) => {
     renderDetection(event.payload.rows || []);
   });
+
+  // Songs re-sliced the set from FreeShow before the microphone opened (V22): the window takes it as a load.
+  await listen("set-refreshed", (event) => applySongs(event.payload || []));
 
   // Audio loop exited — either the operator stopped (clean) or the device
   // dropped out (disconnected: true). Either way, re-arm the UI.
