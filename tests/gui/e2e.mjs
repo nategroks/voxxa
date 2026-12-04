@@ -482,7 +482,7 @@ try {
   check("unchecked: the zip has no words file", (await waitFor(`return __mock.st.help.written.length === 1`, 4000)) && (await ev(`return __mock.st.help.written[0].join("|")`)) === "diagnostic-report.json|operator-settings.json", await ev(`return JSON.stringify(__mock.st.help.written)`));
   check("Save is sent once and asks for no words", (await calls("write_help_bundle")) === 1 && (await ev(`return __mock.calls.find((c) => c.cmd === "write_help_bundle").args.includeWords`)) === false);
   check("after saving: the e-mail draft and folder are opened once", (await waitFor(`return __mock.st.help.opened === 1`)) && (await ev(`const c = __mock.calls.map((c) => c.cmd); return c.lastIndexOf("open_help_email") > c.lastIndexOf("write_help_bundle")`)));
-  check("after saving: the path and what to do next are shown", (await helpMsg()).startsWith("Saved C:\\Users\\booth\\Desktop\\voxxa-help-20261119-101500.zip. Your e-mail program opens now: type your tech lead's address, drag that file"), await helpMsg());
+  check("after saving: the path and what to do next are shown (FA-83 S3, word for word)", /^Saved .+\.zip\. Your e-mail program opens now\. Type your tech lead's address, drag the file in, and send it\.$/.test(await helpMsg()), await helpMsg());
   check("after saving: only Close is left", !(await visible("#help-save")) && (await ev(`return document.getElementById("help-cancel").textContent`)) === "Close" && (await helpFiles()) === "");
   await shot("20-help-saved");
   await click("#help-cancel");
@@ -509,13 +509,14 @@ try {
 
   // The e-mail step fails: the backend opens the folder first, so the message says the folder is
   // open unless the error starts with "folder: " (ADR-018 § 5).
-  for (const [err, want] of [["no mail program", /Its folder is open, but Voxxa couldn't open your e-mail program \(no mail program\)\. Send that file/],
-    ["folder: no Explorer", /Voxxa couldn't open its folder \(folder: no Explorer\)\. Send that file/]]) {
+  for (const [err, want] of [["no mail program", /^Saved .+\.zip\. Its folder is open, but Voxxa couldn't open your e-mail program\. Send that file to your tech lead yourself\.$/],
+    ["folder: no Explorer", /^Saved .+\.zip\. Voxxa couldn't open its folder\. Send that file to your tech lead yourself\.$/]]) {
     await ev(`__mock.st.help.openError = ${JSON.stringify(err)}; return true`);
     await click("#s-help");
     await helpReady(3);
     await click("#help-save");
-    check(`e-mail step fails (${err}): the message says what is open`, await waitFor(`return ${want}.test(document.getElementById("help-msg").textContent)`, 3000), await helpMsg());
+    check(`e-mail step fails (${err}): the message says what is open (FA-83 S4, word for word)`, await waitFor(`return ${want}.test(document.getElementById("help-msg").textContent)`, 3000), await helpMsg());
+    check(`e-mail step fails (${err}): the error's text stays off the card (T-09)`, !(await helpMsg()).includes(err));
     await click("#help-cancel");
   }
   await ev(`__mock.st.help.openError = null; return true`);
@@ -1070,6 +1071,9 @@ try {
   await reset();
   await walkIs("Simple mode, Songs on: Off → Songs → NOW → HOLD → Back → Next → STOP → Check → Call for help → Advanced", ["off", "songs", "run-now", "run-hold", "run-back", "run-next-btn", "run-stop", "run-check", "s-help", "s-advanced"]);
   await ev(`document.activeElement.blur(); return true`);
+  // The Check link's box (left, top, width, height at 420 × 600): V19b slice 3's .s-link change reaches it (V19B234-02), so the
+  // number is recorded here, before and after.
+  check("run: the Check link's rect (left top width height)", true, await ev(`const r = document.getElementById("run-check").getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(" ")`));
   await rShots("02-following");
   // HOLD: the button, then Space on the page (in place of main.js's start / stop while Songs is on).
   const follows = await calls("follow");

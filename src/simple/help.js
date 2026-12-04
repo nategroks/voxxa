@@ -74,10 +74,12 @@ $("help-save").onclick = async () => {
   $("help-files").replaceChildren();
   $("help-save").hidden = true;
   $("help-cancel").textContent = "Close";
-  say(`Saved ${path}. Your e-mail program opens now: type your tech lead's address, drag that file into the message (its folder opens too) and send it.`);
-  // The backend opens the folder first, so only an error that starts with "folder: " means it is not open.
+  say(`Saved ${path}. Your e-mail program opens now. Type your tech lead's address, drag the file in, and send it.`);
+  // The backend opens the folder first, so only an error that starts with "folder: " means it is not open; the error itself
+  // goes to the log, not the card (FA-83 row S4; the bundle carries the log).
   try { await invoke("open_help_email"); } catch (err) {
+    console.error("open_help_email:", err);
     const folderOpen = !String(err).startsWith("folder: ");
-    say(`Saved ${path}. ` + (folderOpen ? `Its folder is open, but Voxxa couldn't open your e-mail program (${err}).` : `Voxxa couldn't open its folder (${err}).`) + " Send that file to your tech lead yourself.");
+    say(`Saved ${path}. ` + (folderOpen ? "Its folder is open, but Voxxa couldn't open your e-mail program." : "Voxxa couldn't open its folder.") + " Send that file to your tech lead yourself.");
   }
 };
