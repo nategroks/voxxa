@@ -1479,6 +1479,25 @@ try {
   await click("#help-cancel");
   check("200 %: Cancel passes the click guard and closes Call for help (T-03)", !(await helpShown()));
   await metrics(420, 600, 1);
+  // T-17 (3e): a relaunch with the device and the app saved and the guide unfinished reopens at step 3 (the first step whose key
+  // was never written); Back on steps 2-4 runs the step before again; step 1 has no Back; the Set-up guide link opens at step 1;
+  // the step-2 Tab walk is the step's own button → Back → Skip → Next.
+  await ev(`localStorage.removeItem("voxxa.firstLaunchDone"); localStorage.removeItem("voxxa.lastModel"); return true`);
+  await load();
+  check("T-17: a relaunch with the device and the app saved reopens at step 3", (await visible("#firstrun")) && (await frStep(3)) && (await ev(`return localStorage.getItem("voxxa.audioDevice") !== null && localStorage.getItem("voxxa.presenterForm") !== null`)), await ev(`return document.getElementById("fr-step").textContent`));
+  check("T-17: step 3 shows Back", await visible("#fr-back"));
+  await click("#fr-back");
+  check("T-17: Back from step 3 shows step 2, which searches again", (await frStep(2)) && (await waitFor(`return [...document.querySelectorAll("#fr-extra button")].some((b) => /^Search again$/.test(b.textContent))`, 4000)));
+  await reset();
+  await walkIs("the first run step 2: the step's button → Back → Skip → Next (T-17)", ["Search again", "fr-back", "fr-skip", "fr-next"]);
+  await click("#fr-back");
+  check("T-17: Back from step 2 shows step 1, which has no Back", (await frStep(1)) && !(await visible("#fr-back")));
+  await click("#fr-skip");
+  await click("#s-advanced");
+  await click("#s-guide");
+  check("T-17: the Set-up guide link opens at step 1 after setup", (await visible("#firstrun")) && (await frStep(1)));
+  await click("#fr-skip");
+  await click("#s-simple");
 
   // The detector bites: a planted inline style is refused and counted, then left out of the total.
   const before = csp.length;

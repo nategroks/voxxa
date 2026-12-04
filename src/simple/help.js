@@ -5,10 +5,7 @@ const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 const WORDS = "words-last-2-minutes.txt";
 
-const box = document.createElement("div");
-box.id = "help";
-box.className = "fr";
-box.hidden = true;
+const box = Object.assign(document.createElement("div"), { id: "help", className: "fr", hidden: true });
 box.innerHTML = `<div class="fr-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
   <h2 id="help-title">Call for help</h2><p id="help-msg"></p><ul class="help-files" id="help-files"></ul>
   <div class="fr-actions"><button class="s-link" id="help-cancel">Cancel</button><button class="primary-btn" id="help-save">Save to Desktop</button></div>
@@ -75,8 +72,8 @@ $("help-save").onclick = async () => {
   $("help-save").hidden = true;
   $("help-cancel").textContent = "Close";
   say(`Saved ${path}. Your e-mail program opens now. Type your tech lead's address, drag the file in, and send it.`);
-  // The backend opens the folder first, so only an error that starts with "folder: " means it is not open; the error itself
-  // goes to the log, not the card (FA-83 row S4; the bundle carries the log).
+  // The backend opens the folder first, so only an error that starts with "folder: " means it is not open; the error
+  // itself goes to the log, not the card (FA-83 row S4; the bundle carries the log).
   try { await invoke("open_help_email"); } catch (err) {
     console.error("open_help_email:", err);
     const folderOpen = !String(err).startsWith("folder: ");

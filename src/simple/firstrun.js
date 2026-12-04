@@ -18,14 +18,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-const box = document.createElement("div");
-box.id = "firstrun";
-box.className = "fr";
-box.hidden = true;
+const box = Object.assign(document.createElement("div"), { id: "firstrun", className: "fr", hidden: true });
 box.innerHTML = `<div class="fr-card" role="dialog" aria-modal="true" aria-labelledby="fr-title">
   <div class="fr-step" id="fr-step"></div><h2 id="fr-title"></h2>
   <p id="fr-msg"></p><div class="fr-extra" id="fr-extra"></div>
-  <div class="fr-actions"><button class="s-link" id="fr-skip">Skip setup</button><button class="primary-btn" id="fr-next">Next</button></div>
+  <div class="fr-actions"><button class="s-link" id="fr-back" hidden>Back</button><button class="s-link" id="fr-skip">Skip setup</button><button class="primary-btn" id="fr-next">Next</button></div>
 </div>`;
 document.body.appendChild(box);
 // While the guide is shown, main.js's shortcuts (Space = Listen, S = stage) never fire, wherever focus is (Q8-10).
@@ -35,22 +32,23 @@ let step = -1;
 let onNext = () => {};
 const say = (text) => { $("fr-msg").textContent = text; };
 function button(label, onclick, cls = "secondary-btn") {
-  const b = document.createElement("button");
-  b.className = cls;
-  b.textContent = label;
-  b.onclick = onclick;
-  $("fr-extra").appendChild(b);
-  return b;
+  const b = Object.assign(document.createElement("button"), { className: cls, textContent: label, onclick });
+  return $("fr-extra").appendChild(b);
 }
 
-export function openFirstRun() { box.hidden = false; $("simple").inert = true; go(0); } // Simple mode behind the guide is inert, as behind Call for help: Tab stays in the card
-export function maybeFirstRun() { if (read(DONE_KEY) !== 1) openFirstRun(); } // stored as "1"
+// Resume (T-17): the first step whose key was never written (null; the Default device is ""), else the test.
+const RESUME_KEYS = ["voxxa.audioDevice", "voxxa.presenterForm", "voxxa.lastModel"];
+const resumeAt = () => { const i = RESUME_KEYS.findIndex((k) => read(k) === null); return i < 0 ? 3 : i; };
+export function openFirstRun(at = 0) { box.hidden = false; $("simple").inert = true; go(at); } // inert behind it, as help.js
+export function maybeFirstRun() { if (read(DONE_KEY) !== 1) openFirstRun(resumeAt()); } // stored as "1"; the guide link: step 1
 function finish() { write(DONE_KEY, 1); box.hidden = true; $("simple").inert = false; step = -1; }
 $("fr-skip").onclick = finish;
 $("fr-next").onclick = () => onNext();
+$("fr-back").onclick = () => go(step - 1); // steps 2-4; the step runs again as Next into it would
 
 function go(i) {
   step = i;
+  $("fr-back").hidden = !i;
   $("fr-step").textContent = `Step ${i + 1} of ${STEPS.length}`;
   $("fr-title").textContent = STEPS[i][1];
   $("fr-next").textContent = "Next";
@@ -151,10 +149,7 @@ async function model() {
   say(have ? `${m.display_name} is on this computer.` : `Voxxa needs a voice model, ${m.display_name}. It downloads once and stays on this computer.`);
   const b = button(have ? "Use it" : "Download", async () => {
     b.disabled = true;
-    const bar = document.createElement("progress");
-    bar.max = 100;
-    bar.value = 0;
-    $("fr-extra").appendChild(bar);
+    const bar = $("fr-extra").appendChild(Object.assign(document.createElement("progress"), { max: 100, value: 0 }));
     const off = await listen("download-progress", (e) => { bar.value = e.payload.percent; });
     try {
       await invoke(have ? "load_model" : "download_model", { modelName: m.name });
