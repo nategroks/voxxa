@@ -72,6 +72,7 @@
 - **Budget after the step** (tokei 15.0.0): GUI **2,781 / 3,000** (−44), Simple **461 / 600** (−3), health 191 / 450, Run 249 / 350; every Rust row unchanged; no cap moved; no dependency.
 - **Tests:** `test:gui` 57 → 59; e2e 433 → **549 passed, 0 failed**, 0 CSP violations; cargo 364 passed, 0 failed, 1 ignored; the media guard 5 passed.
 - **Next:** the review transaction on the draft PR; the founder's five answers; the Run row's owner on V19B234-02 and -08; V16 (C-11); the stage's two word swaps (S1 / S2, T-12) once the cells apply (slice 5's orphan, the record § 12).
+- **V19b 2–4 review transaction (2026-12-04; PR #217, merge when CI is green): `reviews/2026-12-04-review-v19b-slices-2-4.md`.** Later lanes read: `.song-strip` never shrinks (`flex-shrink: 0`) and the Slides column fits 420 × 600 with detection shown to the pixel (Blank's bottom 584), so any Slides change that adds height must take it from elsewhere (V19B234-11 is the next Advanced slice's first item); `.tabs` and `.controls` wrap at 200 %; `.fr-actions .primary-btn` sits at the right edge in both cards; `.s-link` reaches the health page's inline links (`.h-link` resets `min-height`) and `#run-check` (V19B234-02); the pressed line sets `--text`; webview `console.error` reaches no saved log (V19B234-13); tickets V19B234-13 … -17.
 
 ## V14 (2026-12-03; `v14/build` off 08425aa, one build lane per FA-80; draft PR #216 (https://github.com/nategroks/voxxa/pull/216), the review transaction runs on it): what V11, V12, V8c, V15, V18 and the founder now have
 
