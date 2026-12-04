@@ -28,6 +28,18 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Founder decisions recorded (2026-12-03, batch 17: FA-115 … FA-117 from the booth session with the DA; the folded rows of 2026-12-03/04), relayed by the orchestrator
+
+Verbatim in spirit (2026-12-03 21:40 and 21:42): a second Canva path exists on the booth and the founder prefers it as the only one, voxxa read-only; "yes to the rotation". Record: `reviews/2026-12-04-booth-session-3.md` (the facts, with the founder's Off-press confirmation, the FreeShow driver connected on the booth, the installer's first-run habit, the WARN wording in `listen.rs`, the updater error on draft releases and the W5 listener fragility; tickets W6-09 … W6-13 and W5-17). Built as W6 (`specs/2026-12-04-prompts-w6.md`).
+
+| Item | Decision | Effect on the plan |
+|---|---|---|
+| FA-115 (2026-12-03) | **On the booth, LighthouseSync is the only path from Canva into the service:** `Documents\LighthouseSync\LighthouseSync.ps1` exports the two Canva folders and adds them to the next Sunday 10am plan in Planning Center as media items, keep-and-add, right after the plan items titled "Slides Rotation Start" (the rotation folder) and "Announcements" (the announcements folder); FreeShow's own Planning Center connection then loads the plan, songs and media as one project (the README in that folder is the founder's: read it, never its config or secrets). voxxa only reads what FreeShow imports. | W5's pull and place are not run or scheduled on the booth (the Desktop launcher removed); they stay the path for installs without Planning Center. W6 reads the imported project. One Canva client serves LighthouseSync, FreeShow and W5 today (W6-11). |
+| FA-116 (2026-12-03) | **W6 approved** ("yes to the rotation"): the announcements rotation must auto-advance (pictures 8 s each, a video to its end, loop to the start); plan media items imported by FreeShow do not rotate by themselves, so a script builds the rotating show from the media items FreeShow imported after the "Slides Rotation Start" header, reading only; the Announcements items stay manual plan items, untouched. W6 queues after V14. | `scripts/lab/freeshow_rotation.py` (W6, `specs/2026-12-04-prompts-w6.md`); the first real run is the orchestrator's after the review; the script runs after every FreeShow sync of the plan (W6-03). |
+| FA-117 (2026-12-03) | **FS20 superseded on the booth:** "FreeShow's Planning Center connection stays off" (`kit/templates/presenter-test-card.md` FS20; FA-103's note; the round-3 "conditional on FS20" row) gives way to FA-115's README step 1 (connect FreeShow to Planning Center). | FA-103's order step starts from FreeShow's own sync; ADR-026's song-text question stays open for other churches (the kit row is reworded in V17's kit pass: W6-13). |
+
+---
+
 ## Founder decisions recorded (2026-12-03, batch 16: FA-111 … FA-113 from V13s's Phase 2 check; FA-17 and FA-21 answered), relayed by the orchestrator
 
 Verbatim: "1. Yes 2. Yes add it 3. Yes proceed with SHA-256", then "Add what lines you need then we can refine later". Recorded in ADR-034 (Accepted 2026-12-03) and ADR-028 amendment 3; the rows are in `scripts/loc_budget.py`.
