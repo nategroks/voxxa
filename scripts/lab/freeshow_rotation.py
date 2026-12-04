@@ -41,13 +41,21 @@ def pick_project(projects, pid, text):
     return max(hits, key=lambda kv: (kv[1].get("created") or 0, kv[1].get("used") or 0))
 
 
-def media_range(items, anchor, until):
-    """(anchor index, [(stem, path, type)], skipped, missing): the media items after the anchor section up to the next section
-    or an item named --until, in plan order; a show between them is passed over; an extension outside both lists is skipped."""
-    sec = next((i for i, it in enumerate(items) if it.get("type") == "section" and same(it.get("name"), anchor)), None)
+def label(it, index):
+    """A section's or media item's own name; a show ref's name from shows.json (a plain plan item comes in as a nameless show
+    ref, request.ts:959-967, its show named by the item's title, request.ts:1069, 1084)."""
+    return it.get("name") if it.get("type", "show") != "show" else index.get(it.get("id"), {}).get("name")
+
+
+def media_range(items, anchor, until, index, sid):
+    """(anchor index, [(stem, path, type)], skipped, missing): the media items after the anchor (a section, or a plain item's
+    show ref) up to the next section or an item named --until (a show ref too), in plan order; another show between them is
+    passed over, the rotation's own ref too; an extension outside both lists is skipped."""
+    sec = next((i for i, it in enumerate(items) if it.get("type", "show") in ("section", "show") and it.get("id") != sid
+                and same(label(it, index), anchor)), None)
     out, skipped, missing = [], 0, 0
     for it in items[sec + 1:] if sec is not None else []:
-        if it.get("type") == "section" or (until and same(it.get("name"), until)): break
+        if it.get("type") == "section" or (until and it.get("id") != sid and same(label(it, index), until)): break
         if it.get("type") not in ("image", "video") or not it.get("id"): continue
         path = os.path.abspath(it["id"]); stem, ext = os.path.splitext(os.path.basename(path))
         typ = "image" if ext.lower().lstrip(".") in IMAGE else "video" if ext.lower().lstrip(".") in VIDEO else None
@@ -65,11 +73,11 @@ def rotate(a):
     pco = ((load(st_p) if os.path.exists(st_p) else {}).get("contentProviderData") or {}).get("planningcenter") or {}   # autoSync is false)
     pid, pr = pick_project(projects.get("projects", {}), a.project, a.project_name)
     items = pr.setdefault("shows", [])
-    sec, files, skipped, missing = media_range(items, a.anchor, a.until)
-    sec is None and sys.exit("the project has no section named as --anchor; nothing written")
-    files or sys.exit("no picture or video between the anchor section and the next one; nothing written")
-    missing and sys.exit("%d media file(s) of the plan are not on disk (FreeShow still downloading?); nothing written" % missing)
     sid = next((k for k, v in index.items() if same(v.get("name"), a.show_name)), None) or hid("rotation", a.show_name.strip().lower())
+    sec, files, skipped, missing = media_range(items, a.anchor, a.until, index, sid)
+    sec is None and sys.exit("the project has no section or plan item named as --anchor; nothing written")
+    files or sys.exit("no picture or video between the anchor and the next section; nothing written")
+    missing and sys.exit("%d media file(s) of the plan are not on disk (FreeShow still downloading?); nothing written" % missing)
     name = index.get(sid, {}).get("name") or a.show_name.strip()        # FreeShow keys its index on the file name
     show_p = os.path.join(a.data, "Shows", name + ".show")              # (src/electron/utils/files.ts:1190-1193)
     now = int(time.time() * 1000); stamp = time.strftime("%H%M%S") + "%03d" % (now % 1000)
@@ -114,7 +122,9 @@ def self_test():
                 "p2": {"name": "Service 2026-12-13", "created": 2, "used": 3, "parent": "st1", "shows": plan, "origin": "pco"},
                 "p3": {"name": "Other", "created": 3, "parent": "/", "shows": [sec(6, "Worship"), med("five.jpg", "image")]},
                 "p4": {"name": "Empty", "created": 4, "parent": "/", "shows": [sec(7, "Slides Rotation Start"), sec(8, "Announcements")]},
-                "p5": {"name": "Pending", "created": 5, "parent": "/", "shows": [sec(9, "Slides Rotation Start"), gone]}}
+                "p5": {"name": "Pending", "created": 5, "parent": "/", "shows": [sec(9, "Slides Rotation Start"), gone]},
+                "p6": {"name": "Plain", "created": 6, "parent": "/", "shows": [{"type": "show", "id": "pcosong_9"}, med("seven.gif", "image"),
+                                                                               {"type": "show", "id": "pcosong_10"}, med("five.jpg", "image"), sec(10, "Worship")]}}
     save(os.path.join(data, "Config", "projects.json"), {"projects": projects, "folders": {"st1": {"name": "Sunday", "parent": "/"}}})
     old = {"name": "Announcements Rotation", "category": None, "settings": {"activeLayout": "lay1", "template": None},
            "timestamps": {"created": 5, "modified": 5, "used": 6}, "quickAccess": {}, "meta": {}, "media": {"me1": {"name": "old", "path": f["five.jpg"], "type": "image"}},
@@ -122,7 +132,9 @@ def self_test():
            "layouts": {"lay1": {"name": "Default", "notes": "", "slides": [{"id": "sl1", "background": "me1", "nextTimer": 8, "end": True}]}}}
     save(os.path.join(data, "Shows", "Announcements Rotation.show"), ["rot00000001", old])
     save(os.path.join(app, "shows.json"), {"rot00000001": {"name": "Announcements Rotation", "category": None, "timestamps": old["timestamps"], "quickAccess": {}},
-                                           "pcosong_1": {"name": "Song", "category": "pco", "timestamps": {"created": 1, "modified": 1, "used": None}, "quickAccess": {}}})
+                                           "pcosong_1": {"name": "Song", "category": "pco", "timestamps": {"created": 1, "modified": 1, "used": None}, "quickAccess": {}},
+                                           "pcosong_9": {"name": "Slides Rotation Start", "category": "planning_center_generic", "quickAccess": {}},
+                                           "pcosong_10": {"name": "Announcements", "category": "planning_center_generic", "quickAccess": {}}})
     st_p = os.path.join(app, "settings.json")                  # FreeShow's default (defaults.ts:80-83): no autoSync key, so auto sync on
     save(st_p, {"mediaFolders": {}, "contentProviderData": {"planningcenter": {"localAlways": False}}}); st0 = open(st_p, "rb").read()
     args = lambda **kw: argparse.Namespace(**{**dict(data=data, appdata=app, project=None, project_name="service", anchor="Slides Rotation Start",
@@ -153,7 +165,7 @@ def self_test():
     assert "sl1" not in rot["slides"] and "me1" not in rot["media"] and len(rot["slides"]) == 3 == len(rot["media"]), "rebuilt, not appended"
     assert rot["timestamps"]["created"] == 5 and rot["timestamps"]["used"] == 6 and rot["timestamps"]["modified"] > 5
     index = load(paths[0])
-    assert set(index) == {"rot00000001", "pcosong_1"} and index[sid]["name"] == rot["name"] and index[sid]["timestamps"] == rot["timestamps"]
+    assert set(index) == {"rot00000001", "pcosong_1", "pcosong_9", "pcosong_10"} and index[sid]["name"] == rot["name"] and index[sid]["timestamps"] == rot["timestamps"]
     items = load(paths[1])["projects"]["p2"]["shows"]
     assert [it.get("id") for it in items] == ["sec1", f["five.jpg"], "sec2", sid, f["one-%s.png" % WORD], "pcosong_1", f["two.webm"], f["three.PNG"], f["four.pdf"], "sec3", f["six.mov"], "sec4"], "placed once, right after the anchor; the plan's media left in place"
     assert items[3] == {"id": sid, "type": "show"} and load(paths[1])["projects"]["p2"]["modified"] > 0
@@ -170,6 +182,9 @@ def self_test():
     cfg = load(st_p); cfg["contentProviderData"]["planningcenter"]["autoSync"] = False; save(st_p, cfg)
     with redirect_stdout(buf): r4 = rotate(args(project="p1"))
     assert (r4["startup_sync"], r4["project_items_added"]) == (0, 0), "auto sync off: the show's place survives the next launch"
+    with redirect_stdout(buf): r6 = rotate(args(project="p6")); r6b = rotate(args(project="p6"))   # the anchor and Announcements as plain
+    items6 = [it.get("id") for it in load(paths[1])["projects"]["p6"]["shows"]]           # plan items: show refs named in shows.json (request.ts:959-967)
+    assert (r6["slides"], r6["project_items_added"], r6b["project_items_added"]) == (1, 1, 0) and items6 == ["pcosong_9", sid, f["seven.gif"], "pcosong_10", f["five.jpg"], "sec10"], items6
     refuses(project="p3")                                              # no anchor section
     refuses(project="p4")                                              # the anchor, then the next section: no media
     refuses(project="p5")                                              # a media file FreeShow has not downloaded
