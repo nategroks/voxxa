@@ -1001,11 +1001,11 @@ try {
   check("health: the Refresh link keeps the sentence's line height", await ev(`return document.getElementById("h-refresh").getBoundingClientRect().height < 30`));
   const refreshesBefore = await calls("refresh_set_from_freeshow");
   const checksBefore = await calls("check_ready");
-  const loadsBefore = await ev(`return document.getElementById("song-title").textContent`);
+  const startsBeforeRefresh = await calls("start_listening");
   await ev(`__mock.st.health.result.rows[2] = [0, 5, 0]; return true`);
   await ev(`${PRESS} return press(document.getElementById("h-refresh"), "Refresh from FreeShow");`);
   check("health: Refresh from FreeShow re-slices the set once and runs the check again, the row green", await waitFor(`return __mock.calls.filter((c) => c.cmd === "refresh_set_from_freeshow").length === ${refreshesBefore + 1} && __mock.calls.filter((c) => c.cmd === "check_ready").length === ${checksBefore + 1} && [...document.querySelectorAll("#h-rows .h-text")].some((e) => e.textContent === "5 songs loaded for today.") && !document.getElementById("h-refresh")`, 3000), (await hRows()).join(" || "));
-  check("health: the refreshed songs reach the window (the title line and the strip)", (await ev(`return document.getElementById("song-title").textContent`)) === loadsBefore && (await ev(`return document.querySelectorAll("#song-strip > *").length`)) === 5 && (await calls("start_listening")) === startsBeforeHealth, await ev(`return document.getElementById("song-title").textContent + " / " + document.querySelectorAll("#song-strip > *").length`));
+  check("health: the refreshed songs reach the window (the title line as a load writes it, one chip per song)", (await ev(`const s = __mock.st.songs; return document.getElementById("song-title").textContent === s.length + " songs · starting " + s[s.length - 1].title && document.querySelectorAll("#song-strip > *").length === s.length`)) && (await calls("start_listening")) === startsBeforeRefresh, await ev(`return document.getElementById("song-title").textContent + " / " + document.querySelectorAll("#song-strip > *").length + " of " + __mock.st.songs.length`));
   await setHealth([[0, -12, 0], [0, 1, 0], [6, 1, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
   await click("#h-again");
   check("health: a song FreeShow lacks: the red words and the link", await waitFor(`return [...document.querySelectorAll("#h-rows .h-text")].some((e) => e.textContent.startsWith("I can't find 1 of your songs in FreeShow. What to do: check the title in FreeShow matches the plan.")) && !!document.getElementById("h-refresh")`, 2000), (await hRows()).join(" || "));
