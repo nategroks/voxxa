@@ -81,13 +81,16 @@ def rotate(a):
     missing and sys.exit("%d media file(s) of the plan are not on disk (FreeShow still downloading?); nothing written" % missing)
     name = index.get(sid, {}).get("name") or a.show_name.strip()        # FreeShow keys its index on the file name
     show_p = os.path.join(a.data, "Shows", name + ".show")              # (src/electron/utils/files.ts:1190-1193)
+    old = load(show_p)[1] if os.path.exists(show_p) else None
+    lay = ((old or {}).get("layouts") or {}).get(((old or {}).get("settings") or {}).get("activeLayout"), {}).get("slides") or []
+    rotates = lambda s: s.get("nextTimer") or s.get("end") or (s.get("actions") or {}).get("nextAfterMedia")
+    lay and not any(map(rotates, lay)) and sys.exit("the show named as --show-name is a manual show (nothing advances); nothing written")
     now = int(time.time() * 1000); stamp = time.strftime("%H%M%S") + "%03d" % (now % 1000)
     bdir = os.path.join(os.path.dirname(os.path.abspath(a.data)), "FreeShow-backup-" + time.strftime("%Y-%m-%d"))
     os.makedirs(bdir, exist_ok=True), os.makedirs(os.path.dirname(show_p), exist_ok=True)
     n = {"backups": 0, "project_items_added": 0}
     for p in (index_p, projects_p, show_p):                             # every file this run may touch, before the first write
         if os.path.exists(p): shutil.copy2(p, os.path.join(bdir, "%s.%s" % (os.path.basename(p), stamp))); n["backups"] += 1
-    old = load(show_p)[1] if os.path.exists(show_p) else None
     show = build(sid, old, name, files, a.seconds, True, now)
     save(show_p, [sid, show])
     index[sid] = {**index.get(sid, {}), "name": name, "category": show["category"], "timestamps": show["timestamps"], "quickAccess": show["quickAccess"]}
@@ -135,7 +138,10 @@ def self_test():
     save(os.path.join(app, "shows.json"), {"rot00000001": {"name": "Announcements Rotation", "category": None, "timestamps": old["timestamps"], "quickAccess": {}},
                                            "pcosong_1": {"name": "Song", "category": "pco", "timestamps": {"created": 1, "modified": 1, "used": None}, "quickAccess": {}},
                                            "pcosong_9": {"name": "Slides Rotation Start", "category": "planning_center_generic", "quickAccess": {}},
-                                           "pcosong_10": {"name": "Announcements", "category": "planning_center_generic", "quickAccess": {}}})
+                                           "pcosong_10": {"name": "Announcements", "category": "planning_center_generic", "quickAccess": {}},
+                                           "wel00000001": {"name": "Welcome", "category": None, "quickAccess": {}}})
+    manual = {**old, "name": "Welcome", "layouts": {"lay1": {"name": "Default", "notes": "", "slides": [{"id": "sl1", "background": "me1"}]}}}
+    save(os.path.join(data, "Shows", "Welcome.show"), ["wel00000001", manual])   # a manual show: no timer, no media advance, no end
     st_p = os.path.join(app, "settings.json")                  # FreeShow's default (defaults.ts:80-83): no autoSync key, so auto sync on
     save(st_p, {"mediaFolders": {}, "contentProviderData": {"planningcenter": {"localAlways": False}}}); st0 = open(st_p, "rb").read()
     args = lambda **kw: argparse.Namespace(**{**dict(data=data, appdata=app, project=None, project_name="service", anchor="Slides Rotation Start",
@@ -167,7 +173,7 @@ def self_test():
     assert "sl1" not in rot["slides"] and "me1" not in rot["media"] and len(rot["slides"]) == 3 == len(rot["media"]), "rebuilt, not appended"
     assert rot["timestamps"]["created"] == 5 and rot["timestamps"]["used"] == 6 and rot["timestamps"]["modified"] > 5
     index = load(paths[0])
-    assert set(index) == {"rot00000001", "pcosong_1", "pcosong_9", "pcosong_10"} and index[sid]["name"] == rot["name"] and index[sid]["timestamps"] == rot["timestamps"]
+    assert set(index) == {"rot00000001", "pcosong_1", "pcosong_9", "pcosong_10", "wel00000001"} and index[sid]["name"] == rot["name"] and index[sid]["timestamps"] == rot["timestamps"]
     items = load(paths[1])["projects"]["p2"]["shows"]
     assert [it.get("id") for it in items] == ["sec1", f["five.jpg"], "sec2", sid, f["one-%s.png" % WORD], "pcosong_1", f["two.webm"], f["three.PNG"], f["four.pdf"], "sec3", f["six.mov"], "sec4"], "placed once, right after the anchor; the plan's media left in place"
     assert items[3] == {"id": sid, "type": "show"} and load(paths[1])["projects"]["p2"]["modified"] > 0
@@ -205,6 +211,9 @@ def self_test():
     refuses(project="p5")                                              # a media file FreeShow has not downloaded
     refuses(project="p9")                                              # an unknown id
     refuses(project_name="nobody")                                     # no name contains the text
+    w0 = open(os.path.join(data, "Shows", "Welcome.show"), "rb").read()
+    refuses(show_name="welcome")                                       # the show of that name is a manual one: never rebuilt
+    assert open(os.path.join(data, "Shows", "Welcome.show"), "rb").read() == w0, "a manual show left as it was"
     freeshow_running = lambda: True
     refuses(code=2, force_no_process_check=False)                      # FreeShow runs
     out = buf.getvalue()
