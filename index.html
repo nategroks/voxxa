@@ -27,16 +27,14 @@
         <!-- Setlist loader -->
         <div class="setlist-loader" id="setlist-loader">
           <p class="helper-text">Load songs to get started</p>
-          <label class="file-btn" for="file-input">
-            Choose files
-            <input
-              type="file"
-              id="file-input"
-              accept=".json,.voxxa-set,.txt,.openlyrics,.xml,.cho,.chordpro,.pro,.pptx,.pdf,.pro7,.db"
-              multiple
-              hidden
-            />
-          </label>
+          <button type="button" class="file-btn" id="file-btn">Choose files</button>
+          <input
+            type="file"
+            id="file-input"
+            accept=".json,.voxxa-set,.txt,.openlyrics,.xml,.cho,.chordpro,.pro,.pptx,.pdf,.pro7,.db"
+            multiple
+            hidden
+          />
           <p class="helper-sub">
             Setlist JSON, .txt, OpenLyrics / OpenSong XML, ChordPro, .pptx, .pdf, ProPresenter .pro7, or EasyWorship 6 .db — drop one or many.
           </p>
@@ -165,7 +163,7 @@
 
       <!-- Models panel -->
       <section class="panel" id="section-models" hidden>
-        <h2>Whisper Models</h2>
+        <h2>Voice models</h2>
         <p class="panel-desc">Download a model to enable speech recognition. Larger models are more accurate but slower.</p>
         <div class="model-list" id="model-list"></div>
       </section>

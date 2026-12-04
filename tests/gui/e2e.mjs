@@ -1507,6 +1507,137 @@ try {
   await click("#fr-skip");
   await click("#s-simple");
 
+  // 17. V19b slice 4 (Advanced: T-03's header wrap, T-04, T-07, T-13, T-15, V19B1-01, V19B1-06's badge half, V19B1-08; 4j was
+  // measured in section 16 and ships nothing): one button base with five looks (pressed by a held mouse, the hover only where a
+  // pointer hovers), every Advanced control at least 44 px tall (a slider by its own box or its label row, a checkbox by its label
+  // row), the current-slide card's first two lines at 420 × 600 with the controls still on screen, the header wrapping and the
+  // badge holding one line at 210 CSS px, nothing a tech lead reads under 14 px but the diagnostic report, the shadow token on the
+  // toast and the modal, the Models heading (S7). Screenshots S-04 … S-07 and the button states sheet at 420 px and 200 %, titles
+  // and the mock's made-up words only.
+  const shots4 = async (name) => { await shot(`v19b4-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`v19b4-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
+  const advUnder44 = () => ev(`${NAME} const row = (e) => { const r = e.getBoundingClientRect().height; if (r >= 44 || !["checkbox", "range"].includes(e.type)) return r;
+      const l = e.closest("label") || (e.id && document.querySelector('label[for="' + e.id + '"]')); return l ? Math.max(r, l.getBoundingClientRect().height) : r; };
+    return [...document.querySelectorAll("#app button, #app input, #app select, #app textarea, #app summary, #app a, #diag-overlay button, #diag-overlay textarea")]
+      .filter((e) => e.checkVisibility()).map((e) => [name(e), Math.round(row(e))]).filter(([, h]) => h < 44);`);
+  const advTall = async (screen) => { const u = await advUnder44(); check(`44 px: every control on ${screen} is at least 44 px tall, a slider or a checkbox by its label row where its own box is not (T-04)`, u.length === 0, JSON.stringify(u)); };
+  const smallText = () => ev(`${NAME} return [...document.querySelectorAll("#app *, #diag-overlay *")].filter((e) => e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => name(e) + " " + getComputedStyle(e).fontSize);`);
+  const hoverAt = async (sel) => { const p = await ev(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y }); await sleep(20); };
+  await ev(`localStorage.removeItem("voxxa.recentSetlists"); return true`);
+  await load();
+  await ev(`__mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await loadSetlist();
+  await click("#s-advanced");
+  check("slice 4: the setlist is on the Slides tab", await waitFor(`return document.getElementById("slide-view").checkVisibility()`, 3000));
+  await ev(`__mock.emit("song-detection", { rows: [{ song_title: "Alpha Hymn", probability: 0.7 }] }); return true`);
+  await waitFor(`return document.getElementById("detect-section").checkVisibility()`);
+  // T-07 (4e): the current card keeps room for two lines of its 18 px text; the meter and detection rows shrink first, so the
+  // controls under them stay inside the 600 px window.
+  const slide = await ev(`const r = (id) => document.getElementById(id).getBoundingClientRect(); const c = r("current-slide"), t = r("current-slide-text");
+    return { card: Math.round(c.height), textTop: Math.round(t.top - c.top), firstLineIn: t.top + 27 <= c.bottom, listenBottom: Math.round(r("listen-btn").bottom), nextBottom: Math.round(r("next-btn").bottom), blankBottom: Math.round(r("blank-btn").bottom), helpBottom: Math.round(r("help-btn").bottom), heard: Math.round(r("heard-section").height), detect: Math.round(r("detect-section").height) }`);
+  check("T-07: at 420 × 600 the current card is at least 105 px with its first line inside it, and every control stays on screen", slide.card >= 105 && slide.textTop >= 0 && slide.firstLineIn && slide.listenBottom <= 600 && slide.nextBottom <= 600 && slide.blankBottom <= 600 && slide.helpBottom <= 600, JSON.stringify(slide));
+  await advTall("Advanced, Slides");
+  const smallSlides = await smallText();
+  check("4f (T-15): nothing on the Slides tab is under 14 px", smallSlides.length === 0, JSON.stringify(smallSlides));
+  await shots4("S-04-slides");
+  // 4a / 4b on the Slides tab: Listen rests as the outline pill, hovers to surface-2, presses to surface-3; the song chips and
+  // Export are 44 px boxes in the same rows as before.
+  check("4a: Listen rests as the outline pill (accent border and text on the surface)", (await style("#listen-btn", "borderTopColor")) === ACCENT && (await style("#listen-btn", "color")) === ACCENT && (await style("#listen-btn", "backgroundColor")) === "rgb(15, 21, 22)" && (await style("#listen-btn", "minHeight")) === "44px", `${await style("#listen-btn", "borderTopColor")} ${await style("#listen-btn", "backgroundColor")}`);
+  await hoverAt("#listen-btn");
+  check("4b: the Listen hover lifts to surface-2 and never paints the accent (hover: hover)", (await style("#listen-btn", "backgroundColor")) === "rgb(21, 29, 30)" && (await style("#listen-btn", "color")) === ACCENT, await style("#listen-btn", "backgroundColor"));
+  await held("#listen-btn", "Listen (the outline pill)", "rgb(29, 39, 40)");
+  await shot("v19b4-420-states-pressed-listen");
+  await release();
+  check("4d: Export and the song chips are 44 px boxes", await ev(`return document.getElementById("export-setlist-btn").getBoundingClientRect().height >= 44 && [...document.querySelectorAll("#song-strip .song-chip")].every((c) => c.getBoundingClientRect().height >= 44)`));
+  // 4c: the badge in its longest state and the header at 210 CSS px: the links wrap under the name and the badge, the badge holds
+  // one line; the width of the longest state is reported (V19B1-02 stays open with the founder's cell).
+  await click("#listen-btn");
+  check("slice 4: listening from Advanced", await waitFor(`return __mock.st.running`, 3000));
+  await ev(`__mock.machine("blank_hold", true); return true`);
+  check("4c: the badge's longest state", await waitFor(`return document.getElementById("status-badge").textContent === "Blank (no match) · BLANK"`, 2000), await ev(`return document.getElementById("status-badge").textContent`));
+  await metrics(210, 300, 2);
+  await sleep(200);
+  const header = await ev(`const h = document.querySelector("#app .header"), b = document.getElementById("status-badge").getBoundingClientRect(), g = document.getElementById("s-guide").getBoundingClientRect();
+    return { scroll: h.scrollWidth, client: h.clientWidth, badgeWidth: Math.round(b.width), badgeLines: Math.round(b.height / 20), linksUnder: g.top >= b.bottom - 1, nowrap: getComputedStyle(document.getElementById("status-badge")).whiteSpace }`);
+  check("4c: at 210 CSS px the links wrap under the badge and the badge holds one line (its width reported for V19B1-02)", header.linksUnder && header.badgeLines === 1 && header.nowrap === "nowrap", JSON.stringify(header));
+  await shot("v19b4-200pct-S-04-header-longest-badge");
+  await click("#s-simple");
+  check("200 %: Simple mode passes the click guard in the wrapped header (T-03)", await visible("#simple"));
+  await click("#s-advanced");
+  await click("#s-guide");
+  check("200 %: Set-up guide passes the click guard in the wrapped header (T-03)", await visible("#firstrun"));
+  await click("#fr-skip");
+  await ev(`__mock.machine("listening", false); return true`);
+  await sleep(100);
+  const headerListening = await ev(`const h = document.querySelector("#app .header"); return { scroll: h.scrollWidth, client: h.clientWidth }`);
+  check("4c: at 210 CSS px the header with the Listening badge has no horizontal overflow", headerListening.scroll <= headerListening.client, JSON.stringify(headerListening));
+  await metrics(420, 600, 1);
+  await click("#listen-btn");
+  await waitFor(`return !__mock.st.running`, 3000);
+  // Models (S-06): the download button idle, downloading with its bar, and the downloaded model's In use at full opacity.
+  await click('.tab[data-tab="models"]');
+  await advTall("Advanced, Models");
+  check("4a: the In use button keeps its green outline at full opacity (no shared :disabled)", (await style(".download-btn.downloaded", "opacity")) === "1" && (await style(".download-btn.downloaded", "borderTopColor")) === "rgb(34, 197, 94)" && (await ev(`return document.querySelector(".download-btn.downloaded").disabled`)));
+  await held("#model-list .download-btn:not(.downloaded)", "a model's Download button", "rgb(29, 39, 40)");
+  await shot("v19b4-420-states-pressed-download");
+  await release();
+  await shots4("S-06-models-idle");
+  await clickButton("#model-list", /^Download$/);
+  await sleep(150);
+  await shot("v19b4-420-S-06-models-downloading");
+  check("S-06: the download shows its bar", await ev(`return [...document.querySelectorAll("#model-list .progress-bar")].some((b) => b.checkVisibility())`));
+  await waitFor(`return __mock.models.filter((m) => m.downloaded).length === 2`, 3000);
+  await sleep(300);
+  await shots4("S-06-models-downloaded");
+  // Settings (S-05) and the button states sheet: default, hover (a pointer), pressed (held), disabled, per look.
+  await click('.tab[data-tab="settings"]');
+  await advTall("Advanced, Settings");
+  const smallSettings = await smallText();
+  check("4f (T-15): nothing on the Settings tab is under 14 px", smallSettings.length === 0, JSON.stringify(smallSettings));
+  check("4d: the sliders and the checkbox rows are 44 px targets", await ev(`const h = (id) => document.getElementById(id).getBoundingClientRect().height; return h("input-threshold") >= 44 && h("smart-silence") >= 44 && document.getElementById("toggle-vad").closest("label").getBoundingClientRect().height >= 44 && document.getElementById("http-api-toggle").closest("label").getBoundingClientRect().height >= 44`));
+  await shots4("S-05-settings");
+  check("4a: the primary and secondary looks (Connect, Auto-detect)", (await style("#connect-presenter-btn", "backgroundColor")) === ACCENT && (await style("#connect-presenter-btn", "color")) === ON_ACCENT && (await style("#discover-btn", "backgroundColor")) === "rgb(21, 29, 30)" && (await style("#discover-btn", "borderTopColor")) === "rgba(255, 255, 255, 0.4)" && (await style("#connect-presenter-btn", "minHeight")) === "44px");
+  await hoverAt("#discover-btn");
+  check("4b: the secondary hover is one surface up (hover: hover)", (await style("#discover-btn", "backgroundColor")) === "rgb(29, 39, 40)", await style("#discover-btn", "backgroundColor"));
+  await shot("v19b4-420-states-hover-secondary");
+  await held("#connect-presenter-btn", "Connect (primary)", "rgb(6, 173, 178)"); // --accent-hover
+  await shot("v19b4-420-states-pressed-primary");
+  await release();
+  await held("#discover-btn", "Auto-detect (secondary)", "rgb(29, 39, 40)");
+  await shot("v19b4-420-states-pressed-secondary");
+  await release();
+  await ev(`document.getElementById("discover-btn").disabled = true; document.getElementById("connect-presenter-btn").disabled = true; return true`);
+  check("4a: a disabled primary or secondary dims to 0.5", (await style("#discover-btn", "opacity")) === "0.5" && (await style("#connect-presenter-btn", "opacity")) === "0.5");
+  await shot("v19b4-420-states-disabled");
+  await ev(`document.getElementById("discover-btn").disabled = false; document.getElementById("connect-presenter-btn").disabled = false; return true`);
+  check("4b: no transition on any button (press and hover are instant colour changes)", (await movingIn("#app button")).length === 0, JSON.stringify(await movingIn("#app button")));
+  // The diagnostic modal (S-07): Close at 44 × 44, the report's monospace at 11 px as the one kept size, the modal's shadow token.
+  await click("#diag-btn");
+  await waitFor(`return document.getElementById("diag-overlay").checkVisibility()`);
+  await advTall("the diagnostic modal");
+  const smallModal = (await smallText()).filter((n) => !/^textarea#diag-text/.test(n));
+  check("4f (T-15): in the modal only the diagnostic report is under 14 px (11 px, kept on purpose)", smallModal.length === 0 && (await style("#diag-text", "fontSize")) === "11px", JSON.stringify(smallModal));
+  check("4i: the modal card carries --shadow-overlay; 4d: Close is 44 × 44", (await style(".modal-card", "boxShadow")).includes("rgba(8, 13, 14, 0.5)") && (await ev(`const r = document.getElementById("diag-close").getBoundingClientRect(); return r.width >= 44 && r.height >= 44`)), await style(".modal-card", "boxShadow"));
+  await shots4("S-07-diag-modal");
+  await click("#diag-close");
+  // The loader (S-07): the file picker is a button with a name and a Tab stop (4h, V19B234-01), Hymnary and Planning Center open.
+  await load();
+  await click("#s-advanced");
+  await ev(`document.getElementById("hymnary-section").open = document.getElementById("pco-section").open = true; return true`);
+  check("4h: Choose files is a button (not a label) with a name, and the file input sits beside it, hidden", await ev(`const b = document.getElementById("file-btn"); return !!b && b.tagName === "BUTTON" && b.textContent.trim() === "Choose files" && b.nextElementSibling === document.getElementById("file-input") && document.getElementById("file-input").hidden`));
+  check("4h: the file picker's button opens the native picker through the input (click counted, never pressed here)", await ev(`let n = 0; const i = document.getElementById("file-input"); const orig = i.click; i.click = () => { n += 1; }; document.getElementById("file-btn").click(); i.click = orig; return n === 1`));
+  await advTall("Advanced, the loader with both details open");
+  await held("#file-btn", "Choose files (the file look)", "rgb(6, 173, 178)");
+  await shot("v19b4-420-states-pressed-file");
+  await release();
+  await shots4("S-07-loader");
+  check("4k: the Models heading reads Voice models (FA-83 S7)", (await ev(`return document.querySelector("#section-models h2").textContent`)) === "Voice models");
+  // The toast (4i, 4f): --shadow-overlay in place of the raw black shadow, body size; 44 px tall (it takes a click).
+  await ev(`__mock.st.stepError = "Bring WorshipTools Presenter to the front."; document.getElementById("next-btn").click(); return true`);
+  check("4i: the toast carries --shadow-overlay at body size and 44 px", await waitFor(`const t = document.querySelector(".toast"); return !!t && getComputedStyle(t).boxShadow.includes("rgba(8, 13, 14, 0.5)") && getComputedStyle(t).fontSize === "16px" && t.getBoundingClientRect().height >= 44`, 2000));
+  await ev(`__mock.st.stepError = null; return true`);
+  await clearToasts();
+  await click("#s-simple");
+
   // The detector bites: a planted inline style is refused and counted, then left out of the total.
   const before = csp.length;
   await ev(`document.body.insertAdjacentHTML("beforeend", '<div id="planted" style="color: rgb(255, 0, 0)"></div>'); return true`);
