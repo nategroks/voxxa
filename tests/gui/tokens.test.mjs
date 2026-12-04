@@ -225,5 +225,6 @@ test("V19b slice 4 (T-04, T-13, T-15, V19B1-01, V19B1-08): one button base, ever
   assert.match(root["--shadow-overlay"], /^0 8px 24px rgba\(8, 13, 14, 0\.5\), 0 2px 6px rgba\(8, 13, 14, 0\.35\)$/);
   assert.deepEqual(selectorsWith(main, /box-shadow:/), [".modal-card", ".toast"]);
   for (const sel of [".modal-card", ".toast"]) assert.match(block(main, sel), /box-shadow: var\(--shadow-overlay\)/);
+  assert.match(block(simple, ".fr-card"), /box-shadow: var\(--shadow-overlay\)/); // the bridge: the first-run and help cards share the dialog look
   assert.doesNotMatch(strip(main).replace(block(main, ":root"), ""), /rgba\(0, 0, 0/, "no raw black outside :root");
 });

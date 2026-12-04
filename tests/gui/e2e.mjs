@@ -1322,7 +1322,7 @@ try {
   await ev(`document.getElementById("hymnary-section").open = document.getElementById("pco-section").open = true; return true`);
   await named("Advanced, the loader with both details open");
   await reset();
-  await walkIs("Advanced, the loader: … → the first summary → its field (the file picker has no stop: V19B234-01)", ["s-guide", "s-simple", "home", "models", "settings", "summary Or search Hymnary.org for a public-domain hymn", "hymnary-q", "hymnary-search-btn", "summary Or import from Planning Center"]);
+  await walkIs("Advanced, the loader: … → Choose files (a button since V19b 4, V19B234-01) → the first summary → its field", ["s-guide", "s-simple", "home", "models", "settings", "file-btn", "summary Or search Hymnary.org for a public-domain hymn", "hymnary-q", "hymnary-search-btn", "summary Or import from Planning Center"]);
   await click("#s-simple");
   // The health page opened by Songs: its focus starts on the page; a red row's What to do, the tech lead's summary, Start Songs,
   // Check again, Not now; the Tab after Not now wraps to the switch under the page (V19B234-07); Escape closes it.
@@ -1349,9 +1349,10 @@ try {
   const shots3 = async (name) => { await shot(`v19b3-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`v19b3-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
   const under44 = () => ev(`${NAME} const row = (e) => (e.type === "checkbox" && e.closest("label")) || e;
     return [...document.querySelectorAll("#simple button, #simple input, #simple select, #simple summary, #firstrun button, #firstrun input, #firstrun select, #help button, #help input, #help summary")]
-      .filter((e) => e.checkVisibility() && !e.matches(".primary-btn, .secondary-btn, .discovered-row, #run-card *"))
+      .filter((e) => e.checkVisibility() && !e.matches("#run-card *"))
       .map((e) => [name(e), Math.round(row(e).getBoundingClientRect().height)]).filter(([, h]) => h < 44);`);
-  const tall = async (screen) => { const u = await under44(); check(`44 px: every control on ${screen} is at least 44 px tall, except .primary-btn, .secondary-btn, .discovered-row until the bridge and #run-card * (T-04)`, u.length === 0, JSON.stringify(u)); };
+  // The bridge (V19b 4) dropped the .primary-btn, .secondary-btn, .discovered-row exception slice 3 carried until slice 4's base grew them.
+  const tall = async (screen) => { const u = await under44(); check(`44 px: every control on ${screen} is at least 44 px tall, a checkbox by its label row, except #run-card * (T-04)`, u.length === 0, JSON.stringify(u)); };
   const held = async (sel, what, want) => {
     const p = await ev(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }`);
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
