@@ -43,9 +43,9 @@ function button(label, onclick, cls = "secondary-btn") {
   return b;
 }
 
-export function openFirstRun() { box.hidden = false; go(0); }
+export function openFirstRun() { box.hidden = false; $("simple").inert = true; go(0); } // Simple mode behind the guide is inert, as behind Call for help: Tab stays in the card
 export function maybeFirstRun() { if (read(DONE_KEY) !== 1) openFirstRun(); } // stored as "1"
-function finish() { write(DONE_KEY, 1); box.hidden = true; step = -1; }
+function finish() { write(DONE_KEY, 1); box.hidden = true; $("simple").inert = false; step = -1; }
 $("fr-skip").onclick = finish;
 $("fr-next").onclick = () => onNext();
 

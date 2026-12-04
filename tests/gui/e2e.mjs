@@ -329,6 +329,7 @@ try {
   await shot("10-first-run-test-pass");
   await click("#fr-next");
   check("Finish closes the first run", !(await visible("#firstrun")) && (await ev(`return localStorage.getItem("voxxa.firstLaunchDone")`)) === "1");
+  check("Finish lets Tab back into Simple mode (V19b slice 2)", !(await ev(`return document.getElementById("simple").inert`)));
   await click("#s-simple");
 
   // 5. The status light, row by row, through the real events.
@@ -420,6 +421,19 @@ try {
   // Tab cannot reach Simple mode's switch behind the review, so Enter on it cannot start listening.
   check("review open: Simple mode behind it is inert", await ev(`return document.getElementById("simple").inert`));
   const tab = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 };
+  // One Tab press; a stop's name (its id, data attribute, summary text or label) and whether the 2 px accent ring shows on it (T-11);
+  // a walk of n presses, "body" being the browser's own stop between the page's last element and its first (V19b slice 2).
+  const tabKey = async () => { await send("Input.dispatchKeyEvent", { type: "keyDown", ...tab }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...tab }); };
+  const STOP = `const stopName = (e) => !e || e === document.body ? "body" : e.id || e.dataset.mode || e.dataset.tab || (e.tagName === "SUMMARY" ? "summary " + e.textContent.split(" (")[0].trim() : e.textContent.trim());
+    const ringOk = (e) => { const cs = getComputedStyle(e); return cs.outlineWidth === "2px" && cs.outlineStyle === "solid" && cs.outlineColor === "rgb(9, 194, 199)" && cs.outlineOffset === "2px"; };`;
+  const walk = async (n) => { const stops = []; for (let i = 0; i < n; i++) { await tabKey(); stops.push(await ev(`${STOP} const e = document.activeElement; return stopName(e) + (e === document.body || ringOk(e) ? "" : " (no ring)")`)); } return stops; };
+  const walkIs = async (screen, want, n = want.length) => { const got = (await walk(n)).filter((s) => s !== "body"); check(`Tab order, ${screen} (T-11)`, JSON.stringify(got.slice(0, want.length)) === JSON.stringify(want), got.join(" > ")); };
+  // A walk from the top of the page: a blur alone leaves Chrome's Tab starting point at the last focused element (hidden or not),
+  // so a click on the page's top-left corner (padding, no control there on any screen) puts it at the document's start.
+  const reset = async () => {
+    await ev(`if (document.activeElement) document.activeElement.blur(); return true`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: 2, y: 2, button: "left", clickCount: 1 });
+  };
   let tabbedIn = 0;
   for (let i = 1; i <= 8 && !tabbedIn; i++) {
     await send("Input.dispatchKeyEvent", { type: "keyDown", ...tab });
@@ -1051,11 +1065,10 @@ try {
   check("run: only STOP paints red while following", JSON.stringify((await reds()).filter((n) => !/\.toast-error/.test(n))) === JSON.stringify(["button#run-stop.run-stop"]), JSON.stringify(await reds()));
   check("run: nothing in Simple mode moves (the constant tier)", (await movingIn("#simple, #simple *")).length === 0, JSON.stringify(await movingIn("#simple, #simple *")));
   check("run: no AI, no shadow, no heard word in the window", !/\bAI\b|shadow|Hearing the|alpha bravo charlie/i.test(await ev(`return document.getElementById("simple").innerText`)));
-  // Tab order NOW → HOLD → Back → Next → STOP (task 2).
-  await ev(`document.getElementById("run-now").focus(); return true`);
-  const order = [];
-  for (let i = 0; i < 4; i++) { await send("Input.dispatchKeyEvent", { type: "keyDown", ...tab }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...tab }); order.push(await ev(`return document.activeElement.id`)); }
-  check("run: Tab order NOW → HOLD → Back → Next → STOP", JSON.stringify(order) === JSON.stringify(["run-hold", "run-back", "run-next-btn", "run-stop"]), order.join(" > "));
+  // Tab order in DOM order with the ring at every stop (task 2; V19b slice 2 adds the stops before and after the card on the
+  // merged DOM): Off → Songs → NOW → HOLD → Back → Next → STOP → Check → Call for help → Advanced.
+  await reset();
+  await walkIs("Simple mode, Songs on: Off → Songs → NOW → HOLD → Back → Next → STOP → Check → Call for help → Advanced", ["off", "songs", "run-now", "run-hold", "run-back", "run-next-btn", "run-stop", "run-check", "s-help", "s-advanced"]);
   await ev(`document.activeElement.blur(); return true`);
   await rShots("02-following");
   // HOLD: the button, then Space on the page (in place of main.js's start / stop while Songs is on).
@@ -1214,6 +1227,111 @@ try {
   check("stage strip: nothing moves (the constant tier)", (await movingIn("*")).length === 0, JSON.stringify(await movingIn("*")));
   check("stage strip: no red on the stage", (await reds()).length === 0, JSON.stringify(await reds()));
   await metrics(420, 600, 1);
+
+  // 15. V19b slice 2 (keyboard and focus order; T-10, T-11's order half; ADR-037): on every shown screen each button, link, summary
+  // and role=button has an accessible name with a letter in it (from its text, aria-label or aria-labelledby; a title does not
+  // count); the Tab walk per screen lands on the stops in DOM order, the reading order, with the 2 px ring at every stop; the first
+  // run and Call for help keep Tab inside their card (Simple mode behind them is inert); Escape is blocked on the first run and
+  // closes Call for help and the health page. Screenshots with a stop focused at 420 px and at 200 %, titles only.
+  const unnamed = () => ev(`${NAME} const text = (e) => (e.getAttribute("aria-labelledby") || "").split(/\\s+/).filter(Boolean).map((id) => (document.getElementById(id) || {}).textContent || "").join(" ") || e.getAttribute("aria-label") || e.textContent;
+    return [...document.querySelectorAll("button, a, summary, [role=button]")].filter((e) => e.checkVisibility() && !/\\p{L}/u.test(text(e))).map(name);`);
+  const named = async (screen) => { const u = await unnamed(); check(`names: every control on ${screen} has a name with a letter (T-10)`, u.length === 0, JSON.stringify(u)); };
+  const shots2 = async (name) => { await shot(`v19b2-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`v19b2-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
+  const escape = async () => { await send("Input.dispatchKeyEvent", { type: "keyDown", ...esc }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...esc }); };
+  const loadSetlist = () => ev(`const input = document.getElementById("file-input"); const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify(setlist))}], "placeholder.json", { type: "application/json" })); input.files = dt.files; input.dispatchEvent(new Event("change")); return true`);
+  await load();
+  await ev(`__mock.st.songs = ${JSON.stringify(setlist.setlist)}; __mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await light("grey", "slice 2: ready, grey", /Choose Songs/);
+  await named("Simple mode, Off");
+  await reset();
+  await walkIs("Simple mode, Off: Off → Songs → Call for help → Advanced (Songs + Scripture is disabled; the status is not a stop)", ["off", "songs", "s-help", "s-advanced"]);
+  await shots2("01-simple-off");
+  await songs();
+  await light("amber", "slice 2: listening", /Waiting for a song/);
+  await named("Simple mode, Songs on (the Run card)");
+  await reset();
+  await walk(4); // Off → Songs → NOW → HOLD (the full order is section 13's row)
+  await shots2("02-simple-songs-on");
+  await ev(`__mock.micLost(); return true`);
+  await light("red", "slice 2: mic lost, the red row with What to do", /Can't hear the mic/);
+  await reset();
+  await walkIs("Simple mode, a red row: Off → Songs → What to do → Call for help → Advanced", ["off", "songs", "s-runbook", "s-help", "s-advanced"]);
+  // The first run on a fresh profile: Simple mode behind it is inert (2e), so Tab goes round the card: device → Skip → Next → device.
+  await ev(`localStorage.removeItem("voxxa.firstLaunchDone"); return true`);
+  await load();
+  check("the first run makes Simple mode inert (V19b slice 2)", (await visible("#firstrun")) && (await ev(`return document.getElementById("simple").inert`)));
+  await named("the first run, step 1");
+  await reset();
+  const fr = (await walk(8)).filter((s) => s !== "body");
+  check("Tab order, the first run step 1: device → Skip → Next, then round again; never Simple mode (T-11)", JSON.stringify(fr.slice(0, 3)) === JSON.stringify(["fr-device", "fr-skip", "fr-next"]) && fr.length >= 6 && fr.every((s) => ["fr-device", "fr-skip", "fr-next"].includes(s)), fr.join(" > "));
+  await shots2("03-first-run-step-1");
+  await escape();
+  check("the first run: Escape does not close it (spec § 8)", await visible("#firstrun"));
+  await click("#fr-skip");
+  check("Skip lets Tab back into Simple mode (V19b slice 2)", !(await visible("#firstrun")) && !(await ev(`return document.getElementById("simple").inert`)));
+  // Call for help: the files in order with the words box in its row, Cancel, then Save; Escape closes it.
+  await click("#s-help");
+  await helpReady(3);
+  await reset();
+  await walkIs("Call for help: the files in order → the words box → Cancel → Save", ["summary diagnostic-report.json", "summary operator-settings.json", "help-words", "summary words-last-2-minutes.txt", "help-cancel", "help-save"]);
+  await escape();
+  check("Call for help: Escape closes it (V19b slice 2)", await waitFor(`return !document.getElementById("help").checkVisibility()`, 2000));
+  await ev(`__mock.st.help.words = null; return true`); // the shot without the words record: titles and file names only
+  await click("#s-help");
+  await helpReady(2);
+  await reset();
+  await walk(3); // Cancel focused
+  await shots2("04-help");
+  await click("#help-cancel");
+  // Advanced: the header links, the tabs, then the shown panel's first stop (Slides with a setlist, Models, Settings, the loader with
+  // both details open); the diagnostic modal's controls are named, and Tab leaves the modal after Copy (V19B234-09).
+  await load();
+  await ev(`__mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await loadSetlist();
+  await click("#s-advanced");
+  check("Advanced, Slides: the setlist is on screen", await waitFor(`return document.getElementById("slide-view").checkVisibility()`, 3000));
+  await named("Advanced, Slides");
+  await reset();
+  await walkIs("Advanced, Slides: Set-up guide → Simple mode → the tabs → Export", ["s-guide", "s-simple", "home", "models", "settings", "export-setlist-btn"]);
+  await shots2("05-advanced-slides");
+  await click('.tab[data-tab="models"]');
+  await named("Advanced, Models");
+  await reset();
+  await walkIs("Advanced, Models: … → the first live model button (In use is disabled)", ["s-guide", "s-simple", "home", "models", "settings", "Download"]);
+  await click('.tab[data-tab="settings"]');
+  await named("Advanced, Settings");
+  await reset();
+  await walkIs("Advanced, Settings: … → the first field", ["s-guide", "s-simple", "home", "models", "settings", "select-presenter"]);
+  await click("#diag-btn");
+  await waitFor(`return document.getElementById("diag-overlay").checkVisibility()`);
+  await named("the diagnostic modal");
+  await ev(`document.getElementById("diag-close").focus(); return true`);
+  const dm = (await walk(4)).filter((s) => s !== "body");
+  check("the diagnostic modal: Close → the report → Copy, then Tab leaves the modal (no trap; V19B234-09)", JSON.stringify(dm.slice(0, 2)) === JSON.stringify(["diag-text", "diag-copy"]) && dm.length >= 3 && !["diag-close", "diag-text", "diag-copy"].includes(dm[2]), dm.join(" > "));
+  await click("#diag-close");
+  await ev(`localStorage.removeItem("voxxa.recentSetlists"); return true`); // the loader without its recent list, so the walk is the same on every run
+  await load();
+  await ev(`__mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await click("#s-advanced");
+  await ev(`document.getElementById("hymnary-section").open = document.getElementById("pco-section").open = true; return true`);
+  await named("Advanced, the loader with both details open");
+  await reset();
+  await walkIs("Advanced, the loader: … → the first summary → its field (the file picker has no stop: V19B234-01)", ["s-guide", "s-simple", "home", "models", "settings", "summary Or search Hymnary.org for a public-domain hymn", "hymnary-q", "hymnary-search-btn", "summary Or import from Planning Center"]);
+  await click("#s-simple");
+  // The health page opened by Songs: its focus starts on the page; a red row's What to do, the tech lead's summary, Start Songs,
+  // Check again, Not now; the Tab after Not now wraps to the switch under the page (V19B234-07); Escape closes it.
+  await load();
+  await ev(`__mock.st.songs = ${JSON.stringify(setlist.setlist)}; __mock.models[0].downloaded = __mock.models[0].loaded = true; __mock.st.health.result.rows = [[3, -70, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]]; return true`);
+  await click('[data-mode="songs"]');
+  check("the health page opens for the walk", await checkOpen());
+  await named("the health page");
+  await walkIs("the health page: What to do → For the tech lead → Start Songs → Check again → Not now", ["What to do", "summary For the tech lead", "h-start", "h-again", "h-close"]);
+  await shots2("06-health");
+  const past = (await walk(2)).filter((s) => s !== "body");
+  check("the health page: the Tab after Not now wraps to the switch under the page (V19B234-07)", past[0] === "off", past.join(" > "));
+  await ev(`document.getElementById("h-close").focus(); return true`); // Escape reaches the page's own listener only from a stop inside it (V19B234-07)
+  await escape();
+  check("the health page: Escape closes it (V19b slice 2)", await waitFor(`return !document.getElementById("health").checkVisibility()`, 2000));
 
   // The detector bites: a planted inline style is refused and counted, then left out of the total.
   const before = csp.length;
