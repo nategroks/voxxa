@@ -13,9 +13,10 @@ use time::macros::format_description;
 use time::{Date, Month, OffsetDateTime, UtcOffset};
 use voxxa_lib::listen::{Event, Input, Trace};
 use voxxa_lib::session::{
-    dispatch_into, expired, flush_into, hold_into, operator_into, refusal_code, Kind, Line,
-    Operator, Session, Slot,
+    close, dispatch_into, expired, flush_into, hold_into, operator_into, refusal_code,
+    trace_dispatch, Kind, Line, Operator, Session, Slot,
 };
+use voxxa_lib::transcription::recognizer::PassTimes;
 use voxxa_lib::MachineState;
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -36,7 +37,7 @@ fn a_moves_fate_is_a_numbers_only_dispatch_line_after_its_action() {
     let path = slot.lock().unwrap().as_ref().unwrap().path.clone();
     let now = base + Duration::from_millis(100);
     hold_into(&slot, now, &Event::Action(voxxa_lib::Action::Blank, None));
-    dispatch_into(&slot, 0, 1); // refused, held
+    dispatch_into(&slot, &voxxa_lib::Action::Blank, 0, 1); // refused, held
     flush_into(&slot);
     let lines: Vec<String> = fs::read_to_string(&path)
         .unwrap()
@@ -67,6 +68,59 @@ fn a_moves_fate_is_a_numbers_only_dispatch_line_after_its_action() {
     );
     // The reason code of an unclassified error is 3 (other); a sent move is 0.
     assert_eq!(refusal_code("some other presenter error"), 3);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A log in a temporary folder, and its path.
+fn open_log(name: &str) -> (PathBuf, Slot, PathBuf, Instant) {
+    let dir = temp_dir(name);
+    let base = Instant::now();
+    let slot: Slot = std::sync::Mutex::new(Some(
+        Session::open(Some(&dir), UtcOffset::UTC, base, true).unwrap(),
+    ));
+    let path = slot.lock().unwrap().as_ref().unwrap().path.clone();
+    (dir, slot, path, base)
+}
+
+#[test]
+fn a_noop_has_no_fate_line_and_each_move_has_one() {
+    // V21 review: the loop's tick sends `Action::Noop` every 200 ms (listen.rs); it has no `action`
+    // line, so it has no `dispatch` line either. A move keeps exactly one, after its action line.
+    let (dir, slot, path, base) = open_log("noop");
+    for i in 1..=5u64 {
+        let now = base + Duration::from_millis(200 * i);
+        hold_into(&slot, now, &Event::Action(voxxa_lib::Action::Noop, None));
+        trace_dispatch(&slot, &voxxa_lib::Action::Noop, &Ok(()));
+        flush_into(&slot);
+    }
+    let now = base + Duration::from_millis(1200);
+    hold_into(&slot, now, &Event::Action(voxxa_lib::Action::Blank, None));
+    trace_dispatch(&slot, &voxxa_lib::Action::Blank, &Ok(()));
+    flush_into(&slot);
+    let text = fs::read_to_string(&path).unwrap();
+    let count = |k: &str| text.lines().filter(|l| l.contains(k)).count();
+    assert_eq!(
+        (count("\"type\":\"action\""), count("\"kind\":\"dispatch\"")),
+        (1, 1),
+        "one action, one fate line, none for the five ticks:\n{text}"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_apps_stop_line_carries_passes_as_voxxad_writes_them() {
+    // V21 review: `passes` on the app's stop line is `PassTimes` over every pass of the session,
+    // the shape `voxxad` writes and `voxxa-eval`'s service report reads (n, median, p95, max).
+    let (dir, slot, path, _) = open_log("passes");
+    close(&slot, "stopped", PassTimes::of(&mut [9200, 2300, 1800]));
+    let text = fs::read_to_string(&path).unwrap();
+    let stop: serde_json::Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+    assert_eq!(
+        stop["info"]["passes"],
+        json!({ "n": 3, "median": 2300, "p95": 9200, "max": 9200 }),
+        "{text}"
+    );
+    assert_eq!(stop["info"]["reason"], "stopped");
     let _ = fs::remove_dir_all(&dir);
 }
 

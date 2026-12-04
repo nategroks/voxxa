@@ -8,6 +8,7 @@
 
 use crate::dispatch::{HELD_MSG, UNCERTAIN_MSG};
 use crate::listen::{Event, Input, Trace};
+use crate::transcription::recognizer::PassTimes;
 use crate::{Action, MachineState, Song};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -332,8 +333,13 @@ impl Session {
 
     /// One conductor move's fate after dispatch (V21; numbers only), after any
     /// held line so it sits right after the `action` line: `result` 1 sent, 0
-    /// refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other.
-    pub fn dispatch(&mut self, result: u8, reason_code: u8) {
+    /// refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other. An
+    /// action with no `action` line (`Noop`, the loop's 200 ms tick) has no fate
+    /// line either (the V21 review).
+    pub fn dispatch(&mut self, action: &Action, result: u8, reason_code: u8) {
+        if Act::from_action(action).is_none() {
+            return;
+        }
         self.flush();
         let t = self.recorder.elapsed(Instant::now());
         let trace = Trace::Dispatch {
@@ -430,23 +436,22 @@ pub fn refusal_code(err: &str) -> u8 {
 }
 
 /// One move's fate into the open log, if any (V21): after the held `action` line.
-pub fn dispatch_into(slot: &Slot, result: u8, reason_code: u8) {
+pub fn dispatch_into(slot: &Slot, action: &Action, result: u8, reason_code: u8) {
     if let Some(s) = lock(slot).as_mut() {
-        s.dispatch(result, reason_code);
+        s.dispatch(action, result, reason_code);
     }
 }
 
 /// The app's move-fate helper (V21): classify the dispatch result and log the trace.
-pub fn trace_dispatch(slot: &Slot, r: &Result<(), String>) {
+pub fn trace_dispatch(slot: &Slot, action: &Action, r: &Result<(), String>) {
     let code = r.as_ref().err().map_or(0, |e| refusal_code(e));
-    dispatch_into(slot, u8::from(r.is_ok()), code);
+    dispatch_into(slot, action, u8::from(r.is_ok()), code);
 }
 
-/// The `stop` line with its reason and the session's pass p95 (V21, `passes`), and
-/// the log closes.
-pub fn close(slot: &Slot, reason: &str, pass_p95: Option<u32>) {
+/// The `stop` line with its reason and the session's pass times as `voxxad` writes
+/// them (V21 and its review: `passes`, every pass of the session), and the log closes.
+pub fn close(slot: &Slot, reason: &str, passes: PassTimes) {
     if let Some(mut s) = lock(slot).take() {
-        let passes = pass_p95.map_or(Value::Null, |p| json!({ "p95": p }));
         s.stop(json!({ "passes": passes }), reason);
     }
 }

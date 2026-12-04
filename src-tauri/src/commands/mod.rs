@@ -12,7 +12,7 @@ use crate::presenters::{
 };
 use crate::session::{self, Session};
 use crate::setsource;
-use crate::transcription::{Rolling, WhisperModel};
+use crate::transcription::{recognizer::PassTimes, Rolling, WhisperModel};
 use crate::AppState;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -292,10 +292,11 @@ pub async fn start_listening_with_state(
         };
         // Passes `gui_sink`'s operator flag through unchanged (always false). Each move's
         // fate is logged right after its `action` line (V21): sent (1) or refused (0) with
-        // a reason code (dispatch::refusal_code), so a refused move is visible in the log.
-        let mut send = |action, total, operator| {
-            let r = rt_handle.block_on(dispatch(&app, action, total, operator));
-            session::trace_dispatch(&sessions.log, &r);
+        // a reason code (dispatch::refusal_code), so a refused move is visible in the log;
+        // a `Noop` (the loop's tick) has no action line and no fate line (the V21 review).
+        let mut send = |action: Action, total, operator| {
+            let r = rt_handle.block_on(dispatch(&app, action.clone(), total, operator));
+            session::trace_dispatch(&sessions.log, &action, &r);
             r
         };
         // The log's lines are held through the event's dispatch and written after
@@ -308,13 +309,15 @@ pub async fn start_listening_with_state(
         // `disconnected` distinguishes a clean stop (operator hit stop) from
         // the audio device dropping out underneath us. The frontend listens
         // for `listening-stopped` so it can re-arm the start button either way.
+        // The recogniser is kept for the stop line's `passes` (its `pass_ms`, as voxxad's).
+        let mut hop = readiness.timed(Rolling::new(transcription));
         let disconnected = listen::run(
             readiness.relay(rx),
             &run,
             &vad,
             None,
             &conductor,
-            &mut readiness.timed(Rolling::new(transcription)),
+            &mut hop,
             |_| Instant::now(),
             sink,
         );
@@ -324,13 +327,12 @@ pub async fn start_listening_with_state(
             // A newer session started meanwhile; this one's end is not news.
             return;
         }
-        // The session's pass p95 (V21): the stop line carries it like voxxad's; the health
-        // page reads it straight from the heartbeat (kept until the next session's relay).
-        let hb = &readiness.heartbeat;
+        // The stop line carries `passes` as voxxad's does, over every pass of the session
+        // (V21 and its review); the health page reads its p95 from the heartbeat instead.
         session::close(
             &sessions.log,
             ["stopped", "device_lost"][usize::from(disconnected)],
-            hb.p95_ms(Instant::now(), Duration::from_secs(86_400)),
+            PassTimes::of(&mut hop.inner.pass_ms),
         );
         hotkeys::unbind(&app);
         let _ = app.emit(

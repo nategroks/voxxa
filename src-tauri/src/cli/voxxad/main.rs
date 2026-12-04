@@ -191,7 +191,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
             let r = rt.block_on(drive(p.as_ref(), &mut sent, action, false, false, n));
             // V21: the move's fate in the log, right after its action line (numbers only).
             let code = r.as_ref().err().map_or(0, |e| refusal_code(&e.to_string()));
-            log.dispatch(u8::from(r.is_ok()), code);
+            log.dispatch(action, u8::from(r.is_ok()), code);
             if let Err(e) = r {
                 let message = format!("presenter: {e}");
                 let line = Line::new(log.last_t(), Kind::Error { message });
