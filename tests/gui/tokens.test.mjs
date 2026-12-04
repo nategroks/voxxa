@@ -188,3 +188,10 @@ test("motion: the constant tier has none, the occasional tier uses the tokens, o
   assert.deepEqual([root["--ease-out"], root["--ease-in"]], ["cubic-bezier(0.22, 1, 0.36, 1)", "cubic-bezier(0.32, 0, 0.67, 0)"]);
   assert.match(main, /@media \(prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after \{ animation-duration: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; \} \}/);
 });
+
+test("V19b slice 3 (T-15, Simple share): nothing a volunteer reads in Simple mode, the first run or Call for help is under 14 px", () => {
+  for (const m of strip(simple).matchAll(/font-size:\s*(\d+)px/g)) assert.ok(Number(m[1]) >= 14, `simple.css font size ${m[1]}px`);
+  assert.match(block(simple, ".s-status"), /font-size: var\(--fs-status\)/);
+  assert.match(block(simple, ".s-link"), /font-size: var\(--fs-small\)/);
+  assert.match(block(simple, ".fr-card"), /font-size: var\(--fs-body\)/);
+});
