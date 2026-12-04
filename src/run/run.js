@@ -116,10 +116,10 @@ export function render() {
 
 // The screen's controls: HOLD (a toggle), Back one, Next, STOP FOLLOWING (no confirm; FA-58). The backend answers
 // each with a trace line, which is what the card draws from.
-const follow = (op) => invoke("follow", { op }).catch(refused);
+const follow = (stop) => invoke("follow", { stop }).catch(refused);
 const step = (delta) => invoke("step_manual", { delta }).catch(refused);
-$("run-hold").onclick = () => follow(0);
-$("run-stop").onclick = () => follow(3);
+$("run-hold").onclick = () => follow(false);
+$("run-stop").onclick = () => follow(true);
 $("run-back").onclick = () => step(-1);
 $("run-next-btn").onclick = () => step(1);
 // Space toggles HOLD while Songs is on and nothing is typed into, in place of main.js's start / stop (task 1); on a
@@ -129,7 +129,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== " " || !running || ["button", "input", "textarea", "select", "a"].includes(tag) || e.metaKey || e.ctrlKey || e.altKey) return;
   e.preventDefault();
   e.stopPropagation();
-  follow(0);
+  follow(false);
 }, true);
 // The Resume card's answers go to the one clearer (ADR-025 § 2): the count moves by the answer, no key is sent.
 const confirm = (delta) => { $("resume").hidden = true; invoke("confirm_position", { delta }).catch(refused); };

@@ -98,7 +98,7 @@
     step_manual: ({ delta }) => { if (st.stepError) throw st.stepError; if (st.current !== null && st.running) window.__mock.goto(Math.max(0, Math.min(total() - 1, st.current + delta))); window.__mock.hold(delta > 0 ? 7 : 8, 2); return null; },
     // V14's screen commands: HOLD / STOP FOLLOWING (Sent::follow's codes; 0 toggles HOLD) and the Resume card's answer
     // (the count moves by the answer, the flag clears, the trace 9 / 10 / 11 goes out; no key).
-    follow: ({ op }) => window.__mock.follow(op, 2),
+    follow: ({ stop }) => window.__mock.follow(stop ? 3 : 0, 2),
     // Sent::resume: only while uncertain and only by one slide; a late answer changes nothing and writes no trace.
     confirm_position: ({ delta }) => { if (!st.uncertain || ![-1, 0, 1].includes(delta)) return; st.sent = (st.sent ?? st.current) + delta; st.uncertain = false; window.__mock.hold(delta < 0 ? 10 : delta > 0 ? 11 : 9, 2); },
     blank_manual: () => null,

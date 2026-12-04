@@ -404,11 +404,12 @@ pub async fn set_following(app: &tauri::AppHandle, op: u8, source: u8) {
     operator_trace(app, op, source);
 }
 
-/// The screen's HOLD (0 toggles) and STOP FOLLOWING (3): the Run card's buttons
-/// and its Space key (V14).
+/// The screen's HOLD (a toggle, code 0) and STOP FOLLOWING (`stop`, code 3): the
+/// Run card's buttons and its Space key (V14). A bool, so the screen sends
+/// nothing else: no re-arm (Off then Songs) and none of the watchdog's codes.
 #[tauri::command]
-pub async fn follow(app: tauri::AppHandle, op: u8) {
-    set_following(&app, op, 2).await;
+pub async fn follow(app: tauri::AppHandle, stop: bool) {
+    set_following(&app, 3 * u8::from(stop), 2).await;
 }
 
 /// The Resume card's answer (V14; `Sent::resume`): the screen shows the slide
