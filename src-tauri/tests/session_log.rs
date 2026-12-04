@@ -13,7 +13,8 @@ use time::macros::format_description;
 use time::{Date, Month, OffsetDateTime, UtcOffset};
 use voxxa_lib::listen::{Event, Input, Trace};
 use voxxa_lib::session::{
-    expired, flush_into, hold_into, operator_into, Kind, Line, Operator, Session, Slot,
+    dispatch_into, expired, flush_into, hold_into, operator_into, refusal_code, Kind, Line,
+    Operator, Session, Slot,
 };
 use voxxa_lib::MachineState;
 
@@ -21,6 +22,52 @@ fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("voxxa-session-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     dir
+}
+
+#[test]
+fn a_moves_fate_is_a_numbers_only_dispatch_line_after_its_action() {
+    // V21: an action is held through its dispatch and written after it; the move's fate (sent or
+    // refused, with a reason code) is one `dispatch` trace line right after it, numbers only.
+    let dir = temp_dir("dispatch");
+    let base = Instant::now();
+    let slot: Slot = std::sync::Mutex::new(Some(
+        Session::open(Some(&dir), UtcOffset::UTC, base, true).unwrap(),
+    ));
+    let path = slot.lock().unwrap().as_ref().unwrap().path.clone();
+    let now = base + Duration::from_millis(100);
+    hold_into(&slot, now, &Event::Action(voxxa_lib::Action::Blank, None));
+    dispatch_into(&slot, 0, 1); // refused, held
+    flush_into(&slot);
+    let lines: Vec<String> = fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .map(String::from)
+        .collect();
+    let act = lines
+        .iter()
+        .position(|l| l.contains("\"type\":\"action\""))
+        .unwrap();
+    let disp = lines
+        .iter()
+        .position(|l| l.contains("\"kind\":\"dispatch\""))
+        .unwrap();
+    assert!(
+        disp > act,
+        "the dispatch line sits after its action line:\n{lines:?}"
+    );
+    assert!(lines[disp].contains("\"result\":0") && lines[disp].contains("\"reason_code\":1"));
+    let v: serde_json::Value = serde_json::from_str(&lines[disp]).unwrap();
+    assert!(
+        v.as_object()
+            .unwrap()
+            .values()
+            .all(|x| x.as_str().is_none_or(|s| s == "trace" || s == "dispatch")),
+        "a dispatch line carries numbers only: {}",
+        lines[disp]
+    );
+    // The reason code of an unclassified error is 3 (other); a sent move is 0.
+    assert_eq!(refusal_code("some other presenter error"), 3);
+    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]

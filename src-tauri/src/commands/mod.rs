@@ -19,7 +19,7 @@ use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct StatusInfo {
@@ -40,6 +40,12 @@ pub struct StatusInfo {
     /// The slide voxxa counts as on screen (`Sent::global`): the Resume card asks about this
     /// one, the one its answer corrects; after a key failed part-way it trails `current_slide`.
     pub sent_slide: Option<i64>,
+    /// Why the follower is holding (V21, `Sent::hold_reason`): 0 none, 1 operator HOLD, 2 STOP,
+    /// 3 audio_gap, 4 decoder_stall, 5 slow, 6 sound_no_words. The Run card and the stage name it.
+    pub hold_reason: u8,
+    /// Any VAD voice heard this session (the heartbeat's `last_speech`, V21): false means
+    /// "Hearing nothing yet" instead of "Hearing talking, not a song".
+    pub heard_voice: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -284,9 +290,14 @@ pub async fn start_listening_with_state(
         let mut emit = |name: &'static str, payload: String| {
             let _ = app.emit_str(name, payload);
         };
-        // Passes `gui_sink`'s operator flag through unchanged (always false).
-        let mut send =
-            |action, total, operator| rt_handle.block_on(dispatch(&app, action, total, operator));
+        // Passes `gui_sink`'s operator flag through unchanged (always false). Each move's
+        // fate is logged right after its `action` line (V21): sent (1) or refused (0) with
+        // a reason code (dispatch::refusal_code), so a refused move is visible in the log.
+        let mut send = |action, total, operator| {
+            let r = rt_handle.block_on(dispatch(&app, action, total, operator));
+            session::trace_dispatch(&sessions.log, &r);
+            r
+        };
         // The log's lines are held through the event's dispatch and written after
         // it: no disk write waits in front of a key (FA-104), and `t` never goes back.
         let sink = readiness.observe(|now, event| {
@@ -313,9 +324,13 @@ pub async fn start_listening_with_state(
             // A newer session started meanwhile; this one's end is not news.
             return;
         }
+        // The session's pass p95 (V21): the stop line carries it like voxxad's; the health
+        // page reads it straight from the heartbeat (kept until the next session's relay).
+        let hb = &readiness.heartbeat;
         session::close(
             &sessions.log,
             ["stopped", "device_lost"][usize::from(disconnected)],
+            hb.p95_ms(Instant::now(), Duration::from_secs(86_400)),
         );
         hotkeys::unbind(&app);
         let _ = app.emit(
@@ -331,7 +346,6 @@ pub async fn start_listening_with_state(
 /// land in Voxxa itself.
 fn voxxa_focused(app: &tauri::AppHandle) -> bool {
     use crate::presenters::keystroke;
-    use tauri::Manager;
     let webview = app
         .webview_windows()
         .values()
@@ -349,14 +363,11 @@ pub async fn dispatch(
     total_slides: Option<usize>,
     operator: bool,
 ) -> Result<(), String> {
-    use tauri::Manager;
     if matches!(action, Action::Noop) {
         return Ok(());
     }
-    let (pres, sent, cond) = {
-        let s = app.state::<AppState>();
-        (s.presenter.clone(), s.sent.clone(), s.conductor.clone())
-    };
+    let s = app.state::<AppState>();
+    let (pres, sent, cond) = (s.presenter.clone(), s.sent.clone(), s.conductor.clone());
     // FA-102: the song's slide count as the loaded setlist defines it, read and
     // released before the move (the listening loop locks the conductor too).
     let n = cond.lock().await.as_ref().and_then(|c| c.bound(&action));
@@ -391,7 +402,6 @@ pub async fn dispatch(
 /// Blank the audience output now: the operator's Blank button, the tray and
 /// the HTTP API. The conductor is told, so its next lyric match unblanks.
 pub async fn blank_output(app: &tauri::AppHandle) -> Result<(), String> {
-    use tauri::Manager;
     dispatch(app, Action::Blank, None, true).await?;
     let conductor = app.state::<AppState>().conductor.clone();
     if let Some(c) = conductor.lock().await.as_mut() {
@@ -410,7 +420,6 @@ pub fn now_ms() -> u64 {
 /// are `Sent::follow`'s codes; V14 adds 7 Next, 8 Back one, 9 the Resume card's
 /// Yes, 10 its "behind", 11 its "ahead". `source` 0 a key, 1 the HTTP API, 2 the screen.
 fn operator_trace(app: &tauri::AppHandle, kind_code: u8, source: u8) {
-    use tauri::Manager;
     session::operator_into(&app.state::<AppState>().sessions.log, kind_code, source);
     let line =
         json!({ "kind": "operator", "t": now_ms(), "kind_code": kind_code, "source": source });
@@ -421,7 +430,6 @@ fn operator_trace(app: &tauri::AppHandle, kind_code: u8, source: u8) {
 /// HOLD) from a key (`source` 0), the HTTP API (1) or the screen (2). Each change
 /// is one `operator` trace line. Listening is never touched.
 pub async fn set_following(app: &tauri::AppHandle, op: u8, source: u8) {
-    use tauri::Manager;
     let state = app.state::<AppState>();
     let op = state.sent.lock().await.follow(op);
     state.readiness.operator(op);
@@ -443,7 +451,6 @@ pub async fn follow(app: tauri::AppHandle, stop: bool) {
 /// already cleared) or any other delta changes nothing and writes no trace.
 #[tauri::command]
 pub async fn confirm_position(app: tauri::AppHandle, delta: i64) {
-    use tauri::Manager;
     if app.state::<AppState>().sent.lock().await.resume(delta) {
         operator_trace(&app, 9 + u8::from(delta < 0) + 2 * u8::from(delta > 0), 2);
     }
@@ -554,6 +561,8 @@ pub async fn get_status(state: State<'_, AppState>) -> Result<StatusInfo, String
         following: sent.following(),
         position_uncertain: sent.position_uncertain(),
         sent_slide: sent.global,
+        hold_reason: sent.hold_reason(),
+        heard_voice: state.readiness.heartbeat.beat().voice.is_some(),
     })
 }
 
@@ -887,7 +896,6 @@ pub async fn stop_http_api(state: State<'_, AppState>) -> Result<(), String> {
 /// thinks is happening.
 #[tauri::command]
 pub fn toggle_stage_display(app: tauri::AppHandle) -> Result<bool, String> {
-    use tauri::Manager;
     let win = app
         .get_webview_window("stage")
         .ok_or("Stage Display window not configured")?;

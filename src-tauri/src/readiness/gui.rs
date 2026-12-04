@@ -12,7 +12,7 @@ use crate::setsource;
 use crate::{hotkeys, AppState, AudioEngine, PresenterKind, SmartConfig, Song};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, State};
 
 /// The level sample's length in the app (the block's 10 s; the CLI takes `--seconds`).
@@ -79,7 +79,13 @@ pub async fn check_ready(
     let report = check::evaluate(&Inputs { set, ..inputs });
     state.readiness.checked(report.health);
     hotkeys::bind(&app);
-    Ok(report.json())
+    // The last session's pass p95 (kept in the heartbeat until the next session's relay) and
+    // the slow threshold (V21): the page shows it, red past slow.
+    let hb = &state.readiness.heartbeat;
+    let mut json = report.json();
+    json["pass_p95"] = serde_json::json!(hb.p95_ms(Instant::now(), Duration::from_secs(604_800)));
+    json["pass_slow_ms"] = serde_json::json!(super::watchdog::WatchdogConfig::load().slow_p95_ms);
+    Ok(json)
 }
 
 /// The page closed without Start Songs: the keys bound for the HOLD test are released, unless a
