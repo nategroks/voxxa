@@ -73,7 +73,7 @@ $("help-save").onclick = async () => {
   $("help-cancel").textContent = "Close";
   say(`Saved ${path}. Your e-mail program opens now. Type your tech lead's address, drag the file in, and send it.`);
   // The backend opens the folder first, so only an error that starts with "folder: " means it is not open; the error
-  // itself goes to the log, not the card (FA-83 row S4; the bundle carries the log).
+  // itself goes to the webview console, not the card (FA-83 row S4); nothing saves that console yet (V19B234-13).
   try { await invoke("open_help_email"); } catch (err) {
     console.error("open_help_email:", err);
     const folderOpen = !String(err).startsWith("folder: ");
