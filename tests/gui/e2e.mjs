@@ -354,6 +354,12 @@ try {
   await light("amber", "row 7 (talking)", /talking/);
   await shot("14-simple-amber-talking");
   await runbook("row 7 (amber)", null);
+  // V21 review: no voice heard this session (get_status.heard_voice false): the blank hold says so, with the mic runbook.
+  await ev(`__mock.st.heardVoice = false; return true`);
+  await light("amber", "row 7 (V21: nothing heard yet)", /^Hearing nothing yet\. Check the mic feed and its volume\.$/);
+  await runbook("row 7 (V21: nothing heard yet)", "no-audio-device");
+  await ev(`__mock.st.heardVoice = true; return true`);
+  await light("amber", "row 7 (V21: talking again once a voice is heard)", /^Hearing talking, not a song\./);
   await ev(`__mock.machine("singing", true); return true`);
   await light("amber", "row 8 (blanked)", /screen is blank/);
   // The keystroke driver's refusal while Voxxa has the focus (src-tauri/src/dispatch.rs:24).
@@ -839,6 +845,17 @@ try {
   await chip("blank_hold", true, "rgb(245, 158, 11)", "amber, with the BLANK pill");
   check("stage: the BLANK pill is static and high-contrast", (await style("#stage-blank-pill", "backgroundColor")) === "rgb(241, 246, 247)" && (await style("#stage-blank-pill", "color")) === "rgb(4, 6, 7)" && (await style("#stage-blank-pill", "animationName")) === "none");
   await shots("12-stage-blank-hold");
+  // V21 review: no voice heard this session (get_status.heard_voice false, read by the 1 s poll): the blank-hold chip
+  // says "Hearing nothing yet"; once a voice is heard it says "Hearing talking, not a song" again.
+  const stageHeard = async (heard, want) => {
+    await ev(`__mock.st.heardVoice = ${heard}; return true`);
+    await sleep(1300);
+    await ev(`__mock.machine("blank_hold", true); return true`);
+    check(`stage (V21): heard_voice ${heard}: the blank-hold chip says ${want}`, await waitFor(`return document.getElementById("stage-state").textContent === ${JSON.stringify(want)}`, 2000), await ev(`return document.getElementById("stage-state").textContent`));
+  };
+  await stageHeard(false, "Hearing nothing yet");
+  await shots("12b-stage-nothing-heard");
+  await stageHeard(true, "Hearing talking, not a song");
   await chip("listening", false, ACCENT, "the accent");
   check("stage: nothing moves (the constant tier)", (await movingIn("*")).length === 0, JSON.stringify(await movingIn("*")));
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
