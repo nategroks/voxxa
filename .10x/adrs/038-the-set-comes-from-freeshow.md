@@ -102,3 +102,19 @@ defines), and ADR-034 § 4 (three Songs-row codes and the Slides-app probe). Num
 ## Review trigger
 The first booth run disagrees with the stub on `get_show`; a church needs repeating layouts; the set file is read by anything but voxxa;
 the `setsource` row passes its 220 estimate or 95 % of its cap.
+
+## Amendment 1 (2026-12-05, V22): the set is re-sliced at Songs and read back at launch
+- **At Songs** (FA-130): before the microphone opens, when no session runs and the conductor is not inside a song,
+  `setsource::at_songs_app` re-slices the loaded order from a connected FreeShow that answers, as Refresh does
+  (`rebuild_into`, the set file written, `install_app`), and the window gets the songs (`set-refreshed`). FreeShow
+  closed, another presenter, no set, or a rebuild that found no show at all: the set stays as loaded (D8 holds: never
+  `plain` over a built set). Inside a song (Off then Songs, `Singing` or `InterVerseSilence`) the set is not rebuilt, so
+  the slide and the conductor's position are kept (FA-129). The red rows 6/7/8 keep their rules.
+- **At launch** (FA-132): with the saved presenter form FreeShow, once the reconnect settles, `load_setlist` with no JSON
+  runs `setsource::today_app`: the newest `sets/<today>-*.json` by modified time (`today_set`) becomes the set through
+  `read_set` (D7's reader, its first caller) without asking FreeShow, so a closed FreeShow keeps the `app`s; the
+  conductor is built, `sent.global/song` cleared, nothing sent. A file of another day is not looked at; no file today, a
+  set already loaded or a session running loads nothing.
+- **One arming at a time:** a Songs start, Refresh and the launch load each hold `setsource::ARMING` from their checks to
+  their install (or the microphone's start), so none installs a set under a session that has begun. D8's refresh rule is
+  unchanged.

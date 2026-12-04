@@ -76,3 +76,20 @@ Status of § 2 stays Proposed: its acceptance needs the founder's booth numbers,
 | 3 | Branch taken (CPU at 1 s hop / V6 also tests 1.5 s / V4 in full) | ____ |
 
 The founder's commands and the Tiny rows are in `reviews/2026-11-29-v3-decoder.md` § 3. When the cells are pasted, this amendment is edited with the dated numbers and § 2 is marked Accepted or its branch recorded.
+
+## Amendment 2 (2026-12-05, V22): the app sets the decoder; amendment 1's "defaults are unchanged" now holds for `voxxad` only
+**Why:** the 2026-11-26 lab measured the pass time fall from 2.57 s (whisper.cpp's defaults) to 0.94 s and then 0.53 s
+with `temperature_inc 0`, `max_tokens 48` and `reuse_state`; `voxxad` has run with those three flags since V3, but the
+app's Songs path (`Rolling::new(transcription)` in `start_listening_with_state`) passed no decoder, so the app ran the
+2.57 s defaults. Tonight's booth run (2026-12-04) showed 9 s and 18 s pass spikes in the app, the measured cause of the
+V21 watchdog's `slow` trips.
+- **Decision:** `DecoderSettings::app()` = `{reuse_state: true, temperature_inc: Some(0.0), max_tokens: Some(48),
+  n_threads: None, audio_ctx: None}`, exactly what `voxxad --temperature-inc 0 --max-tokens 48 --reuse-state` parses to
+  (test `the_apps_decoder_is_voxxads_booth_flags`). Every Songs start calls `transcription::arm`, which sets it and then
+  refuses with no model loaded (test `a_songs_start_sets_the_apps_decoder`). Threads and the encoder context stay
+  whisper.cpp's: amendment 1's decision rule still owns `n_threads` and `audio_ctx`. The app's session `start` line
+  carries `decoder`, as `voxxad`'s has since V3.
+- **Unchanged:** `TranscriptionEngine::new()` keeps `DecoderSettings::default()`, and `voxxad` with no flag runs the
+  defaults, so every committed fixture log replays as before.
+- **Risk:** § Risks' repetition-loop guard (`max_tokens` caps it) now applies to the app. UNVERIFIED in the app on the
+  booth until the rc.10 run reads the stop line's `passes` (median and p95 under the 2.57 s of the defaults).
