@@ -19,10 +19,11 @@ const counterEl = document.getElementById("stage-counter");
 const progressFill = document.getElementById("stage-progress-fill");
 const strip = document.getElementById("stage-strip"), chip = document.getElementById("stage-chip"), stripPos = document.getElementById("stage-pos");
 
-let totalSlides = 0;
+let totalSlides = 0, traced = 0;
 // The strip's inputs, numbers only: following 0, 1 holding, 2 stopped (get_status; the operator trace), the
-// watchdog's own hold (its trace) and the uncertain position (get_status, cleared by the operator's move).
-const f = { following: 0, watchdog: false, uncertain: false };
+// watchdog's own hold (its trace), the uncertain position (get_status, cleared by the operator's move) and whether
+// Songs is on (get_status: Off is "You're driving"; so is the page before its first answer).
+const f = { following: 0, watchdog: false, uncertain: false, running: false };
 
 function applyState(state, isBlank) {
   const label = {
@@ -38,7 +39,7 @@ function applyState(state, isBlank) {
 
 // One state at a time; a change is instant (the constant tier, ADR-037).
 function applyStrip() {
-  const state = f.following === 2 || f.uncertain ? "driving" : f.following === 1 || f.watchdog ? "holding" : "following";
+  const state = !f.running || f.following === 2 || f.uncertain ? "driving" : f.following === 1 || f.watchdog ? "holding" : "following";
   strip.dataset.state = state;
   chip.textContent = STRIP[state];
 }
@@ -64,7 +65,7 @@ async function setupListeners() {
   // The operator and watchdog trace lines, with the codes src/run/logic.js reads: 1 HOLD on, 2 HOLD off,
   // 3 STOP FOLLOWING, 4 re-arm, 7 and up the operator's own move or confirm; watchdog action 1 hold, 0 clear.
   await listen("trace", (event) => {
-    const t = event.payload || {}, c = t.kind_code;
+    const t = event.payload || {}, c = t.kind_code; traced = Date.now();
     if (t.kind === "operator") { f.following = c === 1 ? 1 : c === 2 && f.following !== 2 ? 0 : c === 3 ? 2 : c === 4 ? 0 : f.following; if (c >= 7) f.uncertain = false; }
     if (t.kind === "watchdog") f.watchdog = t.action === 1;
     applyStrip();
@@ -80,7 +81,7 @@ async function initFromStatus() {
       totalSlides = status.total_slides;
       counterEl.textContent = `${status.current_slide + 1} / ${status.total_slides}`;
     }
-    Object.assign(f, { following: status.following || 0, uncertain: !!status.position_uncertain });
+    Object.assign(f, { following: status.following || 0, uncertain: !!status.position_uncertain, running: !!status.is_running, watchdog: f.watchdog && status.following === 1 });
     applyStrip();
   } catch (err) {
     console.error("status:", err);
@@ -89,3 +90,6 @@ async function initFromStatus() {
 
 setupListeners();
 initFromStatus();
+// get_status every second, as Simple mode polls it: an uncertain position and Off reach the strip with no event of
+// their own (V14 review); a trace under 1.5 s old wins over a poll that may have left before it.
+setInterval(() => Date.now() - traced > 1500 && initFromStatus(), 1000);

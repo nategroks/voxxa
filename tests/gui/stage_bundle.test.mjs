@@ -14,8 +14,11 @@ test("the stage source: no transcription listener, no heard-words element, the s
   for (const [name, s] of [["stage.js", js], ["stage.html", html], ["stage.css", css]]) assert.ok(!/transcription|stage-heard|heard/i.test(code(s)), name);
   assert.match(code(js), /listen\("slide-advanced"/);
   assert.match(code(js), /listen\("trace"/);
-  assert.match(html, /id="stage-strip" data-state="following"/);
-  assert.match(html, /id="stage-chip">▶ voxxa following</);
+  // Before the first get_status answer the strip claims nothing: You're driving (V14 review, finding 6).
+  assert.match(html, /id="stage-strip" data-state="driving"/);
+  assert.match(html, /id="stage-chip">✋ You&#39;re driving</); // the entity: a bare quote in HTML misleads tokei's count
+  // get_status every second: an uncertain position and Off have no event of their own.
+  assert.match(code(js), /setInterval\(\(\) => Date\.now\(\) - traced > 1500 && initFromStatus\(\), 1000\)/);
   assert.match(read("../../src/run/logic.js"), /STRIP = \{ following: "▶ voxxa following", holding: "‖ voxxa holding", driving: "✋ You're driving" \}/);
   // The strip never transitions or animates (the constant tier, ADR-037): no such property in its rules.
   for (const rule of code(css).match(/\.stage-(strip|chip|pos)[^{]*\{[^}]*\}/g) || []) assert.ok(!/transition|animation/.test(rule), rule);

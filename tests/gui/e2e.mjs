@@ -1174,21 +1174,34 @@ try {
   await send("Page.navigate", { url: APP + "stage.html" });
   check("stage strip: the page loads", await waitFor(`return !!document.getElementById("stage-strip") && !!window.__mock && __mock.calls.some((c) => c.cmd === "get_status")`, 5000));
   await ev(`__mock.emit("slide-advanced", { slide_index: 3, total_slides: 6, slide_text: "", next_slide_text: "", song_title: "Bravo Hymn" }); return true`);
+  // Off (the mock starts Off): You're driving, from get_status (V14 review, finding 6); then Songs on.
+  check("stage strip: Off is You're driving", await waitFor(`return document.getElementById("stage-strip").dataset.state === "driving" && document.getElementById("stage-chip").textContent === "✋ You're driving"`, 3000));
+  await ev(`__mock.st.running = true; return true`);
   const stripIs = async (name, state, words, fill) => check(`stage strip: ${name}`, await waitFor(`return document.getElementById("stage-strip").dataset.state === ${JSON.stringify(state)} && document.getElementById("stage-chip").textContent === ${JSON.stringify(words)}`, 2000) && (await style("#stage-chip", "backgroundColor")) === fill && (await style("#stage-chip", "color")) === "rgb(4, 6, 7)", `${await rText("stage-chip")} ${await style("#stage-chip", "backgroundColor")} ${await style("#stage-chip", "color")}`);
   await stripIs("following, green", "following", "▶ voxxa following", "rgb(34, 197, 94)");
   check("stage strip: the position is the title and numbers only", (await rText("stage-pos")) === "Bravo Hymn · 4 of 6", await rText("stage-pos"));
   const stageShots = async (name) => { await shot(`stage-520-${name}`); await metrics(260, 240, 2); await sleep(200); await shot(`stage-200pct-${name}`); await metrics(520, 480, 1); await sleep(200); };
   await stageShots("01-following");
-  await ev(`__mock.hold(1); return true`);
+  await ev(`__mock.follow(1); return true`);
   await stripIs("HOLD, amber", "holding", "‖ voxxa holding", "rgb(245, 158, 11)");
   await stageShots("02-holding");
-  await ev(`__mock.hold(2); return true`);
+  await ev(`__mock.follow(2); return true`);
   await stripIs("released", "following", "▶ voxxa following", "rgb(34, 197, 94)");
   await ev(`__mock.watchdog(1); return true`);
   await stripIs("the watchdog's hold, amber", "holding", "‖ voxxa holding", "rgb(245, 158, 11)");
   await ev(`__mock.watchdog(0); __mock.follow(3, 0); return true`);
   await stripIs("STOP FOLLOWING: You're driving, grey", "driving", "✋ You're driving", "rgb(157, 175, 177)");
   await stageShots("03-driving");
+  // The re-arm, then a position that turns uncertain with no trace (a key failed part-way): the poll reaches the strip
+  // within 2.5 s (V14 review, finding 6); the minder's confirm clears it; Off is driving again.
+  await ev(`__mock.follow(4); return true`);
+  await stripIs("re-armed, green", "following", "▶ voxxa following", "rgb(34, 197, 94)");
+  await ev(`__mock.st.uncertain = true; return true`);
+  check("stage strip: an uncertain position with no trace reaches the strip: You're driving", await waitFor(`return document.getElementById("stage-strip").dataset.state === "driving"`, 3500));
+  await ev(`__mock.st.uncertain = false; return true`);
+  check("stage strip: the position confirmed: following again", await waitFor(`return document.getElementById("stage-strip").dataset.state === "following"`, 3500));
+  await ev(`__mock.st.running = false; return true`);
+  check("stage strip: Off mid-page: You're driving", await waitFor(`return document.getElementById("stage-strip").dataset.state === "driving"`, 3500));
   await ev(`__mock.hear(0.5, "alpha bravo charlie"); return true`);
   await sleep(200);
   check("stage strip: heard words never reach the page (FA-60)", !/alpha bravo charlie/.test(await ev(`return document.body.innerText`)));
