@@ -418,36 +418,43 @@ function showImportError(msg) {
 
 async function loadSetlist(jsonText) {
   try {
-    const songs = await invoke("load_setlist", { setlistJson: jsonText });
-    currentSongs = songs;
-    slides = [];
-    songOffsets = [];
-    let title = "";
-    for (const song of songs) {
-      title = song.title;
-      songOffsets.push(slides.length);
-      for (const slide of song.slides) {
-        slides.push(slide);
-      }
-    }
-    currentSlideIndex = 0;
-    document.dispatchEvent(new CustomEvent("voxxa-setlist", { detail: songs })); // Simple mode (ADR-017)
-    songTitle.textContent = songs.length > 1
-      ? `${songs.length} songs · starting ${title}`
-      : title;
-    setlistLoader.hidden = true;
-    slideView.hidden = false;
-    renderSongStrip();
-    updateSlideDisplay();
-    // Persist a snapshot so a restart mid-service can pick up where we
-    // were — file paths or Planning Center sessions may not be reachable
-    // by then. Skip empty setlists.
-    if (songs.length > 0) saveRecentSetlist(songs);
+    applySongs(await invoke("load_setlist", { setlistJson: jsonText }));
   } catch (err) {
     console.error("Failed to load setlist:", err);
     showImportError("Failed to load setlist: " + err);
   }
 }
+
+// The songs the backend holds become the window's: the strip, the slide view, Simple mode (ADR-017)
+// and the recent-setlist snapshot. A load returns them re-sliced from FreeShow when it is the
+// presenter, and the health page's Refresh from FreeShow hands them back the same way (ADR-038).
+function applySongs(songs) {
+  currentSongs = songs;
+  slides = [];
+  songOffsets = [];
+  let title = "";
+  for (const song of songs) {
+    title = song.title;
+    songOffsets.push(slides.length);
+    for (const slide of song.slides) {
+      slides.push(slide);
+    }
+  }
+  currentSlideIndex = 0;
+  document.dispatchEvent(new CustomEvent("voxxa-setlist", { detail: songs })); // Simple mode (ADR-017)
+  songTitle.textContent = songs.length > 1
+    ? `${songs.length} songs · starting ${title}`
+    : title;
+  setlistLoader.hidden = true;
+  slideView.hidden = false;
+  renderSongStrip();
+  updateSlideDisplay();
+  // Persist a snapshot so a restart mid-service can pick up where we
+  // were — file paths or Planning Center sessions may not be reachable
+  // by then. Skip empty setlists.
+  if (songs.length > 0) saveRecentSetlist(songs);
+}
+document.addEventListener("voxxa-set-refreshed", (e) => applySongs(e.detail || []));
 
 // --- Recent setlists ---
 const RECENT_KEY = "voxxa.recentSetlists";

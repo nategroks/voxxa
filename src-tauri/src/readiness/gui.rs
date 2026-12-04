@@ -8,6 +8,7 @@ use super::check::{self, App, Inputs};
 use super::manifest::{sha256_file, Manifest};
 use super::remote;
 use crate::presenters::keystroke::{is_presenter_exe, process_paths};
+use crate::setsource::{self, SetCheck};
 use crate::{hotkeys, AppState, AudioEngine, PresenterKind, SmartConfig, Song};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -31,9 +32,17 @@ pub async fn check_ready(
         state.sent.lock().await.follow(2);
     }
     let kind = state.presenter.lock().await.kind();
-    let answering = match kind {
-        PresenterKind::Keystroke => None,
-        _ => Some(state.presenter.lock().await.current_state().await.is_ok()),
+    // The app asked once (a cleared output is an answer, ADR-038), then the set against it now.
+    let (answering, set) = {
+        let p = state.presenter.lock().await;
+        let answering = match kind {
+            PresenterKind::Keystroke => None,
+            _ => Some(p.answers().await),
+        };
+        (
+            answering,
+            setsource::check_slot(p.as_ref(), &state.sessions.set).await,
+        )
     };
     let songs = songs.unwrap_or_default();
     let model = {
@@ -66,6 +75,7 @@ pub async fn check_ready(
             remote: None,
             vram_mib: None,
             plan_date_ok: None,
+            set,
         };
         probe.inputs().0
     })
@@ -116,6 +126,8 @@ pub struct Probe<'a> {
     pub remote: Option<bool>,
     pub vram_mib: Option<u32>,
     pub plan_date_ok: Option<bool>,
+    /// The set against FreeShow now (ADR-038); the page's alone, the CLI passes `None`.
+    pub set: Option<SetCheck>,
 }
 
 impl Probe<'_> {
@@ -163,6 +175,7 @@ impl Probe<'_> {
             reboot_pending: remote::reboot_pending(),
             vram_mib: self.vram_mib,
             canary: None,
+            set: self.set,
         };
         (inputs, current)
     }

@@ -42,7 +42,7 @@ function render() {
   $("h-top").dataset.colour = failed ? "red" : h.colour;
   shown = failed ? 3 : result ? h.health : 0; // what the Run card's Check link shows (V14)
   put($("h-top-line"), failed ? "Not ready yet" : h.top);
-  $("h-rows").replaceChildren(...(failed ? [line("grey", "Check", CHECK_FAILED)] : h.rows.map((r) => line(r.colour, r.name, r.sentence, r.runbook))));
+  $("h-rows").replaceChildren(...(failed ? [line("grey", "Check", CHECK_FAILED)] : h.rows.map((r) => line(r.colour, r.name, r.sentence, r.runbook, r.refresh))));
   $("h-tech").hidden = hidden.length === 0;
   // A red tech-lead row is why the top line is red: its section opens so the reason shows.
   if (hidden.some(([, code]) => techColour(code) === "red")) $("h-tech").open = true;
@@ -53,21 +53,34 @@ function render() {
   $("h-start").disabled = failed || !result || !h.canStart;
 }
 
-// One row: a colour dot with its level as the label, the name, the sentence, and "What to do" on a red row with a runbook.
-function line(colour, name, text, runbook) {
+// One row: a colour dot with its level as the label, the name, the sentence, and "What to do" on a red row with a
+// runbook, or "Refresh from FreeShow" on a Songs row whose fix is the set re-sliced (ADR-038).
+function line(colour, name, text, runbook, refresh) {
   const li = document.createElement("li");
   const dot = document.createElement("span"), label = document.createElement("span"), body = document.createElement("span");
   dot.className = "h-dot"; dot.dataset.colour = colour; dot.setAttribute("role", "img"); dot.setAttribute("aria-label", LEVEL[colour]);
   label.className = "h-name"; label.textContent = name;
   body.className = "h-text"; body.textContent = text;
   li.append(dot, label, body);
-  if (runbook) {
+  if (runbook || refresh) {
     const link = document.createElement("button");
-    link.className = "s-link h-link"; link.textContent = "What to do"; link.dataset.runbook = runbook;
-    link.onclick = () => invoke("open_runbook", { name: runbook }).catch((err) => console.error("open_runbook:", err));
+    link.className = "s-link h-link";
+    if (runbook) { link.textContent = "What to do"; link.dataset.runbook = runbook; link.onclick = () => invoke("open_runbook", { name: runbook }).catch((err) => console.error("open_runbook:", err)); }
+    else { link.textContent = "Refresh from FreeShow"; link.id = "h-refresh"; link.onclick = refreshSet; }
     body.append(document.createTextNode(" "), link);
   }
   return li;
+}
+
+// Refresh from FreeShow (ADR-038): the loaded order re-sliced from FreeShow's slides now, the songs handed to the
+// window (main.js applies them as a load does: the strip, Simple mode, the recent snapshot), then the check again.
+async function refreshSet() {
+  $("h-refresh").disabled = true;
+  try {
+    songs = (await invoke("refresh_set_from_freeshow")) || [];
+    document.dispatchEvent(new CustomEvent("voxxa-set-refreshed", { detail: songs }));
+  } catch (err) { console.error("refresh_set_from_freeshow:", err); }
+  run();
 }
 
 async function run() {

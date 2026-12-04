@@ -275,6 +275,29 @@ pub struct SetCheck {
     pub long: usize,
 }
 
+impl SetCheck {
+    /// The Songs row's code and count (ADR-034 § 4 as amended): 6 missing before 7 changed
+    /// before 8 long; `None` when the set agrees with FreeShow.
+    pub fn worst(self) -> Option<(u8, usize)> {
+        [(6, self.missing), (7, self.changed), (8, self.long)]
+            .into_iter()
+            .find(|&(_, n)| n > 0)
+    }
+}
+
+/// [`check`] of the set in `slot`, if any, against `p`; the slot is read and released
+/// before FreeShow is asked.
+pub async fn check_slot(p: &dyn PresentationController, slot: &Slot) -> Option<SetCheck> {
+    let built = slot
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    match &built {
+        Some(set) => check(p, set).await,
+        None => None,
+    }
+}
+
 /// [`SetCheck`] for `set` against `p`; `None` unless `p` is a connected FreeShow.
 pub async fn check(p: &dyn PresentationController, set: &BuiltSet) -> Option<SetCheck> {
     if p.kind() != PresenterKind::FreeShow || !p.is_connected() {
