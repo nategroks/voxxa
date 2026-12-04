@@ -43,7 +43,7 @@ async fn press(app: tauri::AppHandle, key: Code) {
         _ => -1,
     };
     let moved = match released().await {
-        Ok(()) => manual_step(&app.state::<AppState>(), &app, step).await,
+        Ok(()) => manual_step(&app.state::<AppState>(), &app, step, 0).await,
         refused => refused,
     };
     let _ = moved.map_err(|e| app.emit("presenter-error", e));

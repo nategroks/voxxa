@@ -189,3 +189,27 @@ Recorded in ADR-003 amendment 1 (the protocol ADR carries the text) with a cross
 - No cap is raised; caps still only go down. The readiness row's wiring share (≤ 15, § 5) and voxxad share (≤ 8, Decision 3) are measured in the V13s record.
 
 **Review trigger.** Each row passes its estimate: the readiness row at V13s's merge (the record says what the lines hold); the 95 % trigger stands.
+
+## Amendment 4 (Accepted 2026-12-03, V14; the round-3 block's budget line of 2026-11-26, "Run row 350 (new, ADR-028)")
+
+| Row (label in `loc_budget.py`) | Path | Language | Estimate | Cap | Used at the draft PR | Owner | Step |
+|---|---|---|---|---|---|---|---|
+| `Run card (src/run/)` | `src/run/` (the Run card: the badge, NOW and NEXT with the first line of their slide, the reason line, HOLD / Back one / Next / STOP FOLLOWING, the Resume, suggestion and Off-confirm cards, the Check link; `logic.js` the pure part, `run.js` the card, `run.css` on tokens v2) | JS, CSS | 206 (the V10 mock's measured card, `reviews/2026-11-29-v10-run-mock.md`); the lane's Phase 2 estimate 230 | **350** (the block's number of 2026-11-26, kept as set; FA-54's "× 3" was not re-applied because the block fixed the cap before it and nothing asked for more) | 248 | V14's SDE | V14 |
+
+**Why.** ADR-028's rule: a new module gets a new recorded row. The card is one directory, subtracted from the GUI row the way `src/simple/` and `src/health/` are (ADR-017 § 5's precedent); the GUI row stays at 3,000 and does not grow (2,810 → 2,824 by the stage change, net +14 of the step's ≤ +15, `stage.html`, `src/stage.js`, `src/styles/stage.css`).
+
+**Effect on the other rows (measured 2026-12-03, tokei 15.0.0, `loc_budget.py` exit 0):**
+- wiring 1,384 → **1,383** (net −1): +21 for the three screen commands (`follow`, `confirm_position`, `step_manual` in place of the two one-way step commands), `manual_step`'s `source` and its operator trace line, `get_status`'s `following` and `position_uncertain`, and the shared `operator_trace`; −22 by folding the two step routes into one closure route like `follow`'s and three route signatures onto the existing `Reply` alias. The open ceilings (V8c 20, V11 20, V9 10) are untouched.
+- "everything else" 901 → **902** (three command registrations in place of two).
+- hotkeys 59 / 174 unchanged (one argument added); Simple mode 457 → **464** / 600 (+7 of the step's ≤ 50); health check 187 → **191** / 450 (+4: the page opened from the Run card's Check link hides Start Songs and reads Back, and the card reads the last check's colour).
+- No cap raised; caps still only go down. ADR-003 amendment 1's `operator` row gains the codes V14 emits (7 Next, 8 Back one, 9 the Resume card's Yes, 10 its "behind", 11 its "ahead").
+
+**Review trigger.** The Run row passed its 206 estimate at the first commit (the review trigger for a recorded row; the lines over the mock are the Off confirm, the Check link, the refused-step line, the no-slide hold forms and the 200 % stacking rule, each in the V14 record); the 95 % trigger stands at 333.
+
+**The second row of this amendment (task 1g, founder answer FA-114 of 2026-12-03, "Session log: YES"; the orchestrator's provisional approval at 570 under FA-54's "× 3" on the lane's measured 190 and the founder's "add what lines you need then we can refine later"):**
+
+| Row (label in `loc_budget.py`) | Path | Language | Estimate | Cap | Used at the draft PR | Owner | Step |
+|---|---|---|---|---|---|---|---|
+| `session log (src-tauri/src/session/)` | `src-tauri/src/session/` (ADR-013's line schema `Line` / `Kind` / `Act`, the recorder, the session file with its name rule and 14-day sweep, the `Operator` trace line, the `Session` with the app's numbers-only rule, the slot helpers the app's wiring calls; ADR-013 amendment 1) | Rust | 190 (the lines measured in `cli/voxxad/events.rs` and `main.rs` before the move) | **570** | 284 (the slot helpers, `start` and `stop`, the `Operator` line and the docs are over the estimate; the review trigger fired at merge, as for every tripled row) | V14's SDE (V12 next, for `--learn`'s stop) | V14 task 1g |
+
+Effect on the other rows (measured 2026-12-03, tokei 15.0.0, `loc_budget.py` exit 0): voxxad 593 → **420** / 600 (what moved out; `--replay` stays); "everything else" 902 → **903** / 904 (`pub mod session;`; the path is new and never counted there); wiring 1,383 → **1,398** / 1,438 (+15 for the app's hook: the slot on `Sessions`, the open with the `start` line, the sink's one record call, the `stop` line, the operator line beside the GUI event, and the `Operator` variant of `Trace` in `listen.rs`; the Phase 2 message said 12; 40 left against the open ceilings' 50: V8c 20, V11 20, V9 10, so 10 over their sum and under the cap, reported). No cap raised.

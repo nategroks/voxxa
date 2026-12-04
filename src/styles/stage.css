@@ -144,10 +144,11 @@ body.stage {
   color: var(--stage-dim);
   font-variant-numeric: tabular-nums;
 }
-.stage-heard {
-  max-width: 70%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-style: italic;
-}
+/* V14's strip (44 § 2.4, FA-60): one state at a time, colour + symbol + two words, dark text on every chip; a state
+   change is instant (the constant tier, ADR-037). No heard words anywhere on this window. */
+.stage-strip { display: flex; align-items: center; gap: 16px; min-height: 48px; margin-top: 6px; padding: 0 16px; background: var(--stage-surface); border-radius: 6px; font-size: 18px; }
+.stage-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px; border-radius: 999px; font-weight: 700; white-space: nowrap; }
+.stage-strip[data-state="following"] .stage-chip { background: var(--stage-ok); color: var(--stage-on); }
+.stage-strip[data-state="holding"] .stage-chip { background: var(--stage-warn); color: var(--stage-on); }
+.stage-strip[data-state="driving"] .stage-chip { background: var(--stage-dim); color: var(--stage-on); }
+.stage-pos { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

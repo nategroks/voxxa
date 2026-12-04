@@ -1,0 +1,43 @@
+/* The Run card and its three overlay cards (V14; 44 § 2.1; src/run/, its own row). Every colour is a main.css token
+   (ADR-037, tokens v2): dark text on the green and amber chips, white 20 px bold on the red STOP (44 F8), the grey chip
+   on a surface with a 3:1 border; nothing here transitions or animates (the constant tier). */
+#run { display: contents; }
+#run-card { display: flex; flex: none; flex-direction: column; gap: 10px; padding: 0 4px; }
+.run-song { font-size: var(--fs-status); font-weight: 600; text-wrap: balance; }
+.run-badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.run-badge { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 14px; border-radius: var(--r-pill); font-size: var(--fs-small); font-weight: 700; }
+.run-badge[data-chip="green"] { background: var(--ok); color: var(--on-status); }
+.run-badge[data-chip="amber"] { background: var(--warn); color: var(--on-status); }
+.run-badge[data-chip="grey"] { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); }
+.run-note, .run-reason, .run-badge-note { margin: 0; font-size: var(--fs-small); color: var(--text-dim); text-wrap: pretty; }
+.run-box { padding: 10px 12px; border-radius: var(--r-control); font-variant-numeric: tabular-nums; }
+.run-now { border: 2px solid var(--text); }
+.run-next { border: 2px dashed var(--text-dim); color: var(--text-dim); }
+.run-box-label { font-size: var(--fs-small); font-weight: 700; letter-spacing: 0.08em; color: var(--text-dim); }
+.run-box-pos { margin-top: 2px; font-size: var(--fs-status); font-weight: 600; }
+.run-next .run-box-pos { font-weight: 500; }
+/* The first line of the slide (FA-21): this window only, one line, cut with an ellipsis; gone when empty. */
+.run-line { margin-top: 2px; font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-line:empty { display: none; }
+.run-buttons { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.run-btn, .run-stop, .card-btn { min-height: 44px; padding: 8px 6px; border: 1px solid var(--border-strong); border-radius: var(--r-control); background: var(--surface); color: var(--text); font-size: var(--fs-body); font-weight: 600; line-height: 1.2; cursor: pointer; touch-action: manipulation; }
+.run-btn[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: var(--on-status); }
+.run-stop { min-height: 48px; padding: 10px 12px; border: none; background: var(--danger); color: var(--on-danger); font-size: var(--fs-title); font-weight: 700; }
+.run-btn:disabled, .run-stop:disabled, .card-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+kbd { padding: 2px 4px; margin-left: 4px; border: 1px solid currentColor; border-radius: 4px; font-size: var(--fs-small); font-weight: 600; line-height: 1; vertical-align: middle; }
+.run-check { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
+.run-check-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--idle); }
+.run-check-dot[data-colour="green"] { background: var(--ok); }
+.run-check-dot[data-colour="amber"] { background: var(--warn); }
+.run-check-dot[data-colour="red"] { background: var(--danger); }
+/* At 200 % (210 CSS px) the three buttons stack. */
+@media (max-width: 300px) { .run-buttons { grid-template-columns: 1fr; } }
+/* The Resume card, the suggestion card and the Off confirm: overlays inside the window, no default button (S-14). */
+.run-overlay { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
+.run-overlay .card { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 380px; padding: 20px; background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--r-surface); font-size: var(--fs-body); line-height: 1.45; }
+.card-q { margin: 0; font-weight: 600; text-wrap: balance; }
+.card-line { margin: 0; padding: 10px 12px; border: 2px solid var(--text); border-radius: var(--r-control); overflow-wrap: anywhere; }
+.card-buttons { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.card-buttons.card-two { grid-template-columns: 1fr 1fr; }
+.card-btn { background: var(--surface-2); }
+@media (max-width: 300px) { .card-buttons { grid-template-columns: 1fr; } }

@@ -147,7 +147,9 @@ try {
   const SEEN = `const seen = (e) => { if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; };
     const scroll = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY;
-      if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) { const a = p.getBoundingClientRect(), r = e.getBoundingClientRect(); p.scrollTop += Math.max(0, r.bottom - a.bottom) - Math.max(0, a.top - r.top); } } };`;
+      if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) { const a = p.getBoundingClientRect(), r = e.getBoundingClientRect(); p.scrollTop += Math.ceil(Math.max(0, r.bottom - a.bottom)) - Math.ceil(Math.max(0, a.top - r.top)); } } };`;
+  // Whole pixels, rounded up (V14 review): scrollTop takes whole pixels, so a control on a fractional edge (784.375 with the
+  // 14 px key hints) stayed 0.375 px below the window and read as out of reach.
   // Clicks only what a user could click: element.click() also works on hidden, transparent or
   // off-screen elements, so a hidden Skip, Help or Advanced control would otherwise pass
   // unnoticed. An element below the fold of a scrolling panel is scrolled to, as a user would.
@@ -157,6 +159,8 @@ try {
   // Songs opens the health check first (ADR-034 § 4): choose Songs, wait for the check, press Start Songs.
   const checkOpen = () => waitFor(`return document.getElementById("health").checkVisibility() && !document.getElementById("h-start").disabled`, 4000);
   const songs = async () => { await click('[data-mode="songs"]'); check("Songs opens the health check", await checkOpen()); await click("#h-start"); };
+  // Off while singing was heard in the last 5 minutes asks first (V14): answer Turn off when the confirm shows.
+  const off = async () => { await click('[data-mode="off"]'); if (await waitFor(`return document.getElementById("off-confirm").checkVisibility()`, 400)) await click("#off-go"); };
   // Simple mode shows nothing else: no visible control outside #simple (one clipped below the
   // fold by body{overflow:hidden} is still in the focus order), and nothing else on screen.
   const leaks = () => ev(`const simple = document.getElementById("simple"); const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\\s+/).join(".") : "");
@@ -342,7 +346,7 @@ try {
   await light("green", "row 9 (following)", /Following Bravo Hymn, slide 2 of 3/);
   check("song and slide shown", (await ev(`return document.getElementById("s-song").textContent + " / " + document.getElementById("s-slide").textContent`)) === "Song 2 of 3 · Bravo Hymn / Slide 2 of 3");
   await onlySimple("following a song");
-  check("no slide text in Simple mode", !(await ev(`return document.getElementById("simple").textContent.includes("echo foxtrot") || document.getElementById("simple").textContent.includes("golf hotel")`)));
+  check("the first line of the current and next slide only, this window only (FA-21)", await ev(`const t = document.getElementById("simple").textContent; return t.includes("golf hotel") && t.includes("india juliet") && !t.includes("echo foxtrot") && !t.includes("alpha bravo")`), await ev(`return document.getElementById("run-now-line").textContent + " | " + document.getElementById("run-next-line").textContent`));
   await shot("13-simple-green-following");
   await runbook("row 9 (green)", null);
   await ev(`__mock.machine("blank_hold", true); return true`);
@@ -369,7 +373,7 @@ try {
   await runbook("row 1 (red)", "no-audio-device");
   await songs();
   await light("amber", "starting again clears row 1", /Waiting for a song/);
-  await click('[data-mode="off"]');
+  await off();
   await light("grey", "Off stops listening", /Choose Songs/);
   check("Off called stop_listening", (await calls("stop_listening")) === 4 && !(await ev(`return __mock.st.running`)));
   // One toggle at a time (start_listening takes 300 ms in the mock): two clicks on Songs
@@ -381,7 +385,7 @@ try {
   check("Songs shows at once while starting", (await ev(`return document.querySelector('[data-mode="songs"]').getAttribute("aria-checked")`)) === "true");
   await light("amber", "two clicks on Songs: listening", /Waiting for a song/);
   check("two clicks on Songs: one start_listening", (await calls("start_listening")) === starts + 1);
-  await click('[data-mode="off"]');
+  await off();
   check("two clicks on Songs, then Off: stopped", await waitFor(`return !__mock.st.running && document.querySelector('[data-mode="off"]').getAttribute("aria-checked") === "true"`, 4000));
   await sleep(1500);
   check("two clicks on Songs, then Off: one start_listening, still stopped", (await calls("start_listening")) === starts + 1 && !(await ev(`return __mock.st.running`)));
@@ -715,7 +719,8 @@ try {
   const movingIn = (scope) => ev(`${NAME} const runs = (v) => v.split(",").some((d) => parseFloat(d) > 0);
     return [...document.querySelectorAll(${JSON.stringify(scope)})].filter((e) => { const cs = getComputedStyle(e); return runs(cs.transitionDuration) || (cs.animationName !== "none" && runs(cs.animationDuration)); }).map(name);`);
   const style = (sel, prop) => ev(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).${prop}`);
-  const noRed = async (when) => { const r = (await reds()).filter((n) => !/\.toast-error/.test(n)); check(`V19b ${when}: no red outside the red rows`, r.length === 0, JSON.stringify(r)); };
+  // STOP FOLLOWING is the one red control (FA-102, T-05): it paints --danger whenever the Run card shows (V14).
+  const noRed = async (when) => { const r = (await reds()).filter((n) => !/\.toast-error|^button#run-stop\b/.test(n)); check(`V19b ${when}: no red outside the red rows`, r.length === 0, JSON.stringify(r)); };
   const metrics = (w, h, scale) => send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: scale, mobile: false });
   const shots = async (name) => { await shot(`v19b-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`v19b-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
   await load();
@@ -846,7 +851,7 @@ try {
   await send("Page.navigate", { url: APP + "__mock/run-mock/index.html" });
   check("run mock loads under the mocked backend", await waitFor(`return !!window.__runMock && !!window.__mock && document.body.dataset.step === "0"`, 5000));
   const nStates = await ev(`return window.__runMock.steps.length`);
-  check("run mock: 26 scripted states", nStates === 26, String(nStates));
+  check("run mock: 24 scripted states (FA-109: no shadow state)", nStates === 24, String(nStates));
   const seenText = () => ev(`return document.getElementById("rm-window").innerText + "\\n" + document.getElementById("stage-strip").innerText`);
   const probe = (sel, prop) => ev(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).${prop}`);
   for (let i = 0; i < nStates; i++) {
@@ -904,15 +909,15 @@ try {
     await ev(`window.__overhaul.setAccent("${k}"); await window.__runMock.go(0); return true`);
     check(`overhaul mock: accent ${k.toUpperCase()} fills the selected mode with its own text colour`, (await probe('[data-mode="songs"]', "backgroundColor")) === fill && (await probe('[data-mode="songs"]', "color")) === ink);
     await shot(`overhaul-accent-${k}-01-following`);
-    await ev(`await window.__runMock.go(21); return true`);
-    await shot(`overhaul-accent-${k}-22-health-ready`);
+    await ev(`await window.__runMock.go(20); return true`);
+    await shot(`overhaul-accent-${k}-21-health-ready`);
   }
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await ev(`await window.__runMock.go(14); return true`);
   check("overhaul mock: under prefers-reduced-motion nothing moves and the page has no transition", (await ev(moving)) === 0 && (await ev(`return [...document.querySelectorAll("*")].every((e) => getComputedStyle(e).transitionDuration.split(",").every((d) => parseFloat(d) === 0))`)));
   await send("Emulation.setEmulatedMedia", { features: [] });
   await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 450, deviceScaleFactor: 2, mobile: false });
-  for (const i of [0, 14, 21]) { await ev(`await window.__runMock.go(${i}); return true`); await shot(`overhaul-200pct-${String(i + 1).padStart(2, "0")}`); }
+  for (const i of [0, 14, 20]) { await ev(`await window.__runMock.go(${i}); return true`); await shot(`overhaul-200pct-${String(i + 1).padStart(2, "0")}`); }
   await send("Emulation.setDeviceMetricsOverride", { width: 420, height: 600, deviceScaleFactor: 1, mobile: false });
 
   // 12. The health check page (V13s, ADR-034 § 4; src/health/): opens from Simple mode when Songs is chosen, before
@@ -999,8 +1004,216 @@ try {
   await click("#h-start");
   check("health: Start Songs starts listening", await waitFor(`return __mock.st.running && !document.getElementById("health").checkVisibility()`, 4000));
   await light("amber", "health: listening after Start Songs", /Waiting for a song/);
-  await click('[data-mode="off"]');
+  await off();
   await light("grey", "health: Off after the page", /Choose Songs/);
+
+  // 13. The Run card (V14; src/run/; ADR-017 § 1 as amended by V14; 44 § 2.1; FA-21, FA-58, FA-61, FA-110): what Simple
+  // mode's "Now showing" lines become while Songs is on. The words come from src/run/logic.js and src/health/logic.js
+  // (pinned word for word in run_logic.test.mjs and health_logic.test.mjs); the states from scripted events and the
+  // mock's three commands (follow, step_manual, confirm_position); a screenshot per state at 420 px and at 200 %;
+  // nothing in the window moves; the first line of a slide (FA-21) is the setlist's placeholder text.
+  const runSet = { setlist: [
+    { title: "Alpha Hymn", slides: [{ id: 0, text: "alpha bravo\ncharlie" }, { id: 1, text: "delta echo" }], sections: [{ kind: "verse", slides: [0] }, { kind: "chorus", slides: [1] }] },
+    { title: "Bravo Hymn", slides: [{ id: 2, text: "foxtrot golf" }, { id: 3, text: "hotel india" }, { id: 4, text: "juliet kilo" }], sections: [{ kind: "verse", slides: [0, 1] }, { kind: "chorus", slides: [2] }] },
+    { title: "Charlie Hymn", slides: [{ id: 5, text: "lima mike" }] },
+  ] };
+  const rText = (id) => ev(`return document.getElementById(${JSON.stringify(id)}).textContent`);
+  const rShots = async (name) => { await shot(`run-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`run-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
+  const pressed = () => ev(`return document.getElementById("run-hold").getAttribute("aria-pressed")`);
+  const cardIs = async (name, want) => {
+    const got = { song: await rText("run-song"), badge: await rText("run-badge-word"), now: await rText("run-now-pos"), next: await rText("run-next-pos"), nowLine: await rText("run-now-line"), nextLine: await rText("run-next-line") };
+    const bad = Object.keys(want).filter((k) => got[k] !== want[k]);
+    check(`run ${name}: ${Object.keys(want).join(", ")}`, bad.length === 0, JSON.stringify(got));
+  };
+  await ev(`localStorage.setItem("voxxa.presenterForm", JSON.stringify({ kind: "free_show" })); return true`);
+  await load();
+  await ev(`__mock.st.presenter = { kind: "free_show", display_name: "FreeShow", connected: true }; __mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
+  await ev(`const input = document.getElementById("file-input"); const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify(runSet))}], "placeholder.json", { type: "application/json" })); input.files = dt.files; input.dispatchEvent(new Event("change")); return true`);
+  check("run: the songs are loaded", await waitFor(`return __mock.st.songs && __mock.st.songs.length === 3`, 3000));
+  check("run: the card is hidden while Off", !(await visible("#run-card")) && (await visible("#s-song")));
+  await songs();
+  check("run: the card shows while Songs is on, in place of the Now showing lines", await waitFor(`return document.getElementById("run-card").checkVisibility() && !document.getElementById("s-song").checkVisibility()`, 4000));
+  await onlySimple("the Run card");
+  await light("amber", "run: before a song, Simple mode's row 10 stands", /Listening\. Waiting for a song/);
+  await cardIs("before a song", { song: "No song on screen yet", badge: "voxxa moves it", now: "—", next: "?", nowLine: "", nextLine: "" });
+  check("run: before a move the reason line is hidden, HOLD is up, STOP is live, no keys note on an API app", !(await visible("#run-reason")) && (await pressed()) === "false" && !(await ev(`return document.getElementById("run-stop").disabled`)) && !(await visible("#run-keys-note")));
+  await rShots("01-waiting");
+  await ev(`__mock.goto(2); return true`);
+  await light("green", "run: a move by the words", /^Following Bravo Hymn, slide 1 of 3\.$/);
+  await cardIs("following", { song: "Song 2 of 3 · Bravo Hymn", badge: "voxxa moves it", now: "V1 · slide 1 of 3", next: "?", nowLine: "foxtrot golf", nextLine: "hotel india" });
+  check("run: the reason line, heard the words, seconds ago", /^Last move: heard the words, \d\.\d s ago\.$/.test(await rText("run-reason")), await rText("run-reason"));
+  check("run: the green chip is dark text on --ok", (await style("#run-badge", "backgroundColor")) === "rgb(34, 197, 94)" && (await style("#run-badge", "color")) === ON_ACCENT, `${await style("#run-badge", "backgroundColor")} ${await style("#run-badge", "color")}`);
+  check("run: STOP FOLLOWING is white 20 px bold on --danger", (await style("#run-stop", "backgroundColor")) === DANGER && (await style("#run-stop", "color")) === "rgb(255, 255, 255)" && (await style("#run-stop", "fontSize")) === "20px" && Number(await style("#run-stop", "fontWeight")) >= 700);
+  // V14 review: `font: … inherit` named `inherit` as a family, so the whole rule fell away and the hints took the
+  // button's size; the longhands hold the record's 14 px.
+  check("run: the key hints are 14 px", await ev(`return [...document.querySelectorAll("#run-card kbd")].every((k) => getComputedStyle(k).fontSize === "14px")`), await ev(`return [...document.querySelectorAll("#run-card kbd")].map((k) => getComputedStyle(k).fontSize).join(" ")`));
+  check("run: the live controls are at least 44 px tall", await ev(`return ["run-hold", "run-back", "run-next-btn", "run-stop"].every((id) => document.getElementById(id).getBoundingClientRect().height >= 44)`));
+  check("run: only STOP paints red while following", JSON.stringify((await reds()).filter((n) => !/\.toast-error/.test(n))) === JSON.stringify(["button#run-stop.run-stop"]), JSON.stringify(await reds()));
+  check("run: nothing in Simple mode moves (the constant tier)", (await movingIn("#simple, #simple *")).length === 0, JSON.stringify(await movingIn("#simple, #simple *")));
+  check("run: no AI, no shadow, no heard word in the window", !/\bAI\b|shadow|Hearing the|alpha bravo charlie/i.test(await ev(`return document.getElementById("simple").innerText`)));
+  // Tab order NOW → HOLD → Back → Next → STOP (task 2).
+  await ev(`document.getElementById("run-now").focus(); return true`);
+  const order = [];
+  for (let i = 0; i < 4; i++) { await send("Input.dispatchKeyEvent", { type: "keyDown", ...tab }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...tab }); order.push(await ev(`return document.activeElement.id`)); }
+  check("run: Tab order NOW → HOLD → Back → Next → STOP", JSON.stringify(order) === JSON.stringify(["run-hold", "run-back", "run-next-btn", "run-stop"]), order.join(" > "));
+  await ev(`document.activeElement.blur(); return true`);
+  await rShots("02-following");
+  // HOLD: the button, then Space on the page (in place of main.js's start / stop while Songs is on).
+  const follows = await calls("follow");
+  await click("#run-hold");
+  await light("amber", "run: HOLD", /^Holding slide 1 of 3\. Press HOLD again when you want me to move\.$/);
+  check("run: HOLD shows pressed, the badge keeps its word on the amber chip, NEXT is ?", (await pressed()) === "true" && (await rText("run-badge-word")) === "voxxa moves it" && (await style("#run-badge", "backgroundColor")) === "rgb(245, 158, 11)" && (await style("#run-badge", "color")) === ON_ACCENT && (await rText("run-next-pos")) === "?");
+  await runbook("run: HOLD", null);
+  await rShots("03-holding");
+  await click("#run-hold");
+  await light("green", "run: HOLD again releases", /^Following Bravo Hymn, slide 1 of 3\.$/);
+  const [startsBefore, stopsBefore] = [await calls("start_listening"), await calls("stop_listening")];
+  await keyOnBody(" ");
+  await light("amber", "run: Space on the page is HOLD", /^Holding slide 1 of 3\./);
+  await keyOnBody(" ");
+  await light("green", "run: Space again releases", /^Following Bravo Hymn/);
+  check("run: Space neither started nor stopped listening; four follow calls", (await calls("start_listening")) === startsBefore && (await calls("stop_listening")) === stopsBefore && (await calls("follow")) === follows + 4 && (await ev(`return __mock.st.running`)));
+  // Next and Back one re-anchor without demoting (FA-61): the badge stays, the sentence says so, the reason names the press.
+  await click("#run-next-btn");
+  await light("green", "run: Next", /^Got it\. Following from here\.$/);
+  await cardIs("after Next", { badge: "voxxa moves it", now: "V1 · slide 2 of 3", next: "?", nowLine: "hotel india", nextLine: "juliet kilo" });
+  check("run: the reason line names the press", /^Last move: you pressed Next, \d\.\d s ago\.$/.test(await rText("run-reason")), await rText("run-reason"));
+  check("run: Next went through step_manual", await ev(`return __mock.calls.some((c) => c.cmd === "step_manual" && c.args.delta === 1)`));
+  await rShots("04-manual-next");
+  await click("#run-back");
+  await cardIs("after Back one", { badge: "voxxa moves it", now: "V1 · slide 1 of 3" });
+  check("run: Back one's reason", /^Last move: you pressed Back, \d\.\d s ago\.$/.test(await rText("run-reason")), await rText("run-reason"));
+  // A refused step shows the backend's sentence under the buttons and moves nothing.
+  await ev(`__mock.st.stepError = "focus your presentation app: Voxxa's own window has the keyboard"; return true`);
+  await click("#run-next-btn");
+  check("run: a refused step says why and moves nothing", await waitFor(`return document.getElementById("run-refused").checkVisibility() && /focus your presentation app/.test(document.getElementById("run-refused").textContent)`, 2000) && (await rText("run-now-pos")) === "V1 · slide 1 of 3");
+  await ev(`__mock.st.stepError = null; return true`);
+  // The watchdog's hold (ADR-034 § 3), read from its trace: the amber sentence with its runbook; HOLD is not pressed.
+  await ev(`__mock.watchdog(1); return true`);
+  await light("amber", "run: the watchdog's hold", /^I'm running slow\. Holding slide 1 of 3 until I catch up\.$/);
+  check("run: the watchdog's hold is not the person's HOLD", (await pressed()) === "false");
+  await runbook("run: watchdog", "watchdog-tripped");
+  await rShots("05-watchdog");
+  await ev(`__mock.watchdog(0); return true`);
+  await light("green", "run: the watchdog clears", /^Following Bravo Hymn/);
+  // The follower's line (V11, numbers only): not sure after two windows (hysteresis), lost, the pace reason, a predicted NEXT.
+  const follow = (why, certainty, next) => ev(`__mock.emit("trace", { kind: "follow", t: Date.now(), why: ${why}, certainty: ${certainty}${next === undefined ? "" : `, next: ${next}`} }); return true`);
+  await follow(1, 1);
+  await light("green", "run: one not-sure window changes nothing (hysteresis)", /^Following Bravo Hymn/);
+  await follow(1, 1);
+  await light("amber", "run: two not-sure windows: the hold", /^Not sure where we are\. Holding slide 1 of 3\. Press Next if the band moved on\.$/);
+  check("run: not sure keeps the badge's word on the amber chip", (await rText("run-badge-word")) === "voxxa moves it" && (await style("#run-badge", "backgroundColor")) === "rgb(245, 158, 11)");
+  await rShots("06-not-sure");
+  await follow(1, 0);
+  await follow(1, 0);
+  await light("amber", "run: lost", /^I've lost the place\. Holding slide 1 of 3\. Press Next or Back to put me right\.$/);
+  await rShots("07-lost");
+  await follow(2, 2);
+  await follow(2, 2);
+  await ev(`__mock.goto(3); return true`);
+  await light("green", "run: sure again, a move by pace", /^Following Bravo Hymn, slide 2 of 3\.$/);
+  check("run: the pace reason", /^Last move: kept pace \(words unclear\), \d\.\d s ago\.$/.test(await rText("run-reason")), await rText("run-reason"));
+  await follow(1, 2, 4);
+  check("run: NEXT says likely with the follower's prediction, one candidate, with its first line", await waitFor(`return document.getElementById("run-next-pos").textContent === "C · slide 3 of 3 · likely" && document.getElementById("run-next-line").textContent === "juliet kilo"`, 2000), `${await rText("run-next-pos")} | ${await rText("run-next-line")}`);
+  await rShots("08-next-likely");
+  // STOP FOLLOWING: no confirm; red; You move it; STOP disabled; listening goes on.
+  await click("#run-stop");
+  await light("red", "run: STOP FOLLOWING", /^Stopped\. You're driving for the rest of the service\. I'll keep listening and logging\.$/);
+  check("run: stopped: You move it on the grey chip, NEXT ?, STOP disabled, still listening", (await rText("run-badge-word")) === "You move it" && (await style("#run-badge", "backgroundColor")) === "rgb(21, 29, 30)" && (await rText("run-next-pos")) === "?" && (await ev(`return document.getElementById("run-stop").disabled`)) && (await ev(`return __mock.st.running`)));
+  await runbook("run: stopped", "panic-pressed");
+  check("run: red is the light and STOP only", JSON.stringify((await reds()).filter((n) => !/\.toast-error/.test(n)).sort()) === JSON.stringify(["button#run-stop.run-stop", "span#s-light.s-light.red"]), JSON.stringify(await reds()));
+  await rShots("09-stopped");
+  // Off while singing was heard in the last 5 minutes: the confirm, Keep following focused (task 1).
+  await click('[data-mode="off"]');
+  check("run: Off asks first, with Keep following focused", await waitFor(`return document.getElementById("off-confirm").checkVisibility() && document.getElementById("off-q").textContent === "I heard singing in the last 5 minutes. Turn me off?" && document.activeElement && document.activeElement.id === "off-keep"`, 2000));
+  await rShots("10-off-confirm");
+  await click("#off-keep");
+  check("run: Keep following keeps listening", !(await visible("#off-confirm")) && (await ev(`return __mock.st.running`)));
+  await click('[data-mode="off"]');
+  await click("#off-go");
+  await light("grey", "run: Turn off stops", /Choose Songs/);
+  check("run: the card hides when Off", await waitFor(`return !document.getElementById("run-card").checkVisibility() && document.getElementById("s-song").checkVisibility()`, 2000));
+  // A keys-only app (Tier B): the keys note under the buttons; an uncertain position asks the Resume card (FA-21 form B).
+  await ev(`__mock.st.presenter = { kind: "keystroke", display_name: "Keystroke (any app)", connected: true, capabilities: { can_blank: false, can_goto_slide: false, can_query_state: false } }; localStorage.setItem("voxxa.presenterForm", JSON.stringify({ kind: "keystroke", keystroke_profile: "universal" })); return true`);
+  await songs();
+  check("run: the keys-only note on Presenter", await waitFor(`return document.getElementById("run-keys-note").checkVisibility()`, 4000) && (await rText("run-keys-note")) === "Use the pedal or Stream Deck while Presenter is in front. If you click here, click back into Presenter after.");
+  await ev(`__mock.goto(2); return true`);
+  await light("green", "run: following on keys", /^Following Bravo Hymn, slide 1 of 3\.$/);
+  await rShots("11-keys-only");
+  // A key failed part-way (tests/dispatch.rs): voxxa's count (slide 1) trails the conductor's slide (2). The card asks
+  // about the counted slide, the one its answer corrects (V14 review, finding 1).
+  await ev(`__mock.st.sent = 1; __mock.st.uncertain = true; return true`);
+  check("run: an uncertain position: the hold, You move it, the Resume card with the counted slide's first line, nothing focused", await waitFor(`return document.getElementById("resume").checkVisibility() && document.getElementById("resume-line").textContent === "delta echo" && document.getElementById("run-badge-word").textContent === "You move it" && /^Not sure where we are\\. Holding slide 1 of 3\\./.test(document.getElementById("s-sentence").textContent) && (!document.activeElement || document.activeElement.tagName !== "BUTTON")`, 3000), await sentence());
+  check("run: the Resume card's words", (await rText("resume-q")) === "Is this line on the screen right now?" && JSON.stringify(await ev(`return [...document.querySelectorAll("#resume button")].map((b) => b.textContent)`)) === JSON.stringify(["Yes", "No, it's behind", "No, it's ahead"]));
+  await rShots("12-resume");
+  await click("#resume-behind");
+  check("run: No, it's behind goes to confirm_position(-1); the card closes; the flag clears; the count moves one back", await waitFor(`return __mock.calls.some((c) => c.cmd === "confirm_position" && c.args.delta === -1) && !document.getElementById("resume").checkVisibility() && !__mock.st.uncertain && __mock.st.sent === 0`, 2000));
+  check("run: the Resume card stays closed once answered", !(await visible("#resume")) && (await ev(`return __mock.calls.filter((c) => c.cmd === "confirm_position").length`)) === 1);
+  await ev(`__mock.st.sent = undefined; return true`);
+  await light("green", "run: confirmed, following again", /^Following Bravo Hymn/);
+  check("run: the badge after the confirm", await waitFor(`return document.getElementById("run-badge-word").textContent === "voxxa moves it"`, 2000));
+  // The suggestion card between items (ADR-024 § 5): raised by the suggestion event; Not now closes it; Put it live jumps.
+  await ev(`__mock.emit("suggestion", { song: 2 }); return true`);
+  check("run: the suggestion card, nothing focused", await waitFor(`return document.getElementById("suggest").checkVisibility() && document.getElementById("suggest-q").textContent === "Charlie Hymn is next (song 3 of 3). Put it live?" && (!document.activeElement || document.activeElement.tagName !== "BUTTON")`, 2000));
+  await rShots("13-suggestion");
+  await click("#suggest-no");
+  check("run: Not now closes it", !(await visible("#suggest")));
+  await ev(`__mock.emit("suggestion", { song: 2 }); return true`);
+  await click("#suggest-yes");
+  check("run: Put it live is the song jump", await waitFor(`return __mock.calls.some((c) => c.cmd === "jump_to_song" && c.args.songIndex === 2) && !document.getElementById("suggest").checkVisibility()`, 2000));
+  // The Check link opens the health page mid-session: nothing to start, Back returns; the link's dot takes the check's colour.
+  const startsAtCheck = await calls("start_listening");
+  await click("#run-check");
+  check("run: Check opens the page with no Start Songs and a Back link", await waitFor(`return document.getElementById("health").checkVisibility() && !document.getElementById("h-start").checkVisibility() && document.getElementById("h-close").textContent === "Back"`, 4000));
+  await click("#h-close");
+  check("run: Back closes the page, still listening, nothing started", await waitFor(`return !document.getElementById("health").checkVisibility() && __mock.st.running`, 2000) && (await calls("start_listening")) === startsAtCheck);
+  check("run: the Check link's dot shows the last check's colour", await waitFor(`return document.getElementById("run-check-dot").dataset.colour === "amber"`, 2500), await ev(`return document.getElementById("run-check-dot").dataset.colour`));
+  await click('[data-mode="off"]');
+  await click("#off-go");
+  await light("grey", "run: Off after the keys-only run", /Choose Songs/);
+
+  // 14. The stage strip (V14 task 1f; 44 § 2.4; FA-60): voxxa's own stage window at its own size (520 × 480), the three
+  // states from the trace and the status, no heard words (the transcription event has no listener), nothing moves,
+  // dark text on every chip; screenshots at 520 × 480 and at 200 %.
+  await metrics(520, 480, 1);
+  await send("Page.navigate", { url: APP + "stage.html" });
+  check("stage strip: the page loads", await waitFor(`return !!document.getElementById("stage-strip") && !!window.__mock && __mock.calls.some((c) => c.cmd === "get_status")`, 5000));
+  await ev(`__mock.emit("slide-advanced", { slide_index: 3, total_slides: 6, slide_text: "", next_slide_text: "", song_title: "Bravo Hymn" }); return true`);
+  // Off (the mock starts Off): You're driving, from get_status (V14 review, finding 6); then Songs on.
+  check("stage strip: Off is You're driving", await waitFor(`return document.getElementById("stage-strip").dataset.state === "driving" && document.getElementById("stage-chip").textContent === "✋ You're driving"`, 3000));
+  await ev(`__mock.st.running = true; return true`);
+  const stripIs = async (name, state, words, fill) => check(`stage strip: ${name}`, await waitFor(`return document.getElementById("stage-strip").dataset.state === ${JSON.stringify(state)} && document.getElementById("stage-chip").textContent === ${JSON.stringify(words)}`, 2000) && (await style("#stage-chip", "backgroundColor")) === fill && (await style("#stage-chip", "color")) === "rgb(4, 6, 7)", `${await rText("stage-chip")} ${await style("#stage-chip", "backgroundColor")} ${await style("#stage-chip", "color")}`);
+  await stripIs("following, green", "following", "▶ voxxa following", "rgb(34, 197, 94)");
+  check("stage strip: the position is the title and numbers only", (await rText("stage-pos")) === "Bravo Hymn · 4 of 6", await rText("stage-pos"));
+  const stageShots = async (name) => { await shot(`stage-520-${name}`); await metrics(260, 240, 2); await sleep(200); await shot(`stage-200pct-${name}`); await metrics(520, 480, 1); await sleep(200); };
+  await stageShots("01-following");
+  await ev(`__mock.follow(1); return true`);
+  await stripIs("HOLD, amber", "holding", "‖ voxxa holding", "rgb(245, 158, 11)");
+  await stageShots("02-holding");
+  await ev(`__mock.follow(2); return true`);
+  await stripIs("released", "following", "▶ voxxa following", "rgb(34, 197, 94)");
+  await ev(`__mock.watchdog(1); return true`);
+  await stripIs("the watchdog's hold, amber", "holding", "‖ voxxa holding", "rgb(245, 158, 11)");
+  await ev(`__mock.watchdog(0); __mock.follow(3, 0); return true`);
+  await stripIs("STOP FOLLOWING: You're driving, grey", "driving", "✋ You're driving", "rgb(157, 175, 177)");
+  await stageShots("03-driving");
+  // The re-arm, then a position that turns uncertain with no trace (a key failed part-way): the poll reaches the strip
+  // within 2.5 s (V14 review, finding 6); the minder's confirm clears it; Off is driving again.
+  await ev(`__mock.follow(4); return true`);
+  await stripIs("re-armed, green", "following", "▶ voxxa following", "rgb(34, 197, 94)");
+  await ev(`__mock.st.uncertain = true; return true`);
+  check("stage strip: an uncertain position with no trace reaches the strip: You're driving", await waitFor(`return document.getElementById("stage-strip").dataset.state === "driving"`, 3500));
+  await ev(`__mock.st.uncertain = false; return true`);
+  check("stage strip: the position confirmed: following again", await waitFor(`return document.getElementById("stage-strip").dataset.state === "following"`, 3500));
+  await ev(`__mock.st.running = false; return true`);
+  check("stage strip: Off mid-page: You're driving", await waitFor(`return document.getElementById("stage-strip").dataset.state === "driving"`, 3500));
+  await ev(`__mock.hear(0.5, "alpha bravo charlie"); return true`);
+  await sleep(200);
+  check("stage strip: heard words never reach the page (FA-60)", !/alpha bravo charlie/.test(await ev(`return document.body.innerText`)));
+  check("stage strip: the chip is at least 16 px and never wraps", parseFloat(await style("#stage-chip", "fontSize")) >= 16 && (await style("#stage-chip", "whiteSpace")) === "nowrap", `${await style("#stage-chip", "fontSize")} ${await style("#stage-chip", "whiteSpace")}`);
+  check("stage strip: nothing moves (the constant tier)", (await movingIn("*")).length === 0, JSON.stringify(await movingIn("*")));
+  check("stage strip: no red on the stage", (await reds()).length === 0, JSON.stringify(await reds()));
+  await metrics(420, 600, 1);
 
   // The detector bites: a planted inline style is refused and counted, then left out of the total.
   const before = csp.length;

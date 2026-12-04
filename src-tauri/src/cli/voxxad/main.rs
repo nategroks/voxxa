@@ -7,20 +7,20 @@ mod cli;
 mod events;
 
 use cli::{parse_args, recognizer, Args};
-use events::{fingerprint, status, Kind, Line, Recorder};
+use events::{fingerprint, status, Kind, Line};
 use serde_json::json;
-use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Read, Write};
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
-use time::macros::format_description;
-use time::{OffsetDateTime, UtcOffset};
+use time::UtcOffset;
 use tokio::runtime::Runtime;
 use tokio::sync::Mutex;
 use voxxa_lib::listen::{self, check_setlist, Event};
 use voxxa_lib::readiness::{self, Shared};
+use voxxa_lib::session::Session;
 use voxxa_lib::transcription::recognizer::{PassTimes, SLOW_PASS_MS};
 use voxxa_lib::{
     drive, make_controller, AudioEngine, Conductor, KeystrokeProfile, PresentationController,
@@ -130,7 +130,10 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     engine.set_decoder(args.decoder.clone());
     let model = pick_model(&engine, args.model.as_deref())?;
     engine.load_model(&model).map_err(|e| e.to_string())?;
-    let (path, mut log) = open_session(args.log_dir.as_deref(), offset)?;
+    // The session log (ADR-013; `voxxa_lib::session`, shared with the app since V14): every line.
+    let base = Instant::now();
+    let dir = args.log_dir.as_deref().map(Path::new);
+    let mut log = Session::open(dir, offset, base, false)?;
 
     let config = SmartConfig::default();
     let driving = presenter.as_ref().and(args.presenter.as_deref());
@@ -138,11 +141,10 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         "mode": mode, "shadow": args.shadow, "model": model.filename(), "presenter": driving,
         "bias": args.bias, "decoder": args.decoder,
         "setlist": fingerprint(&songs), "config": config,
-        "log": path.display().to_string(), "version": env!("CARGO_PKG_VERSION"),
+        "log": log.path.display().to_string(), "version": env!("CARGO_PKG_VERSION"),
     });
     emit(&mut log, &Line::new(0, status("start", Some(info))));
 
-    let base = Instant::now();
     let clock: Box<dyn FnMut(u64) -> Instant> = match mode {
         // Audio time: 16 samples per millisecond.
         "file" => Box::new(move |samples| base + Duration::from_millis(samples / 16)),
@@ -158,14 +160,15 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     });
     let cond = Mutex::new(Some(Conductor::new(songs, config)));
     let vad = Mutex::new(VadEngine::new());
-    let mut recorder = Recorder::new(base);
     // The heartbeats and the watchdog (ADR-034 § 3): the relay, the sink and recogniser wrappers.
     let shared = Arc::new(Shared::default());
     let sent = Arc::new(Mutex::new(Sent::default()));
     let _dog = shared.watch(sent.clone(), running.clone());
     let sink = shared.observe(|now: Instant, event: Event| {
-        for line in recorder.lines(now, &event) {
-            emit(&mut log, &line);
+        for line in log.record(now, &event) {
+            if line.on_stdout() {
+                say(&line.to_json());
+            }
         }
         if let (Event::Action(action, _), Some(p)) = (&event, &presenter) {
             // The GUI's one dispatch path; voxxad has no window to guard. The
@@ -175,7 +178,7 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
             let mut sent = sent.blocking_lock();
             if let Err(e) = rt.block_on(drive(p.as_ref(), &mut sent, action, false, false, n)) {
                 let message = format!("presenter: {e}");
-                let line = Line::new(recorder.last_t, Kind::Error { message });
+                let line = Line::new(log.last_t(), Kind::Error { message });
                 emit(&mut log, &line);
             }
         }
@@ -195,18 +198,17 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     let reason = ["stopped", "end_of_audio", "device_lost"][i];
     let passes = PassTimes::of(&mut hop.inner.pass_ms);
     let amber = passes.p95 > SLOW_PASS_MS;
-    let info = Some(json!({ "reason": reason, "passes": passes, "amber": amber }));
-    emit(&mut log, &Line::new(recorder.last_t, status("stop", info)));
+    let line = log.stop(json!({ "passes": passes, "amber": amber }), reason);
+    say(&line.to_json());
     Ok(())
 }
 
 /// Write to the session log; `status`, `hypothesis`, `action` and `error`
 /// also go to stdout, flushed per line so a pipe sees them at once.
-fn emit(log: &mut File, line: &Line) {
-    let json = line.to_json();
-    let _ = writeln!(log, "{json}");
+fn emit(log: &mut Session, line: &Line) {
+    log.write(line);
     if line.on_stdout() {
-        say(&json);
+        say(&line.to_json());
     }
 }
 
@@ -338,35 +340,4 @@ fn pick_model(engine: &TranscriptionEngine, name: Option<&str>) -> Result<Whispe
             Some(n) => format!("unknown model {n}; see voxxad --help"),
             None => "no Whisper model downloaded; download one in the Voxxa app".into(),
         })
-}
-
-/// A new `session-YYYYMMDD-HHMM[-N].jsonl`, after deleting logs older than
-/// 14 days, named in local time at `offset`.
-fn open_session(dir: Option<&str>, offset: UtcOffset) -> Result<(PathBuf, File), String> {
-    let dir = match dir {
-        Some(d) => PathBuf::from(d),
-        None => (dirs::data_dir().ok_or("no data directory")?)
-            .join("voxxa")
-            .join("sessions"),
-    };
-    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let now = OffsetDateTime::now_utc().to_offset(offset);
-    for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
-        if events::expired(&entry.file_name().to_string_lossy(), now.date()) {
-            let _ = fs::remove_file(entry.path());
-        }
-    }
-    let stamp = format_description!("[year][month][day]-[hour][minute]");
-    let stem = format!("session-{}", now.format(stamp).map_err(|e| e.to_string())?);
-    for n in 1..1000 {
-        let suffix = format!("-{n}").repeat(usize::from(n > 1));
-        let name = format!("{stem}{suffix}.jsonl");
-        let path = dir.join(name);
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(file) => return Ok((path, file)),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("{}: {e}", path.display())),
-        }
-    }
-    Err(format!("{}: too many sessions this minute", dir.display()))
 }

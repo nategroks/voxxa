@@ -10,6 +10,7 @@ use crate::presenters::{
     hotkeys, make_controller, Capabilities, KeystrokeProfile, PresenterConfig, PresenterKind,
     PresenterState,
 };
+use crate::session::{self, Session};
 use crate::transcription::{Rolling, WhisperModel};
 use crate::AppState;
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,13 @@ pub struct StatusInfo {
     pub song_title: Option<String>,
     pub machine_state: Option<MachineState>,
     pub is_blank: Option<bool>,
+    /// 0 following, 1 holding, 2 stopped (`Sent::following`): the Run card and the stage strip (V14).
+    pub following: u8,
+    /// A move did not land where it was sent (ADR-025 § 2): the Run card's Resume card (V14).
+    pub position_uncertain: bool,
+    /// The slide voxxa counts as on screen (`Sent::global`): the Resume card asks about this
+    /// one, the one its answer corrects; after a key failed part-way it trails `current_slide`.
+    pub sent_slide: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -232,6 +240,10 @@ pub async fn start_listening_with_state(
             .sessions
             .begin(|| audio.start().map_err(|e| e.to_string()))?
     };
+    // The app's own Sunday log (ADR-013, FA-114): voxxad's lines with no hypothesis or window line.
+    let info = json!({ "mode": "gui", "shadow": false, "config": state.smart_config.lock().await.clone(),
+        "presenter": state.presenter.lock().await.kind() });
+    *state.sessions.log.lock().unwrap() = Session::app(info);
     // Off then Songs re-arms a STOP FOLLOWING, once a check has passed again, and binds the keys.
     set_following(app, 4, 2).await;
     hotkeys::bind(app);
@@ -254,7 +266,13 @@ pub async fn start_listening_with_state(
         // Passes `gui_sink`'s operator flag through unchanged (always false).
         let mut send =
             |action, total, operator| rt_handle.block_on(dispatch(&app, action, total, operator));
-        let sink = readiness.observe(|_, event| gui_sink(event, &mut emit, &mut send));
+        // The log's lines are held through the event's dispatch and written after
+        // it: no disk write waits in front of a key (FA-104), and `t` never goes back.
+        let sink = readiness.observe(|now, event| {
+            session::hold_into(&sessions.log, now, &event);
+            gui_sink(event, &mut emit, &mut send);
+            session::flush_into(&sessions.log);
+        });
         // `disconnected` distinguishes a clean stop (operator hit stop) from
         // the audio device dropping out underneath us. The frontend listens
         // for `listening-stopped` so it can re-arm the start button either way.
@@ -274,6 +292,10 @@ pub async fn start_listening_with_state(
             // A newer session started meanwhile; this one's end is not news.
             return;
         }
+        session::close(
+            &sessions.log,
+            ["stopped", "device_lost"][usize::from(disconnected)],
+        );
         hotkeys::unbind(&app);
         let _ = app.emit(
             "listening-stopped",
@@ -362,19 +384,48 @@ pub fn now_ms() -> u64 {
     (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as u64
 }
 
+/// One numbers-only `trace` line of `kind: operator` (ADR-003 amendment 1): the
+/// GUI keeps no session log, so it goes out as the `trace` event. `kind_code` 1–4
+/// are `Sent::follow`'s codes; V14 adds 7 Next, 8 Back one, 9 the Resume card's
+/// Yes, 10 its "behind", 11 its "ahead". `source` 0 a key, 1 the HTTP API, 2 the screen.
+fn operator_trace(app: &tauri::AppHandle, kind_code: u8, source: u8) {
+    use tauri::Manager;
+    session::operator_into(&app.state::<AppState>().sessions.log, kind_code, source);
+    let line =
+        json!({ "kind": "operator", "t": now_ms(), "kind_code": kind_code, "source": source });
+    let _ = app.emit("trace", line);
+}
+
 /// HOLD, Resume, STOP FOLLOWING or the re-arm (`Sent::follow`'s codes; 0 toggles
 /// HOLD) from a key (`source` 0), the HTTP API (1) or the screen (2). Each change
-/// is a numbers-only `trace` of `kind: operator`; the GUI keeps no session log,
-/// so it goes out as the `trace` event. Listening is never touched.
+/// is one `operator` trace line. Listening is never touched.
 pub async fn set_following(app: &tauri::AppHandle, op: u8, source: u8) {
     use tauri::Manager;
     let state = app.state::<AppState>();
     let op = state.sent.lock().await.follow(op);
     state.readiness.operator(op);
-    let _ = app.emit(
-        "trace",
-        json!({ "kind": "operator", "t": now_ms(), "kind_code": op, "source": source }),
-    );
+    operator_trace(app, op, source);
+}
+
+/// The screen's HOLD (a toggle, code 0) and STOP FOLLOWING (`stop`, code 3): the
+/// Run card's buttons and its Space key (V14). A bool, so the screen sends
+/// nothing else: no re-arm (Off then Songs) and none of the watchdog's codes.
+#[tauri::command]
+pub async fn follow(app: tauri::AppHandle, stop: bool) {
+    set_following(&app, 3 * u8::from(stop), 2).await;
+}
+
+/// The Resume card's answer (V14; `Sent::resume`): the screen shows the slide
+/// voxxa counts (`delta` 0), the one before it (-1) or the one after (1). The
+/// count moves by the answer and the flag clears; no key is sent, and the next
+/// conductor move steps from the corrected count. A late answer (the flag
+/// already cleared) or any other delta changes nothing and writes no trace.
+#[tauri::command]
+pub async fn confirm_position(app: tauri::AppHandle, delta: i64) {
+    use tauri::Manager;
+    if app.state::<AppState>().sent.lock().await.resume(delta) {
+        operator_trace(&app, 9 + u8::from(delta < 0) + 2 * u8::from(delta > 0), 2);
+    }
 }
 
 /// The single listening session. Each session has its own run flag: stop
@@ -384,6 +435,8 @@ pub async fn set_following(app: &tauri::AppHandle, op: u8, source: u8) {
 pub struct Sessions {
     running: AtomicBool,
     current: std::sync::Mutex<Arc<AtomicBool>>,
+    /// The app's own session log (FA-114), open while a session runs.
+    pub log: session::Slot,
 }
 
 impl Sessions {
@@ -465,6 +518,7 @@ pub async fn get_status(state: State<'_, AppState>) -> Result<StatusInfo, String
         None => (None, 0, None, None, None),
     };
     let model_loaded = state.transcription.lock().await.current_model().is_some();
+    let sent = *state.sent.lock().await;
     Ok(StatusInfo {
         is_running: state.sessions.is_running(),
         model_loaded,
@@ -473,6 +527,9 @@ pub async fn get_status(state: State<'_, AppState>) -> Result<StatusInfo, String
         song_title,
         machine_state,
         is_blank,
+        following: sent.following(),
+        position_uncertain: sent.position_uncertain(),
+        sent_slide: sent.global,
     })
 }
 
@@ -587,31 +644,30 @@ pub async fn download_model(
     .map_err(|e| e.to_string())
 }
 
-/// Manually advance one slide. Routes through the conductor when a song is
+/// Manually step one slide (`delta` 1 or -1): the Advanced panel's buttons and
+/// the Run card's Next and Back one. Routes through the conductor when a song is
 /// active so its internal slide counter stays in sync (otherwise the next
 /// lyric-triggered Goto would compute the wrong delta). When no song has been
 /// detected yet, falls back to a raw presenter keystroke.
 #[tauri::command]
-pub async fn next_slide_manual(
+pub async fn step_manual(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
+    delta: i32,
 ) -> Result<(), String> {
-    manual_step(&state, &app, 1).await
+    manual_step(&state, &app, delta, 2).await
 }
 
-#[tauri::command]
-pub async fn prev_slide_manual(
-    state: State<'_, AppState>,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
-    manual_step(&state, &app, -1).await
-}
-
+/// `source` as `operator_trace` takes it: 0 a key, 1 the HTTP API, 2 the screen.
 pub async fn manual_step(
     state: &AppState,
     app: &tauri::AppHandle,
     delta: i32,
+    source: u8,
 ) -> Result<(), String> {
+    // One slide either way, whatever the caller sent: the screen's command takes a
+    // number (V14 review); a 0 reaches `dispatch::step`, which refuses it.
+    let delta = delta.signum();
     refuse_keys_from_voxxa(state, app).await?;
     // Under HOLD or STOP the follower keeps aligning ahead of the screen, so the
     // operator's key is the raw step below, from the slide on screen: no slide
@@ -627,21 +683,28 @@ pub async fn manual_step(
             _ => (Action::Noop, None),
         }
     };
-    if matches!(action, Action::Noop) {
+    let moved = if matches!(action, Action::Noop) {
         // No active song, or held: one raw key, recorded in `sent` (dispatch::step).
         let p = state.presenter.lock().await;
         let mut sent = state.sent.lock().await;
-        return dispatch::step(p.as_ref(), &mut sent, delta, voxxa_focused(app))
+        dispatch::step(p.as_ref(), &mut sent, delta, voxxa_focused(app))
             .await
-            .map_err(|e| e.to_string());
+            .map_err(|e| e.to_string())
+    } else {
+        // Next/Prev do not confirm that the app shows a new song; only the song
+        // chip does (see dispatch::drive). They do confirm the slide (ADR-025 § 2):
+        // the operator's own move, cleared before `drive` would hold its Goto; a
+        // key that fails part-way sets the flag again. The raw step above clears
+        // itself once its key went.
+        state.sent.lock().await.confirm_position();
+        dispatch(app, action, total, false).await
+    };
+    // The operator's own move as one trace line (7 Next, 8 Back one): the Run
+    // card's reason line and the stage strip read it. A refused step writes none.
+    if moved.is_ok() {
+        operator_trace(app, 7 + u8::from(delta < 0), source);
     }
-    // Next/Prev do not confirm that the app shows a new song; only the song
-    // chip does (see dispatch::drive). They do confirm the slide (ADR-025 § 2):
-    // the operator's own move, cleared before `drive` would hold its Goto; a
-    // key that fails part-way sets the flag again. The raw step above clears
-    // itself once its key went.
-    state.sent.lock().await.confirm_position();
-    dispatch(app, action, total, false).await
+    moved
 }
 
 /// With the keystroke driver, refuse an operator step while Voxxa has the

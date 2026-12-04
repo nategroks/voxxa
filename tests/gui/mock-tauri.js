@@ -33,6 +33,8 @@
       is_running: st.running, model_loaded: models.some((m) => m.loaded), current_slide: st.current,
       total_slides: total(), song_title: st.current === null ? null : titleAt(st.current),
       machine_state: st.songs ? st.machine || "listening" : null, is_blank: st.songs ? st.isBlank : null,
+      following: st.following || 0, position_uncertain: !!st.uncertain, // V14: Sent::following and ADR-025 § 2's flag
+      sent_slide: st.sent ?? st.current, // Sent::global: `st.sent` scripts a count that trails the conductor's slide
     }),
     get_presenter_info: () => ({ ...st.presenter, capabilities: st.presenter.capabilities || {} }),
     list_presenters: () => ["keystroke", "pro_presenter7_rest", "free_show", "open_lp_v2"].map((kind) => ({ kind, display_name: presenterOf(kind) })),
@@ -59,6 +61,7 @@
       if (!models.some((m) => m.loaded)) throw "No Whisper model loaded. Download one from the Models tab first.";
       if (st.running) throw "Already running";
       st.running = true; st.machine = "listening"; st.isBlank = true;
+      window.__mock.follow(4, 2); // Off then Songs re-arms (the operator trace 4), as start_listening_with_state does
     },
     stop_listening: () => { if (st.running) { st.running = false; setTimeout(() => emit("listening-stopped", { disconnected: false }), 20); } },
     get_smart_config: () => ({ silence_to_blank_secs: 3, unrecognized_speech_to_blank_secs: 5, song_confidence_floor: 0.6, min_song_dwell_secs: 8 }),
@@ -90,9 +93,14 @@
     check_for_update: async () => { await new Promise((r) => setTimeout(r, st.update.delay)); if (st.update.error) throw st.update.error; return st.update.check; },
     install_update: async () => { await new Promise((r) => setTimeout(r, st.update.delay)); if (st.update.error) throw st.update.error; return st.update.install; },
     toggle_stage_display: () => false,
-    // `st.stepError` scripts a refused Next/Prev (the WorshipTools guard's sentence, say).
-    next_slide_manual: () => { if (st.stepError) throw st.stepError; return null; },
-    prev_slide_manual: () => { if (st.stepError) throw st.stepError; return null; },
+    // `st.stepError` scripts a refused Next/Prev (the WorshipTools guard's sentence, say). A step that went moves the
+    // slide when a song is on screen and writes the operator trace 7 (Next) or 8 (Back one), as commands::manual_step does.
+    step_manual: ({ delta }) => { if (st.stepError) throw st.stepError; if (st.current !== null && st.running) window.__mock.goto(Math.max(0, Math.min(total() - 1, st.current + delta))); window.__mock.hold(delta > 0 ? 7 : 8, 2); return null; },
+    // V14's screen commands: HOLD / STOP FOLLOWING (Sent::follow's codes; 0 toggles HOLD) and the Resume card's answer
+    // (the count moves by the answer, the flag clears, the trace 9 / 10 / 11 goes out; no key).
+    follow: ({ stop }) => window.__mock.follow(stop ? 3 : 0, 2),
+    // Sent::resume: only while uncertain and only by one slide; a late answer changes nothing and writes no trace.
+    confirm_position: ({ delta }) => { if (!st.uncertain || ![-1, 0, 1].includes(delta)) return; st.sent = (st.sent ?? st.current) + delta; st.uncertain = false; window.__mock.hold(delta < 0 ? 10 : delta > 0 ? 11 : 9, 2); },
     blank_manual: () => null,
     // With `st.askOnSongChange` (WorshipTools, ADR-019 § 3) the backend sends no key: it records the
     // song's first slide, tells the GUI (slide-advanced), then returns the amber ask.
@@ -127,6 +135,15 @@
     hear(rms, text) { emit("mic-level", { peak: rms * 2, rms }); if (text) emit("transcription", { text }); },
     // A real F15 or /pause as the backend reports it: the operator trace 1 (HOLD on) then 2 (HOLD off).
     hold(code, source = 0) { emit("trace", { kind: "operator", t: Date.now(), kind_code: code, source }); },
+    // Sent::follow as the backend keeps it: 0 toggles HOLD, 1 on, 2 off (a Resume never releases a stop), 3 STOP
+    // FOLLOWING, 4 re-arm; the code applied goes out as the operator trace.
+    follow(op, source = 0) {
+      const f = st.following || 0, code = op === 0 ? (f === 1 ? 2 : 1) : op;
+      st.following = code === 1 ? 1 : code === 2 ? (f === 2 ? 2 : 0) : code === 3 ? 2 : code === 4 ? 0 : f;
+      this.hold(code, source);
+    },
+    // The off-thread watchdog (ADR-034 § 3): its hold (action 1) or clear (0), numbers only.
+    watchdog(action, reason_code = 3) { st.following = action ? 1 : st.following === 2 ? 2 : 0; emit("trace", { kind: "watchdog", t: Date.now(), reason_code, value: action ? 1800 : 10000, action }); },
   };
   window.__TAURI__ = { core: { invoke }, event: { listen } };
 })();

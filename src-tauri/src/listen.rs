@@ -56,6 +56,8 @@ pub enum Event {
 pub enum Trace {
     Level(crate::input::Level),
     Watchdog(crate::readiness::watchdog::Change),
+    /// The operator's HOLD, STOP FOLLOWING, move or confirm (V14; the app's session log).
+    Operator(crate::session::Operator),
 }
 
 const TICK_EVERY: Duration = Duration::from_millis(200);

@@ -72,6 +72,18 @@ impl Sent {
     pub fn position_uncertain(&self) -> bool {
         self.position_uncertain
     }
+    /// The Resume card's answer (V14): the screen shows the slide voxxa counts
+    /// (`global`, the one the card asked about) with 0, the one before it with
+    /// -1, the one after with 1. Only while the position is uncertain and only
+    /// by one slide: a late or repeated answer changes nothing (false).
+    pub fn resume(&mut self, delta: i64) -> bool {
+        let answered = self.position_uncertain && (-1..=1).contains(&delta);
+        if answered {
+            self.global = self.global.map(|g| g + delta);
+            self.confirm_position();
+        }
+        answered
+    }
 }
 
 pub const FOCUS_MSG: &str = "focus your presentation app: Voxxa's own window has the keyboard";
@@ -308,6 +320,10 @@ pub async fn step(
     delta: i32,
     voxxa_focused: bool,
 ) -> Result<(), CtlError> {
+    // One key is one slide whatever `delta` says, and 0 is no step (V14 review).
+    if delta == 0 {
+        return Err(Other("no step: Next is 1, Back one -1".into()));
+    }
     refuse_if_focused(p, voxxa_focused)?;
     if is_toggle(p.kind()) {
         set_blank(p, sent, false, voxxa_focused).await?;
@@ -319,7 +335,7 @@ pub async fn step(
     }
     // An unknown position stays unknown until a detection places the deck.
     if let Some(g) = sent.global.as_mut() {
-        *g += delta as i64;
+        *g += i64::from(delta.signum());
     }
     // The operator's own key is the confirm (ADR-025 § 2).
     sent.confirm_position();

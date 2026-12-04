@@ -729,7 +729,7 @@ function setListeningState(listening) {
 // preview to move.
 prevBtn.addEventListener("click", async () => {
   try {
-    await invoke("prev_slide_manual");
+    await invoke("step_manual", { delta: -1 });
   } catch (err) {
     console.error(err);
     stepFailed("Previous slide failed: ", err);
@@ -738,7 +738,7 @@ prevBtn.addEventListener("click", async () => {
 
 nextBtn.addEventListener("click", async () => {
   try {
-    await invoke("next_slide_manual");
+    await invoke("step_manual", { delta: 1 });
   } catch (err) {
     console.error(err);
     stepFailed("Next slide failed: ", err);

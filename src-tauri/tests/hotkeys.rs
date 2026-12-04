@@ -136,3 +136,15 @@ fn no_route_or_hotkey_stops_listening() {
     assert!(press.contains("Code::F20 => return set_following(&app, 3, 0)"));
     assert!(press.contains("manual_step"));
 }
+
+#[test]
+fn the_screen_sends_only_hold_and_stop() {
+    // V14 review, finding 3: the Run card's `follow` command takes a bool, so the
+    // screen toggles HOLD (code 0) or stops following (3) and sends nothing else:
+    // no re-arm (4 is Off then Songs) and none of the watchdog's 5 and 6.
+    let commands = code(include_str!("../src/commands/mod.rs"));
+    let follow = function(&commands, "follow");
+    assert!(follow.contains("fn follow(app: tauri::AppHandle, stop: bool)"));
+    assert_eq!(follow.matches("set_following(").count(), 1);
+    assert!(follow.contains("set_following(&app, 3 * u8::from(stop), 2)"));
+}

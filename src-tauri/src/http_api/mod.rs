@@ -77,8 +77,8 @@ impl HttpApiServer {
         };
         let router = Router::new()
             .route("/api/v1/state", get(get_state))
-            .route("/api/v1/next", post(post_next))
-            .route("/api/v1/prev", post(post_prev))
+            .route("/api/v1/next", post(|s: Ctx, h| step(s, h, 1)))
+            .route("/api/v1/prev", post(|s: Ctx, h| step(s, h, -1)))
             .route("/api/v1/blank", post(post_blank))
             .route("/api/v1/pause", post(|s: Ctx, h| follow(s, h, 1)))
             .route("/api/v1/resume", post(|s: Ctx, h| follow(s, h, 2)))
@@ -218,41 +218,23 @@ async fn follow(State(ctx): State<ApiContext>, headers: HeaderMap, op: u8) -> Re
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn post_next(
-    State(ctx): State<ApiContext>,
-    headers: HeaderMap,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
+/// `/next` and `/prev` (`delta` 1 or -1), from a Stream Deck or a pedal over
+/// HTTP (`source` 1). Through the conductor so its slide counter stays in sync
+/// with the presenter, the same path the Tauri `step_manual` command takes; a
+/// direct presenter.next_slide() here would desync the conductor (the deck
+/// advances, the conductor still thinks we're on the old slide, the next lyric
+/// Goto sends the wrong delta).
+async fn step(State(ctx): State<ApiContext>, headers: HeaderMap, delta: i32) -> Reply {
     check_token(&ctx, &headers)?;
     use tauri::Manager;
     let app_state = ctx.app.state::<crate::AppState>();
-    // Route through the conductor so its slide counter stays in sync with the
-    // presenter — same path the Tauri next_slide_manual command takes. A
-    // direct presenter.next_slide() here would desync the conductor (Stream
-    // Deck advances → conductor still thinks we're on the old slide → next
-    // lyric Goto sends the wrong delta).
-    crate::commands::manual_step(&app_state, &ctx.app, 1)
+    crate::commands::manual_step(&app_state, &ctx.app, delta, 1)
         .await
         .map_err(api_err)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn post_prev(
-    State(ctx): State<ApiContext>,
-    headers: HeaderMap,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
-    check_token(&ctx, &headers)?;
-    use tauri::Manager;
-    let app_state = ctx.app.state::<crate::AppState>();
-    crate::commands::manual_step(&app_state, &ctx.app, -1)
-        .await
-        .map_err(api_err)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn post_blank(
-    State(ctx): State<ApiContext>,
-    headers: HeaderMap,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
+async fn post_blank(State(ctx): State<ApiContext>, headers: HeaderMap) -> Reply {
     check_token(&ctx, &headers)?;
     crate::commands::blank_output(&ctx.app)
         .await
@@ -260,10 +242,7 @@ async fn post_blank(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn post_listen_start(
-    State(ctx): State<ApiContext>,
-    headers: HeaderMap,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
+async fn post_listen_start(State(ctx): State<ApiContext>, headers: HeaderMap) -> Reply {
     check_token(&ctx, &headers)?;
     use tauri::Manager;
     let app_state = ctx.app.state::<crate::AppState>();
@@ -273,10 +252,7 @@ async fn post_listen_start(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn post_listen_stop(
-    State(ctx): State<ApiContext>,
-    headers: HeaderMap,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
+async fn post_listen_stop(State(ctx): State<ApiContext>, headers: HeaderMap) -> Reply {
     check_token(&ctx, &headers)?;
     use tauri::Manager;
     let app_state = ctx.app.state::<crate::AppState>();

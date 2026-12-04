@@ -14,6 +14,7 @@ mod net_stats;
 mod planning_center;
 mod presenters;
 pub mod readiness;
+pub mod session;
 pub mod transcription;
 mod tray;
 pub mod updater;
@@ -134,8 +135,9 @@ pub fn run() {
             commands::select_audio_device,
             commands::get_model_status,
             commands::download_model,
-            commands::next_slide_manual,
-            commands::prev_slide_manual,
+            commands::step_manual,
+            commands::follow,
+            commands::confirm_position,
             commands::blank_manual,
             commands::jump_to_song,
             commands::list_presenters,
