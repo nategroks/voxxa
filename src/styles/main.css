@@ -230,7 +230,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 8px 0;
+  padding: 0;
 }
 
 .ctrl-btn {
@@ -363,7 +363,6 @@ body {
 .controls.secondary {
   display: flex;
   justify-content: center;
-  margin-top: 8px;
 }
 .ctrl-btn.wide {
   width: auto; min-width: 44px; padding: 8px 24px;
@@ -655,12 +654,13 @@ body {
   font-weight: 700;
 }
 
-/* Song nav strip — one chip per song in the setlist; 44 px chips in the row's old height (the strip's negative margins). */
+/* Song nav strip — one chip per song in the setlist; 44 px chips in the row's old height (the strip's negative margins).
+   It never shrinks under its chips: a scroller's minimum height is 0, so the Slides stack squeezed it to 1 px (review). */
 .song-strip {
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  padding: 0; margin: -12px 0;
+  padding: 0; margin: -12px 0; flex-shrink: 0;
   scrollbar-width: thin;
 }
 .song-chip {
@@ -730,7 +730,7 @@ body {
 
 /* Detection confidence bars — top 3 conductor candidates with softmax %. */
 .detect-section {
-  margin-top: 10px; min-height: 0; overflow: hidden;
+  min-height: 0; overflow: hidden;
   padding: 10px;
   background: var(--surface-2);
   border-radius: var(--r-control);

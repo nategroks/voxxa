@@ -1538,6 +1538,9 @@ try {
   const slide = await ev(`const r = (sel) => document.querySelector(sel).getBoundingClientRect(); const c = r("#current-slide"), t = r("#current-slide-text");
     return { card: Math.round(c.height), textTop: Math.round(t.top - c.top), firstLineIn: t.top + 27 <= c.bottom, listenBottom: Math.round(r("#listen-btn").bottom), nextBottom: Math.round(r("#next-btn").bottom), blankBottom: Math.round(r("#blank-btn").bottom), helpBottom: Math.round(r("#help-btn").bottom), heard: Math.round(r(".heard-section").height), detect: Math.round(r("#detect-section").height) }`);
   check("T-07: at 420 × 600 the current card is at least 105 px with its first line inside it, and every control stays on screen", slide.card >= 105 && slide.textTop >= 0 && slide.firstLineIn && slide.listenBottom <= 600 && slide.nextBottom <= 600 && slide.blankBottom <= 600 && slide.helpBottom <= 600, JSON.stringify(slide));
+  const strip = await ev(`const s = document.getElementById("song-strip").getBoundingClientRect(), c = [...document.querySelectorAll("#song-strip .song-chip")];
+    return { strip: Math.round(s.height), chips: c.length, whole: c.every((e) => { const r = e.getBoundingClientRect(); return r.top >= s.top - 0.5 && r.bottom <= s.bottom + 0.5; }) }`);
+  check("review: at 420 × 600 with detection shown the song strip shows every chip whole (the strip never shrinks under its 44 px chips)", strip.chips === 3 && strip.whole, JSON.stringify(strip));
   await advTall("Advanced, Slides");
   const smallSlides = await smallText();
   check("4f (T-15): nothing on the Slides tab is under 14 px", smallSlides.length === 0, JSON.stringify(smallSlides));
