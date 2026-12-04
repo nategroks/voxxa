@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use time::{Date, Month, UtcOffset};
 use voxxa_lib::listen::{Event, Input, Trace};
-use voxxa_lib::session::{expired, Kind, Line, Operator, Session};
+use voxxa_lib::session::{expired, lines_into, write_into, Kind, Line, Operator, Session, Slot};
 use voxxa_lib::MachineState;
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -123,5 +123,43 @@ fn the_start_line_carries_the_path_and_version_and_the_stop_line_the_reason() {
     assert_eq!(lines[0]["info"]["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(lines[1]["state"], "stop");
     assert_eq!(lines[1]["info"]["reason"], "device_lost");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_apps_lines_are_built_before_the_dispatch_and_written_after_it() {
+    // V14 review, finding 5 (FA-104): no disk write waits in front of a key. The
+    // app builds an event's lines in memory, its rule applied, before the
+    // event's dispatch (`gui_sink`) and writes them after it.
+    let dir = temp_dir("after");
+    let base = Instant::now();
+    let open = Session::open(Some(&dir), UtcOffset::UTC, base, true).unwrap();
+    let path = open.path.clone();
+    let slot: Slot = std::sync::Mutex::new(Some(open));
+    let heard = Event::Input(Input::Heard("alpha bravo".into()));
+    let tick = Event::Input(Input::Tick);
+    assert!(lines_into(&slot, base + Duration::from_millis(100), &heard).is_empty());
+    let lines = lines_into(&slot, base + Duration::from_millis(200), &tick);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "",
+        "nothing on disk yet"
+    );
+    write_into(&slot, &lines);
+    assert!(fs::read_to_string(&path)
+        .unwrap()
+        .contains("\"type\":\"tick\""));
+    let none: Slot = std::sync::Mutex::new(None);
+    assert!(
+        lines_into(&none, base, &tick).is_empty(),
+        "no log while Off"
+    );
+    write_into(&none, &lines);
+    // The app's sink: built, dispatched, written, in that order.
+    let src = include_str!("../src/commands/mod.rs");
+    let at = |s: &str| src.find(s).unwrap();
+    assert!(at("session::lines_into(") < at("gui_sink(event,"));
+    assert!(at("gui_sink(event,") < at("session::write_into("));
     let _ = fs::remove_dir_all(&dir);
 }

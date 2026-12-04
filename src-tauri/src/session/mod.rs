@@ -292,16 +292,20 @@ impl Session {
         let _ = writeln!(self.file, "{}", line.to_json());
     }
 
-    /// Record one loop event: the lines it makes are written and returned
-    /// (for `voxxad`'s stdout). The app's rule drops the two text lines.
-    pub fn record(&mut self, now: Instant, event: &Event) -> Vec<Line> {
+    /// The lines one loop event makes, unwritten. The app's rule drops the two
+    /// text lines.
+    pub fn lines(&mut self, now: Instant, event: &Event) -> Vec<Line> {
         let text = |l: &Line| matches!(l.kind, Kind::Hypothesis { .. } | Kind::Window { .. });
-        let lines: Vec<Line> = (self.recorder.lines(now, event).into_iter())
+        (self.recorder.lines(now, event).into_iter())
             .filter(|l| !self.numbers_only || !text(l))
-            .collect();
-        for line in &lines {
-            self.write(line);
-        }
+            .collect()
+    }
+
+    /// Record one loop event: its lines are written and returned (for
+    /// `voxxad`'s stdout).
+    pub fn record(&mut self, now: Instant, event: &Event) -> Vec<Line> {
+        let lines = self.lines(now, event);
+        lines.iter().for_each(|l| self.write(l));
         lines
     }
 
@@ -364,10 +368,19 @@ impl Session {
     }
 }
 
-/// One loop event into the open log, if any.
-pub fn record_into(slot: &Slot, now: Instant, event: &Event) {
+/// One loop event's lines from the open log, unwritten (none while no log is
+/// open): the app builds them before the event's dispatch and writes them
+/// after it, so no disk write waits in front of a key (FA-104).
+pub fn lines_into(slot: &Slot, now: Instant, event: &Event) -> Vec<Line> {
+    lock(slot)
+        .as_mut()
+        .map_or_else(Vec::new, |s| s.lines(now, event))
+}
+
+/// Write `lines` into the open log, if any.
+pub fn write_into(slot: &Slot, lines: &[Line]) {
     if let Some(s) = lock(slot).as_mut() {
-        s.record(now, event);
+        lines.iter().for_each(|l| s.write(l));
     }
 }
 

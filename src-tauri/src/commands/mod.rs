@@ -266,9 +266,12 @@ pub async fn start_listening_with_state(
         // Passes `gui_sink`'s operator flag through unchanged (always false).
         let mut send =
             |action, total, operator| rt_handle.block_on(dispatch(&app, action, total, operator));
+        // The log's lines are built before the event's dispatch and written after
+        // it: no disk write waits in front of a key (FA-104).
         let sink = readiness.observe(|now, event| {
-            session::record_into(&sessions.log, now, &event);
-            gui_sink(event, &mut emit, &mut send)
+            let lines = session::lines_into(&sessions.log, now, &event);
+            gui_sink(event, &mut emit, &mut send);
+            session::write_into(&sessions.log, &lines);
         });
         // `disconnected` distinguishes a clean stop (operator hit stop) from
         // the audio device dropping out underneath us. The frontend listens
