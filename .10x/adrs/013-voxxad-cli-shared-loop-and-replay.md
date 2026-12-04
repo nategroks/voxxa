@@ -80,3 +80,22 @@ The review trigger "a second recogniser lands" fired with Q4. Decision 1's recog
 ## Amendment 1 (Accepted 2026-12-03, V14 task 1g; founder answer FA-114 of 2026-12-03, "Session log: YES")
 
 Decision 8's "no GUI change" and the Q3 line "the GUI keeps no session log" (Q3-09, #53) are superseded for the log alone: **the app writes its own session log too**, through the same code. The line schema (`Line`, `Kind`, `Act`), the recorder and the session file (`session-YYYYMMDD-HHMM[-N].jsonl` in `<data dir>/voxxa/sessions`, the 14-day sweep) move from `src-tauri/src/cli/voxxad/events.rs` and `main.rs` into the library module `src-tauri/src/session/` (its own row, 570, ADR-028 amendment 4); `voxxad` keeps `--replay` and writes every line as before, byte for byte. The app opens a session when Songs starts (`commands::start_listening_with_state`), writes the `start` line (`mode: gui`, the config, the presenter kind, the log path, the version), records every loop event through the same sink wrapper the heartbeat uses, and writes the `stop` line (`stopped` or `device_lost`) when the loop ends. **The app's rule (the founder's "same rule as the CLI" for every HOLD and STOP, the orchestrator's numbers-only): no `hypothesis` line and no `window` line**, so no heard word reaches disk from the app; `action`, `status`, `error`, `tick`, `speech` and every `trace` line are written as `voxxad` writes them (titles at most, never slide text). The operator's HOLD, STOP FOLLOWING, re-arm, moves and the Resume card's answers are one more `trace` kind on disk, `operator` (`kind_code`, `source`; ADR-003 amendment 1's row), written by `commands::operator_trace` beside the GUI event. A log that cannot open costs the session nothing (the health check's Log row is red then). `voxxa-eval --service-report` reads the app's log as it reads `voxxad`'s (V13S-25 closes); `--replay` has no `hypothesis` lines to re-run from it and is not meant for it. Tests: `tests/session_log.rs`; `tests/voxxad_events.rs` carries the `operator` sample.
+
+## Amendment 2 (2026-12-05, V21 and its review): each move's fate, and the app's `passes`
+
+Two additions to the line schema, both additive, so no version bump: every reader keys on `type` and a trace's `kind`, and skips
+what it does not know (`voxxa-eval`'s report filters traces by `kind`, `cli/voxxa-eval/report.rs:182-185`; the canary reads
+`info.passes.p95`, `readiness/canary.rs:86`; `--replay` re-runs `hypothesis` lines only). Booth session 5 (2026-12-04) is why:
+the log showed the conductor's decisions, not what reached FreeShow (ADR-034 amendment 2).
+
+- **`trace` of `kind: dispatch`** (`listen::Trace::Dispatch`), written right after each `action` line by both front doors
+  (`session::trace_dispatch` in the app, `Session::dispatch` in `voxxad`): `result` 1 when `dispatch::drive` returned Ok, 0
+  refused; `reason_code` 0 Ok, 1 held (HOLD, STOP or the watchdog: `HELD_MSG`), 2 position uncertain (`UNCERTAIN_MSG`), 3 any
+  other refusal (the slide bound, a driver error). Numbers only. An action that has no `action` line (`Noop`, which the loop's
+  tick sends every 200 ms) has no fate line either (the V21 review: the build wrote one for every `Noop`). "Ok" is `drive`'s
+  answer: a blank the driver cannot do and a toggle already in the wanted state are Ok without a request (ticket V21-11).
+- **The app's `stop` line carries `passes`** as `voxxad`'s does: `{n, median, p95, max}` in ms over every decoder pass of the
+  session (`PassTimes::of` over the recogniser's `pass_ms`; the V21 review replaced the build's `{p95}` over the heartbeat's last
+  200 passes). `voxxad` also writes `amber`; the app does not. A session with no pass writes `n` 0 and zeros, as `voxxad` does.
+
+Tests: `tests/session_log.rs` (the fate line after its action, none for a `Noop`, the app's `passes`).

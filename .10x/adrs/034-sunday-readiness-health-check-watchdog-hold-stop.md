@@ -91,8 +91,8 @@ The founder's answer on the two rows (§ 11); the first watchdog hold on a live 
 ## Amendment 2 (2026-12-04, V21): the watchdog self-clears, names its hold, and logs each move's fate
 
 Booth session 5 (2026-12-04, FA-127) was the first green live follow, but only after four invisible fixes. The watchdog
-held the follower for the rest of a song and never said so: `decoder_stall` tripped at p95 9,185 ms and `slow` at 15,374 ms
-against defaults made for a faster PC, `decoder_stall` has no self-clear, and the Run card showed nothing because the only
+held the follower for the rest of a song and never said so: `slow` tripped at p95 9,185 ms and `decoder_stall` at a 15,374 ms
+decode gap (the V21 review put the two numbers back on their reasons, as booth session 5 records them) against defaults made for a faster PC, `decoder_stall` has no self-clear, and the Run card showed nothing because the only
 visible line was "action goto", written before dispatch. This amendment closes those four.
 
 - **§ 3 Self-clear (every reason).** The old rule was "only `audio_gap` and `slow` clear by themselves; the rest on Resume."
@@ -105,15 +105,22 @@ visible line was "action goto", written before dispatch. This amendment closes t
   `stall_ms` 30000, `clear_ms` 5000; FA-126) stays until the founder removes it.
 - **§ 2/§ 4 The hold is named.** `get_status` carries `hold_reason` (0 none, 1 operator HOLD, 2 STOP, 3 `audio_gap`,
   4 `decoder_stall`, 5 `slow`, 6 `sound_no_words`); `Sent` keeps the watchdog's current reason (0 none, the get_status code
-  otherwise; the internal `remote_session` reason maps to 0 because it is a check-time red, not a live-hold chip). The Run card,
-  the Simple sentence and the stage strip name the reason in the founder's voice (FA-110); the new per-reason hold sentences are
-  listed for the founder in the V21 record. The stage and Simple status stop saying "Hearing talking, not a song" when no voice
-  has been heard (`last_speech` None, from `get_status.heard_voice`): they say "Hearing nothing yet".
+  otherwise; the internal `remote_session` reason maps to 0 because it is a check-time red, not a live-hold chip). The Run card
+  and the Simple sentence (one light, `run.js` `light`) name the reason in the founder's voice (FA-110); the new per-reason hold
+  sentences are listed for the founder in the V21 record. The stage strip shows the hold ("‖ voxxa holding", from the trace and
+  the poll) but not its reason: its three words are FA-60's approved strip, and naming the reason there needs short approved
+  words that fit at 200 % (the V21 review corrected the build's record, ticket V21-08). The stage and Simple status stop saying
+  "Hearing talking, not a song" while no voice has been heard this session (`get_status.heard_voice`, the heartbeat's VAD voice,
+  reset at each session's start): they say "Hearing nothing yet". That guard sits on `blank_hold` only, which the conductor enters
+  after speech (`aligner/mod.rs:374-391`, `:505-513`), so it shows only when `blank_hold` stands with no voice this session (a
+  state carried from an earlier session, inferred, not run); a dead-silent feed stays `listening` (ticket V21-04).
 - **§ 3 Each move's fate.** After each conductor move a `trace` line `{"kind":"dispatch","result":0|1,"reason_code":n}` is
   written to the session log beside the "action" line (numbers only): result 1 sent, 0 refused; `reason_code` 0 sent, 1 held,
-  2 position uncertain, 3 other. A refused move is now visible in the log.
-- **§ 4/§ 8 Pass time.** The health page shows the last session's pass p95 and reads red when p95 > `slow_p95_ms`; the GUI's
-  session stop line gains `passes` (p95) like `voxxad`'s.
+  2 position uncertain, 3 other. A refused move is now visible in the log. A `Noop` has no action line and no fate line (the V21
+  review; the schema is ADR-013 amendment 2).
+- **§ 4/§ 8 Pass time.** The health page shows the last session's pass p95 (the heartbeat's last 200 passes) and reads red when
+  p95 > `slow_p95_ms`; the GUI's session stop line gains `passes` as `voxxad` writes it, `{n, median, p95, max}` over every pass
+  of the session (the V21 review).
 - **Presenter sanity at Songs (new).** When the saved presenter is FreeShow but the active presenter is a keystroke driver (a
   failed reconnect falls back to keystroke, booth session 5 cause 1), the health page's Slides-app row is red with a
   What-to-do and Start Songs is refused; the diagnostic report names only the active presenter (unchanged: it already does).

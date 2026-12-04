@@ -52,8 +52,11 @@ Causes of the spikes: FreeShow rendering, Windows Defender, other load. These nu
 
 - Every watchdog reason self-clears after `clear_ms` healthy (`decoder_stall` and `sound_no_words` included).
 - Defaults fit this PC; the booth override stays until the founder removes it.
-- `get_status.hold_reason` names the hold; the Run card, the Simple sentence and the stage strip say it.
-- Each move's fate is a `dispatch` trace line in the session log (numbers only).
-- The health page shows the last session's pass p95, red past `slow_p95_ms`; the GUI stop line gains `passes`.
-- The stage and Simple status say "Hearing nothing yet" when no voice has been heard.
+- `get_status.hold_reason` names the hold; the Run card and the Simple sentence say it; the stage strip shows "holding"
+  without the reason (the V21 review, ticket V21-08).
+- Each move's fate is a `dispatch` trace line in the session log (numbers only; none for a `Noop`, the V21 review).
+- The health page shows the last session's pass p95, red past `slow_p95_ms`; the GUI stop line gains `passes` as `voxxad`
+  writes it (the V21 review).
+- The stage and Simple status say "Hearing nothing yet" in `blank_hold` when no voice has been heard this session; the
+  dead-silent feed of cause 3 stays `listening` and does not reach it (ticket V21-04).
 - A keystroke driver active while FreeShow is configured is refused at Songs with a What-to-do.

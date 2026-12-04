@@ -1171,7 +1171,8 @@ silent fixes, the watchdog among them. Six changes, numbers only in every log.
 - **The hold is named**: `Sent` gains `watchdog_reason` with `set_watchdog_reason` and `hold_reason` (2 STOP, 1
   operator HOLD, else the watchdog's reason; `follow` zeroes the reason with the flag). The thread sets it each tick
   (first active reason as 3..6, `remote_session` → 0). `get_status` carries `hold_reason` and `heard_voice`. The Run
-  card, Simple and the stage name the reason (`src/run/logic.js` `WATCHDOG` + `src/health/logic.js`).
+  card and Simple name the reason (`src/run/logic.js` `WATCHDOG` + `src/health/logic.js`); the stage strip shows
+  "‖ voxxa holding" without it (corrected by the V21 review, V21-08).
 - **Each move's fate**: `Trace::Dispatch { result, reason_code }` (`listen.rs`), written by `Session::dispatch` /
   `dispatch_into` / `trace_dispatch` and classified by `session::refusal_code`; the app's send closure and `voxxad`'s
   sink write it after the action line.
