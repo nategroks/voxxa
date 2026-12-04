@@ -985,6 +985,7 @@ try {
   const runbooksBefore = await ev(`return __mock.st.runbooks.length`);
   await ev(`${PRESS} return press([...document.querySelectorAll("#h-rows .h-link")][1], "the Slides-app What to do");`);
   check("health: a red row's What to do opens its runbook", await waitFor(`return __mock.st.runbooks.length === ${runbooksBefore + 1} && __mock.st.runbooks.at(-1) === "presentation-app-not-reachable"`, 2000), await ev(`return JSON.stringify(__mock.st.runbooks)`));
+  check("review: a What to do link inside a health sentence keeps the sentence's line height (no 44 px box in the text)", await ev(`const l = [...document.querySelectorAll("#h-rows .h-link")].filter((e) => e.checkVisibility()); return l.length === 2 && l.every((e) => e.getBoundingClientRect().height < 30)`), await ev(`return JSON.stringify([...document.querySelectorAll("#h-rows .h-link")].map((e) => Math.round(e.getBoundingClientRect().height)))`));
   await hShots("04-red");
   // A red mic alone does not block: only the Slides-app row does.
   await setHealth([[3, -70, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]], null);
