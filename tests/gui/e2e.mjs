@@ -147,7 +147,9 @@ try {
   const SEEN = `const seen = (e) => { if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; };
     const scroll = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY;
-      if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) { const a = p.getBoundingClientRect(), r = e.getBoundingClientRect(); p.scrollTop += Math.max(0, r.bottom - a.bottom) - Math.max(0, a.top - r.top); } } };`;
+      if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) { const a = p.getBoundingClientRect(), r = e.getBoundingClientRect(); p.scrollTop += Math.ceil(Math.max(0, r.bottom - a.bottom)) - Math.ceil(Math.max(0, a.top - r.top)); } } };`;
+  // Whole pixels, rounded up (V14 review): scrollTop takes whole pixels, so a control on a fractional edge (784.375 with the
+  // 14 px key hints) stayed 0.375 px below the window and read as out of reach.
   // Clicks only what a user could click: element.click() also works on hidden, transparent or
   // off-screen elements, so a hidden Skip, Help or Advanced control would otherwise pass
   // unnoticed. An element below the fold of a scrolling panel is scrolled to, as a user would.
@@ -1042,6 +1044,9 @@ try {
   check("run: the reason line, heard the words, seconds ago", /^Last move: heard the words, \d\.\d s ago\.$/.test(await rText("run-reason")), await rText("run-reason"));
   check("run: the green chip is dark text on --ok", (await style("#run-badge", "backgroundColor")) === "rgb(34, 197, 94)" && (await style("#run-badge", "color")) === ON_ACCENT, `${await style("#run-badge", "backgroundColor")} ${await style("#run-badge", "color")}`);
   check("run: STOP FOLLOWING is white 20 px bold on --danger", (await style("#run-stop", "backgroundColor")) === DANGER && (await style("#run-stop", "color")) === "rgb(255, 255, 255)" && (await style("#run-stop", "fontSize")) === "20px" && Number(await style("#run-stop", "fontWeight")) >= 700);
+  // V14 review: `font: … inherit` named `inherit` as a family, so the whole rule fell away and the hints took the
+  // button's size; the longhands hold the record's 14 px.
+  check("run: the key hints are 14 px", await ev(`return [...document.querySelectorAll("#run-card kbd")].every((k) => getComputedStyle(k).fontSize === "14px")`), await ev(`return [...document.querySelectorAll("#run-card kbd")].map((k) => getComputedStyle(k).fontSize).join(" ")`));
   check("run: the live controls are at least 44 px tall", await ev(`return ["run-hold", "run-back", "run-next-btn", "run-stop"].every((id) => document.getElementById(id).getBoundingClientRect().height >= 44)`));
   check("run: only STOP paints red while following", JSON.stringify((await reds()).filter((n) => !/\.toast-error/.test(n))) === JSON.stringify(["button#run-stop.run-stop"]), JSON.stringify(await reds()));
   check("run: nothing in Simple mode moves (the constant tier)", (await movingIn("#simple, #simple *")).length === 0, JSON.stringify(await movingIn("#simple, #simple *")));

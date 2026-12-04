@@ -24,7 +24,7 @@
 .run-btn[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: var(--on-status); }
 .run-stop { min-height: 48px; padding: 10px 12px; border: none; background: var(--danger); color: var(--on-danger); font-size: var(--fs-title); font-weight: 700; }
 .run-btn:disabled, .run-stop:disabled, .card-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-kbd { padding: 2px 4px; margin-left: 4px; border: 1px solid currentColor; border-radius: 4px; font: 600 var(--fs-small) / 1 inherit; vertical-align: middle; }
+kbd { padding: 2px 4px; margin-left: 4px; border: 1px solid currentColor; border-radius: 4px; font-size: var(--fs-small); font-weight: 600; line-height: 1; vertical-align: middle; }
 .run-check { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
 .run-check-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--idle); }
 .run-check-dot[data-colour="green"] { background: var(--ok); }
