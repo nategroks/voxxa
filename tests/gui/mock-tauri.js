@@ -34,6 +34,7 @@
       total_slides: total(), song_title: st.current === null ? null : titleAt(st.current),
       machine_state: st.songs ? st.machine || "listening" : null, is_blank: st.songs ? st.isBlank : null,
       following: st.following || 0, position_uncertain: !!st.uncertain, // V14: Sent::following and ADR-025 § 2's flag
+      sent_slide: st.sent ?? st.current, // Sent::global: `st.sent` scripts a count that trails the conductor's slide
     }),
     get_presenter_info: () => ({ ...st.presenter, capabilities: st.presenter.capabilities || {} }),
     list_presenters: () => ["keystroke", "pro_presenter7_rest", "free_show", "open_lp_v2"].map((kind) => ({ kind, display_name: presenterOf(kind) })),
@@ -98,7 +99,8 @@
     // V14's screen commands: HOLD / STOP FOLLOWING (Sent::follow's codes; 0 toggles HOLD) and the Resume card's answer
     // (the count moves by the answer, the flag clears, the trace 9 / 10 / 11 goes out; no key).
     follow: ({ op }) => window.__mock.follow(op, 2),
-    confirm_position: ({ delta }) => { st.uncertain = false; window.__mock.hold(delta < 0 ? 10 : delta > 0 ? 11 : 9, 2); },
+    // Sent::resume: only while uncertain and only by one slide; a late answer changes nothing and writes no trace.
+    confirm_position: ({ delta }) => { if (!st.uncertain || ![-1, 0, 1].includes(delta)) return; st.sent = (st.sent ?? st.current) + delta; st.uncertain = false; window.__mock.hold(delta < 0 ? 10 : delta > 0 ? 11 : 9, 2); },
     blank_manual: () => null,
     // With `st.askOnSongChange` (WorshipTools, ADR-019 § 3) the backend sends no key: it records the
     // song's first slide, tells the GUI (slide-advanced), then returns the amber ask.

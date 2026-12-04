@@ -1135,12 +1135,16 @@ try {
   await ev(`__mock.goto(2); return true`);
   await light("green", "run: following on keys", /^Following Bravo Hymn, slide 1 of 3\.$/);
   await rShots("11-keys-only");
-  await ev(`__mock.st.uncertain = true; return true`);
-  check("run: an uncertain position: the hold, You move it, the Resume card with the first line, nothing focused", await waitFor(`return document.getElementById("resume").checkVisibility() && document.getElementById("resume-line").textContent === "foxtrot golf" && document.getElementById("run-badge-word").textContent === "You move it" && /^Not sure where we are\\. Holding slide 1 of 3\\./.test(document.getElementById("s-sentence").textContent) && (!document.activeElement || document.activeElement.tagName !== "BUTTON")`, 3000), await sentence());
+  // A key failed part-way (tests/dispatch.rs): voxxa's count (slide 1) trails the conductor's slide (2). The card asks
+  // about the counted slide, the one its answer corrects (V14 review, finding 1).
+  await ev(`__mock.st.sent = 1; __mock.st.uncertain = true; return true`);
+  check("run: an uncertain position: the hold, You move it, the Resume card with the counted slide's first line, nothing focused", await waitFor(`return document.getElementById("resume").checkVisibility() && document.getElementById("resume-line").textContent === "delta echo" && document.getElementById("run-badge-word").textContent === "You move it" && /^Not sure where we are\\. Holding slide 1 of 3\\./.test(document.getElementById("s-sentence").textContent) && (!document.activeElement || document.activeElement.tagName !== "BUTTON")`, 3000), await sentence());
   check("run: the Resume card's words", (await rText("resume-q")) === "Is this line on the screen right now?" && JSON.stringify(await ev(`return [...document.querySelectorAll("#resume button")].map((b) => b.textContent)`)) === JSON.stringify(["Yes", "No, it's behind", "No, it's ahead"]));
   await rShots("12-resume");
   await click("#resume-behind");
-  check("run: No, it's behind goes to confirm_position(-1); the card closes; the flag clears", await waitFor(`return __mock.calls.some((c) => c.cmd === "confirm_position" && c.args.delta === -1) && !document.getElementById("resume").checkVisibility() && !__mock.st.uncertain`, 2000));
+  check("run: No, it's behind goes to confirm_position(-1); the card closes; the flag clears; the count moves one back", await waitFor(`return __mock.calls.some((c) => c.cmd === "confirm_position" && c.args.delta === -1) && !document.getElementById("resume").checkVisibility() && !__mock.st.uncertain && __mock.st.sent === 0`, 2000));
+  check("run: the Resume card stays closed once answered", !(await visible("#resume")) && (await ev(`return __mock.calls.filter((c) => c.cmd === "confirm_position").length`)) === 1);
+  await ev(`__mock.st.sent = undefined; return true`);
   await light("green", "run: confirmed, following again", /^Following Bravo Hymn/);
   check("run: the badge after the confirm", await waitFor(`return document.getElementById("run-badge-word").textContent === "voxxa moves it"`, 2000));
   // The suggestion card between items (ADR-024 § 5): raised by the suggestion event; Not now closes it; Put it live jumps.

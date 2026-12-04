@@ -72,6 +72,18 @@ impl Sent {
     pub fn position_uncertain(&self) -> bool {
         self.position_uncertain
     }
+    /// The Resume card's answer (V14): the screen shows the slide voxxa counts
+    /// (`global`, the one the card asked about) with 0, the one before it with
+    /// -1, the one after with 1. Only while the position is uncertain and only
+    /// by one slide: a late or repeated answer changes nothing (false).
+    pub fn resume(&mut self, delta: i64) -> bool {
+        let answered = self.position_uncertain && (-1..=1).contains(&delta);
+        if answered {
+            self.global = self.global.map(|g| g + delta);
+            self.confirm_position();
+        }
+        answered
+    }
 }
 
 pub const FOCUS_MSG: &str = "focus your presentation app: Voxxa's own window has the keyboard";

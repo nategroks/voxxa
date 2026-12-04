@@ -36,6 +36,9 @@ pub struct StatusInfo {
     pub following: u8,
     /// A move did not land where it was sent (ADR-025 § 2): the Run card's Resume card (V14).
     pub position_uncertain: bool,
+    /// The slide voxxa counts as on screen (`Sent::global`): the Resume card asks about this
+    /// one, the one its answer corrects; after a key failed part-way it trails `current_slide`.
+    pub sent_slide: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -408,21 +411,17 @@ pub async fn follow(app: tauri::AppHandle, op: u8) {
     set_following(&app, op, 2).await;
 }
 
-/// The Resume card's answer (V14; the one clearer of ADR-025 § 2): the screen
-/// shows the slide voxxa counts (`delta` 0), the one before it (-1) or the one
-/// after (1). The count moves by the answer and the flag clears; no key is sent,
-/// and the next conductor move steps from the corrected count.
+/// The Resume card's answer (V14; `Sent::resume`): the screen shows the slide
+/// voxxa counts (`delta` 0), the one before it (-1) or the one after (1). The
+/// count moves by the answer and the flag clears; no key is sent, and the next
+/// conductor move steps from the corrected count. A late answer (the flag
+/// already cleared) or any other delta changes nothing and writes no trace.
 #[tauri::command]
 pub async fn confirm_position(app: tauri::AppHandle, delta: i64) {
     use tauri::Manager;
-    let state = app.state::<AppState>();
-    let mut sent = state.sent.lock().await;
-    if let Some(g) = sent.global.as_mut() {
-        *g += delta;
+    if app.state::<AppState>().sent.lock().await.resume(delta) {
+        operator_trace(&app, 9 + u8::from(delta < 0) + 2 * u8::from(delta > 0), 2);
     }
-    sent.confirm_position();
-    drop(sent);
-    operator_trace(&app, 9 + u8::from(delta < 0) + 2 * u8::from(delta > 0), 2);
 }
 
 /// The single listening session. Each session has its own run flag: stop
@@ -526,6 +525,7 @@ pub async fn get_status(state: State<'_, AppState>) -> Result<StatusInfo, String
         is_blank,
         following: sent.following(),
         position_uncertain: sent.position_uncertain(),
+        sent_slide: sent.global,
     })
 }
 

@@ -51,7 +51,7 @@ const $ = (id) => box.querySelector(`#${id}`);
 
 // What the card knows: the pure state (logic.js), the loaded songs, the slide on screen (setlist-global), its
 // position inside its song, whether Songs is on, when singing was last heard, and the suggestion's song.
-let s = L.initial(), songs = [], global = null, pos = null, running = false, lastSang = 0, suggested = null;
+let s = L.initial(), songs = [], global = null, counted = null, pos = null, running = false, lastSang = 0, suggested = null;
 const firstLine = (i) => { const slide = songs.flatMap((song) => song.slides)[i]; return slide ? String(slide.text || "").split("\n")[0] : ""; };
 const songOf = (p) => (p && p.song ? songs[p.song - 1] : null);
 const closeCards = () => { for (const id of ["resume", "suggest", "off-confirm"]) $(id).hidden = true; };
@@ -63,6 +63,7 @@ const refused = (err) => { console.error("run:", err); put($("run-refused"), Str
 export function sync(st, presenter, list) {
   songs = list || [];
   global = st.current_slide ?? null;
+  counted = st.sent_slide ?? null; // the slide voxxa counts on screen: the Resume card asks about it (it trails `global` after a failed key)
   running = !!st.is_running;
   const keysOnly = !!presenter && presenter.kind === "keystroke";
   s = running ? { ...L.syncStatus(s, st, Date.now()), keysOnly } : { ...L.initial(), keysOnly };
@@ -107,9 +108,9 @@ export function render() {
   $("run-keys-note").hidden = !s.keysOnly;
   $("run-check-dot").dataset.colour = ["", "green", "amber", "red"][lastHealth()] || "";
   // The Resume card (task 1e, FA-21 yes): a keys-only app whose position is uncertain asks whether the line on the
-  // screen is the one voxxa counts; on an API app the read-back answers it, so no card.
-  const ask = s.keysOnly && s.uncertain && p && global !== null;
-  if (ask && $("resume").hidden) { put($("resume-line"), firstLine(global)); open("resume"); }
+  // screen is the one voxxa counts (`counted`, which the answer corrects); on an API app the read-back answers it.
+  const ask = s.keysOnly && s.uncertain && p && counted !== null;
+  if (ask && $("resume").hidden) { put($("resume-line"), firstLine(counted)); open("resume"); }
   if (!ask) $("resume").hidden = true;
 }
 
