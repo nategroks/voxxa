@@ -127,6 +127,7 @@ pub fn run() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             commands::load_setlist,
+            commands::refresh_set_from_freeshow,
             commands::update_slide_text,
             commands::start_listening,
             commands::stop_listening,

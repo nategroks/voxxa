@@ -11,6 +11,7 @@ use crate::presenters::{
     PresenterState,
 };
 use crate::session::{self, Session};
+use crate::setsource;
 use crate::transcription::{Rolling, WhisperModel};
 use crate::AppState;
 use serde::{Deserialize, Serialize};
@@ -158,11 +159,27 @@ pub async fn load_setlist(
     setlist_json: String,
 ) -> Result<Vec<Song>, String> {
     let setlist: Setlist = serde_json::from_str(&setlist_json).map_err(|e| e.to_string())?;
-    let songs = setlist.setlist.clone();
+    install(&state, setlist.setlist).await
+}
+
+/// The health page's "Refresh from FreeShow" (ADR-038): the loaded order re-sliced
+/// from FreeShow's slides now, the set file written again, the conductor rebuilt.
+#[tauri::command]
+pub async fn refresh_set_from_freeshow(state: State<'_, AppState>) -> Result<Vec<Song>, String> {
+    let songs = (state.sessions.set.lock().unwrap().as_ref()).map(|s| s.songs.clone());
+    install(&state, songs.ok_or("No setlist loaded")?).await
+}
+
+/// `songs` becomes the set: re-sliced from FreeShow when it is the connected presenter
+/// (ADR-038, `setsource::rebuild`, which also writes the set file), kept in the set
+/// slot, and the conductor built from the result so its offsets are FreeShow's indices.
+async fn install(state: &AppState, songs: Vec<Song>) -> Result<Vec<Song>, String> {
     crate::aligner::check_setlist(&songs)?;
+    let built = setsource::rebuild(state.presenter.lock().await.as_ref(), songs).await;
+    let songs = built.songs.clone();
+    *state.sessions.set.lock().unwrap() = Some(built);
     let cfg = state.smart_config.lock().await.clone();
-    let conductor = Conductor::new(songs.clone(), cfg);
-    *state.conductor.lock().await = Some(conductor);
+    *state.conductor.lock().await = Some(Conductor::new(songs.clone(), cfg));
     // A new setlist numbers slides afresh; the blank state is the presenter's.
     let mut sent = state.sent.lock().await;
     (sent.global, sent.song) = (None, None);
@@ -240,9 +257,11 @@ pub async fn start_listening_with_state(
             .sessions
             .begin(|| audio.start().map_err(|e| e.to_string()))?
     };
-    // The app's own Sunday log (ADR-013, FA-114): voxxad's lines with no hypothesis or window line.
+    // The app's own Sunday log (ADR-013, FA-114): voxxad's lines with no hypothesis or window line;
+    // the set's fingerprint and file as voxxad's start line has them (ADR-038).
+    let (setlist, set_file) = setsource::start_info(&state.sessions.set);
     let info = json!({ "mode": "gui", "shadow": false, "config": state.smart_config.lock().await.clone(),
-        "presenter": state.presenter.lock().await.kind() });
+        "presenter": state.presenter.lock().await.kind(), "setlist": setlist, "set_file": set_file });
     *state.sessions.log.lock().unwrap() = Session::app(info);
     // Off then Songs re-arms a STOP FOLLOWING, once a check has passed again, and binds the keys.
     set_following(app, 4, 2).await;
@@ -437,6 +456,9 @@ pub struct Sessions {
     current: std::sync::Mutex<Arc<AtomicBool>>,
     /// The app's own session log (FA-114), open while a session runs.
     pub log: session::Slot,
+    /// The set as built (ADR-038): the songs the conductor runs, their FreeShow ids
+    /// and fingerprints, the set file's name.
+    pub set: setsource::Slot,
 }
 
 impl Sessions {
