@@ -20,6 +20,7 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 
 const box = Object.assign(document.createElement("div"), { id: "firstrun", className: "fr", hidden: true });
 box.innerHTML = `<div class="fr-card" role="dialog" aria-modal="true" aria-labelledby="fr-title">
+  <img class="fr-lockup" id="fr-lockup" src="/voxxa-lockup.png" alt="voxxa" width="200" height="200">
   <div class="fr-step" id="fr-step"></div><h2 id="fr-title"></h2>
   <p id="fr-msg"></p><div class="fr-extra" id="fr-extra"></div>
   <div class="fr-actions"><button class="s-link" id="fr-back" hidden>Back</button><button class="s-link" id="fr-skip">Skip setup</button><button class="primary-btn" id="fr-next">Next</button></div>
@@ -39,8 +40,9 @@ function button(label, onclick, cls = "secondary-btn") {
 // Resume (T-17): the first step whose key was never written (null; the Default device is ""), else the test.
 const RESUME_KEYS = ["voxxa.audioDevice", "voxxa.presenterForm", "voxxa.lastModel"];
 const resumeAt = () => { const i = RESUME_KEYS.findIndex((k) => read(k) === null); return i < 0 ? 3 : i; };
-export function openFirstRun(at = 0) { box.hidden = false; $("simple").inert = true; go(at); } // inert behind it, as help.js
-export function maybeFirstRun() { if (read(DONE_KEY) !== 1) openFirstRun(resumeAt()); } // stored as "1"; the guide link: step 1
+// Simple mode behind the guide is inert, as behind Call for help (Tab stays in the card); the Set-up guide link opens at step 1.
+export function openFirstRun(at = 0) { box.hidden = false; $("simple").inert = true; go(at); }
+export function maybeFirstRun() { if (read(DONE_KEY) !== 1) openFirstRun(resumeAt()); } // DONE_KEY is stored as "1"
 function finish() { write(DONE_KEY, 1); box.hidden = true; $("simple").inert = false; step = -1; }
 $("fr-skip").onclick = finish;
 $("fr-next").onclick = () => onNext();
@@ -49,6 +51,7 @@ $("fr-back").onclick = () => go(step - 1); // steps 2-4; the step runs again as 
 function go(i) {
   step = i;
   $("fr-back").hidden = !i;
+  $("fr-lockup").hidden = i > 0 || read(DONE_KEY) === 1; // the lockup belongs to the first open's first step (V19B1-05)
   $("fr-step").textContent = `Step ${i + 1} of ${STEPS.length}`;
   $("fr-title").textContent = STEPS[i][1];
   $("fr-next").textContent = "Next";

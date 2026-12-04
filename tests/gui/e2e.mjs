@@ -1419,12 +1419,16 @@ try {
   await ev(`__mock.st.found = [{ kind: "pro_presenter7_rest", host: "localhost", port: 1025, name: "ProPresenter on this computer", source: "localhost" }]; return true`);
   await waitFor(`return document.querySelectorAll("#fr-device option").length === 3`);
   await tall("the first run, step 1");
+  // 3f (V19B1-05): the lockup on a light tile above the heading, the first open's device step only; no sentence (override 10).
+  check("3f: the lockup tile shows on the first open's device step, on the light tile", (await visible("#fr-lockup")) && (await style("#fr-lockup", "backgroundColor")) === "rgb(229, 237, 238)" && (await ev(`return document.getElementById("fr-lockup").naturalWidth`)) === 480, `${await style("#fr-lockup", "backgroundColor")} ${await ev(`return document.getElementById("fr-lockup").naturalWidth`)}`);
+  check("3f: the tile sits above the step line and the heading", await ev(`const t = document.getElementById("fr-lockup").getBoundingClientRect(), s = document.getElementById("fr-step").getBoundingClientRect(); return t.bottom <= s.top`));
   await frShots("S-02-step-1");
   await metrics(210, 300, 2);
   await click("#fr-next");
   check("200 %: Next on step 1 passes the click guard, step 2 shows (T-03)", await frStep(2));
   await metrics(420, 600, 1);
   check("the first run, step 2: the found app", await waitFor(`return !!document.querySelector("#fr-extra .discovered-row")`, 4000));
+  check("3f: the tile is gone on step 2", !(await visible("#fr-lockup")));
   await tall("the first run, step 2");
   await frShots("S-02-step-2");
   await click("#fr-extra .discovered-row");
@@ -1496,6 +1500,7 @@ try {
   await click("#s-advanced");
   await click("#s-guide");
   check("T-17: the Set-up guide link opens at step 1 after setup", (await visible("#firstrun")) && (await frStep(1)));
+  check("3f: no tile for a returning tech lead (the guide link after setup)", !(await visible("#fr-lockup")));
   await click("#fr-skip");
   await click("#s-simple");
 
