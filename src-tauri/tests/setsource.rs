@@ -716,3 +716,28 @@ fn todays_newest_set_file_loads_and_another_days_is_ignored() {
     assert_eq!(today_set(&dir.join("missing"), "2026-12-06"), None);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn songs_armed_finding_no_show_keeps_the_set_file_it_built() {
+    // The V22 review (ADR-038 D8 at Songs): FreeShow answers but none of the set's shows reads
+    // (every layout empty here). The set stays as loaded, and its file is not rewritten with
+    // `app: null`: the same songs on the same day are the same file name, and the launch load
+    // (`today_set`) reads that file back after a restart.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let dir = temp_dir("armed-none");
+    let built = rebuild_into(d.as_ref(), songs(), Some(&dir)).await;
+    let path = dir.join(built.file.clone().unwrap());
+    assert!(built.apps.iter().all(Option::is_some));
+    let slot: Slot = std::sync::Mutex::new(Some(built.clone()));
+    stub.state.lock().unwrap().layout_len = Some(0);
+    assert_eq!(at_songs(d.as_ref(), &slot, Some(&dir)).await, None);
+    let kept = read_set(&path).unwrap();
+    assert!(
+        kept.apps.iter().all(Option::is_some),
+        "the file keeps its apps"
+    );
+    assert_eq!(kept.songs, built.songs);
+    assert_eq!(slot.lock().unwrap().as_ref(), Some(&built));
+    let _ = std::fs::remove_dir_all(&dir);
+}

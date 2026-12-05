@@ -140,11 +140,7 @@ pub async fn rebuild_into(
         apps,
         file: None,
     };
-    match dir.map(|d| write_set(&set, d)) {
-        Some(Ok(path)) => set.file = path.file_name().map(|f| f.to_string_lossy().into_owned()),
-        Some(Err(e)) => log::warn!("[SETSOURCE] the set file was not written: {e}"),
-        None => {}
-    }
+    file_into(&mut set, dir);
     log::info!(
         "[SETSOURCE] set rebuilt from FreeShow: {found} of {} songs, {} slides, file {:?}",
         set.songs.len(),
@@ -407,15 +403,30 @@ fn lock(slot: &Slot) -> std::sync::MutexGuard<'_, Option<BuiltSet>> {
 
 /// Songs armed (V22, ADR-038 amendment 1): the set in `slot` re-sliced from `p` as Refresh does.
 /// `None` keeps the set as loaded: no set, `p` not a connected FreeShow that answers, or a rebuild
-/// that found no show at all (never `plain` over a built set: D8).
+/// that found no show at all (never `plain` over a built set: D8). The set file is written only
+/// for a set that is kept, so a rebuild that found nothing never writes `app: null` over the file
+/// the loaded set was built into (same songs, same day, same name: the V22 review).
 pub async fn at_songs(
     p: &dyn PresentationController,
     slot: &Slot,
     dir: Option<&Path>,
 ) -> Option<BuiltSet> {
     let songs = lock(slot).as_ref()?.songs.clone();
-    let built = rebuild_into(p, songs, dir).await;
-    built.apps.iter().any(Option::is_some).then_some(built)
+    let mut built = rebuild_into(p, songs, None).await;
+    if !built.apps.iter().any(Option::is_some) {
+        return None;
+    }
+    file_into(&mut built, dir);
+    Some(built)
+}
+
+/// Writes `set`'s file into `dir` (`None` writes none) and names it in `set.file`.
+fn file_into(set: &mut BuiltSet, dir: Option<&Path>) {
+    match dir.map(|d| write_set(set, d)) {
+        Some(Ok(path)) => set.file = path.file_name().map(|f| f.to_string_lossy().into_owned()),
+        Some(Err(e)) => log::warn!("[SETSOURCE] the set file was not written: {e}"),
+        None => {}
+    }
 }
 
 /// [`at_songs`] in the app, before the microphone opens: never while a session runs, nor inside a
