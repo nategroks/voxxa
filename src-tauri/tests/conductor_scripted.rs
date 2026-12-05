@@ -292,3 +292,42 @@ fn manual_move_reanchors_without_demote() {
         "{gotos:?}"
     );
 }
+
+/// V22: Off then Songs inside a song keeps the slide. Listening off for a minute leaves the
+/// silence clock a minute old: without `resume` the first ticks blank (Singing, then
+/// InterVerseSilence, then BlankHold); with it no Blank comes for `silence_to_blank_secs`.
+#[test]
+fn a_resume_inside_a_song_keeps_the_slide_for_the_silence_window() {
+    let window = Duration::from_secs_f64(SmartConfig::default().silence_to_blank_secs);
+    let blanks = |c: &mut Conductor, from: Instant| {
+        (1..=window.as_millis() as u64 / 200)
+            .map(|i| c.tick(from + Duration::from_millis(200 * i)))
+            .filter(|a| matches!(a, Action::Blank))
+            .count()
+    };
+    for resumed in [false, true] {
+        let t0 = Instant::now();
+        let mut c = conductor();
+        assert!(matches!(c.jump_to_song(0, t0), Action::Goto { .. }));
+        let back = t0 + Duration::from_secs(60);
+        if resumed {
+            c.resume(back);
+        }
+        assert_eq!(
+            blanks(&mut c, back),
+            usize::from(!resumed),
+            "resumed {resumed}"
+        );
+        assert_eq!(c.is_blank(), !resumed, "resumed {resumed}");
+    }
+}
+
+/// V22: a resume outside a song changes nothing: a fresh conductor stays where it is.
+#[test]
+fn a_resume_outside_a_song_changes_nothing() {
+    let t0 = Instant::now();
+    let mut c = conductor();
+    c.resume(t0);
+    assert!(matches!(c.tick(t0 + Duration::from_secs(1)), Action::Noop));
+    assert_eq!((c.current_song(), c.is_blank()), (None, true));
+}

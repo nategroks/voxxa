@@ -1741,6 +1741,50 @@ try {
   await clearToasts();
   await click("#s-simple");
 
+  // 18. V22: the Planning Center pair saved once (voxxa.pcoForm, restored at launch, Forget clears it), today's set at launch
+  // (with FreeShow saved, load_setlist with no JSON once the reconnect settles; nothing sent), and Songs' re-sliced set (the
+  // set-refreshed event) taken by the window as a load. Placeholder titles, words and keys only.
+  const formBefore = await ev(`return localStorage.getItem("voxxa.presenterForm")`);
+  await load();
+  await click("#s-advanced");
+  await ev(`document.getElementById("pco-section").open = true; return true`);
+  check("V22: no pair saved, no Forget link", !(await visible("#pco-forget")));
+  await ev(`document.getElementById("pco-app-id").value = "app-placeholder"; document.getElementById("pco-secret").value = "secret-placeholder"; return true`);
+  await click("#pco-connect-btn");
+  check("V22: a pair that connects is saved once", await waitFor(`const f = JSON.parse(localStorage.getItem("voxxa.pcoForm") || "null"); return !!f && f.appId === "app-placeholder" && f.secret === "secret-placeholder"`, 2000));
+  check("V22: the Forget link shows once a pair is saved", await visible("#pco-forget"));
+  await load();
+  await click("#s-advanced");
+  await ev(`document.getElementById("pco-section").open = true; return true`);
+  check("V22: the saved pair is back after a restart", (await ev(`return document.getElementById("pco-app-id").value + "/" + document.getElementById("pco-secret").value`)) === "app-placeholder/secret-placeholder" && (await visible("#pco-forget")));
+  await advTall("Advanced, the loader with a saved Planning Center pair");
+  await ev(`document.getElementById("pco-forget").scrollIntoView({ block: "center" }); return true`);
+  await shot("v22-pco-saved");
+  await click("#pco-forget");
+  check("V22: Forget clears the saved pair and the fields", (await ev(`return localStorage.getItem("voxxa.pcoForm") === null && document.getElementById("pco-app-id").value === "" && document.getElementById("pco-secret").value === ""`)) && !(await visible("#pco-forget")));
+  const today = [{ title: "Delta Hymn", slides: [{ id: 0, text: "mike november" }, { id: 1, text: "oscar papa" }] }, { title: "Echo Hymn", slides: [{ id: 2, text: "quebec romeo" }] }];
+  const seed = (songs, form) => ev(`localStorage.setItem("__mock.today", ${JSON.stringify(JSON.stringify(songs))}); localStorage.setItem("voxxa.presenterForm", ${JSON.stringify(JSON.stringify(form))}); return true`);
+  const loaded = `!document.getElementById("slide-view").hidden && document.getElementById("setlist-loader").hidden`;
+  await seed(today, { kind: "free_show" });
+  await load();
+  check("V22: with FreeShow saved, today's set is asked for (no JSON) after the reconnect settles", await waitFor(`const c = __mock.calls.map((x) => x.cmd), r = c.indexOf("connect_presenter"), l = c.indexOf("load_setlist"); return r >= 0 && l > r && __mock.calls[l].args.setlistJson === undefined`, 3000),
+    await ev(`return __mock.calls.map((c) => c.cmd).join(",")`));
+  check("V22: the window takes today's songs as a load, and nothing is sent", (await waitFor(`return ${loaded} && __mock.st.songs.length === 2`, 2000)) && !(await ev(`return __mock.calls.some((c) => ["step_manual", "jump_to_song", "blank_manual", "start_listening"].includes(c.cmd))`)));
+  await click("#s-advanced");
+  await shot("v22-todays-set-at-launch");
+  await click("#s-simple");
+  await seed([], { kind: "free_show" });
+  await load();
+  check("V22: no set built today: nothing loads and the loader stays", (await waitFor(`return __mock.calls.some((c) => c.cmd === "load_setlist")`, 3000)) && (await ev(`return __mock.st.songs === null && document.getElementById("slide-view").hidden`)));
+  await seed(today, { kind: "keystroke", keystroke_profile: "worship_tools_presenter" });
+  await load();
+  await sleep(500);
+  check("V22: with another app saved, no set is read at launch", (await ev(`return __mock.calls.filter((c) => c.cmd === "load_setlist").length`)) === 0);
+  await ev(`__mock.emit("set-refreshed", ${JSON.stringify(today)}); return true`);
+  check("V22: Songs' re-sliced set (set-refreshed) reaches the window as a load", await waitFor(`return ${loaded}`, 2000));
+  await ev(`localStorage.removeItem("__mock.today"); ${formBefore === null ? 'localStorage.removeItem("voxxa.presenterForm")' : `localStorage.setItem("voxxa.presenterForm", ${JSON.stringify(formBefore)})`}; return true`);
+  await load();
+
   // The detector bites: a planted inline style is refused and counted, then left out of the total.
   const before = csp.length;
   await ev(`document.body.insertAdjacentHTML("beforeend", '<div id="planted" style="color: rgb(255, 0, 0)"></div>'); return true`);

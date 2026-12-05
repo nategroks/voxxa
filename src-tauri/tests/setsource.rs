@@ -7,8 +7,8 @@ use serde_json::Value;
 use std::path::PathBuf;
 use voxxa_lib::evidence::SectionKind;
 use voxxa_lib::setsource::{
-    check, check_slot, may_refresh, read_set, rebuild_into, sections_of, to_json, write_set,
-    BuiltSet, SetCheck, ShowSlide, Slot, MAX_LINES,
+    at_songs, check, check_slot, may_refresh, read_set, rebuild_into, sections_of, to_json,
+    today_set, write_set, BuiltSet, SetCheck, ShowSlide, Slot, MAX_LINES,
 };
 use voxxa_lib::{
     init_logger, make_controller, recent_log, Conductor, PresentationController, PresenterConfig,
@@ -636,4 +636,108 @@ async fn nothing_is_pulled_or_rebuilt_while_a_session_runs() {
         None,
         "no set, no check"
     );
+}
+
+#[tokio::test]
+async fn songs_armed_reslices_a_changed_slide_and_keeps_the_set_otherwise() {
+    // V22 (ADR-038 amendment 1): Songs runs Refresh's rebuild before the microphone opens. A show
+    // FreeShow edited since the build is re-sliced and the check then agrees; with no set, another
+    // presenter or a closed FreeShow the set stays as loaded (never `plain` over a built set: D8).
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let dir = temp_dir("armed");
+    let built = rebuild_into(d.as_ref(), songs(), None).await;
+    let slot: Slot = std::sync::Mutex::new(Some(built.clone()));
+    stub.state.lock().unwrap().extra_line = Some(SHOW_B.into());
+    assert_eq!(check(d.as_ref(), &built).await.unwrap().changed, 1);
+    let armed = at_songs(d.as_ref(), &slot, Some(&dir)).await.unwrap();
+    assert_ne!(armed.songs[1], built.songs[1], "the edited show re-sliced");
+    assert_eq!(
+        (&armed.songs[0], &armed.songs[2]),
+        (&built.songs[0], &built.songs[2])
+    );
+    assert_ne!(armed.fnv1a, built.fnv1a);
+    assert!(
+        armed.file.is_some(),
+        "the set file written as Refresh writes it"
+    );
+    assert_eq!(check(d.as_ref(), &armed).await.unwrap().changed, 0);
+    let keys = make_controller(PresenterKind::Keystroke);
+    assert_eq!(at_songs(keys.as_ref(), &slot, None).await, None);
+    let empty: Slot = std::sync::Mutex::new(None);
+    assert_eq!(at_songs(d.as_ref(), &empty, None).await, None);
+    stub.state.lock().unwrap().down = true;
+    assert_eq!(
+        at_songs(d.as_ref(), &slot, None).await,
+        None,
+        "closed: kept"
+    );
+    assert_eq!(
+        slot.lock().unwrap().as_ref(),
+        Some(&built),
+        "the slot untouched"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn todays_newest_set_file_loads_and_another_days_is_ignored() {
+    // V22 (ADR-038 amendment 1): at launch the newest `sets/<today>-*.json` is read back; a newer
+    // file of another day is not looked at; no file, or one that is not a set, loads nothing.
+    let dir = temp_dir("today");
+    let at = |set: &BuiltSet, day: &str, age_s: u64| {
+        let mut set = set.clone();
+        set.built_at = format!("{day}T08:00:00-06:00");
+        set.fnv1a = BuiltSet::plain(set.songs.clone()).fnv1a;
+        let path = write_set(&set, &dir).unwrap();
+        let when = std::time::SystemTime::now() - std::time::Duration::from_secs(age_s);
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(when).unwrap();
+        (set, path)
+    };
+    let older = BuiltSet::plain(songs());
+    let mut newer = older.clone();
+    newer.songs[0].slides[0].text.push_str("\nAnd more.");
+    let mut stale = older.clone();
+    stale.songs.truncate(1);
+    at(&older, "2026-12-06", 120);
+    let (newer, newer_path) = at(&newer, "2026-12-06", 60);
+    at(&stale, "2026-12-05", 0);
+    let got = today_set(&dir, "2026-12-06").unwrap();
+    assert_eq!(got.songs, newer.songs, "today's newest");
+    assert_eq!(
+        got.file.as_deref(),
+        newer_path.file_name().and_then(|f| f.to_str())
+    );
+    assert_eq!(got.songs.len(), 3, "not the other day's newer file");
+    assert_eq!(today_set(&dir, "2026-12-07"), None, "no file today");
+    std::fs::write(dir.join("2026-12-08-x.json"), "{}").unwrap();
+    assert_eq!(today_set(&dir, "2026-12-08"), None, "not a set");
+    assert_eq!(today_set(&dir.join("missing"), "2026-12-06"), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn songs_armed_finding_no_show_keeps_the_set_file_it_built() {
+    // The V22 review (ADR-038 D8 at Songs): FreeShow answers but none of the set's shows reads
+    // (every layout empty here). The set stays as loaded, and its file is not rewritten with
+    // `app: null`: the same songs on the same day are the same file name, and the launch load
+    // (`today_set`) reads that file back after a restart.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let dir = temp_dir("armed-none");
+    let built = rebuild_into(d.as_ref(), songs(), Some(&dir)).await;
+    let path = dir.join(built.file.clone().unwrap());
+    assert!(built.apps.iter().all(Option::is_some));
+    let slot: Slot = std::sync::Mutex::new(Some(built.clone()));
+    stub.state.lock().unwrap().layout_len = Some(0);
+    assert_eq!(at_songs(d.as_ref(), &slot, Some(&dir)).await, None);
+    let kept = read_set(&path).unwrap();
+    assert!(
+        kept.apps.iter().all(Option::is_some),
+        "the file keeps its apps"
+    );
+    assert_eq!(kept.songs, built.songs);
+    assert_eq!(slot.lock().unwrap().as_ref(), Some(&built));
+    let _ = std::fs::remove_dir_all(&dir);
 }

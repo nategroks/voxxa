@@ -361,6 +361,18 @@ impl Conductor {
         self.last_speech = Some(now);
     }
 
+    /// Off then Songs inside a song (V22): the silence and unmatched clocks start at `now`, so the
+    /// first ticks do not blank the slide off a clock that ran while listening was off.
+    pub fn resume(&mut self, now: Instant) {
+        if matches!(
+            self.state,
+            MachineState::Singing | MachineState::InterVerseSilence
+        ) {
+            self.last_speech = Some(now);
+            (self.unmatched_since, self.unmatched_again) = (None, false);
+        }
+    }
+
     /// Time-based transitions. Call regularly (~100 ms is fine).
     pub fn tick(&mut self, now: Instant) -> Action {
         let since_speech = match self.last_speech {

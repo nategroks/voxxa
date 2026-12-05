@@ -79,8 +79,17 @@ export const savedPresenter = () => read("voxxa.presenterForm");
 export function reconnectPresenter() {
   const form = savedPresenter();
   const universal = form && form.kind === "keystroke" && (form.keystroke_profile || "universal") === "universal";
-  if (!form || !form.kind || universal || /_ws$/.test(form.kind) || form.username) return;
-  invoke("connect_presenter", { args: form }).catch(() => {});
+  if (!form || !form.kind || universal || /_ws$/.test(form.kind) || form.username) return Promise.resolve();
+  return invoke("connect_presenter", { args: form }).catch(() => {});
+}
+
+// Today's set at launch (V22, ADR-038 amendment 1): with FreeShow saved, once the reconnect settles
+// (connected or not), `load_setlist` with no JSON reads the newest set built today; FreeShow is not
+// asked and nothing is sent. The window takes the songs as a Refresh hands them over (main.js).
+export async function loadTodaysSet() {
+  if ((savedPresenter() || {}).kind !== "free_show") return;
+  const songs = await invoke("load_setlist").catch(() => []);
+  if (songs && songs.length) document.dispatchEvent(new CustomEvent("voxxa-set-refreshed", { detail: songs }));
 }
 
 // Step 2 connects a found app and saves it for the next start. An app found by its process

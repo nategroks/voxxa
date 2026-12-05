@@ -1958,3 +1958,17 @@ fn replay_ignores_the_decoder_and_pass_keys_of_the_start_and_stop_lines() {
         replay(&log, songs()).unwrap()
     );
 }
+
+/// V22 / ADR-021 amendment 2: the app's decoder is exactly what voxxad's booth flags parse to.
+#[test]
+fn the_apps_decoder_is_voxxads_booth_flags() {
+    let flags = [
+        "--temperature-inc",
+        "0",
+        "--max-tokens",
+        "48",
+        "--reuse-state",
+    ];
+    let parsed = cli::parse_args(flags.iter().map(|f| f.to_string())).unwrap();
+    assert_eq!(parsed.decoder, DecoderSettings::app());
+}

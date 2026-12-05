@@ -54,7 +54,16 @@
       if (!models.some((x) => x.loaded)) m.loaded = true;
     },
     set_language: () => null, get_language: () => null,
-    load_setlist: ({ setlistJson }) => { st.songs = JSON.parse(setlistJson).setlist; st.current = null; st.machine = null; st.isBlank = false; return st.songs; },
+    // With no JSON, today's set at launch (V22, setsource::today_app): the songs the test seeded under the
+    // test-only localStorage key "__mock.today" (it must be there before the page loads), none when a set is loaded.
+    load_setlist: ({ setlistJson }) => {
+      const today = setlistJson === undefined ? (st.songs ? [] : JSON.parse(localStorage.getItem("__mock.today") || "[]")) : null;
+      if (today && !today.length) return today;
+      st.songs = today || JSON.parse(setlistJson).setlist; st.current = null; st.machine = null; st.isBlank = false; return st.songs;
+    },
+    // Planning Center (V22's saved pair): placeholder answers only, never a network call.
+    pco_verify: ({ appId, secret }) => { st.pco = { appId, secret }; return "Placeholder account"; },
+    pco_list_service_types: () => [],
     start_listening: async () => {
       await new Promise((r) => setTimeout(r, st.startDelay));
       if (st.startError) throw st.startError;

@@ -1205,3 +1205,35 @@ allowed.
 orchestrator's: a live follow with the override removed, a forced slow pass, a keystroke/FreeShow mismatch.
 
 **SDE position: ready for the review transaction; not for merge until it passes and CI is green.** UNVERIFIED on the booth (V21-05).
+
+## 2026-12-05 — V22 (`v22/sunday-small` off main 8f21ab8; one build lane per FA-80, then the review transaction): five small pieces for Sunday (ADR-021 amendment 2, ADR-038 amendment 1; founder batch 21, FA-128 … FA-132)
+
+**Built:**
+- **The decoder in the app** (`transcription/mod.rs`): `DecoderSettings::app()` (voxxad's `--temperature-inc 0
+  --max-tokens 48 --reuse-state`) and `transcription::arm`, which sets it and then refuses with no model. The start path's
+  two lock-and-check blocks became one `arm` call; the app's `start` line carries `decoder`.
+- **Off then Songs keeps the slide** (`aligner/mod.rs`): `Conductor::resume(now)` restarts `last_speech` and the unmatched
+  clock inside a song; called after `sessions.begin`, before the loop's first tick.
+- **Songs re-slices** (`setsource/mod.rs`): `install_app` (the old `commands::install` body, now shared), `at_songs` /
+  `at_songs_app`, the `set-refreshed` event; never inside a song, never `plain` over a built set.
+- **Today's set at launch**: `today_set` (newest `<day>-*.json` by modified time, through `read_set` and
+  `check_setlist`) and `today_app`; `load_setlist(setlist_json: Option<String>)`, None = today's set.
+- **`setsource::ARMING`**: a static tokio mutex held by Songs (to the microphone's start), Refresh and the launch load.
+- **GUI**: `voxxa.pcoForm` saved on Connect, restored at launch, "Forget these" (`index.html`, `src/main.js`); the
+  `set-refreshed` listener; `loadTodaysSet` after `reconnectPresenter()` (`src/simple/firstrun.js`, `simple.js`).
+
+**Budget** (tokei 15.0.0, no cap raised or shrunk): conductor 1,177 → 1,186 / 1,200; wiring 1,433 → **1,428 / 1,438**;
+readiness 1,300 / 1,300 and everything else 904 / 904 unchanged; set source 390 → 456 / 660; recognizer 637 → 657 / 825;
+GUI 2,784 → 2,803 / 3,000; Simple 462 → 467 / 600. `loc_budget.py` exit 0.
+
+**Decisions / deviations (with the reason):** (1) `resume` after the session claim, not before `begin`: a refused start
+must not reset a live session's clocks; (2) no re-slice inside a song (V22-02): a rebuild makes a fresh conductor and
+would undo piece 2; (3) no change to `help/mod.rs`: `appid` and `secret` were already redacted, a test proves it, and
+`help/` is in the full "everything else" row; (4) the launch loader rides `load_setlist` (no registration line);
+(5) the install moved to `setsource/` (its owner, room 204) so wiring went down; (6) "newest" is by modified time
+(V22-03).
+
+**Tech debt and hand-offs:** V22-01 … V22-07 (`reviews/2026-12-05-v22-tickets.md`); the rc.10 booth lines are in the
+handoff.
+
+**SDE position: ready for the review transaction; not for merge until it passes and CI is green.** UNVERIFIED on the booth (V22-01).

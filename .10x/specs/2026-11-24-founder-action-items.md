@@ -28,6 +28,22 @@ nothing was renumbered, so each new item sits in its urgency section out of nume
 
 ---
 
+## Founder decisions recorded (2026-12-04, batch 21: FA-128 … FA-132 from the page "Voxxa: from first follow to Sunday-ready"), relayed by the orchestrator
+
+Source: the founder's page "Voxxa: from first follow to Sunday-ready" (2026-12-04), §§ Reaction time, FreeShow as the only source,
+Sessions that persist. Five small pieces for Sunday, built as V22 (`specs/2026-12-05-prompts-v22.md`, ADR-021 amendment 2, ADR-038
+amendment 1); the tickets: `reviews/2026-12-05-v22-tickets.md`.
+
+| Item | Decision | Effect on the plan |
+|---|---|---|
+| FA-128 (2026-12-04) | **The app runs voxxad's decoder.** `temperature_inc 0`, `max_tokens 48`, `reuse_state`, as `voxxad` has since V3. | V22 piece 1: every Songs start sets `DecoderSettings::app()` (ADR-021 amendment 2). The reason: the lab's 2.57 → 0.94 → 0.53 s (2026-11-26) and the app's 9 s / 18 s spikes on 2026-12-04, which ran the defaults. |
+| FA-129 (2026-12-04) | **Off then Songs keeps the slide.** Turning listening off and on inside a song must not blank the screen. | V22 piece 2: `Conductor::resume` restarts the silence and unmatched clocks at Songs inside a song. |
+| FA-130 (2026-12-04) | **FreeShow is the only source: Songs takes FreeShow's slides as they are now.** | V22 piece 3: Songs re-slices the set as Refresh does when FreeShow answers and no song is under way; a closed FreeShow keeps the set (ADR-038 amendment 1). |
+| FA-131 (2026-12-04) | **The Planning Center pair is entered once.** Saved on this PC, left out of Call for help, with a Forget link. | V22 piece 4, GUI only. This panel goes away when the order comes from FreeShow (next week). |
+| FA-132 (2026-12-04) | **A restart on Sunday reopens today's set.** | V22 piece 5: with FreeShow saved, the newest set file built today loads at launch, FreeShow not asked, nothing sent (ADR-038 amendment 1). |
+
+---
+
 ## Founder decisions recorded (2026-12-04, batch 20: FA-125 … FA-127 from booth session 5, the first green live follow), relayed by the orchestrator
 
 Verbatim in spirit (2026-12-04, booth session 5): the first live follow worked (480 s, 245 speech events, 26 slide
