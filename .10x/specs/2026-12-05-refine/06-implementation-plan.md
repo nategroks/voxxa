@@ -246,6 +246,9 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
 - **The HOLD machine (settled 2026-12-05):** T-05 deletes the operator-HOLD machine, which no surface reaches once HOLD goes, in its
   own commit with an ADR-034 amendment (T-05 spec § 3.4, D-7). The watchdog hold stays, and the re-arm (code 4) clears it on Ready,
   as Resume (code 2) did; the way past a watchdog hold is STOP, then Start Listening.
+- **Re-anchoring on Start Listening (settled 2026-12-05):** the re-arm (code 4) reads FreeShow's current slide and re-anchors there
+  before voxxa's first move, so a move made in FreeShow while in Manual (T-06) is where voxxa picks up. The spec update is pending from
+  m1-gate. Added break: a first move computed from voxxa's own last slide instead of FreeShow's.
 - **Files:** `src/main.js` (Listen `:725-740`, tray handler `:911-913`, keys `:1613-1626`, help text `:1659`);
   `src-tauri/src/tray/mod.rs` (`:14`, `:24-40`, plain labels, FD-32); `src-tauri/src/presenters/hotkeys.rs` (F15, `:38`);
   `src-tauri/src/dispatch.rs` (the HOLD state; the watchdog clear on op 4, `:56`); `src/run/run.js` (the HOLD button `:121`, Space
@@ -273,8 +276,12 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
 - **Settled (2026-12-05):** in Manual voxxa keeps listening, aligning and logging; the mic and the session log stay open, so Start
   Listening hands back within the 1 s goal. T-04 spec § 3.7 relies on it for that return. The no-audio text change on the main
   interface is T-07's (b252f1f).
-- **Open, orchestrator checking:** whether a move made in FreeShow itself puts voxxa in Manual. T-06's spec (49c213e) does not
-  decide it; the code is being read first.
+- **A move made in FreeShow itself (settled 2026-12-05, FD-27):** a slide change, a show change or a clear there is a hand move.
+  voxxa goes to Manual with the `manual` flag, cause Moved. T-06 catches it within about 1 s through T-03's probe, with a check at
+  send time as the backstop, so voxxa never jumps over the operator. The spec update is pending from m1-hold. Known risk of today's
+  build (a90d1dc): voxxa does not notice such a move; its next move in the same song puts its own slide back, and after a move to
+  another song every later move fails with `OTHER_SONG`. Added breaks: a FreeShow-side move leaves voxxa following for more than
+  ~1 s; a move sent after FreeShow's slide changed under voxxa.
 - **Done when:** any hand move puts voxxa in Manual within 100 ms (02 attribute 3) and the status reads "Manual" (FD-35, FD-44); no
   automatic move follows until Start Listening and a Ready check; in Manual the mic, the aligner and the session log keep running; a
   hand move before any speech never leads to a blank (the silence
@@ -704,6 +711,7 @@ amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05), also doc only.
 | 2026-12-05 | T-34, T-30 | 01 US-27; 03 S-04, S-05; 04 F-04; 05 mapping; 06 T-34, T-30, T-06, open questions; 07 numbering, new FD-46 … FD-49 | T-34's Q4 … Q6 and Q13 with no FD number; the suggestion card and a FreeShow-side move open | doc only: FD-46 … FD-49, pending founder; the suggestion card unchanged in M3, revisit after shadow-Sunday data; a FreeShow-side move open, orchestrator checking | the orchestrator's answers |
 | 2026-12-05 | T-01, T-29 | 01 Q3; 06 M3; 07 FD-10, FD-37, the on-time row | FD-10 open: judge at 1.5 s until the GPU build | doc only: settled by FD-37 (the 1 s bar), founder to confirm; the reports may show 1.5 s as a second column | the orchestrator's answer; FD-37 |
 | 2026-12-05 | all | 05 § Mapping the lane specs' ids; 06 Choosing Milestone 1, M1, T-33, T-35, T-36 | lane ids as proposed | doc only: the pack's ids stand; one mapping table; every spec branch names its commit | the orchestrator's answer |
+| 2026-12-05 | T-06, T-05 | 01 US-77; 04 F-04 items 3, 4; 06 T-06, T-05, open questions; 07 FD-27 | a move made in FreeShow: open, orchestrator checking | doc only: a slide change, show change or clear in FreeShow is a hand move; Manual with `manual(Moved)` within ~1 s via T-03's probe, send-time check as backstop; op 4 re-anchors on FreeShow's slide; today's build named as a known risk | the orchestrator's answer after reading the code; FD-27 |
 
 ## Open questions
 
@@ -733,8 +741,8 @@ Pass 2 adds three:
 - **FD-10:** settled by FD-37 (the 1 s bar); the founder confirms it.
 - **FD-46 … FD-48 (T-34's Q4 … Q6, pending founder):** keep the 5 s blank between songs; the stage's NEXT crosses songs; ◀ and ▶
   cross songs. FD-49 is the T-30 item above (Q13).
-- **A move made in FreeShow itself:** whether it puts voxxa in Manual. Open, orchestrator checking: T-06's spec (49c213e) does not
-  decide it, and the code is being read first.
+- **A move made in FreeShow itself:** settled 2026-12-05 under FD-27 (T-06, T-05); the T-06 and T-05 spec updates are pending from
+  m1-hold and m1-gate.
 
 The suggestion card ("<song> is next. Put it live?") is not an open question: no change in Milestone 3, revisit after shadow-Sunday
 data (03 S-04).

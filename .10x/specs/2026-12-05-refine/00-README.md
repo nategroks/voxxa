@@ -105,8 +105,10 @@ and T-34 9acc8b0. 06's drift log has one row per change.
 **`04-app-flow.md`**
 
 - F-04: T-04 removes the four HOLD and STOP routes; T-05 deletes the operator-HOLD machine and keeps the watchdog hold; T-04 § 3.7's
-  re-arm relies on Manual keeping the mic and log open. Whether a move made in FreeShow puts voxxa in Manual is open, and the
-  orchestrator is checking the code (T-06's spec does not decide it).
+  re-arm relies on Manual keeping the mic and log open. A slide change, show change or clear made in FreeShow itself is a hand
+  move (FD-27): Manual within about 1 s, and Start Listening re-anchors on FreeShow's slide (T-06, T-05; spec updates pending).
+  Today's build does not notice such a move, a known risk until then: its next move in the same song puts its own slide back, and
+  after a move to another song every later move fails.
 
 **`05-backend.md`**
 

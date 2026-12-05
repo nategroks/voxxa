@@ -657,8 +657,11 @@ press hands back (FD-27; FD-44: "just make it very clear that the user is drivin
 interface").
 
 - Given listening runs, when I press ◀, ▶ or Blank in voxxa, F13 or F14, or a Stream Deck button (US-78), then voxxa makes that move,
-  sends no move of its own after it, and goes to Manual. A move made in FreeShow itself puts voxxa in Manual when voxxa sees it (per T-06
-  spec).
+  sends no move of its own after it, and goes to Manual. A slide change, a show change or a clear made in FreeShow itself is a hand
+  move too: voxxa goes to Manual within about 1 s with the `manual` flag, cause Moved, and a check at send time stops it from jumping
+  over the operator (FD-27; T-06).
+- Given Manual after a move in FreeShow, when I press Start Listening and the check reads Ready, then voxxa reads FreeShow's current
+  slide and re-anchors there before its first move (T-05).
 - Given Manual, when I look at the window, then the status reads "Manual", a top-right flag says I am driving (US-19), and Start
   Listening sits between ◀ and ▶.
 - Given Manual, when I press Start Listening once, then the check runs (US-14) and, on Ready, voxxa listens again from FreeShow's current
