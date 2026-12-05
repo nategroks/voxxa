@@ -1,6 +1,6 @@
 # 02 · Technical requirements: how the refined voxxa works
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).**
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
 
 **Status:** Approved (the Pre-Code Gate passed). **Approved:** 2026-12-05 06:17 UTC by the founder (FD-01).
 **Written:** 2026-12-05 by refine-prd-trd (Opus), read-only on `C:\dev\voxxa-newton` at `main` d73532c (rc.10).
@@ -60,7 +60,7 @@ When two attributes conflict, the higher rank wins. Each has a number and a meas
 |---|---|---|---|
 | 1 | **Safety of moves** (FA-102) | 0 moves outside the loaded set; 0 moves without a matching read-back; wrong moves ≤ 1 per 10 songs; 0 lyrics hidden mid-song; 0 shown during talk | `voxxa-eval --service-report` against tapped truth (US-61); dispatch lines (US-62) |
 | 2 | **Latency** (FA-104) | First sung word to slide visible: median ≤ 1.0 s, p90 ≤ 1.5 s; interim median ≤ 2.0 s with the GPU build; decision to command p95 ≤ 100 ms (ADR-022 § 1) | Per-move lag on the dispatch line (US-20); shadow and live Sundays scored |
-| 3 | **Override** | HOLD, STOP, Next, Back acknowledged in the window ≤ 100 ms; no automatic move sent after a HOLD press | e2e timing on the window; session-log `trace` lines |
+| 3 | **Override** | STOP, Next, Back, Blank acknowledged in the window ≤ 100 ms; no automatic move sent after STOP or a hand move (Manual; FD-27, FD-33) | e2e timing on the window; session-log `trace` lines |
 | 4 | **Availability in the service** | 0 crashes per service; restart to following ≤ 30 s (US-44); a watchdog hold clears ≤ `clear_ms` (10 s default, `readiness/watchdog.rs:47`) after its cause | Session logs; booth runs |
 | 5 | **Resource fit on the booth PC** | GPU memory ≤ 1,400 MiB of 2,048 with FreeShow running (V24: Base 1,335); FreeShow's output shows no visible stutter on a move; pass p95 ≤ 0.35 s on GPU Base | V24 bench rows; the V24-05 FreeShow stutter check |
 | 6 | **Operability** | Launch to following ≤ 60 s and ≤ 2 presses (M6); a check verdict ≤ 5 s (M7) | Timed booth runs |
@@ -192,7 +192,7 @@ flowchart TB
     disp["Dispatch, FA-102 bounds and read-back<br/>dispatch.rs"]
     drv["FreeShow driver v2<br/>presenters/freeshow.rs"]
     set["Set source<br/>setsource/"]
-    rdy["Readiness: check, watchdog, HOLD, STOP<br/>readiness/"]
+    rdy["Readiness: check, watchdog, STOP, Manual<br/>readiness/"]
     ses["Session log<br/>session/"]
     hk["Global hotkeys<br/>presenters/hotkeys.rs"]
     api["Local HTTP API :7575<br/>127.0.0.1, bearer token"]
@@ -223,7 +223,7 @@ voxxa has no accounts. Authority comes from where an action starts.
 
 | Actor | Can | Cannot |
 |---|---|---|
-| Operator at the window or pedal | Start and stop following, HOLD, STOP, Next, Back, Blank, switch pages, run the check | Change a FreeShow show; start following past a blocking check (US-14) |
+| Operator at the window, pedal or Stream Deck | Start Listening, STOP, Next, Back, Blank, switch between Simple and Advanced mode, run the check | Change a FreeShow show; start following past a blocking check (US-14) |
 | Tech lead at the window | Everything above, plus load or refresh the set, pick a FreeShow project (US-30), change settings, Call for help | Refresh while a session runs (refused, ADR-038 D8) |
 | Local HTTP client with the token | The routes in `http_api/mod.rs`, including `POST /api/v1/listen/start` (`:86`) | Start past a blocking check (US-14 failure case); reach voxxa from another machine (`127.0.0.1` only) |
 | voxxa toward FreeShow | Read shows, projects and the output; select a slide by index; clear the slide | Write a show (the formatter does that with FreeShow closed); move outside the set (FA-102) |

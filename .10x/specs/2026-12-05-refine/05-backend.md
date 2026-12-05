@@ -1,6 +1,6 @@
 # 05 · Backend schema: what voxxa stores, and how it changes
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).**
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
 
 | | |
 |---|---|
@@ -202,12 +202,12 @@ One small file per service day that indexes the day's session logs (02 door D5, 
 
 | Field | Type | Notes |
 |---|---|---|
-| `holding` | boolean | the operator's HOLD |
+| `holding` | boolean | the operator's HOLD. Amendment 1: HOLD is no longer an operator control (FD-33); T-20 spec replaces this field with Manual or drops it |
 | `stopped` | boolean | STOP FOLLOWING |
 | `at` | string | ISO time of the last change |
 
 - **Location:** `%APPDATA%\voxxa\hold.json` (proposed path, 02).
-- **Written by:** the app on each HOLD or STOP change. **Read by:** the app at launch (T-20's spec decides how old a file may be and still count).
+- **Written by:** the app on each STOP or Manual change. **Read by:** the app at launch (T-20's spec decides how old a file may be and still count).
 - **Access:** the app only. **Class:** operational, no PII.
 
 ### E-18 GUI storage version and the Detection key (new; T-22, T-08)
@@ -299,6 +299,7 @@ The set folder grows by one file per refresh and nothing sweeps it. At about one
 | API-34 | `help_bundle_preview`, `write_help_bundle`, `open_help_email`, `open_runbook` | include words / name | files / path / none | "Press Call for help again"; "No Desktop folder"; "No help file saved yet" | E-10 | each Save writes a new time-stamped zip (`help/mod.rs:202-226`) |
 | API-35 | `get_network_stats`, `generate_diagnostic_report` | — | stats / text | — | no | — |
 | API-36 | `check_for_update`, `install_update` | — | update info / none | updater error | installs a new build | not checked |
+| API-37 | event `voxxa://flag` (*new*; T-33) | backend → window: `{kind, cause?, text, detail?, action?}` | none | — | no | T-33 spec is the source of truth for the kinds, the dedupe and the payload (FD-26, FD-29, FD-42). The UI lane proposed API-48; that id is `POST /api/v1/listen/stop`, so the integrator assigned API-37 |
 
 ### Local HTTP API
 
@@ -307,13 +308,13 @@ Listens on `127.0.0.1` only, port 7575 by default (`http_api/mod.rs:4`, `:6`). E
 | ID | Method and path | Does | Response | Mutates | Guard today | Planned |
 |---|---|---|---|---|---|---|
 | API-40 | `GET /api/v1/state` | reads | 200 `{following, song, slide, position_uncertain, health, t}` (`http_api/mod.rs:118-127`) | no | — | — |
-| API-41 | `POST /api/v1/next` | one move forward | 204 | FreeShow | none | accepts `Idempotency-Key`; a repeat within 10 s returns 204 and moves nothing |
-| API-42 | `POST /api/v1/prev` | one move back | 204 | FreeShow | none | same as API-41 |
-| API-43 | `POST /api/v1/blank` | blank output | 204 | FreeShow | not checked | — |
-| API-44 | `POST /api/v1/pause` | HOLD on (code 1) | 204 | `Sent` | idempotent: sets, never toggles | — |
-| API-45 | `POST /api/v1/resume` | HOLD off, watchdog hold off (code 2) | 204 | `Sent` | idempotent | — |
-| API-46 | `POST /api/v1/panic` | STOP FOLLOWING (code 3) | 204 | `Sent` | idempotent | — |
-| API-47 | `POST /api/v1/listen/start` | starts following | 204 | E-02, `Sent` | `ARMING` + "Already running"; **no check** | a Ready under 60 s old with nothing changed since starts at once; otherwise the window runs the check and voxxa starts on Ready, or replies with the blocking row's sentence on Not ready (04-app-flow F-03, FD-03, the orchestrator's reading, pending the founder's correction). The reply codes for "check running" and "refused" are T-04's Phase A to settle |
+| API-41 | `POST /api/v1/next` | one move forward | 204 | FreeShow | none | accepts `Idempotency-Key`; a repeat within 10 s returns 204 and moves nothing. A press puts voxxa in Manual (FD-27, FD-43); the Stream Deck's next button (FD-30) |
+| API-42 | `POST /api/v1/prev` | one move back | 204 | FreeShow | none | same as API-41; the Stream Deck's previous button |
+| API-43 | `POST /api/v1/blank` | blank output | 204 | FreeShow | not checked | a press puts voxxa in Manual; the Stream Deck's blank button (FD-30) |
+| API-44 | `POST /api/v1/pause` | HOLD on (code 1) | 204 | `Sent` | idempotent: sets, never toggles | HOLD is no longer an operator control (FD-33): whether the route goes or maps to STOP is per T-05 spec |
+| API-45 | `POST /api/v1/resume` | HOLD off, watchdog hold off (code 2) | 204 | `Sent` | idempotent | as API-44; it must never start following past the check (FD-31), per T-05 spec |
+| API-46 | `POST /api/v1/panic` | STOP FOLLOWING (code 3) | 204 | `Sent` | idempotent | STOP puts voxxa in Manual (FD-33) |
+| API-47 | `POST /api/v1/listen/start` | starts following | 204 | E-02, `Sent` | `ARMING` + "Already running"; **no check** | a Ready under 60 s old with nothing changed since starts at once; otherwise the window runs the check and voxxa starts on Ready, or replies with the blocking row's sentence on Not ready (04-app-flow F-03, FD-03; confirmed by FD-31 and FD-43). The Stream Deck's start listening button calls it (FD-30). The reply codes for "check running" and "refused" are T-04's Phase A to settle |
 | API-48 | `POST /api/v1/listen/stop` | Off | 204 | E-02 | idempotent | — |
 
 Routes: `http_api/mod.rs:78-87`.
@@ -327,7 +328,7 @@ data.
 |---|---|---|---|
 | Start (API-04, API-47) | two sessions, two loops sending moves | `ARMING` lock, then `Sessions.begin` refuses "Already running" and releases on a failed start (`commands/mod.rs:478-485`) | keep; the GUI disables Start while arming; new copy "I'm already following. Press Off first if you want to start again." |
 | Refresh (API-02) and the launch load (API-01) | a refresh mid-start swaps the set under the loop | `ARMING`; refused while running | keep; write E-01 atomically (temp name, then rename) |
-| Reconnect FreeShow (API-14) | **mid-session reconnect resets `Sent`, which clears HOLD, STOP and the watchdog hold** (`commands/mod.rs:825`) | none | refuse while a session runs: "I'm following right now. Press Off, then connect." When Off, keep HOLD, STOP and the watchdog hold across the reconnect and reset only the sent slide. A lost connection is said at once and logged (FD-02, US-76, T-03) |
+| Reconnect FreeShow (API-14) | **mid-session reconnect resets `Sent`, which clears HOLD, STOP and the watchdog hold** (`commands/mod.rs:825`) | none | refuse while a session runs: "I'm following right now. Press STOP, then connect." When not listening, keep Manual and the watchdog hold across the reconnect and reset only the sent slide. A lost connection raises the flag (API-37), puts voxxa in Manual, and is logged (FD-02, FD-27, FD-42, US-76, T-03) |
 | Next / Prev over HTTP (API-41, API-42) | a Stream Deck retry moves two slides | none | optional `Idempotency-Key` header, remembered for 10 s |
 | Save help bundle (API-34) | two zips | each Save makes a new time-stamped file | keep |
 

@@ -1,6 +1,6 @@
 # 03 · UI/UX and handoff: every screen the operator sees, in every state
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).**
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
 
 **Status: Approved, 2026-12-05. Founder approval: 2026-12-05 06:17 UTC (FD-01).**
 Writer: agent v23-build (Opus). Skills followed: `no-vibe-tells` (doc 3, Phase 1 block, Law Pass, Motion Pass),
@@ -8,7 +8,7 @@ Writer: agent v23-build (Opus). Skills followed: `no-vibe-tells` (doc 3, Phase 1
 2–3 approaches per decision), `supermatt:tdd` (the seams named in § 9 for 06). Base read: main `d73532c` (rc.10),
 read-only, in `C:\dev\voxxa-newton`. Every `file:line` below is on that commit.
 
-Upstream: `01-prd.md` (US-10 … US-17, US-70 … US-75, P1 … P12). This document owns the screen ids S-01 … S-10, the
+Upstream: `01-prd.md` (US-10 … US-19, US-47, US-70 … US-78, P1 … P12). This document owns the screen ids S-01 … S-11, the
 copy deck, the tokens, the components and the motion. IDs that other documents own are
 final as of the integration (2026-12-05): flows F-xx (04), entities E-xx and endpoints API-xx (05), tasks T-xx (06).
 
@@ -18,16 +18,23 @@ final as of the integration (2026-12-05): flows F-xx (04), entities E-xx and end
 2. [Using the tokens](#using-the-tokens)
 3. [Using the components](#using-the-components)
 4. [Designing the working animation](#designing-the-working-animation)
-5. [Reading the screens S-01 … S-10](#reading-the-screens)
+5. [Reading the screens S-01 … S-11](#reading-the-screens)
 6. [Mapping every reported defect to the state that replaces it](#mapping-every-reported-defect-to-the-state-that-replaces-it)
 7. [Choosing between approaches: six decisions](#choosing-between-approaches-six-decisions)
 8. [Listing every operator-facing "Voxxa"](#listing-every-operator-facing-voxxa)
 9. [Handing the seams to the implementation plan](#handing-the-seams-to-the-implementation-plan)
 10. [Answering the open questions](#answering-the-open-questions)
 
-Words used throughout. **Simple** is the full page (today `#app`, labelled "Advanced"). **Advanced** is the one-column
-page (today `#simple`, labelled "Simple mode"). **The check** is today's health page. The window is 420 × 600 px; "200 %"
-means Windows or webview zoom at 200 %, which leaves 210 × 300 CSS px.
+Words used throughout. **Simple**, or **the main interface**, is the full page (today `#app`, labelled "Advanced"); voxxa
+opens on it (FD-39). **Advanced mode** is the main interface with the hotkeys laid out and a small command console (FD-41).
+Today's one-column page (`#simple`, labelled "Simple mode") retires. **Set-up** is the first menu, reached from the
+"Set-up" link (FD-40). **The check** is today's health page. **Manual** is the state where the user drives (FD-27, FD-44).
+The window is 420 × 600 px; "200 %" means Windows or webview zoom at 200 %, which leaves 210 × 300 CSS px.
+
+Amendment 1 (2026-12-05) follows the founder's answers FD-26 … FD-45 (`07-founder-decisions.md`). Where this document
+says "per T-xx spec", the lane spec for that task settles the detail; this document sets the frame and the founder's
+words. The founder's labels are kept exactly: "Set-up", "Advanced mode", "Simple mode", "Start Listening", "Following",
+"Listening", "Holding (no signal)", "Holding (interpreting signal)", "Manual".
 
 ## Deciding the design system (Phase 1 block)
 
@@ -44,11 +51,12 @@ Type:          the system UI stack (main.css:36), one family. Scale 14 / 16 / 17
 Spacing:       4-point steps. Most used: 8 inside a group, 16 between groups, 4 the switch inset (--inset).
 Radius:        --r-control 8 px, --r-surface 12 px, --r-pill for chips and the working mark's pills. Nested = outer − gap.
 Icon set:      none. The approved symbols ▶ ? ✋ ‖ ■ ◀ ▶, always with words beside them (V19a override 3). One SVG stays:
-               the mic glyph in the Start pill (index.html:149-152).
-Density:       comfortable. Every live control ≥ 44 px; HOLD 48 px; STOP 56 px, full width.
+               the mic glyph in the Start Listening pill (index.html:149-152).
+Density:       comfortable. Every live control ≥ 44 px; STOP 56 px (FD-33 makes it the one operator control).
 Themes:        dark only.
 Motion:        crisp for feedback (120 / 200 / 300 ms), and one new looping mark, "the working mark", for waits over
-               300 ms (§ 4). The constant tier (status light, Run card, stage strip, check rows) never moves.
+               300 ms (§ 4). The constant tier (status light, status word, stage strip, check rows, a flag once
+               it has entered) never moves.
                Reduced motion: no movement anywhere; the working mark becomes a static mark.
 Data:          one new client key, voxxa.detectionOpen (E-18; 05 owns it). The other voxxa.* keys stay.
 ```
@@ -88,18 +96,21 @@ One look per role (L10). The "today" column names the class to fold where two lo
 | Button, primary | default, wide | default, hover (pointer only), pressed, focus, disabled | `--accent` fill, `--on-accent` text, 44 px min, `--r-control`; disabled 0.4 opacity and no hover change (V19B234-15) | `.primary-btn`, `.listen-btn`, `.file-btn`, `.download-btn` |
 | Button, secondary | default | as primary | `--surface-2`, `--border-strong`, 44 px | `.secondary-btn`, `.h-again` |
 | Link | default | hover, focus, pressed | 14 px, underlined, 44 px hit area, `--text-dim` → `--text` | `.s-link` |
-| Live controls | HOLD (toggle), Back one, Next, STOP | default, pressed (HOLD = `--warn`), focus, disabled | 48 px; STOP 56 px, full width, `--danger` + 20 px bold white | `.run-btn`, `.run-stop` |
-| Mode switch | Off / Songs / Songs + Scripture (disabled) | selected, focus, disabled | track `--surface`, inset 4, 48 px buttons; selected `--accent` | `.s-switch` |
+| Live controls | Back one, Next, Blank, STOP (HOLD goes, FD-33) | default, pressed, focus, disabled | 48 px; STOP 56 px, `--danger` + 20 px bold white; its place per T-07 spec | `.run-btn`, `.run-stop` |
+| Mode switch | Songs / Songs + Scripture (disabled) | selected, focus, disabled | track `--surface`, inset 4, 48 px buttons; selected `--accent`; lives in Set-up's first menu (S-06, FD-40) | `.s-switch` |
+| Status word | Following, Listening, Holding (no signal), Holding (interpreting signal), Manual | word changes only | `--fs-status` or larger, one place per view, no motion (FD-35; place per T-07 spec) | the status box sentence |
+| Flag (*new*) | information, needs you, problem | in, shown, cleared | top right, `--surface-3`, status colour edge, text not colour alone; never over the current card or Start Listening (S-11; per T-33 spec) | none today |
+| Console (*new*) | one line | empty, typing, running, answered, refused | labelled text field + one answer line; fixed command list, never a shell (S-03; per T-35 spec) | none today |
 | Status box | grey / amber / green / red | sentence changes only | light 24 px (18 px on Simple), sentence `--fs-status`, no motion | `.s-status` |
 | Check band | Checking / Ready / Not ready | the three only | `--surface` (Checking) · `--ok` + `--on-status` (Ready) · `--danger` + `--on-danger` (Not ready); `--fs-title` 700 | `.h-top` |
 | Check row | green / amber / red / checking | link inside (What to do, Refresh from FreeShow) | dot 14 px with `role=img` label, name 96 px column, sentence; grey only while checking | `.h-rows li` |
 | Chip | ok / warn / idle / danger | — | symbol + words; dark text on ok and warn | `.run-badge` |
-| Card (overlay) | Resume, suggestion, Off confirm, first run, Call for help, diagnostic | open, closed | `--surface-3` on `--scrim`, `--shadow-overlay` (V19B234-06), `role=dialog`, focus trapped, pages behind inert | `.run-overlay .card`, `.fr-card`, `.modal` |
+| Card (overlay) | Resume, suggestion, Off confirm, Set-up, Call for help, diagnostic | open, closed | `--surface-3` on `--scrim`, `--shadow-overlay` (V19B234-06), `role=dialog`, focus trapped, pages behind inert | `.run-overlay .card`, `.fr-card`, `.modal` |
 | Field | text, number, select, password | default, focus, error, disabled | `--surface-2`, `--border-strong`, 44 px, label above (never placeholder only) | — |
 | Disclosure | Detection, For the tech lead, Hymnary, Planning Center | open, closed | a 44 px button or `summary` with ▸ / ▾ and `aria-expanded` | `<details>` |
 | Key list | full, compact | — | `<dl>`: `<kbd>` term, action; `--fs-body` | `showShortcutHelp` toast (main.js:1657-1668) |
 | Working mark | inline (16 px tall), band (20 px tall) | hidden, showing, still (reduced motion or past 30 s) | § 4 | none today |
-| Toast | info, error | in, out | `--surface-3`, `--shadow-overlay`, 16 px; never over HOLD, STOP or a page link (V19B234-08) | `.toast` |
+| Toast | info, error | in, out | `--surface-3`, `--shadow-overlay`, 16 px; never over STOP, Start Listening or a page link (V19B234-08). A notice that needs attention is a flag, not a toast | `.toast` |
 
 ## Designing the working animation
 
@@ -166,7 +177,7 @@ A model download (S-06 step 3, S-08) keeps its progress bar: a known amount uses
 | Toast in / out (kept) | feedback | occasional | `--dur-base` `--ease-out` in, `--dur-slow` `--ease-in` out | yes | 0 s | none |
 | Edit hint fade (kept) | feedback | many times | `--dur-fast` | yes | 0 s | none |
 
-The constant tier gets no motion: the status light, the Run card, the check rows, the stage strip, the badge. Only one
+The constant tier gets no motion: the status light, the status word, the check rows, the stage strip, the badge. Only one
 mark moves per screen at a time. If a second wait starts on the same screen, the first mark's line names both
 ("Reading the set from FreeShow and checking…").
 
@@ -174,98 +185,115 @@ mark moves per screen at a time. If a second wait starts on the same screen, the
 
 | S-id | Screen | V19a id | Stories |
 |---|---|---|---|
-| S-01 | Simple: the full page, Slides tab | S-04 | US-10, US-12, US-14, US-15, US-16, US-17, US-75, US-76 |
+| S-01 | Simple: the main interface, Slides tab | S-04 | US-10, US-12, US-14, US-15, US-16, US-17, US-19, US-27, US-75, US-76, US-77 |
 | S-02 | The check | S-11 | US-13, US-14, US-15, US-74 |
-| S-03 | Advanced: the one-column page with the slide keys | S-01 | US-11, US-12, US-14, US-76 |
-| S-04 | The Run card and its three cards (Resume, suggestion, Off confirm) | S-10 | US-71, US-72, US-17 |
+| S-03 | Advanced mode: the main interface with the hotkeys and a command console | S-01 | US-11, US-12, US-14, US-77 |
+| S-04 | STOP, Manual and the cards that remain (Resume, suggestion, Off confirm) | S-10 | US-71, US-72, US-75, US-77 |
 | S-05 | The stage window | S-08 | US-72, US-75, US-76 |
-| S-06 | The first-run guide | S-02 | US-10 |
-| S-07 | Call for help | S-03 | US-11, US-62 |
+| S-06 | Set-up (was the first-run guide) | S-02 | US-10, US-47 |
+| S-07 | Call for help, opened from Settings | S-03 | US-10, US-62 |
 | S-08 | Models tab | S-05 | US-15, US-21 |
-| S-09 | Settings tab (presentation app, audio, recognition, privacy, updates, HTTP API, diagnostics) | S-06, S-07 | US-14, US-46, US-71, US-84 |
+| S-09 | Settings tab (presentation app, audio, recognition, privacy, updates, HTTP API, diagnostics, Call for help) | S-06, S-07 | US-14, US-46, US-71, US-84 |
 | S-10 | The tray menu and its icon | S-09 | US-14, US-18 |
+| S-11 | The top-right flags (*new*) | none | US-19, US-75, US-76, US-77 |
 
 Every screen lists all eight states: default, loading, empty, no results, error, offline (here: FreeShow or the
 presentation app not answering, since voxxa uses no internet in a service), partial, success. "N/A" carries its reason.
 
-### S-01 Simple (the full page, Slides tab)
+### S-01 Simple (the main interface, Slides tab)
 
-**Purpose.** See the song, the current and next slide, and what voxxa hears; start and run Songs.
-**Primary action.** "Start Songs" (the accent pill), which runs the check (S-02) inline. While following, HOLD.
+**Purpose.** See the song, the current and next slide, and what voxxa hears; start listening, and take the slides back.
+voxxa opens on this page (FD-39).
+**Primary action.** "Start Listening" (the pill between ◀ and ▶), which runs the check (S-02) inline. While listening,
+STOP (FD-33); its place is per T-07 spec. Whenever voxxa is not listening, Start Listening sits between ◀ and ▶ (FD-44).
 **Stories.** US-10 (opens first, every launch), US-12 (one key map), US-14 (start through the check), US-15 (waits),
-US-16 (fits 420 × 600), US-17 (names a hold), US-75 (red strip).
+US-16 (fits 420 × 600), US-17 (status words), US-19 (flags, S-11), US-27 (one-song position), US-75 and US-77 (Manual),
+US-76 (lost connection).
 
-**Layout, top to bottom (420 × 600).**
-1. Header: logo "voxxa" + page name "Simple" (`--text-dim`, 16 px), badge, link "Set-up guide", link "Advanced".
-2. Tabs: Slides · Models · Settings.
-3. The live block, shown while Songs is on or while its light is red: status box (18 px light, `--fs-body`), "What to
-   do" link when red, the Run card's chip, HOLD (F15) and STOP FOLLOWING (F20), Check link. The card's song line, NOW,
-   NEXT, Back one and Next are not drawn here: the page's own cards and ◀ ▶ already show them (D1).
-4. Song chips (44 px hit area around a 32 px pill, V19B234-16).
-5. Current card (text ≥ 18 px, `flex: 1`, min 105 px) and next card.
-6. Sound meter row ("Hearing", never shrinks under its line).
-7. Detection: a 44 px toggle "Detection ▸", closed by default, remembered in `voxxa.detectionOpen`.
-8. Controls: ◀ · Start Songs / Turn off · ▶, then Blank · Stage · ?.
+**Layout, top to bottom (420 × 600, dark theme).** This is the founder's screen of 2026-12-05 16:07 UTC (MAIN_INT.png),
+which `07-founder-decisions.md` FD-39 describes in words. The pack never reproduces the picture: its slide cards show
+licensed lyrics.
+1. Header: the voxxa mark and wordmark; the status pill (green "Ready" in the founder's screen; the status words of US-17
+   while listening); two text links on the right, "Set-up" (S-06, FD-40) and "Advanced mode" (S-03, FD-41). Flags (S-11)
+   show at the top right, under the header (exact place per T-33 spec).
+2. Tabs: Slides (selected, `--accent` fill) · Models · Settings.
+3. Set line: "N songs · starting <first song title>", with an "Export" link on the right.
+4. Song chips: one rounded chip per song, in one row that scrolls sideways; the current song's chip is filled `--accent`.
+5. CURRENT SLIDE card: small-caps label, the slide text large (≥ 18 px, US-16), `--accent` outline.
+6. NEXT SLIDE card: small-caps label, smaller text in `--text-dim`, no accent.
+7. Position row: "n / N" across the whole set (the founder's screen reads "1 / 68"; FD-36) with a thin progress bar.
+8. Hearing row: "Hearing: Waiting for audio…" before listening; "No audio source detected yet" while listening hears
+   nothing (FD-28). Which state shows which line is per T-06 spec.
+9. Control row: round ◀ (back one), the wide pill "Start Listening" with the mic glyph (primary, `--accent` outline),
+   round ▶ (next).
+10. Second row: Blank · Stage · ? (help).
 
-The Slides column scrolls inside the tab when its content is taller than the window; the header and tabs stay put.
+Not on this page any more: Call for help (now in Settings, S-09; FD-34), HOLD (FD-33), the page name in the header (the
+founder's screen shows none). The old live block and the Detection toggle are not in the founder's screen; whether they
+stay, and where, is per T-07 spec.
+
+The Slides column scrolls inside the tab when its content is taller than the window; the header, tabs and flags stay put.
 
 | State | What shows (real copy) |
 |---|---|
-| Default (songs loaded, off) | Badge "Off". Pill "Start Songs". Cards show the first slide's text and the next. Live block hidden. |
-| Loading (W1, W4) | Under the header: working mark + "Getting my voice model ready…" or "Loading today's set from FreeShow…". Start Songs stays enabled: the check reports what is missing. |
-| Empty (no songs) | The loader: "Load songs to get started", "Choose files", the file types line, "Or search Hymnary.org…", "Or import from Planning Center" (until US-33 retires it). Start Songs is enabled and the check says "Not ready: load today's plan on the Slides tab." |
+| Default (songs loaded, not listening) | The pill shows the last check's answer, green "Ready" or red "Not ready"; before any check, per T-07 spec. "Start Listening" between ◀ and ▶. The cards show the first slide and the next; position "1 / N"; "Hearing: Waiting for audio…". |
+| Loading (W1, W4) | Under the header: working mark + "Getting my voice model ready…" or "Loading today's set from FreeShow…". Start Listening stays enabled: the check reports what is missing. |
+| Empty (no songs) | The loader: "Load songs to get started", "Choose files", the file types line, "Or search Hymnary.org…". The Planning Center import is in Set-up (S-06, FD-40). Start Listening is enabled and the check says "Not ready: load today's plan on the Slides tab." |
 | No results | Hymnary search with no hit: "I found no public-domain hymn for that search. Try the first line or another title." |
-| Error | A start refused by the backend: toast "I couldn't start listening: <reason>. Press Start Songs to try again." Badge back to "Off". Mic lost while on (main.js:853): live block red "I can't hear the mic. Check the cable, then press Start Songs again." with "What to do". |
-| Offline (FreeShow closed) | Start Songs → check → "Not ready: open FreeShow, then press Check again." While on: *new* within 2 s of the loss (US-76, FD-02), live block red "I lost the connection to FreeShow. I'm holding and sending nothing. Open FreeShow; I'll ask before I move again." with "What to do"; the stage strip and the session log say it too, and when FreeShow answers the Resume card asks before any move (04 F-05). This replaces today's "FreeShow not found. I can't change slides." (simple/logic.js:31). |
-| Partial (a hold, uncertain place) | Live block amber with the hold sentence, e.g. "I'm running slow. Holding slide 3 of 7 until I catch up." (US-17, health/logic.js:20-25). |
-| Success (following) | Badge "Listening"; pill "Turn off"; live block green "Following <song>, slide 3 of 7."; chip "▶ voxxa moves it". |
-| Stopped (US-75) | A red strip at the top of the live block: "Stopped. You're driving for the rest of the service. I'll keep listening and logging." The cards move down; nothing is covered. |
+| Error | A start refused by the backend: toast "I couldn't start listening: <reason>. Press Start Listening to try again." The mic lost while listening (main.js:853): voxxa goes to Manual and a flag (S-11) reads "I can't hear the mic. Check the cable, then press Start Listening." |
+| Offline (FreeShow closed) | Not listening: Start Listening → check → "Not ready: open FreeShow, then press Check again." While listening: within 2 s voxxa sends nothing, goes to Manual, and the flag "Lost connection to FreeShow" explains why (S-11; US-76, FD-42). voxxa never starts again by itself (T-37). This replaces today's "FreeShow not found. I can't change slides." (simple/logic.js:31). |
+| Partial (an automatic hold) | Status "Holding (no signal)" or "Holding (interpreting signal)" (US-17, FD-35; which reason maps to which word is per T-09 spec), with the hold's sentence where T-07 spec puts it, e.g. "I'm running slow. Holding slide 3 of 7 until I catch up." |
+| Success (following) | Status "Following"; the current song's chip filled; the position row moves with each slide. |
+| Listening, no song placed yet | Status "Listening". |
+| Manual (STOP, a hand move, a lost connection, a refused move; US-77) | Status "Manual"; a flag says you are driving and offers Start Listening (copy per T-33 spec); "Start Listening" between ◀ and ▶. Nothing on the page is covered. |
 
 **States and interactions.**
 
 | Element | Interaction | Behaviour |
 |---|---|---|
-| Start Songs pill | click, Enter, tray "Start Songs" | opens S-02 inline (US-14); never calls `start_listening` directly (today main.js:725-727 does) |
-| Turn off pill | click | stops; if singing was heard in the last 5 min, the Off confirm card first (run/logic.js:20) |
-| Space | keydown, focus not in a field or on a button | HOLD while Songs is on (run.js:125-133 rule); nothing while off (FD-04; today main.js:1623 starts listening) |
-| → / N, ← / P, B / ., S, ? | keydown | next, back, blank, stage, key list (S-03's list, as a card, not a 10 s toast) |
-| "Advanced" link | click | shows S-03; Songs, the log and FreeShow are untouched (US-11) |
-| Detection toggle | click | opens or closes the rows; the choice survives restarts |
-| Song chip | click | jumps to that song's first slide (unchanged) |
+| Start Listening pill | click, Enter, the tray's start item, the Stream Deck's start listening | opens S-02 inline (US-14); never calls `start_listening` directly (today main.js:725-727 does) |
+| STOP | click, F20 | within 100 ms voxxa sends no move and goes to Manual (US-71); its place is per T-07 spec |
+| ◀, ▶, Blank | click, F13, F14, ←, →, N, P, B or . | the move, then Manual (US-77) |
+| Space, F15 | keydown | nothing (FD-04, FD-33); today main.js:1623 starts listening |
+| S, ? | keydown | stage, the key list (Advanced mode's list, as a card) |
+| "Set-up" link | click | opens S-06 (FD-40) |
+| "Advanced mode" link | click | shows S-03; listening, the log and FreeShow are untouched (US-11) |
+| Song chip | click | jumps to that song's first slide; while listening, that is a hand move, so Manual (US-77) |
+| Export link | click | as today; T-07 spec confirms |
 
-**Sizes.** 420 × 600: header on one line; with Detection closed and a 5-song set, nothing clips (V19B234-11 replaced).
-200 % (210 × 300): the header wraps the two links to a second line; the badge's longest word fits (V19B234-12: the
-blank state reads "Blank" alone, not "Blank (no match) · BLANK"); the Slides column scrolls; HOLD and STOP stack.
+**Sizes.** 420 × 600: the header on one line; with a 5-song set nothing clips. 200 % (210 × 300): the header wraps the
+two links to a second line; the chip row scrolls sideways; ◀ Start Listening ▶ stays on one row (US-16); the Slides
+column scrolls.
 
-**Edge cases.** A 40-character song title wraps in the chip (two lines max, then ellipsis). A set of 12 songs: the chip
-strip wraps; it never scrolls sideways. A slide of 3 lines at 18 px fits the current card at 420 px. Switching tabs
-while Songs is on keeps the live block on Slides only; the badge shows the state on every tab.
+**Edge cases.** A 40-character song title wraps in its chip (two lines max, then ellipsis). A set of 12 songs: the chip
+row scrolls sideways and keeps the current chip in view (per T-07 spec); this replaces the old rule that the strip wraps
+and never scrolls sideways, because the founder's screen shows one scrolling row. A slide of 3 lines at 18 px fits the
+current card at 420 px. Switching tabs while listening keeps the status pill and the flags on every tab.
 
-**Motion.** W1, W4 marks only. No pulse on the badge or the pill (V19a § 7 removed them). Meter bars move with
-`transform: scaleX` only (not `width`).
+**Motion.** W1, W4 marks only. No pulse on the pill (V19a § 7 removed it). Meter bars move with `transform: scaleX` only.
+Flags as S-11.
 
-**Accessibility.** Focus order: Set-up guide → Advanced → tabs → live block (HOLD, STOP, Check) → chips → Detection →
-◀ → Start Songs → ▶ → Blank → Stage → ?. Badge `role=status`. Start pill's name: "Start Songs" or "Turn off" (its title:
-"Start Songs: I check first. Turn off: I stop following."). Detection: `button` with `aria-expanded`, `aria-controls`.
+**Accessibility.** Focus order: Set-up → Advanced mode → tabs → Export → chips → ◀ → Start Listening → ▶ → Blank →
+Stage → ?. Flags are reachable by Tab after the header and never take focus by themselves (S-11). The status pill is
+`role=status`. Accessible names for the pill and STOP are per T-07 spec.
 
-**Law Pass.** One primary action (Start Songs; while on, HOLD is first in the live block). Fitts: HOLD 48 px and STOP
-56 px are the largest live controls and sit above the cards while following. Hick: starting is one button; the check
-decides. Proximity: light, sentence and controls form one group. Jakob: green, amber and red mean what they mean in
-every other screen. Trade-off: the live block pushes the cards down while following; accepted, because stopping a
-wrong slide matters more than seeing the next one. Peak-end: the last thing after Start is the green line naming the
-song.
+**Law Pass.** One primary action (Start Listening; while listening, STOP). Proximity and Fitts: Start Listening sits
+between ◀ and ▶, so after a hand move one press hands back (FD-44). Hick: starting is one button; the check decides.
+Jakob: green, amber and red mean what they mean on every other screen. Peak-end: after Start Listening, the last thing
+is "Following". Trade-off: the founder's screen leaves no room for the old live block; the status word and the flags
+carry what it said, and T-07 spec must show that at 420 × 600.
 
 ### S-02 The check
 
 **Purpose.** Answer "can I start now?" with one of two verdicts.
-**Primary action.** "Start Songs".
+**Primary action.** "Start Listening".
 **Stories.** US-13, US-14, US-15 (W3), US-74 (silent input).
 
-**Where it shows (D4).** Inline: on S-01 it takes the Slides column's place under the tabs; on S-03 it takes the
-place under the mode switch. The header, tabs and page link stay reachable, so the operator is never stuck in an
+**Where it shows (D4).** Inline: on S-01 and in Advanced mode (S-03) it takes the Slides column's place under the
+tabs. The header, tabs and page link stay reachable, so the operator is never stuck in an
 overlay (P3). The rest of the page is inert while the check runs, except the header.
 
-**Layout.** Band (verdict), five rows, "For the tech lead" (closed), then Start Songs and Check again side by side, then
+**Layout.** Band (verdict), five rows, "For the tech lead" (closed), then Start Listening and Check again side by side, then
 a full-width "Back to the main screen".
 
 **The verdict (D2).** Exactly two answers after a result.
@@ -273,8 +301,8 @@ a full-width "Back to the main screen".
   the band never turns amber and never says "with a note".
 - **Not ready: <the one thing to do>** (red band): at least one blocking row is red. The fix comes from the first
   blocking red row in row order (Slides app, Songs, Sound when the mic delivers pure silence).
-- **Start Songs** is enabled on Ready and disabled on Not ready. It has two states and never reads "anyway" (founder,
-  2026-12-05 04:58). A red row that does not block (HOLD test, Log, a quiet but live mic) shows under Ready, so the
+- **Start Listening** is enabled on Ready and disabled on Not ready. It has two states and never reads "anyway" (founder,
+  2026-12-05 04:58). A red row that does not block (the key test, Log, a quiet but live mic) shows under Ready, so the
   operator can still start (PRD US-13).
 - A Ready answer stays valid for 60 s if nothing changed (no load, no Refresh, no reconnect): Start then starts
   without re-running (US-14).
@@ -287,10 +315,10 @@ where marked *new* (the founder approves those) or *reworded* (a place name that
 | Sound | "Hearing the singers' mic loud and clear." | "The mic is quiet. Ask the sound desk to turn up my feed." · "There's a hum on the line. I may be late on soft starts." | "I can't hear the mic. Check the cable, then press Check again." → "check the mic cable, then press Check again." · *new* (US-74) "I hear nothing from <device>. Check Windows Sound: turn off Voice Clarity and audio enhancements." → "turn off Voice Clarity in Windows Sound." |
 | Slides app | "FreeShow is open and answering." · "Presenter is open. Keep it in front all service." | — | "FreeShow isn't answering. Open it, then press Check again." → "open FreeShow, then press Check again." · "Presenter is running as administrator, so my keys can't reach it. Restart it the normal way." → "restart Presenter the normal way." · *reworded* "I'm set to press keys, but you set up FreeShow. Connect FreeShow in Settings." → "connect FreeShow in Settings." |
 | Songs | *new* "5 songs loaded for today." (codes 0, 1, 5) | *reworded* "This looks like last week's plan. Check the date on the Slides tab." | *reworded* "No songs loaded yet. Load today's plan on the Slides tab." → "load today's plan on the Slides tab." · *new* (V17A-19) "I can't find 2 of your songs in FreeShow. Make each title in FreeShow match the plan, then press Refresh from FreeShow." · "FreeShow changed 1 song since I built the set." + link "Refresh from FreeShow" → "press Refresh from FreeShow." · "3 slides are longer than 3 lines, so I'd fall behind on them. Run the formatter in FreeShow, then press Refresh from FreeShow." |
-| HOLD test | "HOLD works." | "Press HOLD once now." (until pressed) · "Press HOLD once so I know it works." (after Check again) | "HOLD didn't come through. Use the on-screen button today and tell the tech lead." → "use the on-screen HOLD and tell the tech lead." |
+| Key test | Amendment 1: HOLD is gone (FD-33), so this row tests STOP (F20) in its place, or goes; per T-04 spec. Today: "HOLD works." | Today: "Press HOLD once now." | Today: "HOLD didn't come through. Use the on-screen button today and tell the tech lead." |
 | Log | "I can save my log." | — | "I can't save my log (disk full?). I'll still follow. Tell the tech lead." → "tell the tech lead I can't save my log." |
 
-A code the page doesn't know: amber "I couldn't check <the mic / the slides app / the songs / the HOLD key / my log>.
+A code the page doesn't know: amber "I couldn't check <the mic / the slides app / the songs / the STOP key / my log>.
 Press Check again." It is never grey once a result arrived.
 
 **For the tech lead** (closed by default; information, never in the verdict): the backend's hidden rows as
@@ -301,27 +329,27 @@ when over the slow line). The words "I'll suggest" are gone: the practice featur
 
 | State | Band | Rows | Buttons |
 |---|---|---|---|
-| Default (result, all green) | green "Ready" | 5 green | "Start Songs" (enabled), "Check again" |
+| Default (result, all green) | green "Ready" | 5 green | "Start Listening" (enabled), "Check again" |
 | Loading (W3) | `--surface` band: band mark + "Checking…" | 5 rows: idle dot, name, "Checking…" | Start disabled (no double press, US-13); Check again disabled |
 | Empty (no songs) | red "Not ready: load today's plan on the Slides tab." | Songs red | Start disabled |
 | No results | N/A: the check has no search | | |
 | Error (the check can't run, or 10 s pass) | red "Not ready: press Check again." | one red row "I couldn't run the check. Press Check again." | Start disabled; Check again enabled |
 | Offline (FreeShow closed) | red "Not ready: open FreeShow, then press Check again." | Slides app red; Songs "Checking…" turns to "I couldn't check the songs. Press Check again." (amber) | Start disabled |
-| Partial (amber only) | green "Ready" | e.g. HOLD test amber "Press HOLD once now." | "Start Songs" enabled |
-| Partial (a non-blocking red) | green "Ready" | e.g. Log red with its sentence | "Start Songs" (enabled) |
+| Partial (amber only) | green "Ready" | e.g. the key test amber (copy per T-04 spec) | "Start Listening" enabled |
+| Partial (a non-blocking red) | green "Ready" | e.g. Log red with its sentence | "Start Listening" (enabled) |
 | Error (the mic delivers pure silence, FD-06) | red "Not ready: check the mic cable, then press Check again." | Sound red | Start disabled |
-| Success | Start Songs → the check closes, Songs starts, S-01's live block shows green | | |
-| From the Run card's Check link (Songs already on) | as above | as above | Start hidden; "Back to the main screen" only |
+| Success | Start Listening → the check closes, listening starts, the status reads "Listening", then "Following" | | |
+| From the Check link while listening (its place per T-07 spec) | as above | as above | Start hidden; "Back to the main screen" only |
 
 **Interactions.** Check again re-runs (rows return to "Checking…"; the old verdict is cleared first, so a verdict never
-paints over stale or empty rows: seris.png). Esc = Back to the main screen. Back leaves Songs off and releases the keys
-bound for the HOLD test. Pressing Off on S-03 while the check is open closes it; nothing starts.
+paints over stale or empty rows: seris.png). Esc = Back to the main screen. Back leaves listening off and releases the
+keys bound for the key test. Pressing STOP while the check is open closes it; nothing starts.
 
 **Sizes.** 420 × 600: band, five rows (one or two lines each), tech lead summary, buttons: fits without scrolling when
 every row is one line; scrolls inside the region otherwise, buttons last. 200 %: row names go above their sentences
 (the 96 px column drops); the two buttons stack; "Back to the main screen" stays full width.
 
-**Edge cases.** The HOLD test press arrives while "Checking…": the row turns green when the answer lands. Five red rows:
+**Edge cases.** The key test press arrives while "Checking…": the row turns green when the answer lands. Five red rows:
 the band names only the first; each row carries its own fix. A device name of 60 characters in the US-74 row wraps.
 Refresh from FreeShow runs W2 inside the Songs row, then re-runs the check.
 
@@ -335,142 +363,164 @@ Songs → Check again → Back to the main screen.
 
 **Law Pass.** One decision with two answers (Hick). Peak-end: the last word is "Ready" or the one fix. Tesler: the
 tech lead's numbers exist but are folded. Recognition over recall: every red row says where to fix it ("on the Slides
-tab", "in Settings"), not "in Advanced". Fitts: Start Songs is the first and largest action. Trade-off: amber rows
+tab", "in Settings"), not "in Advanced mode". Fitts: Start Listening is the first and largest action. Trade-off: amber rows
 under a green band could read as "Ready, with a note" again; the band never mentions them, and each amber row names
 its own step, so the operator can act or ignore it.
 
-### S-03 Advanced (the one-column page, with the slide keys)
+### S-03 Advanced mode (the main interface, with the hotkeys and a command console)
 
-**Purpose.** The operator's quick view: one switch, one light, the slide keys listed.
-**Primary action.** The mode switch (Songs).
-**Stories.** US-11, US-12, US-14.
+**Purpose.** The main interface with the keys laid out and a small console for voxxa's own commands, for the operator
+who drives by keyboard or pedal and the tech lead who fixes things without leaving the window (FD-41: "basically this
+interface but hotkeys laid out, and a small terminal space to send cli commands to voxxa in order to reset, detect a
+different audio source, etc.").
+**Primary action.** As S-01: Start Listening; while listening, STOP.
+**Stories.** US-11, US-12, US-14, US-77.
 
-**Layout.** Logo "voxxa" + "Advanced"; Off · Songs · Songs + Scripture (disabled, "Scripture comes in a later
-update"); the live block (status box, What to do, Now showing, the Run card while on); "Slide keys" (while off); "Call
-for help"; link "Simple".
+**Layout.** S-01 from top to bottom, with the header link reading "Simple mode" in place of "Advanced mode", plus two
+blocks whose place is per T-35 spec: the key list and the console. Today's one-column page (`#simple`,
+simple.js:16-30) retires (FD-41 reading); what still serves from it, such as the key list, moves here.
 
-**Slide keys** (US-11, from `presenters/hotkeys.rs`: F13, F14, F15, F20, bound only while Songs is on):
+**Key list** (US-11, US-12; keys from `presenters/hotkeys.rs`; exact text per T-35 spec):
 
 ```
 Slide keys
-From a pedal or Stream Deck, whatever window is in front, while Songs is on:
+From a pedal, whatever window is in front, while listening:
   F13  Next          F14  Back one
-  F15  HOLD          F20  STOP FOLLOWING
+  F20  STOP
 In this window:
   →  or N   Next     ←  or P   Back
-  Space     HOLD while Songs is on
   B  or .   Blank    S  Stage    ?  this list
+A slide key hands the slides to you (Manual). Start Listening hands them back.
 ```
+
+F15 and Space are not listed: they do nothing (FD-04, FD-33). The Stream Deck sends no keys; its four buttons go
+through voxxa's HTTP API (FD-30, FD-43; S-09's HTTP API line).
+
+**Console.** One labelled text field and one answer line under it. It takes only voxxa's own commands from a fixed list,
+never a system shell, and writes every command it runs to the session log (FD-41, orchestrator call). The founder
+named two: reset, and detect a different audio source. The command words, the full list, the answers, and what a
+command may do while listening are per T-35 spec. One command lists the others.
 
 | State | What shows |
 |---|---|
-| Default (off) | grey "Off. Choose Songs to start following."; Slide keys |
-| Loading (W1) | status box: mark + "Getting my voice model ready…" |
-| Empty (no songs) | *reworded* grey "Off. Load this week's songs on the Slides tab in Simple first." (simple/logic.js:21) |
-| No results | N/A: no search |
-| Error | red rows 1, 5, 6 (ADR-017 § 2), e.g. "I can't hear the mic. Check the cable, then choose Songs again." with "What to do" |
-| Offline (FreeShow closed) | while on: *new* red "I lost the connection to FreeShow. I'm holding and sending nothing. Open FreeShow; I'll ask before I move again." with "What to do" (US-76); while off: "FreeShow not found. I can't change slides." (simple/logic.js:31, reworded, § 8) |
-| Partial (model missing) | *reworded* grey "Off. Download the voice model on the Models tab in Simple first." (simple/logic.js:22) |
-| Success | the Run card (S-04) in place of Now showing and the key list |
+| Default | as S-01 Default, plus the key list and an empty console |
+| Loading | as S-01; a command that takes over 300 ms shows the working mark in the answer line |
+| Empty (no songs) | as S-01 |
+| No results (a command not on the list) | one answer line saying voxxa doesn't know that command and how to see the list (copy per T-35 spec); nothing runs |
+| Error (a known command fails) | one answer line naming what failed and what to do (per T-35 spec) |
+| Offline (FreeShow closed) | as S-01, with the flag (S-11) |
+| Partial | as S-01 |
+| Success (a command ran) | one answer line saying what changed. After "detect a different audio source", the input it found; an input change also raises the flag "Audio input source changed" (S-11, FD-29) |
 
-**Interactions.** Songs opens S-02 under the switch. Off while on asks first when singing was heard (run/logic.js:20).
-"Simple" shows S-01 with the same song and slide. Space = HOLD while on.
+**Interactions.** "Simple mode" shows S-01 with the same song and slide. In the console, Enter runs the line; every
+key typed goes to the field, so no slide moves (US-12); Esc leaves the console and returns focus to the page.
 
-**Sizes.** 420 × 600: switch, status, key list (two columns), Call for help, Simple link fit without scrolling while
-off. 200 %: the key list becomes one column; the page scrolls; the switch's three buttons stack.
+**Sizes.** 420 × 600: the key list (two columns) and the console sit below the control rows, and the Slides column
+scrolls. 200 %: the key list becomes one column; the console keeps its full width.
 
-**Edge cases.** A church with no pedal: the key list still shows F-keys; the line "From a pedal or Stream Deck" says
-when they apply. Songs pressed twice fast: the second press waits for the first to settle (the `pending` queue,
-simple.js).
+**Edge cases.** A church with no pedal: the key list still shows the F-keys; its first line says when they apply. A
+pasted multi-line text in the console runs nothing until Enter, and runs only a line on the list.
 
-**Motion.** W1 only. **Accessibility.** Focus: Off → Songs → (Scripture skipped, disabled) → What to do → Run card →
-Call for help → Simple. The key list is a `dl`; each `kbd` has its action as its description. **Law Pass.** One
-primary action (the switch). Recognition over recall: the keys are on screen. Jakob: the same keys do the same thing on
-S-01 (US-12).
+**Motion.** W1 only. **Accessibility.** The console is a text field with a visible `label`; its answers go to a
+`role=status aria-live=polite` line. The key list is a `dl`; each `kbd` has its action as its description. Focus: as
+S-01, then the key list, then the console. **Law Pass.** Recognition over recall: the keys are on screen. Jakob: the same
+keys do the same thing on S-01 (US-12). Tesler: the console carries the tech lead's tools without adding buttons to
+S-01. Trade-off: a console invites typing anything; the fixed list and the no-shell rule keep it safe.
 
-### S-04 The Run card and its three cards
+### S-04 STOP, Manual and the cards that remain
 
-**Purpose.** While following, show what voxxa is doing and give HOLD and STOP at once.
-**Primary action.** HOLD (F15). STOP FOLLOWING (F20) is the largest control.
-**Stories.** US-71, US-72, US-17. On S-03 the full card shows; on S-01 its compact form (D1).
+**Purpose.** While listening, give STOP at once; after STOP or any hand move, make it plain that the user is driving
+(FD-33, FD-44). The Run card's HOLD goes (FD-33).
+**Primary action.** STOP (F20) while listening; Start Listening in Manual.
+**Stories.** US-71, US-72, US-75, US-77.
 
-| State | Chip | Copy |
+| State | Status word | What shows |
 |---|---|---|
-| Default (following) | "▶ voxxa moves it" | "Last move: <why>, 1.2 s ago." |
-| Loading | N/A: the card shows only after Songs started; the light covers "Listening. Waiting for a song from the list." |
-| Empty (no song yet) | "▶ voxxa moves it" | NOW "No song on screen yet"; the hold forms without a slide ("Holding.") |
-| No results | N/A | |
-| Error (a refused move) | "✋ You move it" | red "FreeShow didn't take the last slide change: <reason>." |
-| Offline (FreeShow lost) | "‖ holding" (amber) | *new* red "I lost the connection to FreeShow. I'm holding and sending nothing. Open FreeShow; I'll ask before I move again." (US-76, FD-02) |
-| Partial (holding, uncertain) | "‖ holding" (amber) | "Holding slide 3 of 7. Press HOLD again when you want me to move." · "Not sure where we are. Holding slide 3 of 7. Press Next if the band moved on." |
-| Success (stopped by choice) | "✋ You move it" | red strip "Stopped. You're driving for the rest of the service. I'll keep listening and logging." |
-| Resume card (after a restart, US-44) | | "Is this line on the screen right now?" Yes · No, it's behind · No, it's ahead (no default button, S-14) |
-| Suggestion card | | "<song> is next (song 2 of 5). Put it live?" (run/logic.js:17) · Put it live · Not now |
-| Off confirm | | "I heard singing in the last 5 minutes. Turn me off?" · Keep following · Turn off (run.js `#off-keep`, `#off-go`) |
+| Following | "Following" | as S-01 Success; STOP in its place (per T-07 spec) |
+| Listening, no song yet | "Listening" | "Listening. Waiting for a song from the list." |
+| An automatic hold | "Holding (no signal)" or "Holding (interpreting signal)" | the hold's sentence; the hold clears itself when its cause clears (US-72) |
+| Error (a refused move, FA-102) | "Manual" | a flag names the refusal, e.g. "FreeShow didn't take the last slide change: <reason>. You're driving." (copy per T-33 spec) |
+| Offline (the app lost) | "Manual" | the lost-connection flag (S-11) |
+| Manual (STOP or a hand move) | "Manual" | a flag says you are driving; Start Listening between ◀ and ▶ |
+| Resume card (after a restart, US-44) | "Manual" | voxxa reopens in Manual (FD-12) and moves nothing until Start Listening; whether the card stays is per T-20 spec |
+| Suggestion card | | "<song> is next (song 2 of 5). Put it live?" (run/logic.js:17); whether it stays once the set is matched as one song (FD-36) is per T-34 spec |
+| Off confirm | | "I heard singing in the last 5 minutes. Turn me off?"; whether it stays now that STOP hands back in one press is per T-03 spec |
 
-**Fixes carried here.** The Check link gets 44 px and no extra width (V19B234-02). One button base for the card and the
-pages (V19B234-03). `kbd` scoped to the card's buttons (V19B234-04). Overlay cards get `--shadow-overlay` (V19B234-06).
-The cards cover the whole window over either page (`position: fixed`), since they can open on S-01 now.
+**Retired by amendment 1.** HOLD as a control (its button, F15, Space), its sentence "Holding slide 3 of 7. Press HOLD
+again when you want me to move.", the "‖ holding" chip for a pressed HOLD, and the red strip "Stopped. You're driving
+for the rest of the service. I'll keep listening and logging." (US-75). Whether voxxa keeps listening and logging in
+Manual is per T-06 spec.
 
-**Sizes.** 420 × 600 on S-03: HOLD, Back one, Next in a row of three, STOP below at full width. On S-01 (compact): HOLD
-and STOP side by side (1 : 2), Check link below. 200 %: everything stacks; STOP stays full width.
+**Fixes carried here.** The Check link gets 44 px and no extra width (V19B234-02). One button base (V19B234-03). `kbd`
+scoped to the buttons that show it (V19B234-04). Overlay cards get `--shadow-overlay` (V19B234-06) and cover the whole
+window (`position: fixed`).
 
-**Motion.** None (constant tier). **Accessibility.** HOLD is a toggle (`aria-pressed`). The cards are `role=dialog`,
-focus trapped, both pages inert behind them. **Law Pass.** HOLD first, STOP largest, both in the same place in every
-state (Fitts, consistency). The badge and NOW/NEXT mean nothing has to be remembered from another screen.
+**Sizes.** STOP is at least 56 px tall; at 200 % it keeps the full width of its row. **Motion.** None (constant tier).
+**Accessibility.** STOP is a plain button, not a toggle; "Manual" is announced once through the status `role=status`.
+The cards are `role=dialog`, focus trapped, the window inert behind them. **Law Pass.** One control to stop (Hick). STOP
+is the largest live control (Fitts). Start Listening beside ◀ and ▶ (proximity, FD-44).
 
 ### S-05 The stage window
 
 **Purpose.** A second-screen display for the band: now, next, and whether voxxa is following.
 **Primary action.** None (a display).
-**Stories.** US-72 (holds), US-75 (stop).
+**Stories.** US-72 (holds), US-75 and US-76 (Manual).
 
 | State | What shows |
 |---|---|
-| Default | strip "▶ voxxa following", song, NOW text (large), NEXT text, "3 / 7" |
+| Default | strip "▶ voxxa following" (FD-35's "Following"; strip text per T-09 spec), song, NOW text (large), NEXT text, "3 / 7" |
 | Loading | N/A: events only; before the first event the page reads "Waiting…" (stage.html:19) |
 | Empty | NOW "—", NEXT "(End of song)" |
 | No results | N/A |
-| Error | N/A: the stage shows no errors; a refused move shows "✋ You're driving" |
-| Offline (FreeShow lost while following) | *new* "‖ holding: offline" (US-76, FD-02); when Songs is off the strip shows "✋ You're driving" |
-| Partial (a hold) | *new* (V21-08) "‖ holding: slow", "‖ holding: no sound", "‖ holding: unclear", "‖ holding: no singing" (codes 5, 3, 4, 6); plain "‖ voxxa holding" for HOLD pressed |
+| Error | N/A: the stage shows no errors; a refused move shows Manual ("✋ You're driving" today) |
+| Offline (FreeShow lost while following) | Manual (US-76, FD-42), replacing the earlier "‖ holding: offline"; when listening is off the strip shows Manual too |
+| Partial (a hold) | FD-35's words, "Holding (no signal)" or "Holding (interpreting signal)" (FD-14 settled). The short form that fits the `nowrap` strip at 200 % is per T-09 spec. No strip for a pressed HOLD: HOLD is gone (FD-33) |
 | Success | "▶ voxxa following" |
 
-**Sizes.** The stage window opens at 520 × 480 (its own size); at 200 % the reason words must fit the `nowrap` strip:
-the four reason words above and "offline" are 6–10 characters each (V21-08's constraint). **Motion.** None (V19a removed the BLANK
+**Sizes.** The stage window opens at 520 × 480 (its own size); at 200 % the words must fit the `nowrap` strip.
+V21-08's constraint was 6–10 characters a word; "Holding (interpreting signal)" is 29, so T-09 spec settles the stage form. **Motion.** None (V19a removed the BLANK
 blink). **Accessibility.** The strip is text, not colour alone. **Law Pass.** One glance, one meaning; the state is the
 largest line after the slide text (V19a S-08 finding: today the 12 px pill beside 28 px text is the weakest read).
 
-### S-06 The first-run guide
+### S-06 Set-up (was the first-run guide)
 
-**Purpose.** Set up the mic, the presentation app, the voice model, and prove it with a 20-second test.
-**Primary action.** "Next" on each step; "Finish" at the end.
-**Stories.** US-10 (the guide opens over S-01 on a fresh profile, and Finish returns to S-01).
+**Purpose.** Go back to the first menu: choose Songs (Songs + Scripture stays disabled), import from Planning Center, and
+confirm the presentation software and the audio input voxxa detected, with a way to change either (FD-40). On a fresh
+profile it opens over S-01 (US-10).
+**Primary action.** Confirm both detected items and go back to S-01 (per T-36 spec).
+**Stories.** US-10, US-47.
 
-Steps (firstrun.js:10-15): "Which microphone?" · "Find your presentation app" · "Get the voice model" · "20-second test".
+**Layout.** Order and copy per T-36 spec. The lines below are proposals in the FA-110 voice.
+- The first menu: Songs · Songs + Scripture (disabled, "Scripture comes in a later update").
+- "Import from Planning Center": uses the saved pair (`voxxa.pcoForm`, US-40) and never asks for it again. Whether it
+  reads Planning Center or FreeShow's project is FD-18.
+- "Presentation software: FreeShow on this computer. Is that right?" with Yes and Change.
+- "Audio input: <device>. Is that right?" with Yes and Change.
+
+What stays of today's four steps (firstrun.js:10-15: "Which microphone?", "Find your presentation app", "Get the voice
+model", "20-second test") is per T-36 spec.
 
 | State | What shows |
 |---|---|
-| Default | "Step 1 of 4", title, the step's line, Back (from step 2), "Skip setup", Next |
-| Loading | W5 on step 2; the download bar on step 3; "Starting…" then the 20 s count on step 4 |
-| Empty | no device: Default only; no app: W5's 30 s line ("I found no presentation app. I'll press the arrow keys…") |
-| No results | = empty on step 2 |
-| Error | *reworded* "I couldn't list the microphones: <reason>. Check that a sound device is plugged in, then press Back and Next." · "I couldn't connect: <reason>. Check that the app is open, then press Search again." · test fail verdict (simple/logic.js:63, reworded § 8) |
-| Offline | the model download fails: "The download stopped: <reason>. Check the internet connection, then press Download again." |
-| Partial | songs not loaded on step 4: "Load this Sunday's songs first. Then play 20 seconds of any song from the list." |
-| Success | *reworded* "I followed the song and changed the slide. You're ready." then Finish → S-01 |
+| Default | the first menu, the import, the two "Is that right?" lines |
+| Loading | W5 while voxxa looks for the presentation app; W1 while a model loads; W2 during an import |
+| Empty | no app found: "I found no presentation app on this computer or network. Pick yours from the list." · no input found: "I found no microphone. Plug one in, then press Change." (copy per T-36 spec) |
+| No results | = Empty for detection |
+| Error | the import fails: one line naming what failed and what to do; the saved pair stays (per T-36 spec) |
+| Offline | Planning Center unreachable: as Error; nothing is asked again |
+| Partial | one item confirmed, the other not: the unconfirmed line keeps its question |
+| Success | both confirmed: back to S-01. A change voids Ready, so the next Start Listening runs the full check (FD-31); an input change raises "Audio input source changed" (S-11, FD-29) |
 
-**Fixes carried here.** Both pages are inert behind the guide, not only `#simple` (V19B234-10). Step 4 has one accent
-fill: the test button is secondary until the test passes (V19B234-14). "20‑second" uses a non-breaking hyphen
-(V19B234-17). The guide's own 20-second test starts listening outside the check; it is a test with its own verdict and
-stops itself (D-note in § 7, D1). **Sizes.** 420 × 600: the card fits; 200 %: the card scrolls inside a padded inner
-box so the scrollbar clears the rounded corner (V19B234-17). **Motion.** W5; the 20 s count is text, not a ring.
-**Accessibility.** `role=dialog`, focus trapped, Esc blocked (unchanged). **Law Pass.** One primary per step (Next);
-"Skip setup" is a link. Progress is named ("Step 2 of 4"): the goal-gradient effect without a bar.
+**Fixes carried here.** The window is inert behind Set-up, not only `#simple` (V19B234-10). If the 20-second test stays,
+V19B234-14 and V19B234-17 apply to it. **Motion.** W1, W2, W5. **Accessibility.** `role=dialog`, focus trapped; Esc
+returns to S-01 except on a first run. **Law Pass.** One question per line ("Is that right?"). Recognition over recall:
+voxxa shows what it found, so nobody has to know the device name.
 
 ### S-07 Call for help
 
-**Purpose.** Save a zip of the logs for the tech lead, with nothing sent.
+**Purpose.** Save a zip of the logs for the tech lead, with nothing sent. Opened from Settings (S-09), off the main
+interface (FD-34: "it doesn't need to be at the bottom of the main interface. Add it into settings"). Support
+documentation, written with the release that ships the move (FD-45), says where to find it.
 **Primary action.** "Save to Desktop".
 
 | State | What shows (help.js:9-80, reworded to first person) |
@@ -485,7 +535,7 @@ box so the scrollbar clears the rounded corner (V19B234-17). **Motion.** W5; the
 | Success | "Saved <path>. Send that file to your tech lead." (+ "Its folder is open." or "I couldn't open its folder.") |
 
 **Fixes carried here.** Webview errors reach the saved log (V19B234-13: one hook, so the help zip carries them).
-**Motion.** W6. **Accessibility.** Dialog, focus trapped, both pages inert. **Law Pass.** One primary; Cancel is a link.
+**Motion.** W6. **Accessibility.** Dialog, focus trapped, the window inert. **Law Pass.** One primary; Cancel is a link.
 
 ### S-08 Models tab
 
@@ -512,42 +562,89 @@ box so the scrollbar clears the rounded corner (V19B234-17). **Motion.** W5; the
 
 | State | What shows |
 |---|---|
-| Default | groups: Presentation app (select, its fields, Connect, Auto-detect, status "Not connected" / "Connected: FreeShow"), Audio device, Voice model in use, Language, Similarity threshold, Advance margin, Voice activity detection, Smart blanking, Privacy, Updates, Local HTTP API, Diagnostics |
+| Default | groups: Presentation app (select, its fields, Connect, Auto-detect, status "Not connected" / "Connected: FreeShow"), Audio device, Voice model in use, Language, Similarity threshold, Advance margin, Voice activity detection, Smart blanking, Privacy, Updates, Local HTTP API, Diagnostics, Call for help (opens S-07; FD-34; its place in the list per T-07 spec). Changing the audio device raises the flag "Audio input source changed" (S-11, FD-29). |
 | Loading | W7 in Connect ("Connecting…"), W5 under Auto-detect; Updates "Checking for updates…" |
 | Empty | the device list holds "Default" only |
 | No results | Auto-detect finds nothing: "I found no presentation app on this computer or network. Pick yours from the list and enter its port." |
-| Error | *reworded* "I couldn't connect to FreeShow at <host>:<port>: <reason>. Check that FreeShow is open and its API is on, then press Connect." (today "Failed: <err>", V19a S6). While Songs is on, Connect is refused with "I'm following right now. Press Off, then connect." and HOLD and STOP stay as they were (FD-02, US-76). |
+| Error | *reworded* "I couldn't connect to FreeShow at <host>:<port>: <reason>. Check that FreeShow is open and its API is on, then press Connect." (today "Failed: <err>", V19a S6). While listening, Connect is refused with "I'm following right now. Press STOP, then connect." (copy per T-03 spec). After a reconnect voxxa stays in Manual (FD-02, US-76). |
 | Offline | the app not answering: as error; Updates with no internet: "I couldn't reach the update server. Check the internet connection, then press Check for updates." |
 | Partial | a password form not reconnected after restart: "Enter the password again, then press Connect." |
 | Success | "Connected: FreeShow on this computer." |
 
 **Fixes carried here.** The diagnostic modal traps focus and closes on Esc, both pages inert (V19B234-09). The HTTP API
-line lists `/listen/start` as "runs the check and starts on Ready; a Ready under a minute old starts at once" (D6, FD-03; API-47 in 05). **Sizes.** 200 %: every label sits above its
+line lists `/listen/start` as "runs the check and starts on Ready; a Ready under a minute old starts at once" (D6, FD-03; API-47 in 05), and the
+four Stream Deck buttons: next, previous, blank, start listening (FD-30; API-41, API-42, API-43, API-47). **Sizes.** 200 %: every label sits above its
 field; no field narrower than 160 px. **Motion.** W5, W7. **Accessibility.** Every field has a visible `label`; errors
-sit under their field with `aria-describedby`. **Law Pass.** Groups by task (proximity); the Planning Center pair lives
-in S-01's loader until US-33 retires it.
+sit under their field with `aria-describedby`. **Law Pass.** Groups by task (proximity); the Planning Center import lives
+in Set-up (S-06, FD-40), and FD-18 decides its future.
 
 ### S-10 The tray menu
 
 **Purpose.** Reach voxxa when its window is hidden.
-Items (tray/mod.rs:14-26): *reworded* "Start Songs" / "Turn off" (today "Start / Stop listening", V19a B-08), "Blank output",
-"Stage", separator, "Show voxxa window", separator, "Quit voxxa". "Start Songs" shows the window and opens S-02
-(US-14); it never starts directly (today main.js:911 calls `toggleListening`). The menu's states: N/A beyond the label swap
-(a native menu). **Law Pass.** The start item matches the page's words (Jakob).
+Items: plain labels for now (FD-32: "fair enough but make sure to add those in"); today's items (tray/mod.rs:14-26) are
+"Start / Stop listening", "Blank output", "Stage", separator, "Show voxxa window", separator, "Quit voxxa". The start
+item shows the window and opens S-02 (US-14); it never starts directly (today main.js:911 calls `toggleListening`).
+The exact labels are per T-05 spec. The menu's states: N/A beyond the label swap (a native menu). **Law Pass.** The start
+item matches the page's words (Jakob).
 
 **The tray icon** (*new*, US-18, FD-05: "the tray icon can be initiate to show the status of listening, processing or singing").
-Reading (the orchestrator's, pending the founder's correction): the icon itself shows the live state in four looks; the menu keeps "Start Songs". 06 T-32 builds it.
+The icon shows the live state in four looks; FD-32 confirms it must ship. 06 T-32 builds it.
 
 | Look | When | Shape (16 and 32 px, Windows tray at 100 % and 200 %) | Accessible name (the tooltip) |
 |---|---|---|---|
-| Off | Songs is off | the logo mark in `--text-dim`, outline only | "voxxa: off" |
-| Listening | Songs is on and no song is heard yet, or voxxa holds or is stopped | the logo mark in the accent teal, outline only | "voxxa: listening", or "voxxa: holding" or "voxxa: stopped" |
+| Off | listening is off | the logo mark in `--text-dim`, outline only | "voxxa: off" |
+| Listening | listening and no song is heard yet, or voxxa holds or is in Manual | the logo mark in the accent teal, outline only | "voxxa: listening", or "voxxa: holding" or "voxxa: Manual" |
 | Processing | a pass is decoding sound that VAD marked as voice | the accent mark with the four pills of the working mark, still | "voxxa: working on what I heard" |
 | Singing | following a song, no hold | the accent mark filled, with a small ▶ | "voxxa: following song n of m" |
 
 Each look differs by shape as well as colour (WCAG 1.4.1). The icon changes at most once a second, so a decode pass every 1–4 s
-does not flicker it; it never animates (constant tier, § 4). A hold or a stop never shows the singing look. The exact processing
+does not flicker it; it never animates (constant tier, § 4). A hold or Manual never shows the singing look. The exact processing
 trigger is T-32's Phase A to settle with the founder.
+
+### S-11 The top-right flags (*new*)
+
+**Purpose.** Tell the operator, at the top right of the window, anything that needs attention: what happened, what voxxa
+did about it, and what to do (FD-26: "there should be notification flags at the top right corner for things like
+this"; FD-29; FD-42; FD-44).
+**Primary action.** The flag's one action when it has one (Start Listening in Manual); per T-33 spec.
+**Stories.** US-19, US-75, US-76, US-77.
+
+| Flag | When | What it says (the founder's words set the content; T-33 spec owns the copy) |
+|---|---|---|
+| Lost connection to <app> | the presentation app stops answering while listening (within 2 s) | "Lost connection to FreeShow" (or Presenter, or ProPresenter, whichever is in use; FD-26), then what happened, the likely cause (closed, frozen or not answering, password refused, port changed), what voxxa did ("I stopped moving slides; you're driving."), and what to do next, as fully as it can while staying easy to read (FD-42) |
+| <app> is back | the app answers again | says so and offers Start Listening; voxxa never restarts itself (T-37 tickets auto-recover) |
+| Audio input source changed | the input device changes (FD-29) | "Audio input source changed", the new device's name, and that the next start runs the full check |
+| Manual | STOP, a hand move, a refused move | that you are driving now, with Start Listening (FD-27, FD-44) |
+| The mic is lost | the input stops while listening | "I can't hear the mic. Check the cable, then press Start Listening." |
+
+A lost-connection flag, as a proposal for T-33 spec:
+
+```
+Lost connection to FreeShow
+FreeShow stopped answering. It may be closed or frozen, or its API password or port changed.
+I stopped moving slides; you're driving.
+Open FreeShow, or check Settings › Presentation app. Then press Start Listening.
+```
+
+| State | What shows |
+|---|---|
+| Default | no flag: nothing drawn |
+| Loading | N/A: a flag is the result of an event |
+| Empty | N/A |
+| No results | N/A |
+| Error | the flag itself (the lost mic, a refused move) |
+| Offline | the lost-connection flag |
+| Partial | more than one flag: how they stack, close and time out is per T-33 spec |
+| Success | a cause that clears updates its flag (the app is back) |
+
+**Rules.** A flag never covers the current slide card or ◀ Start Listening ▶. It never takes focus or the keys: F13,
+F14 and F20 keep working while it shows. Its first line names the event in a few words; the explanation sits under it,
+so a glance and a full read both work. Text, not colour alone, carries the meaning. **Sizes.** At 420 px wide, a flag is
+the window width less 16 px at most; at 200 % it wraps and scrolls inside itself (per T-33 spec). **Motion.** Enters
+with `--dur-base` and `--ease-out`; no loop; under Reduce Motion it appears without movement. **Accessibility.**
+`role=status aria-live=polite`; whether the lost connection uses `role=alert` is per T-33 spec. **Law Pass.** One place
+for every notice (Jakob). Each flag names its fix (recognition over recall). Trade-off: the founder asked for verbose
+flags (FD-42), and a glance needs short ones; the first line serves the glance, the rest the full read.
 
 ## Mapping every reported defect to the state that replaces it
 
@@ -559,8 +656,11 @@ trigger is T-32's Phase A to settle with the founder.
 | Start Songs dimmed with no reason given | seris1.png | S-02 band names the one fix; the button is on or off, never "anyway" |
 | "Not now" as the only way out | seris1.png; health.js:129 | S-02 inline with "Back to the main screen", header and page link reachable (D4) |
 | The full page hidden at launch; menu "not meaningful" | founder 04:58; index.html:11 | S-01 opens every launch, labelled "Simple" (D1) |
-| Listen and Space bypass the check | main.js:725-727, :1623 | S-01 Start Songs and S-10 tray open S-02; Space = HOLD (US-12, US-14) |
-| Shortcut help says "Space — Start / stop listening" | main.js:1659 | S-03 key list, shown by ? on both pages |
+| Listen and Space bypass the check | main.js:725-727, :1623 | S-01 Start Listening and S-10 tray open S-02; Space does nothing (US-12, US-14; FD-04, FD-33) |
+| Shortcut help says "Space — Start / stop listening" | main.js:1659 | S-03 key list (Advanced mode), shown by ? in both views |
+| Two stop controls, HOLD and STOP | founder, 2026-12-05 (FD-33) | STOP only (S-04); the automatic holds stay as status words |
+| Call for help at the bottom of the main interface | founder, 2026-12-05 (FD-34) | S-07, opened from Settings (S-09) |
+| A lost FreeShow shown as a red sentence in the live block | 01 US-76 before amendment 1 | the top-right flag (S-11) and Manual (FD-42) |
 | V19B234-01 file picker unreachable by keyboard | review | closed in V19b (kept) |
 | V19B234-02 Check link 24 px, too wide | run.css:28 | S-04 fixes |
 | V19B234-03 two button bases | run.css:23 | Components: one primary, one secondary base |
@@ -568,7 +668,7 @@ trigger is T-32's Phase A to settle with the founder.
 | V19B234-05 `inset` on old Safari | run.css:36 | T-11; `position: fixed` + `top/right/bottom/left: 0` |
 | V19B234-06 overlay card without shadow | run.css:37 | Components: Card uses `--shadow-overlay` |
 | V19B234-07 Tab leaves the check into the page under it | health.js:103 | S-02 inline, the rest of the page inert while it runs |
-| V19B234-08 toast over the status, STOP and the page link | main.css `#toast-container` | Components: Toast never over HOLD, STOP or a page link; on S-03 the text shows under the status sentence |
+| V19B234-08 toast over the status, STOP and the page link | main.css `#toast-container` | Components: Toast never over STOP, Start Listening or a page link; notices that need attention are flags (S-11) |
 | V19B234-09 diagnostic modal traps no focus | index.html:371-382, main.js:1542-1563 | S-09 fixes |
 | V19B234-10 guide leaves `#app` reachable | firstrun.js:44 | S-06 fixes (both pages inert) |
 | V19B234-11 meter 17 px, detection clipped at 420 × 600 | main.css:171, :211, :733 | S-01: meter row never shrinks; Detection behind a remembered toggle; the column scrolls |
@@ -578,7 +678,7 @@ trigger is T-32's Phase A to settle with the founder.
 | V19B234-15 disabled buttons still change on hover | main.css:62-77 | Components: no hover change when disabled |
 | V19B234-16 chip pills touch the song line and card | main.css:663-682 | S-01 layout: 44 px hit area around a 32 px pill |
 | V19B234-17 scrollbar over the corner; "20-second" split; pressed secondary on a card | simple.css:28, firstrun.js:187, main.css:79 | S-06 fixes; Components (pressed secondary one step up on a card) |
-| V21-08 the stage says "holding" without the reason | stage.js:43-45 | S-05 Partial: four short reason words (founder approves) |
+| V21-08 the stage says "holding" without the reason | stage.js:43-45 | S-05 Partial: FD-35's holding words, short form per T-09 spec (FD-14 settled) |
 | V17A-19 "What to do:" inside the set sentences; "Refresh from FreeShow" said twice | health/logic.js Songs 6–8 | S-02 Songs row copy: plain steps; the link carries "Refresh from FreeShow" once |
 | No working mark on waits | P11 | § 4, W1–W7 |
 
@@ -593,7 +693,11 @@ trigger is T-32's Phase A to settle with the founder.
 | (c) Merge the two pages into one responsive page | rewrite; past the GUI cap (2,803 / 3,000) | deletes a page (ADR-010 D4) and loses the quick view the founder asked to keep |
 
 **Recommendation: (a).** It gives the founder exactly what he asked for at the lowest risk. The compact Run card on
-S-01 reuses the same elements, so HOLD and STOP have one implementation.
+S-01 reuses the same elements, so STOP has one implementation.
+
+**Amendment 1.** FD-41 retires the one-column page: Advanced mode is S-01 plus the key list and the console (S-03), so
+the second view becomes extras on the same page, and HOLD goes (FD-33). Keeping the ids, as (a) says, still holds. How
+Advanced mode is built is per T-35 spec.
 
 ### D2 · How the verdict collapses to two states without growing the readiness row
 
@@ -623,7 +727,7 @@ more honestly on a booth with no pedal.
 
 | Approach | Cost | Risk |
 |---|---|---|
-| (a) Inline region on the page that started it (S-01 under the tabs, S-03 under the switch); header and page link stay live | moderate: the region mounts into two hosts | two layouts to test (420 and 200 % on both pages) |
+| (a) Inline region on the page that started it (S-01 under the tabs; amendment 1: Advanced mode shares that place); header and page link stay live | moderate: the region mounts into two hosts | two layouts to test (420 and 200 % on both pages) |
 | (b) A full-window page over both pages (`position: fixed`), both pages inert | small | the founder's "no way to navigate" stays true while it is open |
 | (c) A modal card | small | same as (b), and the five rows don't fit a card at 200 % |
 
@@ -649,7 +753,7 @@ The Stream Deck or a script can start listening today without any check. 05 owns
 | (b) Open the check: the endpoint asks the window to show S-02 and returns 202; the operator presses Start Songs | about 6 Rust lines in `http_api/` | the Stream Deck "start" button becomes "open the check"; tech leads relabel it |
 | (c) Leave it outside the check and ticket it | 0 lines | breaks "every way in through the check" |
 
-**Answered (FD-03, 2026-12-05 06:17 UTC):** "that and tell voxxa to start listening". Reading (the orchestrator's, pending the founder's correction): the HTTP
+**Answered (FD-03, 2026-12-05 06:17 UTC):** "that and tell voxxa to start listening". Reading, confirmed by FD-31 and FD-43: the HTTP
 start runs the check in the window; on Ready voxxa starts listening by itself; on Not ready nothing starts, the reply carries the
 blocking row's sentence and the window shows the check. A Ready under 60 s old with no load, Refresh or reconnect since starts at
 once without re-running. Which reply code means "check running" and which "refused" is T-04's Phase A to settle.
@@ -708,21 +812,26 @@ No test asserts exact copy (no change detectors); the founder approves copy, the
 
 | Seam | Where | Break it catches |
 |---|---|---|
-| The launch page | e2e over the GUI mock: `#app` shown, `#simple` hidden after load and after reload; header link "Advanced", Advanced's link "Simple" | the rich page hidden again; a remembered page choice |
+| The launch page | e2e over the GUI mock: `#app` shown after load and after reload; header links "Set-up" and "Advanced mode"; Advanced mode's link "Simple mode" | the main interface hidden again; a remembered page choice |
 | The verdict | the pure function in `src/health/logic.js`: six backend rows → {Ready, Not ready + fix, five rows, start allowed} | a third verdict; amber turning the band red or "with a note"; Practice or pass time changing the verdict; a grey row after a result; amber's fix named over red's; a move-wrong red leaving Start enabled |
-| Start goes through the check | e2e: Start Songs, the tray event and Advanced's Songs each make 0 `start_listening` calls until Start Songs on S-02; Back makes 0 | a path that starts directly |
+| Start goes through the check | e2e: Start Listening in both views, Start Listening in Manual, and the tray event each make 0 `start_listening` calls until Start Listening on S-02; Back makes 0 | a path that starts directly |
 | The HTTP start (API-47) | Rust router test: `POST /api/v1/listen/start` starts on a fresh Ready, else runs the check and starts only on Ready (PRD US-14, FD-03) | the endpoint starting past a Not ready or a stale Ready |
-| Space | e2e: off → 0 starts; on → one HOLD, 0 stops | Space wired back to start or stop |
+| Space and F15 | e2e: off or on → 0 starts, 0 stops, 0 holds (FD-04, FD-33) | Space or F15 wired back to anything |
+| Manual (T-06) | e2e: a hand move while listening → status "Manual", then 0 moves from voxxa until Start Listening | an automatic move after a hand move |
+| Flags (T-33) | e2e at 420 × 600 and 200 %: each flag's box never intersects the current card or the control row; focus stays where it was | a flag over Start Listening; a flag that takes the keys |
+| The console (T-35) | unit test of the command parser: a line off the list runs nothing and never reaches a process call; every run is logged | text reaching a shell; an unlogged command |
 | The working mark | e2e: a mocked wait of 200 ms shows no mark; of 600 ms shows it; with reduced motion emulated, the mark's computed `animation-name` is none | a mark on fast waits; motion under Reduce Motion |
-| The tray icon (US-18) | Rust unit test of a pure state → look function | the singing look while holding or stopped; more than one change a second |
-| A lost FreeShow (US-76) | e2e with the presenter mock going silent; Rust test of the probe with a stub presenter | no sentence within 2 s; a move sent while FreeShow is lost |
-| Fit | e2e at 420 × 600 and 210 × 300 on S-01, S-02 (both hosts), S-03: no element's text box clipped by an ancestor with `overflow: hidden` | V19B234-11 returning |
+| The tray icon (US-18) | Rust unit test of a pure state → look function | the singing look while holding or in Manual; more than one change a second |
+| A lost FreeShow (US-76) | e2e with the presenter mock going silent; Rust test of the probe with a stub presenter | no flag within 2 s; a move sent while FreeShow is lost; voxxa starting again by itself when FreeShow is back |
+| Fit | e2e at 420 × 600 and 210 × 300 on S-01, S-02 (both hosts), S-03, S-06 and a flag: no element's text box clipped by an ancestor with `overflow: hidden` | V19B234-11 returning |
 
 ## Answering the open questions
 
 Owner of every question: the founder. A blank answer means the recommendation stands. Answer them in
 `07-founder-decisions.md`: Q-03-1 is FD-06, Q-03-2 FD-16, Q-03-3 FD-14, Q-03-4 FD-15, Q-03-5 FD-21, Q-03-6 FD-03. Q-03-1 and
-Q-03-6 were answered on 2026-12-05 06:17 UTC (FD-06 as recommended; FD-03 as D6 now reads).
+Q-03-6 were answered on 2026-12-05 06:17 UTC (FD-06 as recommended; FD-03 as D6 now reads). Amendment 1: FD-35 settles
+Q-03-3 (the status words replace the reason words), and FD-43 confirms Q-03-6. Q-03-1's "press HOLD once" row becomes the
+key test (FD-33, per T-04 spec).
 
 | # | Question | Recommended answer |
 |---|---|---|
