@@ -222,8 +222,8 @@ licensed lyrics.
 5. CURRENT SLIDE card: small-caps label, the slide text large (≥ 18 px, US-16), `--accent` outline.
 6. NEXT SLIDE card: small-caps label, smaller text in `--text-dim`, no accent.
 7. Position row: "n / N" across the whole set (the founder's screen reads "1 / 68"; FD-36) with a thin progress bar.
-8. Hearing row: "Hearing: Waiting for audio…" before listening; "No audio source detected yet" while listening hears
-   nothing (FD-28). Which state shows which line is per T-06 spec.
+8. Hearing row: when no audio is heard it reads "No audio source detected yet" (FD-28). The founder's screen shows
+   "Hearing: Waiting for audio…", which is today's text; T-07 carries the change.
 9. Control row: round ◀ (back one), the wide pill "Start Listening" with the mic glyph (primary, `--accent` outline),
    round ▶ (next).
 10. Second row: Blank · Stage · ? (help).
@@ -266,8 +266,7 @@ two links to a second line; the chip row scrolls sideways; ◀ Start Listening �
 column scrolls.
 
 **Edge cases.** A 40-character song title wraps in its chip (two lines max, then ellipsis). A set of 12 songs: the chip
-row scrolls sideways and keeps the current chip in view (per T-07 spec); this replaces the old rule that the strip wraps
-and never scrolls sideways, because the founder's screen shows one scrolling row. A slide of 3 lines at 18 px fits the
+row scrolls sideways and keeps the current chip in view (per T-07 spec), as the founder's screen shows (FD-39). A slide of 3 lines at 18 px fits the
 current card at 420 px. Switching tabs while listening keeps the status pill and the flags on every tab.
 
 **Motion.** W1, W4 marks only. No pulse on the pill (V19a § 7 removed it). Meter bars move with `transform: scaleX` only.
@@ -448,8 +447,8 @@ S-01. Trade-off: a console invites typing anything; the fixed list and the no-sh
 
 **Retired by amendment 1.** HOLD as a control (its button, F15, Space), its sentence "Holding slide 3 of 7. Press HOLD
 again when you want me to move.", the "‖ holding" chip for a pressed HOLD, and the red strip "Stopped. You're driving
-for the rest of the service. I'll keep listening and logging." (US-75). Whether voxxa keeps listening and logging in
-Manual is per T-06 spec.
+for the rest of the service. I'll keep listening and logging." (US-75). In Manual voxxa keeps listening, aligning and
+logging: the mic and the session log stay open, so Start Listening hands back within the 1 s goal (settled 2026-12-05).
 
 **Fixes carried here.** The Check link gets 44 px and no extra width (V19B234-02). One button base (V19B234-03). `kbd`
 scoped to the buttons that show it (V19B234-04). Overlay cards get `--shadow-overlay` (V19B234-06) and cover the whole
@@ -474,11 +473,12 @@ is the largest live control (Fitts). Start Listening beside ◀ and ▶ (proximi
 | No results | N/A |
 | Error | N/A: the stage shows no errors; a refused move shows Manual ("✋ You're driving" today) |
 | Offline (FreeShow lost while following) | Manual (US-76, FD-42), replacing the earlier "‖ holding: offline"; when listening is off the strip shows Manual too |
-| Partial (a hold) | FD-35's words, "Holding (no signal)" or "Holding (interpreting signal)" (FD-14 settled). The short form that fits the `nowrap` strip at 200 % is per T-09 spec. No strip for a pressed HOLD: HOLD is gone (FD-33) |
+| Partial (a hold) | "Holding", with no parenthetical, for both automatic holds (FD-35 shortened to keep V21-08's limit; orchestrator call, the founder can overrule it). No strip for a pressed HOLD: HOLD is gone (FD-33) |
 | Success | "▶ voxxa following" |
 
 **Sizes.** The stage window opens at 520 × 480 (its own size); at 200 % the words must fit the `nowrap` strip.
-V21-08's constraint was 6–10 characters a word; "Holding (interpreting signal)" is 29, so T-09 spec settles the stage form. **Motion.** None (V19a removed the BLANK
+V21-08's constraint is 6–10 characters a word; "Holding (interpreting signal)" is 29, so the strip shows "Holding" while
+S-01 and S-03 show the full words. **Motion.** None (V19a removed the BLANK
 blink). **Accessibility.** The strip is text, not colour alone. **Law Pass.** One glance, one meaning; the state is the
 largest line after the slide text (V19a S-08 finding: today the 12 px pill beside 28 px text is the weakest read).
 
@@ -492,8 +492,8 @@ profile it opens over S-01 (US-10).
 
 **Layout.** Order and copy per T-36 spec. The lines below are proposals in the FA-110 voice.
 - The first menu: Songs · Songs + Scripture (disabled, "Scripture comes in a later update").
-- "Import from Planning Center": uses the saved pair (`voxxa.pcoForm`, US-40) and never asks for it again. Whether it
-  reads Planning Center or FreeShow's project is FD-18.
+- "Import from Planning Center": uses the saved pair (`voxxa.pcoForm`, US-40) and never asks for it again. Pending
+  founder (FD-18): the recommendation keeps this import in Set-up and moves the one-time pairing to Settings (S-09).
 - "Presentation software: FreeShow on this computer. Is that right?" with Yes and Change.
 - "Audio input: <device>. Is that right?" with Yes and Change.
 
@@ -678,7 +678,7 @@ flags (FD-42), and a glance needs short ones; the first line serves the glance, 
 | V19B234-15 disabled buttons still change on hover | main.css:62-77 | Components: no hover change when disabled |
 | V19B234-16 chip pills touch the song line and card | main.css:663-682 | S-01 layout: 44 px hit area around a 32 px pill |
 | V19B234-17 scrollbar over the corner; "20-second" split; pressed secondary on a card | simple.css:28, firstrun.js:187, main.css:79 | S-06 fixes; Components (pressed secondary one step up on a card) |
-| V21-08 the stage says "holding" without the reason | stage.js:43-45 | S-05 Partial: FD-35's holding words, short form per T-09 spec (FD-14 settled) |
+| V21-08 the stage says "holding" without the reason | stage.js:43-45 | S-05 Partial: "Holding", FD-35's word without the parenthetical (FD-14 settled; orchestrator call, the founder can overrule it) |
 | V17A-19 "What to do:" inside the set sentences; "Refresh from FreeShow" said twice | health/logic.js Songs 6–8 | S-02 Songs row copy: plain steps; the link carries "Refresh from FreeShow" once |
 | No working mark on waits | P11 | § 4, W1–W7 |
 

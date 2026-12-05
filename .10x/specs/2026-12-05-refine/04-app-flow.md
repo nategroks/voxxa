@@ -144,7 +144,7 @@ Every journey names its trigger, the path today, the path planned, its failure p
   4. The backend takes the `ARMING` lock, checks a set is loaded, sets the app decoder, checks the re-arm rule, re-slices the set from FreeShow unless a song is under way, opens a new session log, re-arms the follower, binds F13, F14, F15 and F20, and starts the watchdog (`commands/mod.rs:242-276`).
   5. Following. The Run card replaces Now showing (`simple.js:31`). Slide moves go to FreeShow (`commands/mod.rs:359-399`).
   6. After the last song the operator presses Off. With singing in the last 5 minutes, the Off-confirm card asks first (`simple.js:118`, `run.js:76-81`). The session closes with a stop line (`commands/mod.rs:329-338`).
-- **Planned:** voxxa opens on S-01, "Start Listening" opens S-02, and S-02 shows two states only: **Ready**, or **Not ready: \<the one thing to do\>** (V23 brief item 3). Listening starts only on Ready. The status reads "Listening", then "Following" once voxxa places itself in the set, which it matches as one song (FD-36). The service ends with STOP; whether STOP also closes the session log, or a later Off or quit does, is per T-06 spec.
+- **Planned:** voxxa opens on S-01, "Start Listening" opens S-02, and S-02 shows two states only: **Ready**, or **Not ready: \<the one thing to do\>** (V23 brief item 3). Listening starts only on Ready. The status reads "Listening", then "Following" once voxxa places itself in the set, which it matches as one song (FD-36). The service ends with STOP. STOP does not close the session log, because voxxa keeps listening and logging in Manual (settled 2026-12-05); a later Off or quit closes it (per T-06 spec).
 - **Failure paths:** see F-03 (check not Ready), F-04 (STOP and Manual), F-05 (FreeShow closes), F-06 (mic silent), F-08 (set changed in FreeShow).
 - **Peak moment:** the first slide moves on time as the band starts the first song. The milestone service (session `session-20261204-1341.jsonl`) moved 26 slides with 0 holds (tickets file, 2026-12-04 19:50).
 - **Last screen:** S-01 Simple, Off, status sentence saying the session is saved.
@@ -190,8 +190,8 @@ Every journey names its trigger, the path today, the path planned, its failure p
   2. STOP (its button, F20, `/panic`) takes effect within 100 ms: no automatic move after it, the status reads "Manual", and a flag says the user is driving (S-11).
   3. A hand move also means Manual: ◀, ▶ or Blank in voxxa, F13 or F14, a song chip, or a Stream Deck button (API-41, API-42, API-43; FD-30, FD-43). A move made in FreeShow itself puts voxxa in Manual when voxxa sees it (per T-06 spec).
   4. In Manual, Start Listening sits between ◀ and ▶. One press runs the check; on **Ready** (FD-06) listening resumes from FreeShow's current slide (US-43). Today any check with no red re-arms, "Good to go, with a note" included (`readiness/mod.rs:71-73`).
-  5. The automatic holds stay, shown as "Holding (no signal)" or "Holding (interpreting signal)" (FD-35; mapping per T-09 spec).
-  6. Whether voxxa keeps listening and logging while in Manual is per T-06 spec.
+  5. The automatic holds stay, shown as "Holding (no signal)" or "Holding (interpreting signal)" on S-01 and S-03, and as "Holding" on the stage strip (FD-35; mapping per T-09 spec).
+  6. In Manual voxxa keeps listening, aligning and logging: the mic and the session log stay open, so Start Listening hands back within the 1 s goal (settled 2026-12-05).
 - **Failure paths:** Start Listening in Manual with a Not ready check: voxxa stays in Manual and the flag shows the blocking row's sentence. STOP while the check runs: the check closes and nothing starts. A watchdog hold during Manual changes nothing on screen beyond the status, because voxxa sends no moves in Manual.
 - **Peak moment:** the operator fixes a slide with ▶, sees "Manual", and one press on Start Listening hands the slides back.
 - **Last screen:** the same view, status "Manual", or "Following" after handing back.
@@ -324,7 +324,7 @@ Every journey names its trigger, the path today, the path planned, its failure p
 - **Stories:** US-40, US-33.
 - **The founder's words:** "I don't want to have to plug in the planning center API and secret over and over again."
 - **Today (V22):** after `pco_verify` accepts the pair, the page saves `{appId, secret}` under `voxxa.pcoForm` (`main.js:131-180`; E-04). The next launch fills the form from it. "Forget these" removes the key. The help bundle redacts both fields (`src-tauri/src/help/mod.rs:41-65`: names containing `secret` or `appid`).
-- **Planned:** the same flow until T-23 retires the panel (FD-18). The pair stays in `voxxa.pcoForm` (E-04); moving it to Windows' per-user encryption is FD-23.
+- **Planned:** the same flow until the founder answers FD-18 (pending; the recommendation moves this one-time pairing to Settings and keeps the import in Set-up, F-13). The pair stays in `voxxa.pcoForm` (E-04); moving it to Windows' per-user encryption is FD-23.
 - **Failure paths:** the pair stops working (revoked in Planning Center): `pco_verify` fails, the page names the error and keeps the saved pair until the operator presses Forget these or saves a new one.
 - **Peak moment:** next Sunday's plan list loads with no typing.
 - **Last screen:** S-01 Simple, the loader's Planning Center import (03 S-09 Law Pass note), plan imported.
@@ -337,7 +337,7 @@ Every journey names its trigger, the path today, the path planned, its failure p
 - **Planned (FD-40):**
   1. The operator presses "Set-up" on S-01. S-06 opens over it.
   2. Set-up shows the first menu (Songs; Songs + Scripture disabled), the import from Planning Center, and two lines: the presentation software voxxa detected and the audio input it detected, each asking "Is that right?" with a way to change it.
-  3. The import uses the saved pair (`voxxa.pcoForm`, E-04) and never asks for it again. Whether it reads Planning Center or FreeShow's project is FD-18.
+  3. The import uses the saved pair (`voxxa.pcoForm`, E-04) and never asks for it again. Whether it reads Planning Center or FreeShow's project is FD-18, pending founder; the recommendation keeps the import here and moves the one-time pairing to Settings (S-09).
   4. A change of input or app voids Ready; the next Start Listening runs the full check (FD-31). An input change raises the flag "Audio input source changed" (FD-29).
   5. The operator confirms and returns to S-01. Order, copy, and what Set-up allows while listening are per T-36 spec.
 - **Failure paths:** no app or no input found: the line says so and offers Change. The import fails: the line names what failed; the saved pair stays. While listening, nothing changes for FreeShow or the follower until the operator confirms a change (per T-36 spec).
@@ -446,7 +446,8 @@ stateDiagram-v2
     Manual --> Off: quit or Off (per T-06 spec)
 ```
 
-How these map onto `Sent`'s flags (the `stopped` flag, code 3, becoming Manual) is per T-03 and T-06 specs.
+In Manual the mic, the aligner and the session log keep running; only moves stop (settled 2026-12-05). How these states
+map onto `Sent`'s flags (the `stopped` flag, code 3, becoming Manual) is per T-03 and T-06 specs.
 
 `Hold` and `WatchdogHold` can be true together. The drawing shows them apart for clarity. `StoppedOff` is Off with the `stopped` flag still set: `stop_listening` does not clear it, only the re-arm code 4 does (`dispatch.rs:32-35`), and the re-arm runs only when `rearm` passes (`readiness/mod.rs:71-76`).
 
@@ -523,8 +524,8 @@ Sources: launch load `setsource/mod.rs:454-481`; check codes `setsource/mod.rs:2
 
 ### The session record
 
-One session log (E-02) per start (today Start Songs; planned Start Listening). Whether a start from Manual continues the
-same log is per T-06 spec.
+One session log (E-02) per start (today Start Songs; planned Start Listening). The log stays open in Manual, so Start
+Listening from Manual continues the same log (settled 2026-12-05).
 
 ```mermaid
 stateDiagram-v2

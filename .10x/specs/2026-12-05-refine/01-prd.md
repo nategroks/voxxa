@@ -152,7 +152,7 @@ US-54 song origin local, US-64 gate progress shown.
 - **No Scripture mode.** "Songs + Scripture" stays disabled.
 - **No new voxxa call to Planning Center, and none to Canva.** LighthouseSync is the only Canva path (FA-115); FreeShow syncs Planning
   Center. Amendment 1: Set-up keeps an "import from Planning Center" (FD-40); whether it reads Planning Center with the saved pair or
-  through FreeShow's project is FD-18.
+  through FreeShow's project is FD-18, pending founder (recommendation: keep the import in Set-up, pairing once in Settings).
 - **No time-based prediction.** ADR-022 § 5 keeps it off. The onset trigger (US-24) reacts to heard sound and is a Could.
 - **No lowering of the 4-word floor or the 1,500 ms dwell** before shadow data shows it is safe (FA-102).
 - **No second machine** (FA-92), no cloud service, no account.
@@ -625,7 +625,7 @@ readable").
 - Given listening runs, when FreeShow stops answering, then within 2 s voxxa sends nothing more, goes to Manual, and a top-right flag reads
   "Lost connection to FreeShow" with what happened, the likely cause (closed, frozen or not answering, password refused, port changed),
   what voxxa did ("I stopped moving slides; you're driving."), and what to do next. Wording per T-33 spec. The session log records the
-  loss with a reason code (`presenter_lost`), and the stage strip shows Manual (wording per T-09 spec).
+  loss with a reason code (`presenter_lost`), and the stage strip shows Manual.
 - Given FreeShow answers again, when voxxa sees it, then the flag says so (`presenter_back` in the log) and offers Start Listening.
   voxxa never starts listening or moves a slide by itself (FD-42; automatic recovery is T-37).
 - Given listening is off and voxxa is in Manual, when I press Connect, then FreeShow reconnects and voxxa stays in Manual; only the sent
@@ -646,8 +646,9 @@ interface").
 - Given Manual, when I press Start Listening once, then the check runs (US-14) and, on Ready, voxxa listens again from FreeShow's current
   slide (US-43).
 - **Fails safe:** given Manual, when voxxa hears singing, then it moves nothing until Start Listening. Given the check answers Not ready,
-  voxxa stays in Manual and the flag shows the blocking row's sentence. Whether voxxa keeps listening and logging while in Manual is per
-  T-06 spec.
+  voxxa stays in Manual and the flag shows the blocking row's sentence.
+- Given Manual, when singing goes on, then voxxa keeps listening, aligning and logging: the mic and the session log stay open, so one
+  press on Start Listening hands back within the 1 s goal (settled 2026-12-05).
 
 **US-78 · The Stream Deck has four buttons, all through voxxa.** As the operator, I want the Stream Deck (Companion) page to hold four
 buttons, next slide, previous slide, blank slide and start listening, each going through voxxa, so that voxxa always knows I moved a
@@ -661,6 +662,8 @@ slide (FD-30; FD-43: "That's right, that is basically the point of the stream de
   same check as the window (US-14; FD-03, FD-31).
 - **Fails safe:** given a Stream Deck retry sends the same press twice, when voxxa gets both, then one slide moves (FD-24). Given voxxa is
   not answering, when I press a button, then Companion shows that the press failed (per T-05 spec) and the operator drives in FreeShow.
+  This is a known risk of FD-43: if voxxa dies, no Stream Deck button works. A "FreeShow direct" Companion fallback page is a later
+  option, not planned.
 
 ### A8 · Install and booth ops (US-80 … US-89)
 
@@ -727,7 +730,7 @@ because the file is already `voxxa.exe`). Q2 was answered on 2026-12-05 06:17 UT
 | Q1 | Should voxxa remember which page was open last? | No. Open the main interface every launch, as you said: "It just needs to stay on advanced interface". Advanced mode is one press away. |
 | Q2 | Which check rows block Start? Today only a red Slides-app row blocks (`logic.js:107`, `canStart`). | Block on anything that can make a move wrong: FreeShow not answering, no songs, a set song missing, changed since the build, or over 3 lines. Everything else is a line under "Ready". This changes FA-62 as answered through FA-110. |
 | Q3 | The on-time bar for G2: 1.0 s (FA-104) or 1.5 s (ADR-022)? | Report both on every Sunday. Judge G2 at 1.5 s until the GPU build is on the booth, then at 1.0 s. |
-| Q4 | Keep a Planning Center client for installs without FreeShow? | Amendment 1: FD-40 keeps "import from Planning Center" in Set-up (US-47), so the old answer (remove the panel, US-33) needs your word again. See FD-18. |
+| Q4 | Keep a Planning Center client for installs without FreeShow? | Amendment 1: FD-40 keeps "import from Planning Center" in Set-up (US-47), so the old answer (remove the panel, US-33) needs your word again. **Pending founder.** Recommendation: keep the import in Set-up and move the one-time pairing to Settings. See FD-18. |
 | Q5 | Set FreeShow's Song origin to "local" (FA-121)? | Yes. Formatted songs then survive every Sync now. |
 | Q6 | Should STOP and Manual survive a restart? (HOLD is no longer an operator control, FD-33.) | Yes for this refinement: a restart during Manual reopens in Manual (US-44). It costs one small file beside the sets. |
 | Q7 | "Save previous sessions": resume today, or reopen past Sundays? | Both. Today resumes on its own (US-41, US-43, US-44); past Sundays are a read-only list of 8 for practice and reports (US-45). |

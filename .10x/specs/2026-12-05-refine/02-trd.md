@@ -96,7 +96,7 @@ Sources for the numbers: the V22 review on the booth CPU (`status.md:62`; ticket
 | 6 | Score and decide | `score_all_songs` partial ratio over a 40-word buffer, then the tracker (threshold 0.35, margin 0.05, `evidence/mod.rs:53-56`); a section start needs two transcripts (strategy reader) | ~0.3–0.4 s for a 5-song set (inferred from 70 ms per song on the dev PC); +1 cadence on a section start | same scoring cost; the extra cadence is ~1 s | ≤ 50 ms: inside a song, score only the current and next song (measure first); a section start on one transcript only if shadow data shows 0 wrong starts | Yes, for the one-transcript section start |
 | 7 | Dwell guard | `min_dwell_ms` 1500 (`evidence/mod.rs:56`) since the last move | ~0 at a 3 s cadence | Binds on lines shorter than ~3 words (strategy reader (4)) | Keep 1,500 ms until shadow data; then 800 ms if 0 double moves | Yes |
 | 8 | Send to FreeShow and verify | `rt_handle.block_on(dispatch)` on the listening thread (`commands/mod.rs:295`); `get_output` pre-read, `index_select_slide`, `get_output` verify; send timeout 3 s, verify 750 ms (`freeshow.rs:42-45`) | ~150–200 ms (FreeShow's 50 ms getter poll, inferred) | same | Send ≤ 100 ms p95 after the decision (ADR-022 § 1); verify after the send, off the listening thread, holding on a mismatch as today | No (measured on the booth with FreeShow running) |
-| 9 | FreeShow's transition | FreeShow text fade; 500 ms by default, set to 100 ms on the booth 2026-12-04 22:40 (founder decision 1) | 100 ms | 100 ms | 100 ms (done) | No |
+| 9 | FreeShow's transition | FreeShow text fade, 500 ms sine. It was set to 100 ms on the booth 2026-12-04 22:40 and restored to 500 ms on 2026-12-05 (FD-38) | 500 ms | 500 ms | 500 ms, kept (FD-38). Reading: the 1 s goal counts to the change starting, and the fade runs after it (FD-37: "gets to the next slide on time") | No |
 
 ### Adding it up
 
@@ -106,7 +106,7 @@ Sources for the numbers: the V22 review on the booth CPU (`status.md:62`; ticket
 | Now on rc.10, as the check page reads | Passes of 7.9 s ("My passes take 7.9 s on this PC", `seris.png`) put moves 8 s or more late | The cause is not known; see § [The rc.10 regression](#the-rc10-regression) |
 | GPU Base, words only | ~1.9 s estimated | V24 (eval audio time + median pass, inferred) |
 | GPU Base, words only, with targets 3, 6 and 8 met | ~1.6–1.8 s (inferred) | The 4-word floor (stage 5a) dominates; lab words-only floor 1.90 s (T1) and 2.12 s (T2) at 1 s passes (ADR-030 Context) |
-| GPU Base, onset-fired move (5b) | ~0.2–0.5 s from the onset: detect ≤ 50 ms + send ≤ 100 ms + transition 100 ms, the words having armed the move during the previous line (inferred) | ADR-030 lab: 0.18 s and 0.04 s medians |
+| GPU Base, onset-fired move (5b) | ~0.2–0.5 s from the onset to the change starting: detect ≤ 50 ms + send ≤ 100 ms, the words having armed the move during the previous line (inferred); FreeShow's 500 ms fade then runs (FD-38) | ADR-030 lab: 0.18 s and 0.04 s medians |
 
 **The 1 s goal needs both the GPU build and the onset trigger.** The GPU build alone brings the median to about 1.9 s. The 4-word floor
 then binds, and lowering it trades rank 1 for rank 2. Only an onset-fired move, armed by words, gets under 1 s; words-only moves remain the

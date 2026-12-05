@@ -43,11 +43,18 @@ blanks FreeShow, because a missing `last_speech` reads as 86,400 s of silence (`
 **Amendment 1 (FD-26 … FD-45).** Milestone 1 keeps its risk and gains the flags: STOP, a hand move and a lost connection all put
 voxxa in **Manual**, and a top-right flag says so (FD-27, FD-33, FD-42). Its order is T-33 → T-03 → T-06 → T-04 → T-05 (set by the
 orchestrator, 2026-12-05). T-33 builds the flag that T-03, T-06 and T-04 raise. T-06 builds Manual, which T-04's start rule and
-T-05's Start Listening start from, so T-06 no longer moves out of Milestone 1 if it must shrink.
+T-05's Start Listening start from, so T-06 no longer moves out of Milestone 1 if it must shrink. No rc ships until all five are
+in. T-33's backend half (the event, API-37) is in Milestone 1; its page half ships with the page work in Milestone 2.
 
-Speed comes next (FD-37: "Focus on make the transitions as fast as possible"). Milestone 3, with T-34's one-song matching (FD-36),
-follows Milestone 1, and the page work (Milestone 2) follows Milestone 3. Phase A for the page work can still run while Milestones 1
-and 3 build, because Phase A needs no cargo.
+Speed comes next (FD-37: "Focus on make the transitions as fast as possible"). Milestone 3 runs T-13 → T-34 → T-14 → T-16 → T-30
+→ T-15. T-30, the onset trigger, moves from Milestone 6 into Milestone 3, **pending founder**, because the 1 s goal needs it; it ships
+off by default until shadow-Sunday data supports it. The page work (Milestone 2: T-07, T-33's page side, T-35, T-36, T-32, with
+T-08 … T-12) follows Milestone 3. Phase A for the page work can still run while Milestones 1 and 3 build, because Phase A needs no
+cargo.
+
+The task specs live on these branches: `t03/hold-through-reconnect` (T-03), `t06/no-speech-no-blank` (T-06), `t04/start-gate` (T-04),
+`t05/ways-in-through-check` (T-05), `v23/rich-page-first` (T-07, T-33, T-35, T-36) and `refine/t34-one-song` (T-34). A spec there
+settles every "per T-xx spec" in this pack.
 
 ## Sequencing on one PC
 
@@ -69,12 +76,12 @@ The booth PC (4 cores, 16 GB, GTX 960 2 GB) is also the build machine (TELOS C0)
 ```mermaid
 flowchart LR
     M0["M0 · Shadow Sunday and lag evidence<br/>T-01, T-02 · no software change"] --> M1["M1 · Nothing moves a stopped slide;<br/>one way in · T-33, T-03, T-06, T-04, T-05 · rc.11"]
-    M1 --> M3["M3 · Latency toward 1 s, the set as one song<br/>T-13 … T-16, T-34 · rc.12"]
+    M1 --> M3["M3 · Latency toward 1 s, the set as one song<br/>T-13, T-34, T-14, T-16, T-30, T-15 · rc.12"]
     M0 --> M3
-    M3 --> M2["M2 · The main interface, Advanced mode, Set-up<br/>T-07 … T-12, T-32, T-35, T-36 · rc.13"]
+    M3 --> M2["M2 · The main interface, Advanced mode, Set-up<br/>T-07 … T-12, T-32, T-33 page side, T-35, T-36 · rc.13"]
     M2 --> M4["M4 · FreeShow is the one source; restart resumes<br/>T-17 … T-23, ticket T-37"]
     M2 --> M5["M5 · Install and booth ops<br/>T-24 … T-27"]
-    M4 --> M6["M6 · Prep, evidence, later latency<br/>T-28 … T-31"]
+    M4 --> M6["M6 · Prep, evidence, later latency<br/>T-28, T-29, T-31"]
 ```
 
 Milestone 5 touches no Sunday path, so its tasks fill gaps between other lanes once their decisions are in.
@@ -84,12 +91,12 @@ Milestone 5 touches no Sunday path, so its tasks fill gaps between other lanes o
 | Milestone | Goal | Stories | Risk retired | Exit criteria (measurable) | If it slips |
 |---|---|---|---|---|---|
 | **M0** · Shadow Sunday and lag evidence (2026-12-05 … 12-08) | Collect the first observed Sunday and explain rc.10's lag, with no software change | US-60, US-61, US-22 | Latency work aimed at a guess | Shadow log, observer record and tapped truth on disk; one numbers-only report; each of the three lag hypotheses marked confirmed or ruled out with numbers | M3 waits; M1 and M2 do not |
-| **M1** · Nothing moves a stopped slide; one way in (rc.11) | Top-right flags; STOP, a hand move and a lost connection put voxxa in Manual, and Manual and the watchdog hold survive every reconnect; a lost FreeShow raises a flag at once; every start passes one rule; HOLD goes and Space does nothing; no blank before speech | US-12, US-14, US-19, US-70, US-71, US-73, US-76, US-77, US-78 | A wrong move after STOP or a hand move; following past a failed check | Tests prove each break of T-33, T-03, T-06, T-04 and T-05 red then green; e2e counts 0 `start_listening` calls from Start Listening, the tray, Space and the Stream Deck until the check reads Ready; an HTTP start runs the check and starts only on Ready, never on Not ready or a stale Ready; T-04's simulation of every way in against every check state and race passes (FD-07); a lost FreeShow raises the flag within 2 s, puts voxxa in Manual and logs one `presenter_lost` line (FD-02, FD-42); rc.11 passes the PE-stamp check; the first Sunday on rc.11 logs 0 `dispatch` lines with `result: sent` while voxxa is in Manual | M3 and M2 wait |
-| **M2** · Simple opens first with a two-answer check (rc.13) | The main interface as the founder described it opens first (FD-39); "Advanced mode" adds the hotkeys and a command console (FD-41); "Set-up" checks the detected app and input (FD-40); the check says Ready or Not ready inline; waits show the working mark; the tray icon shows the live state | US-10, US-11, US-13, US-15, US-16, US-17, US-18, US-47, US-74, US-75 | The operator cannot navigate or read the verdict | All 03 seam rows green; every S-01, S-02, S-03, S-06 state in 03's tables built; the window-close behaviour tested on the booth (04); a cold-user run of "start listening" passes without help | The booth keeps today's one-column page first |
-| **M3** · Latency toward 1 s (rc.12) | Every move's lag in the log; the GPU recogniser on the booth with a CPU fallback; the whole set matched as one song (T-34) | US-20, US-21, US-23, US-26, US-27, US-83 | The 1 s goal stuck at ~4 s on CPU Tiny | Median heard-to-confirmed lag ≤ 2.0 s and p90 ≤ 2.5 s on one live Sunday (V24 estimate 1.9 s; the PRD's 1.0 s median needs the onset trigger, T-30); V24-01 … V24-05 pass; a missing `vulkan-1.dll` falls back to CPU Tiny; T-34's replay checks pass (per T-34 spec) | G2 is judged at 1.5 s for longer (FD-10); M2 waits (FD-37) |
+| **M1** · Nothing moves a stopped slide; one way in (rc.11, once all five tasks are in) | Top-right flags; STOP, a hand move and a lost connection put voxxa in Manual, and Manual and the watchdog hold survive every reconnect; a lost FreeShow raises a flag at once; every start passes one rule; HOLD goes and Space does nothing; no blank before speech | US-12, US-14, US-19, US-70, US-71, US-73, US-76, US-77, US-78 | A wrong move after STOP or a hand move; following past a failed check | Tests prove each break of T-33, T-03, T-06, T-04 and T-05 red then green; e2e counts 0 `start_listening` calls from Start Listening, the tray, Space and the Stream Deck until the check reads Ready; an HTTP start runs the check and starts only on Ready, never on Not ready or a stale Ready; T-04's simulation of every way in against every check state and race passes (FD-07); a lost FreeShow raises the flag within 2 s, puts voxxa in Manual and logs one `presenter_lost` line (FD-02, FD-42); rc.11 passes the PE-stamp check; the first Sunday on rc.11 logs 0 `dispatch` lines with `result: sent` while voxxa is in Manual | M3 and M2 wait |
+| **M2** · Simple opens first with a two-answer check (rc.13) | The main interface as the founder described it opens first (FD-39); "Advanced mode" adds the hotkeys and a command console (FD-41); "Set-up" checks the detected app and input (FD-40); the flags show on the page (T-33's page side); the check says Ready or Not ready inline; waits show the working mark; the tray icon shows the live state | US-10, US-11, US-13, US-15, US-16, US-17, US-18, US-19, US-47, US-74, US-75 | The operator cannot navigate or read the verdict | All 03 seam rows green; every S-01, S-02, S-03, S-06 state in 03's tables built; the window-close behaviour tested on the booth (04); a cold-user run of "start listening" passes without help | The booth keeps today's one-column page first |
+| **M3** · Latency toward 1 s (rc.12) | Every move's lag in the log; the GPU recogniser on the booth with a CPU fallback; the whole set matched as one song (T-34) | US-20, US-21, US-23, US-24, US-26, US-27, US-83 | The 1 s goal stuck at ~4 s on CPU Tiny | Median heard-to-confirmed lag ≤ 2.0 s and p90 ≤ 2.5 s on one live Sunday (V24 estimate 1.9 s; the PRD's 1.0 s median needs the onset trigger, T-30, which ships off by default); V24-01 … V24-05 pass; a missing `vulkan-1.dll` falls back to CPU Tiny; T-34's replay checks pass (per T-34 spec); T-30 is behind a default-off switch with eval numbers (pending founder) | G2 is judged at 1.5 s for longer (FD-10); M2 waits (FD-37) |
 | **M4** · FreeShow is the one source; a restart resumes | The order and the slides come from FreeShow; Start and a restart pick up from FreeShow's slide | US-30 … US-34, US-40 … US-46 | A stale order; a restart that jumps | A FreeShow project with a media item builds a set without it; a restart mid-song opens on FreeShow's live slide with 0 moves before Start Listening (the Resume card per T-20 spec) | The tech lead keeps the Planning Center panel |
 | **M5** · Install and booth ops | The names Windows shows read as decided; rollback in ≤ 5 min; the first silent install takes | US-80, US-81, US-82, US-83, US-84 | A bad rc stuck on the booth | Rollback timed ≤ 5 min with saved choices intact; the first `/S` run replaces the binary 3 times out of 3 | Each install keeps the 3-run retry |
-| **M6** · Prep, evidence, later latency | One weekly checklist; a report per Sunday; the onset trigger and HOP 500 if shadow data supports them | US-24, US-25, US-50 … US-52, US-63 | Manual prep drift; no comparison across Sundays | The checklist run twice by the founder; 4 Sunday reports comparable; onset and HOP each behind a default-off switch with eval numbers | G3's gate takes longer to read |
+| **M6** · Prep, evidence, later latency | One weekly checklist; a report per Sunday; HOP 500 if shadow data supports it (the onset trigger moved to M3, pending founder) | US-25, US-50 … US-52, US-55, US-63 | Manual prep drift; no comparison across Sundays | The checklist run twice by the founder; 4 Sunday reports comparable; HOP behind a default-off switch with eval numbers | G3's gate takes longer to read |
 
 ## Defining done for every task
 
@@ -144,7 +151,9 @@ down. A lane that cannot fit removes lines first or stops and reports.
 
 ### Milestone 1 · Nothing moves a stopped slide; one way in
 
-Run in this order: T-33 → T-03 → T-06 → T-04 → T-05 (see [Choosing Milestone 1](#choosing-milestone-1)).
+Run in this order: T-33 → T-03 → T-06 → T-04 → T-05 (see [Choosing Milestone 1](#choosing-milestone-1)). No rc ships until all
+five are in. Spec branches: `t03/hold-through-reconnect`, `t06/no-speech-no-blank`, `t04/start-gate`, `t05/ways-in-through-check`;
+T-33's spec is on `v23/rich-page-first`.
 
 #### T-33 · Flags at the top right
 
@@ -155,6 +164,8 @@ Run in this order: T-33 → T-03 → T-06 → T-04 → T-05 (see [Choosing Miles
   is `POST /api/v1/listen/stop`.
 - **Flags named so far** (03 S-11): lost connection to the presentation app, with the cause and what to do (FD-26, FD-42); the app is
   back; audio input source changed (FD-29); Manual (FD-27, FD-44); the mic is lost.
+- **Split:** the event and the backend causes that raise it ship in Milestone 1, so T-03, T-06 and T-04 can raise flags; the page
+  side (the S-11 component on S-01 and S-03) ships with the page work in Milestone 2.
 - **Files, seams, budget:** per T-33 spec.
 - **Done when:** each flag in 03 S-11 shows for its cause; a flag never covers the current slide card or ◀ Start Listening ▶ and never
   takes the keys (F13, F14 and F20 keep working); text, not colour alone, carries the meaning; every state in 03 S-11's table is built.
@@ -246,15 +257,18 @@ Run in this order: T-33 → T-03 → T-06 → T-04 → T-05 (see [Choosing Miles
   silence.
 - **Budget:** conductor 1,186 / 1,200 (14 left); wiring (whatever T-03 left). Estimate 6 lines for the silence clock; Phase A measures
   Manual. If it does not fit, the lane removes lines first or stops and reports.
-- **Decided in Phase A:** whether voxxa keeps listening and logging in Manual; whether a move made in FreeShow itself puts voxxa in
-  Manual; which state shows "No audio source detected yet" (FD-28) and which shows "Waiting for audio…".
+- **Settled (2026-12-05):** in Manual voxxa keeps listening, aligning and logging; the mic and the session log stay open, so Start
+  Listening hands back within the 1 s goal. The no-audio text change on the page is T-07's.
+- **Decided in Phase A:** whether a move made in FreeShow itself puts voxxa in Manual.
 - **Done when:** any hand move puts voxxa in Manual within 100 ms (02 attribute 3) and the status reads "Manual" (FD-35, FD-44); no
-  automatic move follows until Start Listening and a Ready check; a hand move before any speech never leads to a blank (the silence
+  automatic move follows until Start Listening and a Ready check; in Manual the mic, the aligner and the session log keep running; a
+  hand move before any speech never leads to a blank (the silence
   clock starts at the move, as `resume` does, `:366-374`); replay and golden tests unchanged; Ship Audit row 15.
 
 ### Milestone 2 · Simple opens first with a two-answer check
 
-Milestone 2 follows Milestone 3 (FD-37). Phase A for T-07 … T-12, T-32, T-35 and T-36 can run while M1 and M3 build. The V23
+Milestone 2 follows Milestone 3 (FD-37). It carries T-07, T-33's page side, T-35, T-36 and T-32, with T-08 … T-12. T-07, T-33,
+T-35 and T-36 are specced on `v23/rich-page-first`. Phase A for this page work can run while M1 and M3 build. The V23
 phase A draft (`.10x/specs/2026-12-05-v23-spec.md`, local commit 842b0cc) is
 folded into 03 and feeds these specs.
 
@@ -269,7 +283,9 @@ folded into 03 and feeds these specs.
 - **Budget:** GUI 2,803 / 3,000; Simple 467 / 600. Estimate 40 lines (03 D1).
 - **Done when:** the main interface matches 03 S-01 (FD-39), with ◀ Start Listening ▶ beside the slide controls (FD-44); its links
   read "Set-up" (S-06, T-36) and "Advanced mode" (S-03, T-35), and Advanced mode links back with "Simple mode"; today's one-column
-  page retires (FD-41 reading); Call for help opens from Settings only (FD-34); the main window's close button behaviour is tested on
+  page retires (FD-41 reading); Call for help opens from Settings only (FD-34); the hearing row reads "No audio source detected yet"
+  when no audio is heard, replacing today's "Waiting for audio…" (FD-28); the song chips sit in one row that scrolls sideways (FD-39);
+  the main window's close button behaviour is tested on
   the booth and recorded (04: no `CloseRequested` handler in `lib.rs`); Ship Audit rows 1, 9, 11, 14, 17, 21.
 
 #### T-08 · Two answers from the check, inline on both pages
@@ -291,7 +307,9 @@ folded into 03 and feeds these specs.
   stage; a stale "Following" after two failed `get_status` polls.
 - **Budget:** Run 253 / 350; GUI 2,803 / 3,000.
 - **Done when:** the status reads "Following", "Listening", "Holding (no signal)", "Holding (interpreting signal)" or "Manual"
-  (FD-35), with the watchdog reasons mapped to the two "Holding" words in Phase A; Manual shows on S-01, S-03 and the stage strip for
+  (FD-35) on S-01 and S-03, with the watchdog reasons mapped to the two "Holding" words in Phase A; the stage strip shows "Holding"
+  with no parenthetical, to keep V21-08's length limit (orchestrator call; the founder can overrule it); Manual shows on S-01, S-03
+  and the stage strip for
   STOP, a hand move, a refused move and a lost connection; Ship Audit rows 9, 10, 11, 24.
 
 #### T-10 · The working animation
@@ -363,8 +381,8 @@ folded into 03 and feeds these specs.
 
 ### Milestone 3 · Latency toward 1 s
 
-Follows Milestone 1 (FD-37). Starts after T-01 and T-02. T-02's result may reorder T-13 … T-16 and T-34; T-34's place in the
-order is per T-34 spec.
+Follows Milestone 1 (FD-37). Starts after T-01 and T-02. Order: T-13 → T-34 → T-14 → T-16 → T-30 → T-15. T-30 joins from
+Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
 
 #### T-13 · Each move carries its lag
 
@@ -407,6 +425,13 @@ order is per T-34 spec.
   songs, the files, the seams and the budget.
 - **Done when:** a move into the next song is as fast as a move inside a song; a line shared by two songs never jumps songs on that
   line alone; the rule is proven on the replay fixtures before it ships; FA-102's bounds, the 4-word floor and the 1,500 ms dwell stay.
+
+#### T-30 · Fire on the next line's first sound (moved from M6, pending founder)
+
+- **Traces:** US-24 · ADR-030 · onset row (cap 750) · FD-10, FD-37.
+- **Why here:** the 1 s goal (FD-37) needs the onset trigger; the GPU recogniser alone is estimated at ~1.9 s (V24). Moving it into
+  Milestone 3 is the orchestrator's recommendation and waits on the founder's approval; if he says no, it returns to Milestone 6.
+- **Done when:** it ships off by default and turns on only with eval numbers from shadow Sundays.
 
 ### Milestone 4 · FreeShow is the one source; a restart resumes
 
@@ -457,8 +482,9 @@ order is per T-34 spec.
 #### T-23 · Retire the Planning Center panel
 
 - **Traces:** US-33, US-40 · F-12 · S-01 (loader) · E-04 · API-28 … API-31 · 02 D2 · FD-18.
-- **Held (amendment 1):** Set-up keeps the import from Planning Center (FD-40), so FD-18 is open again. T-23 does not run until the
-  founder answers FD-18.
+- **Held (amendment 1), pending founder:** Set-up keeps the import from Planning Center (FD-40), so FD-18 is open again. The
+  recommendation keeps the import in Set-up and moves the one-time pairing to Settings; T-23 would then retire only the old panel on
+  the main interface. T-23 does not run until the founder answers FD-18.
 - **Runs:** one rc after T-17 passes a shadow Sunday (01 Q4).
 - **Files:** `src-tauri/src/planning_center/` (280 lines); `src-tauri/src/commands/mod.rs` (`:940-979`); `index.html` (`:67-94`);
   `src/main.js` (`:129-268`). Lines go down in importers, wiring and GUI.
@@ -516,9 +542,8 @@ order is per T-34 spec.
 
 - **Traces:** US-61, US-63 · E-02 · `voxxa-eval --service-report` (row cap 720).
 
-#### T-30 · Fire on the next line's first sound
-
-- **Traces:** US-24 · ADR-030 · onset row (cap 750) · FD-10. Default off; turns on only with eval numbers from shadow Sundays.
+T-30, the onset trigger, moved to [Milestone 3](#milestone-3--latency-toward-1-s), pending founder. If the founder keeps it here,
+its block moves back unchanged.
 
 #### T-31 · Halve the hop to 500 ms
 
@@ -593,7 +618,9 @@ amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05), also doc only.
 | 2026-12-05 | T-04 | 01 US-14, US-19; 04 F-03, F-13; 06 T-04 | the check gates the window and HTTP | doc only: every way in, Manual and the Stream Deck included, runs the same check; an input change raises a flag and voids Ready | FD-29, FD-31 |
 | 2026-12-05 | T-07, T-35 (new), T-36 (new) | 01 US-10, US-11, US-47; 03 S-01, S-03, S-06, S-07; 04 map, F-01, F-13, F-14; 06 M2 | the rich page as "Simple", the one-column page as "Advanced", the first-run guide link, Call for help on both pages | doc only: the main interface as described; Advanced mode with the hotkeys and a console of fixed commands; Set-up; Call for help in Settings | FD-34, FD-39, FD-40, FD-41 |
 | 2026-12-05 | T-34 (new) | 01 US-27; 03 S-04; 06 M3, T-34 | (no task) | doc only: the whole set matched as one song; the song chips stay the display order | FD-36 |
-| 2026-12-05 | all | 06 Choosing Milestone 1, sequencing, milestones | M1 → M2 → M3; M1 runs T-03 … T-06 | doc only: M1 → M3 → M2 (rc.12 and rc.13 swap); M1 runs T-33 → T-03 → T-06 → T-04 → T-05 | FD-37; the orchestrator's M1 order |
+| 2026-12-05 | all | 06 Choosing Milestone 1, sequencing, milestones | M1 → M2 → M3; M1 runs T-03 … T-06 | doc only: M1 → M3 → M2 (rc.12 and rc.13 swap); M1 runs T-33 → T-03 → T-06 → T-04 → T-05 with no rc until all five are in; M3 runs T-13 → T-34 → T-14 → T-16 → T-30 → T-15; T-33's page side moves to M2 | FD-37; the orchestrator's order |
+| 2026-12-05 | T-30 | 06 M3, M6, T-30 | onset trigger in M6 | doc only: moved to M3, off by default until shadow-Sunday data; pending founder | FD-37 (the 1 s goal needs it) |
+| 2026-12-05 | T-06, T-07, T-09 | 01 US-77, US-78; 03 S-01, S-04, S-05; 04 F-04, states, session record; 06 T-06, T-07, T-09 | open: listening in Manual, the hearing text, the stage form | doc only: voxxa keeps listening, aligning and logging in Manual; "No audio source detected yet" replaces "Waiting for audio…" (T-07); the stage strip shows "Holding" (orchestrator call, the founder can overrule) | the orchestrator's answers, 2026-12-05 |
 | 2026-12-05 | T-28 | 01 US-55; 06 T-28 | (not tracked) | doc only: FreeShow's 500 ms fade restored on the booth; T-28's checklist checks it | FD-38 |
 | 2026-12-05 | T-23 | 01 non-goals; 06 T-23 | retire the Planning Center panel | doc only: held; Set-up keeps the import until the founder answers FD-18 | FD-40 |
 
@@ -611,8 +638,11 @@ Two items wait on the founder:
   answers.
 - **The tray row for T-32:** a new row capped at 186, with "everything else" falling to 838; T-32's Phase A confirms it.
 
-Amendment 1 adds three:
+Amendment 1 adds five:
 
-- **FD-18, re-opened:** Set-up keeps the import from Planning Center (FD-40), so T-23 is held until the founder answers.
+- **FD-18, re-opened (pending founder):** Set-up keeps the import from Planning Center (FD-40), so T-23 is held until the founder
+  answers. Recommendation: keep the import in Set-up and move the one-time pairing to Settings.
+- **T-30 into Milestone 3 (pending founder):** recommended because the 1 s goal needs the onset trigger; it ships off by default.
+- **The stage strip's "Holding":** an orchestrator call the founder can overrule.
 - **T-35's command list:** the founder named two commands; Phase A lists the rest for his approval.
 - **T-37:** the founder says when automatic recovery moves from ticket to task.

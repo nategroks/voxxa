@@ -41,7 +41,8 @@ decisions.
    simulation. The Stream Deck has four buttons, all through voxxa (FD-30, FD-43).
 5. HOLD goes, Space does nothing (FD-04, FD-33), and a hand move before anyone sings never blanks the screen.
 6. Speed comes next (FD-37). Milestone 3, after the shadow data, logs each move's lag, matches the whole set as one song (T-34, FD-36),
-   and brings the GPU recogniser (~1.9 s est.) with a CPU fallback.
+   brings the GPU recogniser (~1.9 s est.) with a CPU fallback, and, pending your approval, the onset trigger (T-30), off by default
+   until shadow-Sunday data supports it.
 7. Then Milestone 2, the page work: the main interface you described opens first (FD-39); "Advanced mode" adds the hotkeys and a command
    console (FD-41); "Set-up" checks the detected app and input (FD-40); the check says Ready or Not ready inline; the tray icon shows
    off, listening, processing or singing.
@@ -53,12 +54,12 @@ decisions.
 | Milestone | Goal | Tasks |
 |---|---|---|
 | M0 | Shadow Sunday and the lag evidence; no software change | T-01, T-02 |
-| **M1** | **Nothing moves a slide you stopped or moved by hand, and every start passes one check** (rc.11) | T-33 → T-03 → T-06 → T-04 → T-05 |
-| M3 | Latency toward 1 s and the set as one song, after the shadow data (rc.12) | T-13 … T-16, T-34 |
-| M2 | The main interface opens first; Advanced mode and Set-up; a two-answer check inline; the working animation; the tray icon (rc.13) | T-07 … T-12, T-32, T-35, T-36 |
+| **M1** | **Nothing moves a slide you stopped or moved by hand, and every start passes one check** (rc.11, once all five are in) | T-33 → T-03 → T-06 → T-04 → T-05 |
+| M3 | Latency toward 1 s and the set as one song, after the shadow data (rc.12) | T-13 → T-34 → T-14 → T-16 → T-30 (pending you) → T-15 |
+| M2 | The main interface opens first; Advanced mode and Set-up; the flags on the page; a two-answer check inline; the working animation; the tray icon (rc.13) | T-07 … T-12, T-32, T-33's page side, T-35, T-36 |
 | M4 | FreeShow is the one source; a restart resumes | T-17 … T-23 (T-23 held, FD-18); ticket T-37 |
 | M5 | Install and booth ops, the executable's name included | T-24 … T-27 |
-| M6 | Prep, evidence, later latency | T-28 … T-31 |
+| M6 | Prep, evidence, later latency | T-28, T-29, T-31 |
 
 37 tasks in all; T-37 is a ticket, not scheduled. M3 runs before M2 (FD-37). Milestone 1's risk argument and its order are in 06 §
 Choosing Milestone 1.
@@ -95,7 +96,13 @@ that spec.
 
 - New tasks: T-33 flags (M1), T-34 the set as one song (M3), T-35 Advanced mode and its console (M2), T-36 Set-up (M2), T-37 the
   auto-recover ticket (M4).
-- Order: M1 runs T-33 → T-03 → T-06 → T-04 → T-05, then M3, then M2 (FD-37). M3 becomes rc.12 and M2 rc.13.
+- Order: M1 runs T-33 → T-03 → T-06 → T-04 → T-05, with no rc until all five are in; then M3 runs T-13 → T-34 → T-14 → T-16 →
+  T-30 → T-15; then M2 (FD-37). M3 becomes rc.12 and M2 rc.13. T-30 moves from M6 into M3, pending your approval, off by default.
+  T-33's page side ships with M2. The spec branch for each task is named.
+- The orchestrator answered six conflicts on 2026-12-05: voxxa keeps listening, aligning and logging in Manual (settled); "No audio
+  source detected yet" replaces "Waiting for audio…" (T-07); the song chips scroll sideways (FD-39); the stage strip shows "Holding"
+  without the parenthetical (you can overrule it); the Stream Deck's dependence on voxxa is a known risk of FD-43; Planning Center
+  is pending you (FD-18), recommended: keep the import in Set-up, pair once in Settings.
 - T-03, T-04, T-05, T-06, T-07, T-09, T-18, T-20 and T-28 follow the answers; T-23 is held on FD-18. The definition of done adds user
   docs with each release (FD-45). The test plan, trace table, drift log and open questions are updated.
 
@@ -107,6 +114,7 @@ that spec.
 **`02-trd.md`**
 
 - Quality attribute 3 (override), the readiness box and the operator's access row name STOP and Manual, not HOLD.
+- Latency stage 9: FreeShow's fade is 500 ms again (FD-38), counted after the change starts.
 
 **`03-uiux-and-handoff.md`**
 
