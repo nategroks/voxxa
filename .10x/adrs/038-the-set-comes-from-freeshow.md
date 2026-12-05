@@ -106,7 +106,7 @@ the `setsource` row passes its 220 estimate or 95 % of its cap.
 ## Amendment 1 (2026-12-05, V22): the set is re-sliced at Songs and read back at launch
 - **At Songs** (FA-130): before the microphone opens, when no session runs and the conductor is not inside a song,
   `setsource::at_songs_app` re-slices the loaded order from a connected FreeShow that answers, as Refresh does
-  (`rebuild_into`, the set file written, `install_app`), and the window gets the songs (`set-refreshed`). FreeShow
+  (`rebuild_into`, the set file written only for a set it keeps (the V22 review), `install_app`), and the window gets the songs (`set-refreshed`). FreeShow
   closed, another presenter, no set, or a rebuild that found no show at all: the set stays as loaded (D8 holds: never
   `plain` over a built set). Inside a song (Off then Songs, `Singing` or `InterVerseSilence`) the set is not rebuilt, so
   the slide and the conductor's position are kept (FA-129). The red rows 6/7/8 keep their rules.
