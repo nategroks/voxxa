@@ -55,9 +55,9 @@ decisions.
 | Milestone | Goal | Tasks |
 |---|---|---|
 | M0 | Shadow Sunday and the lag evidence; no software change | T-01, T-02 |
-| **M1** | **Nothing moves a slide you stopped or moved by hand, and every start passes one check** (rc.11, once all five are in) | T-33 → T-03 → T-06 → T-04 → T-05 |
+| **M1** | **Top-right flags; nothing moves a slide you stopped or moved by hand, and every start passes one check** (rc.11, once all five are in) | T-33 (wholly, flags on every page) → T-03 → T-06 → T-04 → T-05 |
 | M3 | Latency toward 1 s and the set as one song, after the shadow data (rc.12) | T-13 → T-34 → T-14 → T-16 → T-30 → T-15 |
-| M2 | The main interface opens first; Advanced mode and Set-up; the flags on the page; a two-answer check inline; the working animation; the tray icon (rc.13) | T-07 … T-12, T-32, T-33's page side, T-35, T-36 |
+| M2 | The main interface opens first, with T-33's flags placed on it by T-07; Advanced mode and Set-up; a two-answer check inline; the working animation; the tray icon (rc.13) | T-07 … T-12, T-32, T-35, T-36 |
 | M4 | FreeShow is the one source; a restart resumes | T-17 … T-23 (T-23 re-scoped by FD-18: the panel goes, the pairing moves to Settings); ticket T-37 |
 | M5 | Install and booth ops, the executable's name included | T-24 … T-27 |
 | M6 | Prep, evidence, later latency | T-28, T-29, T-31 |
@@ -75,6 +75,13 @@ is settled: no cargo during a live service, with no exception. One item still wa
 row and its four looks.
 
 ## Logging the edits to 01 … 07
+
+### T-33 is wholly Milestone 1 (2026-12-05)
+
+The summary you approved lists "Safety (M1), released as rc.11: 1. Flags", and T-33's spec builds the flag component on every page
+in Milestone 1. PR #226 (`t33/flags`) carries both halves. 06 and the milestone table above no longer split T-33: the event, its
+causes and the flag component all ship in rc.11, and in Milestone 2, T-07 places the flags on the new main interface. This replaces
+"T-33's page side ships with M2" in the amendment 1 entry below. 06's drift log has the row.
 
 ### Amendment 1 approved (2026-12-05 20:35 UTC)
 
