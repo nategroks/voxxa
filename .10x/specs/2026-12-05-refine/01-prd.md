@@ -616,7 +616,7 @@ silence, and to say plainly that no audio has come in.
 - Given Start Listening with no audio heard yet, when 3 s pass, then FreeShow keeps its slide and the hearing row reads "No audio source
   detected yet" (FD-28: "Make it a little more official like, no audio source detected yet"). The row on the main interface keeps that
   text until a voice is heard, and shows it again at the start of each new session (T-07 spec, b252f1f). What counts as no audio for the
-  blanking rule is per T-06 spec (49c213e).
+  blanking rule is per T-06 spec (84b95ee).
 - Given a hand move before any speech, when it happens, then voxxa goes to Manual (US-77) and never blanks the slide on its own.
 - **Fails safe:** given a real silence after singing, when the silence rules apply, then voxxa blanks as configured.
 

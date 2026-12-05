@@ -206,7 +206,7 @@ One small file per service day that indexes the day's session logs (02 door D5, 
 
 | Field | Type | Notes |
 |---|---|---|
-| `holding` | boolean | the operator's HOLD. Amendment 1: T-05 deletes the operator-HOLD machine (FD-33; T-05 spec § 3.4, 9402f4b), so no surface sets it any more. T-20 spec drops the field or replaces it with Manual; the watchdog hold is not an operator state and is not stored here |
+| `holding` | boolean | the operator's HOLD. Amendment 1: T-05 deletes the operator-HOLD machine (FD-33; T-05 spec § 3.4, cb31b5a), so no surface sets it any more. T-20 spec drops the field or replaces it with Manual; the watchdog hold is not an operator state and is not stored here |
 | `stopped` | boolean | STOP FOLLOWING |
 | `at` | string | ISO time of the last change |
 
@@ -319,7 +319,7 @@ Listens on `127.0.0.1` only, port 7575 by default (`http_api/mod.rs:4`, `:6`). E
 | API-44 | `POST /api/v1/pause` | HOLD on (code 1) | 204 | `Sent` | idempotent: sets, never toggles | **removed** (T-04): HOLD leaves every surface (FD-33). The route answers 404 and changes no state |
 | API-45 | `POST /api/v1/resume` | HOLD off, watchdog hold off (code 2) | 204 | `Sent` | idempotent | **removed** (T-04), as API-44. The way past a watchdog hold is STOP, then Start Listening: the re-arm (code 4) clears it on Ready (T-05) |
 | API-46 | `POST /api/v1/panic` | STOP FOLLOWING (code 3) | 204 | `Sent` | idempotent | **removed** (T-04): STOP stays on its button and F20 at the booth (FD-33), and it is not one of the four Stream Deck actions (FD-30). 404, no state change |
-| API-47 | `POST /api/v1/listen/start` | starts following | 204 | E-02, `Sent` | `ARMING` + "Already running"; **no check** | a Ready under 60 s old with nothing changed since starts at once; otherwise the window runs the check and voxxa starts on Ready, or replies with the blocking row's sentence on Not ready (04-app-flow F-03, FD-03; confirmed by FD-31 and FD-43). The Stream Deck's start listening button calls it (FD-30). Reply codes (T-04 spec § 3.6, 27c9562): 204 started (in Manual, re-armed in place); 202 check running, read API-40 later; 409 refused, with the blocking sentence; 503 the window did not begin the check within 5 s |
+| API-47 | `POST /api/v1/listen/start` | starts following | 204 | E-02, `Sent` | `ARMING` + "Already running"; **no check** | a Ready under 60 s old with nothing changed since starts at once; otherwise the window runs the check and voxxa starts on Ready, or replies with the blocking row's sentence on Not ready (04-app-flow F-03, FD-03; confirmed by FD-31 and FD-43). The Stream Deck's start listening button calls it (FD-30). Reply codes (T-04 spec § 3.6, 279e7aa): 204 started (in Manual, re-armed in place); 202 check running, read API-40 later; 409 refused, with the blocking sentence; 503 the window did not begin the check within 5 s |
 | API-48 | `POST /api/v1/listen/stop` | Off | 204 | E-02 | idempotent | **removed** (T-04): not one of the four (FD-30). 404, no state change. Off lives in Advanced mode, the console's `off` and the tray (T-35) |
 
 Routes today: `http_api/mod.rs:78-87`. After T-04 the router keeps API-40 … API-43 and API-47; each removed route answers 404
@@ -342,13 +342,13 @@ text until their next edit; nothing else changes.
 | T-35 (same branch) | S-11 | Advanced mode | **S-03** |
 | T-35 | API-49 | `log_console` | **API-49** (kept) |
 | T-36 (same branch) | S-12 | Set-up | **S-06** |
-| T-05 (`t05/ways-in-through-check`, 9402f4b) | S-03 | today's one-column page (`#simple`), retiring | none of its own: 03 S-03 now names Advanced mode, which replaces that page (FD-41) |
+| T-05 (`t05/ways-in-through-check`, cb31b5a) | S-03 | today's one-column page (`#simple`), retiring | none of its own: 03 S-03 now names Advanced mode, which replaces that page (FD-41) |
 | T-05 | "S-04 Stage strip" (its handoff heading) | the stage window's state label | **S-05**; 03 S-04 is STOP, Manual and the cards |
-| T-06 (`t06/no-speech-no-blank`, 49c213e) | S-03 | the one-column page's no-audio row | as T-05's S-03 |
+| T-06 (`t06/no-speech-no-blank`, 84b95ee) | S-03 | the one-column page's no-audio row | as T-05's S-03 |
 | T-34 (`refine/t34-one-song`, 9acc8b0) | Q1 … Q13 | its decisions | **FD-46** = Q4, **FD-47** = Q5, **FD-48** = Q6, **FD-49** = Q13, all pending founder. Q1 … Q3 and Q7 … Q12 are orchestrator calls with no FD number |
 | Any lane | "08 FD-09 … FD-21", "09 FD-22 … FD-28" | founder rows from the drafts | the same row plus 17 (FD-26 … FD-45) |
 
-T-03 (7a50308), T-04 (27c9562) and T-07 use the pack's ids as they stand.
+T-03 (d087110), T-04 (279e7aa) and T-07 (caf3000) use the pack's ids as they stand.
 
 ### Guarding the mutations that matter
 

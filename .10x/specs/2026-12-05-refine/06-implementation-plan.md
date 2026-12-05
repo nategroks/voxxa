@@ -52,10 +52,12 @@ off by default until shadow-Sunday data supports it. The page work (Milestone 2:
 T-08 … T-12) follows Milestone 3. Phase A for the page work can still run while Milestones 1 and 3 build, because Phase A needs no
 cargo.
 
-The task specs live on these branches, at these commits or later: `t03/hold-through-reconnect` (T-03, 7a50308),
-`t06/no-speech-no-blank` (T-06, 49c213e), `t04/start-gate` (T-04, 27c9562), `t05/ways-in-through-check` (T-05, 9402f4b),
-`v23/rich-page-first` (T-07, T-33, T-35, T-36; caf3000) and `refine/t34-one-song` (T-34, 9acc8b0). A spec there settles
-every "per T-xx spec" in this pack. Where a lane spec and this pack give an item different ids, the pack's id stands; 05 § Mapping
+The task specs are final at these commits: `t03/hold-through-reconnect` (T-03, d087110), `t06/no-speech-no-blank` (T-06,
+84b95ee), `t04/start-gate` (T-04, 279e7aa), `t05/ways-in-through-check` (T-05, cb31b5a), `v23/rich-page-first` (T-07, T-33,
+T-35, T-36; caf3000) and `refine/t34-one-song` (T-34, 9acc8b0). A spec there settles every "per T-xx spec" in this pack.
+
+The wiring row (cap 1,438) in Milestone 1's merge order, as the lanes reconciled it: main 1,428 → T-03 1,435 → T-06 1,435 → T-04
+1,423 → T-05 1,422. T-33 adds no wiring line. The row never passes the cap. Where a lane spec and this pack give an item different ids, the pack's id stands; 05 § Mapping
 the lane specs' ids lists each one.
 
 ## Sequencing on one PC
@@ -154,8 +156,9 @@ down. A lane that cannot fit removes lines first or stops and reports.
 ### Milestone 1 · Nothing moves a stopped slide; one way in
 
 Run in this order: T-33 → T-03 → T-06 → T-04 → T-05 (see [Choosing Milestone 1](#choosing-milestone-1)). No rc ships until all
-five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-speech-no-blank` (49c213e), `t04/start-gate`
-(27c9562), `t05/ways-in-through-check` (9402f4b); T-33's spec is on `v23/rich-page-first` (caf3000).
+five are in. Final specs: `t03/hold-through-reconnect` (d087110), `t06/no-speech-no-blank` (84b95ee), `t04/start-gate`
+(279e7aa), `t05/ways-in-through-check` (cb31b5a); T-33's spec is on `v23/rich-page-first` (caf3000). Wiring in merge order: 1,428 →
+T-03 1,435 → T-06 1,435 → T-04 1,423 → T-05 1,422 (cap 1,438).
 
 #### T-33 · Flags at the top right
 
@@ -177,6 +180,8 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
 - **Traces:** US-70, US-71, US-76 · F-04, F-05 · S-01, S-03, S-04, S-05 (the strip), S-09 (Settings connect), S-06 (Set-up connect),
   S-11 (the flag) · E-02 (`presenter_lost`, `presenter_back`), E-11 · API-14, API-37 · FD-02 (answered: "yes with notification that
   connection was lost"), FD-27, FD-33, FD-42.
+- **Spec:** `t03/hold-through-reconnect`, final at d087110. Its probe asks FreeShow every 1 s with a 750 ms timeout, and T-06 uses
+  the same probe to catch a move made in FreeShow.
 - **Files:** `src-tauri/src/commands/mod.rs` (`connect_presenter`, `:807-833`); `src-tauri/src/dispatch.rs` (`Sent`, `:14-39`);
   the session log writer (`src-tauri/src/session/`); `src/main.js` (`:1338-1356`, show the refusal; `:909`, today's `presenter-error`
   toast); `src/simple/simple.js` (`:124`); the stage strip (`src/stage*`); `src-tauri/tests/dispatch.rs`, `tests/gui/e2e.mjs`.
@@ -185,10 +190,10 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
   (`stopped`) or the watchdog hold; a reconnect while listening is accepted; a lost FreeShow raises no flag for more than 2 s or leaves
   voxxa out of Manual; no `presenter_lost` line is written; a move is sent while FreeShow is lost; voxxa starts again by itself when
   FreeShow answers.
-- **Budget:** wiring 1,428 / 1,438 (10 left; `commands/` and `dispatch.rs` are both in it); session 329 / 570; GUI 2,803 / 3,000;
+- **Budget:** wiring 1,428 / 1,438 before, 1,435 after T-03 (`commands/` and `dispatch.rs` are both in it); session 329 / 570; GUI 2,803 / 3,000;
   Simple 467 / 600. Estimate 8 Rust lines for the reconnect, plus the loss notice, which raises T-33's flag. Phase A measures the
-  notice: today's `presenter-error` event covers a failed move; saying the loss while nothing is sent needs the 2 s probe (04 F-05
-  step 2). If wiring cannot hold it, the lane removes lines first or stops and reports.
+  notice: today's `presenter-error` event covers a failed move; saying the loss while nothing is sent needs the probe (04 F-05
+  step 2; every 1 s in T-03's spec). If wiring cannot hold it, the lane removes lines first or stops and reports.
 - **Done when:** a reconnect while listening is refused with "I'm following right now. Press STOP, then connect." (05; copy per T-03
   spec); a reconnect while not listening keeps Manual and the watchdog hold and resets only the sent position; S-09's error state shows
   the refusal; while listening, a lost FreeShow puts voxxa in Manual within 2 s and raises the flag "Lost connection to FreeShow" with
@@ -201,6 +206,7 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
 - **Traces:** US-14, US-13 (the blocking list), US-70, US-78 · F-03, F-04, F-13 · S-02, S-10, S-11 · E-11 · API-04, API-07, API-37,
   API-47 · FD-03, FD-06, FD-07 (answered 2026-12-05 06:17 UTC), FD-29, FD-30, FD-31, FD-43 (FD-31 and FD-43 confirm the FD-03
   reading).
+- **Spec:** `t04/start-gate`, final at 279e7aa.
 - **Files:** a new `src-tauri/src/gate/` module and its `scripts/loc_budget.py` row (FD-07); `src-tauri/src/commands/mod.rs`
   (`start_listening_with_state`, `:238-276`); `src-tauri/src/http_api/mod.rs` (`:86`, `:245`; the routes `:83`, `:84`, `:85`, `:87`
   go); `src-tauri/tests/http_api.rs`,
@@ -223,7 +229,7 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
   The pure `gate` function takes the full cross product in a Rust test; the races run as Rust tests with threads against the `ARMING`
   lock and a stub presenter; the GUI ways run as e2e over the GUI mock. Every cell names the outcome it expects, so a mutation of the
   gate turns at least one cell red.
-- **Budget:** new gate row, estimate 60, cap 180 (FA-54 "× 3", FD-07); wiring 10 left after T-03 (likely fewer); readiness 1,300 / 1,300
+- **Budget:** new gate row, estimate 60, cap 180 (FA-54 "× 3", FD-07); wiring 1,435 → 1,423 (−12); readiness 1,300 / 1,300
   (no line added there).
 - **The HTTP routes (settled 2026-12-05):** T-04 removes `/pause`, `/resume`, `/panic` and `/listen/stop` (API-44 … API-46,
   API-48); each answers 404 and changes no state. `GET /api/v1/state` (API-40) stays read-only for Companion's button feedback. The
@@ -243,12 +249,13 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
 - **Traces:** US-12, US-14, US-71 · F-03, F-04 · S-01 (today's `#app`), S-03, S-04, S-10 · API-04, API-07, API-09 ·
   FD-04, FD-05, FD-30, FD-32, FD-33, FD-43, FD-44. HOLD goes from every surface (FD-33): the button, F15 and Space here; the HTTP
   routes in T-04. The tray icon is T-32.
+- **Spec:** `t05/ways-in-through-check`, final at cb31b5a.
 - **The HOLD machine (settled 2026-12-05):** T-05 deletes the operator-HOLD machine, which no surface reaches once HOLD goes, in its
   own commit with an ADR-034 amendment (T-05 spec § 3.4, D-7). The watchdog hold stays, and the re-arm (code 4) clears it on Ready,
   as Resume (code 2) did; the way past a watchdog hold is STOP, then Start Listening.
 - **Re-anchoring on Start Listening (settled 2026-12-05):** the re-arm (code 4) reads FreeShow's current slide and re-anchors there
-  before voxxa's first move, so a move made in FreeShow while in Manual (T-06) is where voxxa picks up. The spec update is pending from
-  m1-gate. Added break: a first move computed from voxxa's own last slide instead of FreeShow's.
+  before voxxa's first move, so a move made in FreeShow while in Manual (T-06) is where voxxa picks up. Done in T-05 spec § 3.8: the
+  re-anchor adopts FreeShow's slide through T-06's `Baseline` (one record of what voxxa last put on the output). Added break: a first move computed from voxxa's own last slide instead of FreeShow's.
 - **Files:** `src/main.js` (Listen `:725-740`, tray handler `:911-913`, keys `:1613-1626`, help text `:1659`);
   `src-tauri/src/tray/mod.rs` (`:14`, `:24-40`, plain labels, FD-32); `src-tauri/src/presenters/hotkeys.rs` (F15, `:38`);
   `src-tauri/src/dispatch.rs` (the HOLD state; the watchdog clear on op 4, `:56`); `src/run/run.js` (the HOLD button `:121`, Space
@@ -257,6 +264,7 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
   reads Ready; Space or F15 doing anything (FD-04, FD-33); a HOLD control left on any surface; a watchdog hold that survives a re-arm
   on Ready, or one a re-arm clears on Not ready.
 - **Budget:** GUI 2,803 / 3,000. `tray/` counts in "everything else" (904 / 904, 0 left), so the tray change must not add a line.
+  Wiring 1,423 → 1,422.
 - **Done when:** the check in M1 is today's full-window check page (M2 makes it inline); the start button reads "Start Listening"
   (FD-44; its place between ◀ and ▶ is T-07); the `?` list and help text list neither Space nor F15; Ship Audit rows 9, 11, 21, 24.
 
@@ -264,6 +272,7 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
 
 - **Traces:** US-73, US-77, US-78 · F-02, F-04 · S-01, S-04, S-11 · E-11 · API-11, API-13, API-41 … API-43 · FD-27, FD-28, FD-35,
   FD-44.
+- **Spec:** `t06/no-speech-no-blank`, final at 84b95ee.
 - **Files:** `src-tauri/src/aligner/mod.rs` (`last_speech`, `:209`, `:247`, `:378-381`); `src-tauri/src/dispatch.rs` (`Sent`); the
   move commands and `src-tauri/src/http_api/mod.rs` (API-41 … API-43, the Stream Deck's buttons); `src/main.js` (the status word, the
   no-audio line); `src-tauri/tests/conductor_scripted.rs`, `tests/gui/e2e.mjs`.
@@ -271,14 +280,15 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
   API-41 … API-43) followed by a decision the follower would act on. Breaks: an automatic move after a hand move; the status not
   reading "Manual"; a manual Next or a song jump before any speech leads to `BlankHold`; the fix suppresses a real blank after real
   silence.
-- **Budget:** conductor 1,186 / 1,200 (14 left); wiring (whatever T-03 left). Estimate 6 lines for the silence clock; Phase A measures
+- **Budget:** conductor 1,186 / 1,200 (14 left); wiring 1,435 → 1,435 (net 0). Estimate 6 lines for the silence clock; Phase A measures
   Manual. If it does not fit, the lane removes lines first or stops and reports.
 - **Settled (2026-12-05):** in Manual voxxa keeps listening, aligning and logging; the mic and the session log stay open, so Start
   Listening hands back within the 1 s goal. T-04 spec § 3.7 relies on it for that return. The no-audio text change on the main
   interface is T-07's (b252f1f).
 - **A move made in FreeShow itself (settled 2026-12-05, FD-27):** a slide change, a show change or a clear there is a hand move.
   voxxa goes to Manual with the `manual` flag, cause Moved. T-06 catches it within about 1 s through T-03's probe, with a check at
-  send time as the backstop, so voxxa never jumps over the operator. The spec update is pending from m1-hold. Known risk of today's
+  send time as the backstop, so voxxa never jumps over the operator. Done in T-06's spec (84b95ee): the probe compares its
+  `get_output` reading with `Baseline`, and `goto_slide` refuses to jump on a mismatch. Known risk of today's
   build (a90d1dc): voxxa does not notice such a move; its next move in the same song puts its own slide back, and after a move to
   another song every later move fails with `OTHER_SONG`. Added breaks: a FreeShow-side move leaves voxxa following for more than
   ~1 s; a move sent after FreeShow's slide changed under voxxa.
@@ -298,6 +308,7 @@ folded into 03 and feeds these specs.
 
 - **Traces:** US-10, US-11, US-77 · F-01, F-02, F-13, F-14 · S-01, S-03, S-06, S-07, S-09 · E-05, E-18 · 03 D1 (a) · FD-09, FD-34,
   FD-39, FD-40, FD-41, FD-44.
+- **Spec:** `v23/rich-page-first`, final at caf3000 (the hearing row since b252f1f).
 - **Files:** `index.html` (`:11-22`); `src/simple/simple.js` (`:16-38`); `src/main.js` (load); `src/simple/help.js` (reachable from both
   pages); `tests/gui/e2e.mjs`; ADR-017 amendment 2 (amends ADR-010 D4).
 - **Seams:** e2e "the launch page" row (03 § 9). Breaks: the rich page hidden again; a remembered page choice; Call for help on the
@@ -712,6 +723,7 @@ amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05), also doc only.
 | 2026-12-05 | T-01, T-29 | 01 Q3; 06 M3; 07 FD-10, FD-37, the on-time row | FD-10 open: judge at 1.5 s until the GPU build | doc only: settled by FD-37 (the 1 s bar), founder to confirm; the reports may show 1.5 s as a second column | the orchestrator's answer; FD-37 |
 | 2026-12-05 | all | 05 § Mapping the lane specs' ids; 06 Choosing Milestone 1, M1, T-33, T-35, T-36 | lane ids as proposed | doc only: the pack's ids stand; one mapping table; every spec branch names its commit | the orchestrator's answer |
 | 2026-12-05 | T-06, T-05 | 01 US-77; 04 F-04 items 3, 4; 06 T-06, T-05, open questions; 07 FD-27 | a move made in FreeShow: open, orchestrator checking | doc only: a slide change, show change or clear in FreeShow is a hand move; Manual with `manual(Moved)` within ~1 s via T-03's probe, send-time check as backstop; op 4 re-anchors on FreeShow's slide; today's build named as a known risk | the orchestrator's answer after reading the code; FD-27 |
+| 2026-12-05 | T-03, T-04, T-05, T-06, T-07 | 00 change log; 01 US-73; 04 F-04, F-05; 05 E-17, API-47, mapping; 06 Choosing Milestone 1, M1, T-03 … T-07, open questions; 07 FD-27 | lane specs at 7a50308, 49c213e, 27c9562, 9402f4b; the FreeShow-side specs pending; wiring "whatever T-03 left"; a 2 s probe | doc only: final specs T-03 d087110, T-06 84b95ee, T-04 279e7aa, T-05 cb31b5a, v23 caf3000, T-34 9acc8b0; T-06 holds the probe and the send-time backstop, T-05 § 3.8 re-anchors through T-06's `Baseline`; wiring 1,428 → 1,435 → 1,435 → 1,423 → 1,422 (cap 1,438); the probe runs every 1 s | the final lane specs |
 
 ## Open questions
 
@@ -741,8 +753,8 @@ Pass 2 adds three:
 - **FD-10:** settled by FD-37 (the 1 s bar); the founder confirms it.
 - **FD-46 … FD-48 (T-34's Q4 … Q6, pending founder):** keep the 5 s blank between songs; the stage's NEXT crosses songs; ◀ and ▶
   cross songs. FD-49 is the T-30 item above (Q13).
-- **A move made in FreeShow itself:** settled 2026-12-05 under FD-27 (T-06, T-05); the T-06 and T-05 spec updates are pending from
-  m1-hold and m1-gate.
+- **A move made in FreeShow itself:** settled 2026-12-05 under FD-27 and done in the specs: T-06 (84b95ee) holds the probe and the
+  backstop, and T-05 (cb31b5a) § 3.8 re-anchors through T-06's `Baseline`. No longer open.
 
 The suggestion card ("<song> is next. Put it live?") is not an open question: no change in Milestone 3, revisit after shadow-Sunday
 data (03 S-04).

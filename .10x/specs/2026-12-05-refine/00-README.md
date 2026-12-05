@@ -78,7 +78,7 @@ into Milestone 3). Four more items were already settled by your own words. Two i
 ### Amendment 1, pass 2: the task specs' final answers (2026-12-05)
 
 The integrator folded in the final task specs and the orchestrator's answers on 2026-12-05. Every item names the spec commit it
-follows: T-03 7a50308, T-06 49c213e, T-04 27c9562, T-05 9402f4b, `v23/rich-page-first` caf3000 (T-07, T-33, T-35, T-36)
+follows: T-03 d087110, T-06 84b95ee, T-04 279e7aa, T-05 cb31b5a, `v23/rich-page-first` caf3000 (T-07, T-33, T-35, T-36)
 and T-34 9acc8b0. 06's drift log has one row per change.
 
 **`01-prd.md`**
@@ -106,8 +106,9 @@ and T-34 9acc8b0. 06's drift log has one row per change.
 
 - F-04: T-04 removes the four HOLD and STOP routes; T-05 deletes the operator-HOLD machine and keeps the watchdog hold; T-04 § 3.7's
   re-arm relies on Manual keeping the mic and log open. A slide change, show change or clear made in FreeShow itself is a hand
-  move (FD-27): Manual within about 1 s, and Start Listening re-anchors on FreeShow's slide (T-06, T-05; spec updates pending).
-  Today's build does not notice such a move, a known risk until then: its next move in the same song puts its own slide back, and
+  move (FD-27): Manual within about 1 s, and Start Listening re-anchors on FreeShow's slide (T-06 84b95ee holds the probe and
+  the backstop; T-05 cb31b5a § 3.8 re-anchors through T-06's `Baseline`). Today's build does not notice such a move, a known risk
+  until T-06 and T-05 ship: its next move in the same song puts its own slide back, and
   after a move to another song every later move fails.
 
 **`05-backend.md`**
