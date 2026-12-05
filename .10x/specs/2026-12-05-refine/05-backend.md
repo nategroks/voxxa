@@ -57,7 +57,7 @@ One JSON Lines file per Start Songs (ADR-013). The app writes numbers only: no h
 | `status.state` / `.info` | string / object | `start` carries mode, presenter, set fingerprint, set file, decoder, log name, version; `stop` carries `passes` and `reason` `stopped` or `device_lost`. Planned (US-76, FD-02, T-03): `presenter_lost` and `presenter_back`, each with a numeric `reason_code`; additive, the schema stays v1 | `session/mod.rs:38-45`, `src-tauri/src/commands/mod.rs:266-270`, `:329-333` |
 | `action` | `goto {song, slide, global, title}`, `blank`, `unblank` | `title` is the song title, not slide text | `session/mod.rs:72-85` |
 | `trace` | object, numbers only | `operator {kind_code, source}`, `dispatch {result, reason_code}`, `watchdog {reason_code, value, action}` | `commands/mod.rs:421-426`, `session/mod.rs:339` |
-| `console` (*new*; T-35) | `verb`, `args`, `outcome` | one line per console command (API-49): the matched verb or `unknown`, the validated argument, 0 ran / 1 refused / 2 failed. Never the typed text. While no session is open the same line goes to `console-YYYYMMDD.jsonl` in this folder, on the same 14-day sweep, and Call for help collects it | T-35 spec § 5 (e8a1373) |
+| `console` (*new*; T-35) | `verb`, `args`, `outcome` | one line per console command (API-49): the matched verb or `unknown`, the validated argument, 0 ran / 1 refused / 2 failed. Never the typed text. While no session is open the same line goes to `console-YYYYMMDD.jsonl` in this folder, on the same 14-day sweep, and Call for help collects it | T-35 spec § 5 (caf3000) |
 
 - **Location:** `%APPDATA%\voxxa\sessions\session-YYYYMMDD-HHMM[-N].jsonl` (`session/mod.rs:243-246`, `:257-296`). The name is created with `create_new`, so a log is never overwritten (`session/mod.rs:279`).
 - **Written by:** the app (one session at a time, `commands/mod.rs:478-485`) and `voxxad` with `--log-dir` (shadow Sunday writes its own folder).
@@ -304,7 +304,7 @@ The set folder grows by one file per refresh and nothing sweeps it. At about one
 | API-35 | `get_network_stats`, `generate_diagnostic_report` | — | stats / text | — | no | — |
 | API-36 | `check_for_update`, `install_update` | — | update info / none | updater error | installs a new build | not checked |
 | API-37 | event `voxxa://flag` (*new*; T-33) | backend → window: `{kind, cause?, text, detail?, action?}` | none | — | no | T-33 spec is the source of truth for the kinds, the dedupe and the payload (FD-26, FD-29, FD-42). The UI lane proposed API-48; that id is `POST /api/v1/listen/stop`, so the integrator assigned API-37 |
-| API-49 | `log_console` (*new*; T-35) | `verb`, `args`, `outcome` (0 ran, 1 refused, 2 failed) | none | — | E-02 `console` line, or `console-YYYYMMDD.jsonl` while no session is open | one call per line entered; never logs the typed text as free text (FA-114). T-35 spec (v23/rich-page-first, e8a1373) is the source of truth for the verbs and the line shape |
+| API-49 | `log_console` (*new*; T-35) | `verb`, `args`, `outcome` (0 ran, 1 refused, 2 failed) | none | — | E-02 `console` line, or `console-YYYYMMDD.jsonl` while no session is open | one call per line entered; never logs the typed text as free text (FA-114). T-35 spec (v23/rich-page-first, caf3000) is the source of truth for the verbs and the line shape |
 
 ### Local HTTP API
 
@@ -335,7 +335,7 @@ text until their next edit; nothing else changes.
 
 | Lane spec (branch, commit) | Lane's id | What it names | Pack's id |
 |---|---|---|---|
-| T-33 (`v23/rich-page-first`, e8a1373 or later) | API-48 | the flag event `voxxa://flag` | **API-37**. API-48 is `POST /api/v1/listen/stop`, which T-04 removes |
+| T-33 (`v23/rich-page-first`, caf3000) | API-48 | the flag event `voxxa://flag` | **API-37**. API-48 is `POST /api/v1/listen/stop`, which T-04 removes |
 | T-33 | S-11 (T-35) | Advanced mode | **S-03** |
 | T-33 | S-12 (T-36) | Set-up | **S-06** |
 | T-33 | component "Flag" | the top-right flags | **S-11** in 03, and the Flag row of 03's component inventory |

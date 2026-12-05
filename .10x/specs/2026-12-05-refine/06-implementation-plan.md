@@ -54,7 +54,7 @@ cargo.
 
 The task specs live on these branches, at these commits or later: `t03/hold-through-reconnect` (T-03, 7a50308),
 `t06/no-speech-no-blank` (T-06, 49c213e), `t04/start-gate` (T-04, 27c9562), `t05/ways-in-through-check` (T-05, 9402f4b),
-`v23/rich-page-first` (T-07, T-33, T-35, T-36; e8a1373 or later) and `refine/t34-one-song` (T-34, 9acc8b0). A spec there settles
+`v23/rich-page-first` (T-07, T-33, T-35, T-36; caf3000) and `refine/t34-one-song` (T-34, 9acc8b0). A spec there settles
 every "per T-xx spec" in this pack. Where a lane spec and this pack give an item different ids, the pack's id stands; 05 § Mapping
 the lane specs' ids lists each one.
 
@@ -155,12 +155,12 @@ down. A lane that cannot fit removes lines first or stops and reports.
 
 Run in this order: T-33 → T-03 → T-06 → T-04 → T-05 (see [Choosing Milestone 1](#choosing-milestone-1)). No rc ships until all
 five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-speech-no-blank` (49c213e), `t04/start-gate`
-(27c9562), `t05/ways-in-through-check` (9402f4b); T-33's spec is on `v23/rich-page-first` (e8a1373 or later).
+(27c9562), `t05/ways-in-through-check` (9402f4b); T-33's spec is on `v23/rich-page-first` (caf3000).
 
 #### T-33 · Flags at the top right
 
 - **Traces:** US-19, US-76, US-77 · F-04, F-05, F-13 · S-11, S-01, S-03 · E-02 · API-37 · FD-26, FD-29, FD-42, FD-44.
-- **Source of truth:** the T-33 lane's spec (`v23-build`, branch `v23/rich-page-first`, e8a1373 or later). It owns the flag kinds,
+- **Source of truth:** the T-33 lane's spec (`v23-build`, branch `v23/rich-page-first`, caf3000). It owns the flag kinds,
   the copy, how flags stack, close, time out and dedupe, and the event: `voxxa://flag` with the payload
   `{kind, cause?, text, detail?, action?}` (05 API-37). The UI lane proposed API-48 for the event; 05 assigns API-37, because API-48
   is `POST /api/v1/listen/stop`.
@@ -375,7 +375,7 @@ folded into 03 and feeds these specs.
 #### T-35 · Advanced mode and its command console
 
 - **Traces:** US-11, US-12, US-77 · F-14 · S-03 · E-02 (one `console` line per command) · API-49 (`log_console`) · FD-41.
-- **Spec:** on `v23/rich-page-first`, e8a1373 or later. Its proposed ids map to the pack's: S-11 "Advanced mode" is 03 S-03, and
+- **Spec:** on `v23/rich-page-first`, caf3000. Its proposed ids map to the pack's: S-11 "Advanced mode" is 03 S-03, and
   API-49 `log_console` keeps API-49 (05 § Mapping the lane specs' ids).
 - **Rules (FD-41 and the orchestrator's call):** Advanced mode is the main interface with the hotkeys laid out and a small console.
   The console runs only a fixed list of voxxa's own commands (the founder named reset and detect a different audio source), never a
@@ -389,7 +389,7 @@ folded into 03 and feeds these specs.
 #### T-36 · Set-up
 
 - **Traces:** US-47, US-40, US-10 · F-01, F-13 · S-06 · E-04 · FD-29, FD-31, FD-40 · FD-18 (open).
-- **Spec:** on `v23/rich-page-first`, e8a1373 or later. Its proposed S-12 "Set-up" is 03 S-06.
+- **Spec:** on `v23/rich-page-first`, caf3000. Its proposed S-12 "Set-up" is 03 S-06.
 - **What it shows (FD-40):** the first menu (Songs; Songs + Scripture), the import from Planning Center with the saved pair, and the
   presentation software and audio input voxxa detected, each with "Is that right?" and a way to change it.
 - **Files, seams, budget:** per T-36 spec. Today's guide (`src/simple/firstrun.js`) is the starting point; what stays of it is per
@@ -697,7 +697,8 @@ amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05), also doc only.
 | 2026-12-05 | T-04 | 05 API-47; 06 T-04 | reply codes left to Phase A | doc only: 204, 202, 409, 503 (T-04 spec § 3.6) | T-04 27c9562 |
 | 2026-12-05 | T-04, T-06 | 04 F-04; 06 T-04, T-06; 07 Manual row | Manual keeps listening (settled) | doc only: T-04 § 3.7's re-arm in place relies on it; a move made in FreeShow itself stays open, because T-06's spec does not decide it | the orchestrator's answers; T-06 49c213e |
 | 2026-12-05 | T-07 | 01 US-73; 03 S-01; 06 T-07; 07 hearing row | the no-audio text "when no audio is heard" | doc only: on the main interface, until a voice is heard, and again for each new session | T-07 b252f1f |
-| 2026-12-05 | T-35 | 05 API-49, E-02; 06 T-35 | the console's log line per T-35 spec | doc only: API-49 `log_console` and the `console` line; `console-YYYYMMDD.jsonl` while no session is open | T-35 e8a1373 |
+| 2026-12-05 | T-35 | 05 API-49, E-02; 06 T-35 | the console's log line per T-35 spec | doc only: API-49 `log_console` and the `console` line; `console-YYYYMMDD.jsonl` while no session is open | T-35 caf3000 |
+| 2026-12-05 | T-28 | 02 stage 9; 07 FD-38 | "who changed it is not known"; "Reading:" on the 1 s goal | doc only: set to 100 ms on 2026-12-04 between 16:37 and 22:54, round 2 credited it to founder decision 1 (21:31), not confirmed; the 1 s counts to the slide command and the fade runs after it (confirmed) | the orchestrator's answers; FD-37, FD-38 |
 | 2026-12-05 | T-01, T-29 | 01 Q3; 06 M3; 07 FD-10, FD-37, the on-time row | FD-10 open: judge at 1.5 s until the GPU build | doc only: settled by FD-37 (the 1 s bar), founder to confirm; the reports may show 1.5 s as a second column | the orchestrator's answer; FD-37 |
 | 2026-12-05 | all | 05 § Mapping the lane specs' ids; 06 Choosing Milestone 1, M1, T-33, T-35, T-36 | lane ids as proposed | doc only: the pack's ids stand; one mapping table; every spec branch names its commit | the orchestrator's answer |
 

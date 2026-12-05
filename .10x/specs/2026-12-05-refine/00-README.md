@@ -78,7 +78,7 @@ your own words. Two items wait on you: no cargo during a live service (the one e
 ### Amendment 1, pass 2: the task specs' final answers (2026-12-05)
 
 The integrator folded in the final task specs and the orchestrator's answers on 2026-12-05. Every item names the spec commit it
-follows: T-03 7a50308, T-06 49c213e, T-04 27c9562, T-05 9402f4b, `v23/rich-page-first` e8a1373 or later (T-07, T-33, T-35, T-36)
+follows: T-03 7a50308, T-06 49c213e, T-04 27c9562, T-05 9402f4b, `v23/rich-page-first` caf3000 (T-07, T-33, T-35, T-36)
 and T-34 9acc8b0. 06's drift log has one row per change.
 
 **`01-prd.md`**
@@ -92,6 +92,8 @@ and T-34 9acc8b0. 06's drift log has one row per change.
 
 **`02-trd.md`**
 
+- Stage 9: the 100 ms fade was set on 2026-12-04 between 16:37 and 22:54; round 2 credited it to founder decision 1 (21:31), not
+  confirmed (the same sentence is in 07 FD-38). The 1 s goal counts to the slide command, and the 500 ms fade runs after it (FD-37).
 - Stage 6 says what T-34 skips. New door D7 records the three ADR amendments T-34's PR carries (ADR-016 Decision 10, ADR-022's
   song-start bullet, ADR-030 Decision 1).
 
