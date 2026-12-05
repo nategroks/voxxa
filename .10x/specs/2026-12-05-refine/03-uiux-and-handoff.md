@@ -222,8 +222,9 @@ licensed lyrics.
 5. CURRENT SLIDE card: small-caps label, the slide text large (≥ 18 px, US-16), `--accent` outline.
 6. NEXT SLIDE card: small-caps label, smaller text in `--text-dim`, no accent.
 7. Position row: "n / N" across the whole set (the founder's screen reads "1 / 68"; FD-36) with a thin progress bar.
-8. Hearing row: when no audio is heard it reads "No audio source detected yet" (FD-28). The founder's screen shows
-   "Hearing: Waiting for audio…", which is today's text; T-07 carries the change.
+8. Hearing row: "Hearing:", the meter, and "No audio source detected yet" until a voice is heard; a new session shows
+   it again (FD-28). The founder's screen shows "Hearing: Waiting for audio…", which is today's text; T-07 carries the
+   change on the main interface (T-07 spec, b252f1f).
 9. Control row: round ◀ (back one), the wide pill "Start Listening" with the mic glyph (primary, `--accent` outline),
    round ▶ (next).
 10. Second row: Blank · Stage · ? (help).
@@ -442,7 +443,7 @@ S-01. Trade-off: a console invites typing anything; the fixed list and the no-sh
 | Offline (the app lost) | "Manual" | the lost-connection flag (S-11) |
 | Manual (STOP or a hand move) | "Manual" | a flag says you are driving; Start Listening between ◀ and ▶ |
 | Resume card (after a restart, US-44) | "Manual" | voxxa reopens in Manual (FD-12) and moves nothing until Start Listening; whether the card stays is per T-20 spec |
-| Suggestion card | | "<song> is next (song 2 of 5). Put it live?" (run/logic.js:17); whether it stays once the set is matched as one song (FD-36) is per T-34 spec |
+| Suggestion card | | "<song> is next (song 2 of 5). Put it live?" (run/logic.js:17); whether it stays once the set is matched as one song (FD-36) is open: T-34's spec (9acc8b0) leaves the Run card untouched and does not decide it |
 | Off confirm | | "I heard singing in the last 5 minutes. Turn me off?"; whether it stays now that STOP hands back in one press is per T-03 spec |
 
 **Retired by amendment 1.** HOLD as a control (its button, F15, Space), its sentence "Holding slide 3 of 7. Press HOLD
@@ -467,9 +468,9 @@ is the largest live control (Fitts). Start Listening beside ◀ and ▶ (proximi
 
 | State | What shows |
 |---|---|
-| Default | strip "▶ voxxa following" (FD-35's "Following"; strip text per T-09 spec), song, NOW text (large), NEXT text, "3 / 7" |
+| Default | strip "▶ voxxa following" (FD-35's "Following"; strip text per T-09 spec), song, NOW text (large), NEXT text, "3 / 7". With T-34, NEXT at a song's last slide shows the next song's first line, as the main window's NEXT card already does; the song name and "3 / 7" stay per song until the crossing (T-34 spec § 10; Q5, provisional, founder to confirm) |
 | Loading | N/A: events only; before the first event the page reads "Waiting…" (stage.html:19) |
-| Empty | NOW "—", NEXT "(End of song)" |
+| Empty | NOW "—", NEXT "(End of song)"; with T-34, "(End of song)" shows only at the last slide of the set |
 | No results | N/A |
 | Error | N/A: the stage shows no errors; a refused move shows Manual ("✋ You're driving" today) |
 | Offline (FreeShow lost while following) | Manual (US-76, FD-42), replacing the earlier "‖ holding: offline"; when listening is off the strip shows Manual too |

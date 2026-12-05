@@ -21,10 +21,10 @@ decisions.
 | 1 | `07-founder-decisions.md` | Every open question, once, with a recommended answer and, for FD-01 … FD-08 and FD-26 … FD-45, your answer | FD-01 … FD-45 |
 | 2 | `06-implementation-plan.md` | Milestones, tasks, the Milestone 1 argument, the test plan, the drift log | T-01 … T-37, M0 … M6 |
 | 3 | `01-prd.md` | The problem in your words, personas, metrics, stories with Given/When/Then | US-10 … US-84 |
-| 4 | `02-trd.md` | Stack, ranked quality attributes, latency budget, storage, install and rollback, one-way doors | doors D1 … D6 |
+| 4 | `02-trd.md` | Stack, ranked quality attributes, latency budget, storage, install and rollback, one-way doors | doors D1 … D7 |
 | 5 | `03-uiux-and-handoff.md` | Every screen in every state, tokens, the working animation, copy, the six design decisions | S-01 … S-11 |
 | 6 | `04-app-flow.md` | Journeys from launch to Off, failure paths, keys, state machines | F-01 … F-14 |
-| 7 | `05-backend.md` | Stored data, commands and HTTP routes, guards, versions, the rename facts | E-01 … E-18, API-01 … API-48 |
+| 7 | `05-backend.md` | Stored data, commands and HTTP routes, guards, versions, the rename facts | E-01 … E-18, API-01 … API-49 |
 | 8 | `00-orchestration.md` | How each task runs as a lane; the safety rules; build and review prompt templates | the lane lifecycle |
 
 `BRIEF.md` (outside the repo) is the brief the planning agents worked from.
@@ -68,11 +68,59 @@ Choosing Milestone 1.
 
 45 decisions in `07-founder-decisions.md`. **28 are answered:** the 8 before Milestone 1 (FD-01 … FD-08) and your answers of
 2026-12-05 to choices A … J and the main interface (FD-26 … FD-45); 07 quotes your words and, where they leave room, the orchestrator's
-reading. Those answers settle FD-14 and FD-17 and open FD-18 again (Set-up keeps the import from Planning Center). **15 can wait**
-(the rest of FD-09 … FD-25). Four more items were already settled by
+reading. Those answers settle FD-14 and FD-17, settle FD-10 at the 1 s bar (FD-37; waiting only on your confirmation), and open
+FD-18 again (Set-up keeps the import from Planning Center). **14 can wait** (the rest of FD-09 … FD-25). Four more items were
+already settled by
 your own words. Two items wait on you: no cargo during a live service (the one exception to FD-08), and T-32's new tray budget row.
 
 ## Logging the edits to 01 … 07
+
+### Amendment 1, pass 2: the task specs' final answers (2026-12-05)
+
+The integrator folded in the final task specs and the orchestrator's answers on 2026-12-05. Every item names the spec commit it
+follows: T-03 7a50308, T-06 49c213e, T-04 27c9562, T-05 9402f4b, `v23/rich-page-first` e8a1373 or later (T-07, T-33, T-35, T-36)
+and T-34 9acc8b0. 06's drift log has one row per change.
+
+**`01-prd.md`**
+
+- US-27 (the set as one song) takes T-34's design: the next song's first lyric slide is a candidate, it wins only when it scores
+  strictly above every slide of the current song, and a song boundary costs what a move inside a song costs. T-34's questions Q4 … Q6
+  wait on you.
+- US-71: `/pause`, `/resume`, `/panic` and `/listen/stop` answer 404; the re-arm clears a watchdog hold on Ready.
+- US-73: "No audio source detected yet" shows until a voice is heard (T-07).
+- Q3: settled by FD-37 (the 1 s bar), waiting on your confirmation.
+
+**`02-trd.md`**
+
+- Stage 6 says what T-34 skips. New door D7 records the three ADR amendments T-34's PR carries (ADR-016 Decision 10, ADR-022's
+  song-start bullet, ADR-030 Decision 1).
+
+**`03-uiux-and-handoff.md`**
+
+- S-01's hearing row shows the no-audio text until a voice is heard (T-07). S-05's NEXT crosses songs with T-34 (provisional, Q5).
+- Whether the suggestion card stays once the set is one song is open: T-34's spec does not decide it.
+
+**`04-app-flow.md`**
+
+- F-04: T-04 removes the four HOLD and STOP routes; T-05 deletes the operator-HOLD machine and keeps the watchdog hold; T-04 § 3.7's
+  re-arm relies on Manual keeping the mic and log open. Whether a move made in FreeShow puts voxxa in Manual is open (T-06's spec does
+  not decide it).
+
+**`05-backend.md`**
+
+- API-40 stays read-only; API-44 … API-46 and API-48 are removed and answer 404; API-47 takes T-04's reply codes (204, 202, 409, 503).
+- New API-49 `log_console` (T-35) and the E-02 `console` line. E-11 and E-17 follow T-05.
+- New section: mapping the lane specs' ids to the pack's.
+
+**`06-implementation-plan.md`**
+
+- T-34's full block; T-30's place after T-34, T-14 and T-16, and what it takes from T-34. T-04 and T-05 carry the route and HOLD
+  answers; T-06 notes what T-04 relies on; T-07 cites b252f1f; T-35 takes API-49. Every spec branch names its commit.
+
+**`07-founder-decisions.md`**
+
+- FD-10: settled by FD-37 (the 1 s bar), founder to confirm; the reports may show 1.5 s as a second column. The HOLD, hearing and
+  Manual conflict rows take the answers above. FD-18 (Planning Center) stays open.
 
 ### Amendment 1: your answers to A … J and the main interface (2026-12-05)
 
@@ -129,7 +177,7 @@ that spec.
 **`05-backend.md`**
 
 - API-37 is the flag event (the UI lane proposed API-48, which is `POST /api/v1/listen/stop`). API-41 … API-43 put voxxa in Manual;
-  API-44 and API-45 wait on T-05's spec; E-17's `holding` waits on T-20's spec.
+  pass 2 removes API-44 … API-46 and API-48 (T-04) and adds API-49; E-17's `holding` loses its last writer (T-05).
 
 **`00-orchestration.md`**
 

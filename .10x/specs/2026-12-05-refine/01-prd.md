@@ -355,13 +355,26 @@ as one sequence, while the song chips keep showing the songs, so that moving int
 (FD-36: "voxxa needs to treat the entire set of slides as one song, even though it is organized meaningfully to the user up top";
 FD-37).
 
-- Given a set of several songs, when the singers move from the last slide of one song to the first slide of the next, then voxxa moves
-  FreeShow within the same one-second bar as a move inside a song (FD-37), with no song-change step that adds a wait (per T-34 spec).
+- Given song A on its last lyric slide and song B next in the set, when one clean transcript of B's first lyric line is heard, then voxxa
+  moves FreeShow to that slide the same way it moves to a next slide inside a song: no song-detection step and no 8 s song dwell
+  (T-34 spec § 4.2, § 4.4). A song boundary then costs what a move inside a song costs. T-34 alone does not reach the one-second bar
+  (FD-37); that needs the GPU build (T-14) and the onset trigger (T-30) as well (T-34 spec § 5).
+- Given the band cuts song A short and starts song B, when B's first line is heard, then voxxa may cross early at the section-start weight,
+  which usually takes two transcripts (T-34 Q2).
+- Given voxxa is on A's last slide, then NEXT on the stage window shows B's first line, as the main window's NEXT card already does; at
+  the last slide of the set it reads "(End of song)" (T-34 Q5, provisional, founder to confirm).
 - Given the main interface, when the set is matched as one, then the song chips still show the songs in set order and the current song's
-  chip is filled (FD-36).
-- **Fails safe:** given a line that appears in two songs of the set, when voxxa hears it, then it does not jump to the other song on that
-  line alone; the rule that decides is per T-34 spec and is proven on the replay fixtures before it ships. FA-102's bounds, the 4-word
-  floor and the 1,500 ms dwell stay (non-goals).
+  chip is filled. Song names, "3 / 7" and the FreeShow shows stay per song (FD-36).
+- Given a session log recorded before T-34, when it is replayed, then it replays as recorded: a config without the new switch reads off
+  (T-34 spec § 4.1).
+- **Fails safe:** given a line that appears in both A and B, when voxxa hears it at A's last slide, then it stays in A: B's first slide
+  wins only when it scores strictly above every slide of A on the newest words (T-34 spec § 4.3). A line that only a later song has never
+  moves the slide. A band that skips B, or goes back to an earlier song, goes through today's strict song detection and its 8 s dwell.
+  While the screen is blank, B shows only when the newest words match its start. STOP and the automatic holds refuse a crossing as they
+  refuse any move. FA-102's bounds, the 4-word floor and the 1,500 ms dwell stay (non-goals). Every rule is proven on public replay
+  fixtures before it ships.
+- **Founder to confirm (T-34 Q4 to Q6, provisional):** keep the 5 s silence blank between songs; the stage's NEXT crosses songs; ◀ and ▶
+  cross songs too.
 
 ### A3 · FreeShow as the one source (US-30 … US-39)
 
@@ -579,8 +592,11 @@ don't need 2, either HOLD or STOP, which I think STOP is more straightforward").
   driving (US-77).
 - Given Manual after STOP, when I press Start Listening, then the check runs (US-14) and listening starts on Ready (FD-33: "the user will
   need to engage the Listen button again for voxxa to pick back up").
-- Given any view, when I look for HOLD, then there is no HOLD button, F15 does nothing and Space does nothing (US-12). HOLD over HTTP
-  (API-44, API-45) is per T-05 spec.
+- Given any view, when I look for HOLD, then there is no HOLD button, F15 does nothing and Space does nothing (US-12).
+- Given a script or an old Companion page, when it calls `/pause`, `/resume`, `/panic` or `/listen/stop`, then voxxa answers 404 and
+  changes nothing (T-04 removes the routes; 05 API-44 … API-46, API-48). `GET /api/v1/state` stays, read-only.
+- Given a watchdog hold, when I press STOP and then Start Listening, then the re-arm clears the hold on Ready (T-05 keeps the watchdog
+  hold and lets the re-arm clear it).
 - **Fails safe:** given the window is not focused, when I press F20 on the pedal, then the global hotkey still works
   (`presenters/hotkeys.rs:2-3`).
 
@@ -598,7 +614,9 @@ when the cause clears.
 silence, and to say plainly that no audio has come in.
 
 - Given Start Listening with no audio heard yet, when 3 s pass, then FreeShow keeps its slide and the hearing row reads "No audio source
-  detected yet" (FD-28: "Make it a little more official like, no audio source detected yet"). What counts as no audio is per T-06 spec.
+  detected yet" (FD-28: "Make it a little more official like, no audio source detected yet"). The row on the main interface keeps that
+  text until a voice is heard, and shows it again at the start of each new session (T-07 spec, b252f1f). What counts as no audio for the
+  blanking rule is per T-06 spec (49c213e).
 - Given a hand move before any speech, when it happens, then voxxa goes to Manual (US-77) and never blanks the slide on its own.
 - **Fails safe:** given a real silence after singing, when the silence rules apply, then voxxa blanks as configured.
 
@@ -729,7 +747,7 @@ because the file is already `voxxa.exe`). Q2 was answered on 2026-12-05 06:17 UT
 |---|---|---|
 | Q1 | Should voxxa remember which page was open last? | No. Open the main interface every launch, as you said: "It just needs to stay on advanced interface". Advanced mode is one press away. |
 | Q2 | Which check rows block Start? Today only a red Slides-app row blocks (`logic.js:107`, `canStart`). | Block on anything that can make a move wrong: FreeShow not answering, no songs, a set song missing, changed since the build, or over 3 lines. Everything else is a line under "Ready". This changes FA-62 as answered through FA-110. |
-| Q3 | The on-time bar for G2: 1.0 s (FA-104) or 1.5 s (ADR-022)? | Report both on every Sunday. Judge G2 at 1.5 s until the GPU build is on the booth, then at 1.0 s. |
+| Q3 | The on-time bar for G2: 1.0 s (FA-104) or 1.5 s (ADR-022)? | Amendment 1: settled by FD-37 (the 1 s bar), founder to confirm. The Sunday reports judge G2 at 1.0 s and may show 1.5 s as a second column. See FD-10. |
 | Q4 | Keep a Planning Center client for installs without FreeShow? | Amendment 1: FD-40 keeps "import from Planning Center" in Set-up (US-47), so the old answer (remove the panel, US-33) needs your word again. **Pending founder.** Recommendation: keep the import in Set-up and move the one-time pairing to Settings. See FD-18. |
 | Q5 | Set FreeShow's Song origin to "local" (FA-121)? | Yes. Formatted songs then survive every Sync now. |
 | Q6 | Should STOP and Manual survive a restart? (HOLD is no longer an operator control, FD-33.) | Yes for this refinement: a restart during Manual reopens in Manual (US-44). It costs one small file beside the sets. |
