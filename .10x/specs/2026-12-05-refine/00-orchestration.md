@@ -1,6 +1,6 @@
 # 00 · Orchestration: how the plan runs, lane by lane
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).**
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 **Status:** Approved with the pack (FD-01). **Written:** 2026-12-05 (UTC) by the integrator (Opus).
 **Built on:** `tmp\common-rules.md` (rewritten 2026-12-01, binding), the lane briefs `tmp\v22-build\brief.md`, `tmp\v23-build\brief.md`
@@ -57,9 +57,10 @@ tool, no other path to the same effect. A refusal that blocks the task stops the
 - `CARGO_TARGET_DIR=C:\dev\v13a-pony-target` (warm cache), `-j 2`, **one cargo command at a time on this PC**, started in the background
   and polled (a cold command takes 10–20 min). A GPU build uses `C:\dev\vulkan-target` and still counts as the one cargo user.
 - The booth PC is open for builds and tests at all hours until this plan is done (FD-08, founder 2026-12-05 06:17: "always
-  open until this is done"). One exception, raised with the founder and pending his answer: no cargo command while a live
-  service runs, because FreeShow and voxxa share the 4 cores. Treat it as in force until he answers: before a cargo command,
-  check that no service is running; if one is, wait.
+  open until this is done"). One rule, with no exception: no cargo command while a live service runs, because FreeShow and
+  voxxa share the 4 cores. The founder approved it on 2026-12-05 at 20:35 UTC, with the summary that said "The builds run one
+  at a time on the booth PC. None run during a service." For Sunday 2026-12-06 that means no cargo from 06:00 to 13:00
+  America/Chicago. Before a cargo command, check that no service is running; if one is, wait.
 - Every local release build sets the V0 flags first (`-O2` on whisper.cpp; `scripts/check-msvc-release-flags.sh` must pass). whisper-rs-sys
   does not rebuild when only flags change, so clean it first (`cargo clean -p whisper-rs-sys --release`; ticket 2026-12-05 03:45).
 
@@ -236,8 +237,8 @@ The same seven as the build lane.
 1. **Acceptance.** Run each acceptance criterion and failure case the task's stories name. A Must criterion that fails is High.
 2. **Seams and tests.** Each test goes red for its named break: revert the fix in a scratch copy, or re-run a sample of mutations with
    `mutate.sh`. A test that cannot go red, or a change-detector test, is Medium.
-3. **Safety.** Any path where voxxa moves a slide while HOLD or STOP is on, starts following past a Not ready, or blanks the screen
-   against the operator is High.
+3. **Safety.** Any path where voxxa moves a slide while it is in Manual (after STOP, a hand move or a lost connection), starts
+   following past a Not ready, starts again by itself, or blanks the screen against the operator is High.
 4. **Budget and gates.** Rows before and after; no cap raised; the gates and the lane scan re-run by you, with numbers.
 5. **Screens.** Every state in 03's table for each screen touched; Quick Scan; the task's Ship Audit rows.
 6. **Docs and drift.** Every departure from the pack edited and logged; copy in the FA-110 voice; error lines say what went wrong and

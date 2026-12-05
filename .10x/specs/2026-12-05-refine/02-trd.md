@@ -1,6 +1,6 @@
 # 02 · Technical requirements: how the refined voxxa works
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).**
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 **Status:** Approved (the Pre-Code Gate passed). **Approved:** 2026-12-05 06:17 UTC by the founder (FD-01).
 **Written:** 2026-12-05 by refine-prd-trd (Opus), read-only on `C:\dev\voxxa-newton` at `main` d73532c (rc.10).
@@ -60,7 +60,7 @@ When two attributes conflict, the higher rank wins. Each has a number and a meas
 |---|---|---|---|
 | 1 | **Safety of moves** (FA-102) | 0 moves outside the loaded set; 0 moves without a matching read-back; wrong moves ≤ 1 per 10 songs; 0 lyrics hidden mid-song; 0 shown during talk | `voxxa-eval --service-report` against tapped truth (US-61); dispatch lines (US-62) |
 | 2 | **Latency** (FA-104) | First sung word to slide visible: median ≤ 1.0 s, p90 ≤ 1.5 s; interim median ≤ 2.0 s with the GPU build; decision to command p95 ≤ 100 ms (ADR-022 § 1) | Per-move lag on the dispatch line (US-20); shadow and live Sundays scored |
-| 3 | **Override** | HOLD, STOP, Next, Back acknowledged in the window ≤ 100 ms; no automatic move sent after a HOLD press | e2e timing on the window; session-log `trace` lines |
+| 3 | **Override** | STOP, Next, Back, Blank acknowledged in the window ≤ 100 ms; no automatic move sent after STOP or a hand move (Manual; FD-27, FD-33) | e2e timing on the window; session-log `trace` lines |
 | 4 | **Availability in the service** | 0 crashes per service; restart to following ≤ 30 s (US-44); a watchdog hold clears ≤ `clear_ms` (10 s default, `readiness/watchdog.rs:47`) after its cause | Session logs; booth runs |
 | 5 | **Resource fit on the booth PC** | GPU memory ≤ 1,400 MiB of 2,048 with FreeShow running (V24: Base 1,335); FreeShow's output shows no visible stutter on a move; pass p95 ≤ 0.35 s on GPU Base | V24 bench rows; the V24-05 FreeShow stutter check |
 | 6 | **Operability** | Launch to following ≤ 60 s and ≤ 2 presses (M6); a check verdict ≤ 5 s (M7) | Timed booth runs |
@@ -93,10 +93,10 @@ Sources for the numbers: the V22 review on the booth CPU (`status.md:62`; ticket
 | 4 | Decode one window | `WINDOW` 5 s (`listen.rs:77`), whisper.cpp greedy, `DecoderSettings::app()` = `temperature_inc` 0, `max_tokens` 48, `reuse_state` (`transcription/mod.rs:72-79`) | Median 2,254 ms, p95 2,459 ms (V22 review); V24 worst p95 5,082 ms over 3 takes | Median 253–274 ms, worst p95 314 ms (V24) | p95 ≤ 300 ms | No |
 | 5a | Hold for 4 new words | Stitcher `MIN_WORDS` 4 (`transcription/recognizer.rs:91`, `:116`); the conductor drops transcripts under 4 words | ~0 extra: a 3 s cadence carries ≥ 4 new words | Binds: 4 new words take ~1.5–2 s of singing at ~2 words/s (inferred) | Keep 4 (rank 1). Bypass it with 5b | Yes, before any change to 4 |
 | 5b | Fire on the next line's onset (not built) | ADR-030: arm on heard words, fire on the vocal onset after a breath | n/a | n/a | ≤ 300 ms from the onset; lab median 0.18 s (T1) and 0.04 s (T2) at 1 s passes | **Yes**: the detector found 2 of 11 slide starts over a full band (P1); the early-fire rate on the booth feed is unknown |
-| 6 | Score and decide | `score_all_songs` partial ratio over a 40-word buffer, then the tracker (threshold 0.35, margin 0.05, `evidence/mod.rs:53-56`); a section start needs two transcripts (strategy reader) | ~0.3–0.4 s for a 5-song set (inferred from 70 ms per song on the dev PC); +1 cadence on a section start | same scoring cost; the extra cadence is ~1 s | ≤ 50 ms: inside a song, score only the current and next song (measure first); a section start on one transcript only if shadow data shows 0 wrong starts | Yes, for the one-transcript section start |
+| 6 | Score and decide | `score_all_songs` partial ratio over a 40-word buffer, then the tracker (threshold 0.35, margin 0.05, `evidence/mod.rs:53-56`); a section start needs two transcripts (strategy reader) | ~0.3–0.4 s for a 5-song set (inferred from 70 ms per song on the dev PC); +1 cadence on a section start | same scoring cost; the extra cadence is ~1 s | ≤ 50 ms: inside a song, score only the current and next song (measure first); a section start on one transcript only if shadow data shows 0 wrong starts. T-34 goes further: while the current song and the next song's first lyric slide explain the newest words, the all-songs score is skipped (target ≤ 10 ms, inferred), and a song boundary costs what a move inside a song costs instead of 1–2 extra cadences or the 5 s blank (T-34 spec § 4.4, § 5) | Yes, for the one-transcript section start |
 | 7 | Dwell guard | `min_dwell_ms` 1500 (`evidence/mod.rs:56`) since the last move | ~0 at a 3 s cadence | Binds on lines shorter than ~3 words (strategy reader (4)) | Keep 1,500 ms until shadow data; then 800 ms if 0 double moves | Yes |
 | 8 | Send to FreeShow and verify | `rt_handle.block_on(dispatch)` on the listening thread (`commands/mod.rs:295`); `get_output` pre-read, `index_select_slide`, `get_output` verify; send timeout 3 s, verify 750 ms (`freeshow.rs:42-45`) | ~150–200 ms (FreeShow's 50 ms getter poll, inferred) | same | Send ≤ 100 ms p95 after the decision (ADR-022 § 1); verify after the send, off the listening thread, holding on a mismatch as today | No (measured on the booth with FreeShow running) |
-| 9 | FreeShow's transition | FreeShow text fade; 500 ms by default, set to 100 ms on the booth 2026-12-04 22:40 (founder decision 1) | 100 ms | 100 ms | 100 ms (done) | No |
+| 9 | FreeShow's transition | FreeShow text fade, 500 ms sine, restored on 2026-12-05 (FD-38). Set to 100 ms on 2026-12-04 between 16:37 and 22:54. Round 2 credited it to founder decision 1 (21:31); not confirmed. | 500 ms | 500 ms | 500 ms, kept (FD-38). The 1 s goal counts to the slide command, where the change starts; the fade runs after it (FD-37: "responding within a second at longest upon hearing and interpreting input") | No |
 
 ### Adding it up
 
@@ -106,7 +106,7 @@ Sources for the numbers: the V22 review on the booth CPU (`status.md:62`; ticket
 | Now on rc.10, as the check page reads | Passes of 7.9 s ("My passes take 7.9 s on this PC", `seris.png`) put moves 8 s or more late | The cause is not known; see § [The rc.10 regression](#the-rc10-regression) |
 | GPU Base, words only | ~1.9 s estimated | V24 (eval audio time + median pass, inferred) |
 | GPU Base, words only, with targets 3, 6 and 8 met | ~1.6–1.8 s (inferred) | The 4-word floor (stage 5a) dominates; lab words-only floor 1.90 s (T1) and 2.12 s (T2) at 1 s passes (ADR-030 Context) |
-| GPU Base, onset-fired move (5b) | ~0.2–0.5 s from the onset: detect ≤ 50 ms + send ≤ 100 ms + transition 100 ms, the words having armed the move during the previous line (inferred) | ADR-030 lab: 0.18 s and 0.04 s medians |
+| GPU Base, onset-fired move (5b) | ~0.2–0.5 s from the onset to the change starting: detect ≤ 50 ms + send ≤ 100 ms, the words having armed the move during the previous line (inferred); FreeShow's 500 ms fade then runs (FD-38) | ADR-030 lab: 0.18 s and 0.04 s medians |
 
 **The 1 s goal needs both the GPU build and the onset trigger.** The GPU build alone brings the median to about 1.9 s. The 4-word floor
 then binds, and lowering it trades rank 1 for rank 2. Only an onset-fired move, armed by words, gets under 1 s; words-only moves remain the
@@ -173,7 +173,8 @@ Trust boundaries:
 - **The booth PC** is one trust zone run by one Windows user. voxxa, FreeShow and the prep scripts trust each other's files only as far
   as each file's schema check goes; FreeShow's REST API still needs its API password (`freeshow.rs`, Bearer only).
 - **The internet** is untrusted. voxxa reaches it only when a person asks: an update (signature checked, ADR-020) or a model download
-  (SHA-256 checked, FA-113). FreeShow, not voxxa, talks to Planning Center (A3). After US-33 voxxa holds no Planning Center credential.
+  (SHA-256 checked, FA-113). FreeShow carries the order from Planning Center (A3). voxxa keeps one Planning Center path, Set-up's
+  import with the saved pair, started by a person (FD-18, answered 2026-12-05 20:35 UTC).
 - **voxxa's own HTTP API** binds `127.0.0.1` only and needs a bearer token on every route (`http_api/mod.rs:4-8`).
 
 ### Level 2: containers inside voxxa
@@ -192,7 +193,7 @@ flowchart TB
     disp["Dispatch, FA-102 bounds and read-back<br/>dispatch.rs"]
     drv["FreeShow driver v2<br/>presenters/freeshow.rs"]
     set["Set source<br/>setsource/"]
-    rdy["Readiness: check, watchdog, HOLD, STOP<br/>readiness/"]
+    rdy["Readiness: check, watchdog, STOP, Manual<br/>readiness/"]
     ses["Session log<br/>session/"]
     hk["Global hotkeys<br/>presenters/hotkeys.rs"]
     api["Local HTTP API :7575<br/>127.0.0.1, bearer token"]
@@ -223,7 +224,7 @@ voxxa has no accounts. Authority comes from where an action starts.
 
 | Actor | Can | Cannot |
 |---|---|---|
-| Operator at the window or pedal | Start and stop following, HOLD, STOP, Next, Back, Blank, switch pages, run the check | Change a FreeShow show; start following past a blocking check (US-14) |
+| Operator at the window, pedal or Stream Deck | Start Listening, STOP, Next, Back, Blank, switch between Simple and Advanced mode, run the check | Change a FreeShow show; start following past a blocking check (US-14) |
 | Tech lead at the window | Everything above, plus load or refresh the set, pick a FreeShow project (US-30), change settings, Call for help | Refresh while a session runs (refused, ADR-038 D8) |
 | Local HTTP client with the token | The routes in `http_api/mod.rs`, including `POST /api/v1/listen/start` (`:86`) | Start past a blocking check (US-14 failure case); reach voxxa from another machine (`127.0.0.1` only) |
 | voxxa toward FreeShow | Read shows, projects and the output; select a slide by index; clear the slide | Write a show (the formatter does that with FreeShow closed); move outside the set (FA-102) |
@@ -314,7 +315,7 @@ FA-92 and TELOS C0: there is no second machine. The rules that follow from it:
 | Dev | `npm run dev` + `tauri dev` in a worktree; voxxad and voxxa-eval with `--features cli` | none; `VOXXA_FS_KEY` from the shell when a lab run talks to FreeShow |
 | CI | GitHub Actions `ci.yml` (three OSes) and `build.yml` (portable AVX/AVX2/FMA, `GGML_NATIVE` off, `-O2`) | Signing secrets when the founder adds them (ADR-020) |
 | rc | A tag `v0.1.0-rc.N` builds a draft pre-release with NSIS and MSI (`build.yml:5-6`, `:24`) | updater key offline (ADR-008) |
-| Booth | The installed rc under `%LOCALAPPDATA%\Voxxa\voxxa.exe` (directory listing 2026-12-05) | FreeShow API password; Planning Center pair until US-33 |
+| Booth | The installed rc under `%LOCALAPPDATA%\Voxxa\voxxa.exe` (directory listing 2026-12-05) | FreeShow API password; Planning Center pair (kept for Set-up's import, FD-18) |
 
 ### Installing and rolling back
 
@@ -378,7 +379,7 @@ window, so it must be on whichever page is open (US-17, US-75), readable from on
 | Secret | Today | After the refinement | Who sees it |
 |---|---|---|---|
 | FreeShow API password | WebView localStorage `voxxa.presenterForm`, in the clear, kept so the booth reconnects at launch (ADR-032 D8; `main.js:1439`); Rust holds it in memory and sends it only as `Authorization: Bearer` (strategy reader (4)); redacted in Call for help (`help/mod.rs:42-61`) | Same store, same redaction. voxxa never writes it to a file it owns, a log, a set file, a session file or the help bundle. Moving it to Windows DPAPI is open question T2 | The Windows user |
-| Planning Center pair | `voxxa.pcoForm`, in the clear (V22, `main.js:129-131`), redacted | Deleted at launch after US-33; no new Planning Center credential | The Windows user |
+| Planning Center pair | `voxxa.pcoForm`, in the clear (V22, `main.js:129-131`), redacted | Kept for Set-up's import; the pairing moves to Settings with US-33 (FD-18); no new Planning Center credential | The Windows user |
 | Local HTTP API token | Not persisted (strategy reader Q1d) | Same | The client the operator gives it to |
 | Updater private key | Offline, two holders (ADR-008) | Same | Founder |
 | Signing secrets | Not yet added (ADR-020) | Same | CI only |
@@ -391,8 +392,8 @@ window, so it must be on whichever page is open (US-17, US-75), readable from on
 - Session logs and reports are numbers only (ADR-013 amendment 1). The help bundle leaves whole setlists out (`help/mod.rs:70-76`).
 - Tests and fixtures use public-domain or text-to-speech audio only (ADR-007, ADR-026, TELOS C2); private audio and lyrics never enter the
   repo; the lane scan runs on every commit.
-- Planning Center is reached only by FreeShow and LighthouseSync. voxxa's network calls are the update check and model downloads, both
-  started by a person.
+- Planning Center is reached by FreeShow, LighthouseSync and voxxa's Set-up import (FD-18). voxxa's network calls are the update
+  check, model downloads and that import, each started by a person.
 
 ### Threat notes
 
@@ -412,11 +413,12 @@ refinement are cited here. New ADRs are numbered from 039.
 | Door | Decision | Reversibility | Record |
 |---|---|---|---|
 | **D1 · The GPU recogniser ships** | Build the installer with whisper-rs `vulkan`; delay-load `vulkan-1.dll`; fall back to CPU Tiny on a missing runtime or a failed load; pick the largest model that fits in the GPU memory left beside FreeShow (Base on the booth: 1,335 of 2,048 MiB) | Costly once churches depend on the speed: every installer then carries GPU code, and the CPU-only path becomes the fallback that must stay tested | **ADR-021 amendment 3** (§§ 2-3 are Proposed; § 3 kept Vulkan dev-only "never in installers until the no-loader start test passes"; V24 passed that start test). Blockers V24-01 … V24-05 are its acceptance |
-| **D2 · FreeShow is the one source; the Planning Center client goes** | The order comes from FreeShow's project (`get_projects` origin `pco`, most recently used, one confirm; `get_project` for its shows); the set is FreeShow's slides (already ADR-038); voxxa's Planning Center client (`planning_center/mod.rs`, 280 lines; commands `commands/mod.rs:940-979`; GUI `index.html:67-94`, `main.js:129-268`) is deleted one rc after US-30 passes a shadow Sunday | One-way: deleting the client removes a path for installs without FreeShow; churches on other apps then load files | **ADR-038 amendment 2** (order from the project; extends D1 "the set comes from FreeShow") and an **ADR-007** note (ADR-007 names Planning Center as a source). Founder records already point this way: FA-115, FA-117, FA-131 ("This panel goes away when the order comes from FreeShow") |
+| **D2 · FreeShow is the one source; the Planning Center client goes** | The order comes from FreeShow's project (`get_projects` origin `pco`, most recently used, one confirm; `get_project` for its shows); the set is FreeShow's slides (already ADR-038); voxxa's Planning Center client (`planning_center/mod.rs`, 280 lines; commands `commands/mod.rs:940-979`; GUI `index.html:67-94`, `main.js:129-268`) is deleted one rc after US-30 passes a shadow Sunday. **Amendment 1 (FD-18, answered 2026-12-05 20:35 UTC):** the client stays for Set-up's import with the saved pair; only the old panel leaves the main interface, and the one-time pairing moves to Settings (T-23) | One-way: deleting the client removes a path for installs without FreeShow; churches on other apps then load files | **ADR-038 amendment 2** (order from the project; extends D1 "the set comes from FreeShow") and an **ADR-007** note (ADR-007 names Planning Center as a source). Founder records already point this way: FA-115, FA-117, FA-131 ("This panel goes away when the order comes from FreeShow") |
 | **D3 · The executable name** | `mainBinaryName` "voxxa"; `productName` stays "Voxxa"; pre-install hook removes the old binary | Two-way as decided (one config line). Becomes costly if `productName` changes too: the installer file name, the Start-menu and uninstall display names and the winget manifest change, and every booth needs a verified upgrade over the old names | **ADR-039 (written with T-24): the executable and display names**. 07 FD-20 recommends `productName` "voxxa", because the file is already `voxxa.exe` (05) |
 | D4 · The full page opens first, names swapped (two-way, recorded because it reverses an Accepted ADR) | The full page opens at launch labelled "Simple"; the one-line page is labelled "Advanced"; the check runs inline on both; one key map | Easy (a `hidden` attribute and labels), but ADR-017's "Reversibility: Easy" is stale (strategy reader: the health page, first run and Run card now mount inside `#simple`) | **ADR-017 amendment 2**, which also amends **ADR-010 Decision 4** ("default view with the three controls") and **ADR-034 § 4** (two-state check; blocking rows per PRD Q2) |
 | D5 · One record per service day (two-way) | A service record indexes the day's session files; session files stay one per Start | Easy: an index beside the logs; the replay contract is untouched | **ADR-013 amendment 3** (written with T-21). The alternative, one appended log per day, touches the `t` base the replay gates score on (strategy reader option E) and is not taken |
-| D6 · Onset trigger (later) | Arm on words, fire on the onset, default off | Easy while off | **ADR-030** (Proposed) stays the record; its acceptance waits on shadow data |
+| D6 · Onset trigger (later) | Arm on words, fire on the onset, default off | Easy while off | **ADR-030** (Proposed) stays the record; its acceptance waits on shadow data. Amendment 1: T-34's PR amends Decision 1 so FIRE may reach the next song's first lyric slide (D7) |
+| D7 · The set is matched as one song (two-way; recorded because it amends three ADRs) | The tracker's candidates are the current song's slides plus the next song's first lyric slide; a crossing needs that slide to score strictly above every slide of the current song; the all-songs score is skipped while those slides explain the words (T-34, FD-36) | Easy: `SmartConfig.one_song`, default on, reads off when absent, so old session logs replay as recorded | T-34's PR carries three amendments. **ADR-016 Decision 10:** the next song's first lyric slide becomes a candidate, reversing "Out of scope: the next song as a candidate" (ADR-009 proposed it). **ADR-022 (Proposed):** the song-start bullet allows one clean, guarded transcript to cross, in place of two agreeing windows (T-34 Q1). **ADR-030 Decision 1:** FIRE goes one step to the next slide in the span, which at a song's last slide is the next song's lead; never two songs ahead; ARM still needs the last 2 words of the slide on screen and ADR-022's margin gate; the fire-time re-check is unchanged (T-34 Q8; T-30 carries the code) |
 
 ## Testing at agreed seams
 

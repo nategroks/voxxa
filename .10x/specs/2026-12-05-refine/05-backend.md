@@ -1,6 +1,6 @@
 # 05 · Backend schema: what voxxa stores, and how it changes
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).**
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 | | |
 |---|---|
@@ -57,6 +57,7 @@ One JSON Lines file per Start Songs (ADR-013). The app writes numbers only: no h
 | `status.state` / `.info` | string / object | `start` carries mode, presenter, set fingerprint, set file, decoder, log name, version; `stop` carries `passes` and `reason` `stopped` or `device_lost`. Planned (US-76, FD-02, T-03): `presenter_lost` and `presenter_back`, each with a numeric `reason_code`; additive, the schema stays v1 | `session/mod.rs:38-45`, `src-tauri/src/commands/mod.rs:266-270`, `:329-333` |
 | `action` | `goto {song, slide, global, title}`, `blank`, `unblank` | `title` is the song title, not slide text | `session/mod.rs:72-85` |
 | `trace` | object, numbers only | `operator {kind_code, source}`, `dispatch {result, reason_code}`, `watchdog {reason_code, value, action}` | `commands/mod.rs:421-426`, `session/mod.rs:339` |
+| `console` (*new*; T-35) | `verb`, `args`, `outcome` | one line per console command (API-49): the matched verb or `unknown`, the validated argument, 0 ran / 1 refused / 2 failed. Never the typed text. While no session is open the same line goes to `console-YYYYMMDD.jsonl` in this folder, on the same 14-day sweep, and Call for help collects it | T-35 spec § 5 (caf3000) |
 
 - **Location:** `%APPDATA%\voxxa\sessions\session-YYYYMMDD-HHMM[-N].jsonl` (`session/mod.rs:243-246`, `:257-296`). The name is created with `create_new`, so a log is never overwritten (`session/mod.rs:279`).
 - **Written by:** the app (one session at a time, `commands/mod.rs:478-485`) and `voxxad` with `--log-dir` (shadow Sunday writes its own folder).
@@ -86,6 +87,9 @@ One JSON Lines file per Start Songs (ADR-013). The app writes numbers only: no h
 - **Written:** after `pco_verify` accepts the pair (`main.js:179`). **Removed:** "Forget these" (`main.js:150-154`).
 - **Location:** same WebView2 `localStorage` as E-03.
 - **Class:** secret. Cleartext today (V22 chose option O3a). The help bundle redacts both (`appid` and `secret` match, `help/mod.rs:41-43`). This doc never prints its value, and no log line carries it.
+- **Amendment 1 (FD-18, answered 2026-12-05 20:35 UTC):** Set-up's import reads this pair and never asks for it again (FD-40).
+  The one-time pairing (entering and verifying the pair) moves to Settings with T-23, so Set-up only imports; the key and its
+  fields stay as they are.
 
 ### E-05 Operator preferences (other `voxxa.*` keys)
 
@@ -139,7 +143,7 @@ Not stored on disk. Listed because the state machines in 04-app-flow run on it, 
 
 | Part | Holds | Source |
 |---|---|---|
-| `Sent` | last slide sent, song, blank, position-uncertain, HOLD, STOP, watchdog hold and reason | `src-tauri/src/dispatch.rs:14-43` |
+| `Sent` | last slide sent, song, blank, position-uncertain, HOLD, STOP, watchdog hold and reason. Planned: T-05 deletes the operator HOLD and keeps the watchdog hold; the re-arm (code 4) clears the watchdog hold on Ready, as Resume (code 2) did (T-05 spec § 3.4) | `src-tauri/src/dispatch.rs:14-43` |
 | `BuiltSet` | the set of E-01, in memory | `setsource/mod.rs:107-151` |
 | `Shared` | heartbeat, last check health, checked-since-stop, Resume flag | `src-tauri/src/readiness/mod.rs:32-40` |
 | HTTP API token | generated or typed at each API start | `http_api/mod.rs:137-150` |
@@ -202,12 +206,12 @@ One small file per service day that indexes the day's session logs (02 door D5, 
 
 | Field | Type | Notes |
 |---|---|---|
-| `holding` | boolean | the operator's HOLD |
+| `holding` | boolean | the operator's HOLD. Amendment 1: T-05 deletes the operator-HOLD machine (FD-33; T-05 spec § 3.4, cb31b5a), so no surface sets it any more. T-20 spec drops the field or replaces it with Manual; the watchdog hold is not an operator state and is not stored here |
 | `stopped` | boolean | STOP FOLLOWING |
 | `at` | string | ISO time of the last change |
 
 - **Location:** `%APPDATA%\voxxa\hold.json` (proposed path, 02).
-- **Written by:** the app on each HOLD or STOP change. **Read by:** the app at launch (T-20's spec decides how old a file may be and still count).
+- **Written by:** the app on each STOP or Manual change. **Read by:** the app at launch (T-20's spec decides how old a file may be and still count).
 - **Access:** the app only. **Class:** operational, no PII.
 
 ### E-18 GUI storage version and the Detection key (new; T-22, T-08)
@@ -299,6 +303,8 @@ The set folder grows by one file per refresh and nothing sweeps it. At about one
 | API-34 | `help_bundle_preview`, `write_help_bundle`, `open_help_email`, `open_runbook` | include words / name | files / path / none | "Press Call for help again"; "No Desktop folder"; "No help file saved yet" | E-10 | each Save writes a new time-stamped zip (`help/mod.rs:202-226`) |
 | API-35 | `get_network_stats`, `generate_diagnostic_report` | — | stats / text | — | no | — |
 | API-36 | `check_for_update`, `install_update` | — | update info / none | updater error | installs a new build | not checked |
+| API-37 | event `voxxa://flag` (*new*; T-33) | backend → window: `{kind, cause?, text, detail?, action?}` | none | — | no | T-33 spec is the source of truth for the kinds, the dedupe and the payload (FD-26, FD-29, FD-42). The UI lane proposed API-48; that id is `POST /api/v1/listen/stop`, so the integrator assigned API-37 |
+| API-49 | `log_console` (*new*; T-35) | `verb`, `args`, `outcome` (0 ran, 1 refused, 2 failed) | none | — | E-02 `console` line, or `console-YYYYMMDD.jsonl` while no session is open | one call per line entered; never logs the typed text as free text (FA-114). T-35 spec (v23/rich-page-first, caf3000) is the source of truth for the verbs and the line shape |
 
 ### Local HTTP API
 
@@ -306,20 +312,43 @@ Listens on `127.0.0.1` only, port 7575 by default (`http_api/mod.rs:4`, `:6`). E
 
 | ID | Method and path | Does | Response | Mutates | Guard today | Planned |
 |---|---|---|---|---|---|---|
-| API-40 | `GET /api/v1/state` | reads | 200 `{following, song, slide, position_uncertain, health, t}` (`http_api/mod.rs:118-127`) | no | — | — |
-| API-41 | `POST /api/v1/next` | one move forward | 204 | FreeShow | none | accepts `Idempotency-Key`; a repeat within 10 s returns 204 and moves nothing |
-| API-42 | `POST /api/v1/prev` | one move back | 204 | FreeShow | none | same as API-41 |
-| API-43 | `POST /api/v1/blank` | blank output | 204 | FreeShow | not checked | — |
-| API-44 | `POST /api/v1/pause` | HOLD on (code 1) | 204 | `Sent` | idempotent: sets, never toggles | — |
-| API-45 | `POST /api/v1/resume` | HOLD off, watchdog hold off (code 2) | 204 | `Sent` | idempotent | — |
-| API-46 | `POST /api/v1/panic` | STOP FOLLOWING (code 3) | 204 | `Sent` | idempotent | — |
-| API-47 | `POST /api/v1/listen/start` | starts following | 204 | E-02, `Sent` | `ARMING` + "Already running"; **no check** | a Ready under 60 s old with nothing changed since starts at once; otherwise the window runs the check and voxxa starts on Ready, or replies with the blocking row's sentence on Not ready (04-app-flow F-03, FD-03, the orchestrator's reading, pending the founder's correction). The reply codes for "check running" and "refused" are T-04's Phase A to settle |
-| API-48 | `POST /api/v1/listen/stop` | Off | 204 | E-02 | idempotent | — |
+| API-40 | `GET /api/v1/state` | reads | 200 `{following, song, slide, position_uncertain, health, t}` (`http_api/mod.rs:118-127`) | no | — | kept and read-only: Companion's button feedback polls it, and a 202 from API-47 tells the caller to read it. It is not a button, so FD-30's four actions still hold (T-04 D-11) |
+| API-41 | `POST /api/v1/next` | one move forward | 204 | FreeShow | none | accepts `Idempotency-Key`; a repeat within 10 s returns 204 and moves nothing. A press puts voxxa in Manual (FD-27, FD-43); the Stream Deck's next button (FD-30) |
+| API-42 | `POST /api/v1/prev` | one move back | 204 | FreeShow | none | same as API-41; the Stream Deck's previous button |
+| API-43 | `POST /api/v1/blank` | blank output | 204 | FreeShow | not checked | a press puts voxxa in Manual; the Stream Deck's blank button (FD-30) |
+| API-44 | `POST /api/v1/pause` | HOLD on (code 1) | 204 | `Sent` | idempotent: sets, never toggles | **removed** (T-04): HOLD leaves every surface (FD-33). The route answers 404 and changes no state |
+| API-45 | `POST /api/v1/resume` | HOLD off, watchdog hold off (code 2) | 204 | `Sent` | idempotent | **removed** (T-04), as API-44. The way past a watchdog hold is STOP, then Start Listening: the re-arm (code 4) clears it on Ready (T-05) |
+| API-46 | `POST /api/v1/panic` | STOP FOLLOWING (code 3) | 204 | `Sent` | idempotent | **removed** (T-04): STOP stays on its button and F20 at the booth (FD-33), and it is not one of the four Stream Deck actions (FD-30). 404, no state change |
+| API-47 | `POST /api/v1/listen/start` | starts following | 204 | E-02, `Sent` | `ARMING` + "Already running"; **no check** | a Ready under 60 s old with nothing changed since starts at once; otherwise the window runs the check and voxxa starts on Ready, or replies with the blocking row's sentence on Not ready (04-app-flow F-03, FD-03; confirmed by FD-31 and FD-43). The Stream Deck's start listening button calls it (FD-30). Reply codes (T-04 spec § 3.6, 279e7aa): 204 started (in Manual, re-armed in place); 202 check running, read API-40 later; 409 refused, with the blocking sentence; 503 the window did not begin the check within 5 s |
+| API-48 | `POST /api/v1/listen/stop` | Off | 204 | E-02 | idempotent | **removed** (T-04): not one of the four (FD-30). 404, no state change. Off lives in Advanced mode, the console's `off` and the tray (T-35) |
 
-Routes: `http_api/mod.rs:78-87`.
+Routes today: `http_api/mod.rs:78-87`. After T-04 the router keeps API-40 … API-43 and API-47; each removed route answers 404
+and changes no state, which T-04's router test proves (T-04 spec § 3.10, D-16).
 
 The tray icon (US-18, FD-05, T-32) reads the session state the backend already holds. It adds no route, no command and no stored
 data.
+
+### Mapping the lane specs' ids
+
+The Doc Pack's ids are canonical. Where a lane spec proposed a different id, read it as the pack's id below. Lanes keep their spec
+text until their next edit; nothing else changes.
+
+| Lane spec (branch, commit) | Lane's id | What it names | Pack's id |
+|---|---|---|---|
+| T-33 (`v23/rich-page-first`, caf3000) | API-48 | the flag event `voxxa://flag` | **API-37**. API-48 is `POST /api/v1/listen/stop`, which T-04 removes |
+| T-33 | S-11 (T-35) | Advanced mode | **S-03** |
+| T-33 | S-12 (T-36) | Set-up | **S-06** |
+| T-33 | component "Flag" | the top-right flags | **S-11** in 03, and the Flag row of 03's component inventory |
+| T-35 (same branch) | S-11 | Advanced mode | **S-03** |
+| T-35 | API-49 | `log_console` | **API-49** (kept) |
+| T-36 (same branch) | S-12 | Set-up | **S-06** |
+| T-05 (`t05/ways-in-through-check`, cb31b5a) | S-03 | today's one-column page (`#simple`), retiring | none of its own: 03 S-03 now names Advanced mode, which replaces that page (FD-41) |
+| T-05 | "S-04 Stage strip" (its handoff heading) | the stage window's state label | **S-05**; 03 S-04 is STOP, Manual and the cards |
+| T-06 (`t06/no-speech-no-blank`, 84b95ee) | S-03 | the one-column page's no-audio row | as T-05's S-03 |
+| T-34 (`refine/t34-one-song`, 9acc8b0) | Q1 … Q13 | its decisions | **FD-46** = Q4, **FD-47** = Q5, **FD-48** = Q6, **FD-49** = Q13, all answered yes 2026-12-05 20:35 UTC. Q1 … Q3 and Q7 … Q12 are orchestrator calls with no FD number |
+| Any lane | "08 FD-09 … FD-21", "09 FD-22 … FD-28" | founder rows from the drafts | the same row plus 17 (FD-26 … FD-45) |
+
+T-03 (d087110), T-04 (279e7aa) and T-07 (caf3000) use the pack's ids as they stand.
 
 ### Guarding the mutations that matter
 
@@ -327,7 +356,7 @@ data.
 |---|---|---|---|
 | Start (API-04, API-47) | two sessions, two loops sending moves | `ARMING` lock, then `Sessions.begin` refuses "Already running" and releases on a failed start (`commands/mod.rs:478-485`) | keep; the GUI disables Start while arming; new copy "I'm already following. Press Off first if you want to start again." |
 | Refresh (API-02) and the launch load (API-01) | a refresh mid-start swaps the set under the loop | `ARMING`; refused while running | keep; write E-01 atomically (temp name, then rename) |
-| Reconnect FreeShow (API-14) | **mid-session reconnect resets `Sent`, which clears HOLD, STOP and the watchdog hold** (`commands/mod.rs:825`) | none | refuse while a session runs: "I'm following right now. Press Off, then connect." When Off, keep HOLD, STOP and the watchdog hold across the reconnect and reset only the sent slide. A lost connection is said at once and logged (FD-02, US-76, T-03) |
+| Reconnect FreeShow (API-14) | **mid-session reconnect resets `Sent`, which clears HOLD, STOP and the watchdog hold** (`commands/mod.rs:825`) | none | refuse while a session runs: "I'm following right now. Press STOP, then connect." When not listening, keep Manual and the watchdog hold across the reconnect and reset only the sent slide. A lost connection raises the flag (API-37), puts voxxa in Manual, and is logged (FD-02, FD-27, FD-42, US-76, T-03) |
 | Next / Prev over HTTP (API-41, API-42) | a Stream Deck retry moves two slides | none | optional `Idempotency-Key` header, remembered for 10 s |
 | Save help bundle (API-34) | two zips | each Save makes a new time-stamped file | keep |
 

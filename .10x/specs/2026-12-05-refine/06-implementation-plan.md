@@ -1,11 +1,12 @@
 # 06 · Implementation plan: the order of work, one lane per task
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).**
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
-**Status:** Approved (the Pre-Code Gate passed). **Approved:** 2026-12-05 06:17 UTC by the founder (FD-01).
+**Status:** Approved (the Pre-Code Gate passed). **Approved:** 2026-12-05 06:17 UTC by the founder (FD-01); amendment 1
+approved 2026-12-05 20:35 UTC.
 **Written:** 2026-12-05 (UTC) by the integrator (Opus), read-only on `C:\dev\voxxa-newton` at `main` d73532c (rc.10).
-**Cites:** `01-prd.md` (US-10 … US-84), `02-trd.md` (quality attributes, doors D1 … D6, seams), `03-uiux-and-handoff.md` (S-01 … S-10,
-D1 … D6), `04-app-flow.md` (F-01 … F-12), `05-backend.md` (E-01 … E-18, API-01 … API-48), `07-founder-decisions.md` (FD-01 … FD-25).
+**Cites:** `01-prd.md` (US-10 … US-84), `02-trd.md` (quality attributes, doors D1 … D7, seams), `03-uiux-and-handoff.md` (S-01 … S-11,
+D1 … D6), `04-app-flow.md` (F-01 … F-14), `05-backend.md` (E-01 … E-18, API-01 … API-49), `07-founder-decisions.md` (FD-01 … FD-49).
 This doc owns the T-xx tasks and the milestones. `00-orchestration.md` says how each task runs as a lane.
 
 ## Reading this plan
@@ -17,7 +18,7 @@ a task from its block below plus the docs it cites. Read in order:
 2. [Sequencing on one PC](#sequencing-on-one-pc): the rules the calendar follows.
 3. [Listing the milestones](#listing-the-milestones): goal, risk retired, exit criteria, what slips.
 4. [Defining done for every task](#defining-done-for-every-task): the checks every lane runs.
-5. [Running the tasks](#running-the-tasks): T-01 … T-32.
+5. [Running the tasks](#running-the-tasks): T-01 … T-37.
 6. [Testing the plan](#testing-the-plan), [Tracing every story to a task](#tracing-every-story-to-a-task),
    [Recording drift](#recording-drift).
 
@@ -40,7 +41,26 @@ first page. Milestone 1 also takes the third way voxxa changes the screen agains
 blanks FreeShow, because a missing `last_speech` reads as 86,400 s of silence (`aligner/mod.rs:378-381`; founder report, tickets file
 2026-12-04 19:10). If Milestone 1 must shrink, that task (T-06) moves to Milestone 2 first.
 
-The swap is Milestone 2 and starts its Phase A while Milestone 1 builds, so the founder sees it in the next rc after Milestone 1.
+**Amendment 1 (FD-26 … FD-45).** Milestone 1 keeps its risk and gains the flags: STOP, a hand move and a lost connection all put
+voxxa in **Manual**, and a top-right flag says so (FD-27, FD-33, FD-42). Its order is T-33 → T-03 → T-06 → T-04 → T-05 (set by the
+orchestrator, 2026-12-05). T-33 builds the flag that T-03, T-06 and T-04 raise. T-06 builds Manual, which T-04's start rule and
+T-05's Start Listening start from, so T-06 no longer moves out of Milestone 1 if it must shrink. No rc ships until all five are
+in. T-33's backend half (the event, API-37) is in Milestone 1; its page half ships with the page work in Milestone 2. The founder
+approved starting Milestone 1 on 2026-12-05 at 20:35 UTC ("Yes to all"), so **Milestone 1's Phase B starts with T-33.**
+
+Speed comes next (FD-37: "Focus on make the transitions as fast as possible"). Milestone 3 runs T-13 → T-34 → T-14 → T-16 → T-30
+→ T-15. T-30, the onset trigger, moves from Milestone 6 into Milestone 3 (FD-49, approved 20:35 UTC), because the 1 s goal needs
+it; it ships off by default until shadow-Sunday data supports it. The page work (Milestone 2: T-07, T-33's page side, T-35, T-36, T-32, with
+T-08 … T-12) follows Milestone 3. Phase A for the page work can still run while Milestones 1 and 3 build, because Phase A needs no
+cargo.
+
+The task specs are final at these commits: `t03/hold-through-reconnect` (T-03, d087110), `t06/no-speech-no-blank` (T-06,
+84b95ee), `t04/start-gate` (T-04, 279e7aa), `t05/ways-in-through-check` (T-05, cb31b5a), `v23/rich-page-first` (T-07, T-33,
+T-35, T-36; caf3000) and `refine/t34-one-song` (T-34, 9acc8b0). A spec there settles every "per T-xx spec" in this pack.
+
+The wiring row (cap 1,438) in Milestone 1's merge order, as the lanes reconciled it: main 1,428 → T-03 1,435 → T-06 1,435 → T-04
+1,423 → T-05 1,422. T-33 adds no wiring line. The row never passes the cap. Where a lane spec and this pack give an item different ids, the pack's id stands; 05 § Mapping
+the lane specs' ids lists each one.
 
 ## Sequencing on one PC
 
@@ -49,24 +69,26 @@ The booth PC (4 cores, 16 GB, GTX 960 2 GB) is also the build machine (TELOS C0)
 - **One cargo user at a time.** A Phase B build and a review transaction each hold the shared target `C:\dev\v13a-pony-target` with
   `-j 2`. A GPU build uses `C:\dev\vulkan-target` (cold build 14 min 39 s, V24) and still counts as the one cargo user.
 - **The booth PC is open for builds and tests at all hours until this plan is done** (FD-08, founder 2026-12-05 06:17: "always open
-  until this is done"). One exception, raised with the founder and pending his answer: no cargo command while a live service runs,
-  because FreeShow and voxxa share the 4 cores. Lanes treat it as in force until he answers.
+  until this is done"). One rule, with no exception: no cargo command while a live service runs, because FreeShow and voxxa share
+  the 4 cores. The founder approved it on 2026-12-05 at 20:35 UTC, with the summary that said "The builds run one at a time on the
+  booth PC. None run during a service." For Sunday 2026-12-06 that means no cargo from 06:00 to 13:00 America/Chicago.
 - **Phase A needs no cargo.** Specs are reading and writing, so the next task's Phase A runs while the current task builds.
 - **Shadow Sunday 2026-12-06 changes no software** (founder, 2026-12-04: "don't modify the software for this in any way"). Nothing in this
   plan reaches the booth before Monday 2026-12-07. rc.10 is the baseline.
 - **Latency work starts after the first shadow data** (founder decision 6, 2026-12-04 21:31; T-02 reads it). Milestone 3 waits on T-01
   and T-02.
+- **Speed before the page work** (FD-37). Milestone 3 runs after Milestone 1 and before Milestone 2.
 - **The founder decides every test and deploy date** (FA-81 … FA-98). Dates below are earliest starts, not commitments.
 
 ```mermaid
 flowchart LR
-    M0["M0 · Shadow Sunday and lag evidence<br/>T-01, T-02 · no software change"] --> M1["M1 · Nothing moves a stopped slide;<br/>one way in · T-03 … T-06 · rc.11"]
-    M1 --> M2["M2 · Simple opens first, two-answer check<br/>T-07 … T-12, T-32 · rc.12"]
-    M0 --> M3["M3 · Latency toward 1 s<br/>T-13 … T-16 · rc.13"]
-    M2 --> M3
-    M3 --> M4["M4 · FreeShow is the one source; restart resumes<br/>T-17 … T-23"]
+    M0["M0 · Shadow Sunday and lag evidence<br/>T-01, T-02 · no software change"] --> M1["M1 · Nothing moves a stopped slide;<br/>one way in · T-33, T-03, T-06, T-04, T-05 · rc.11"]
+    M1 --> M3["M3 · Latency toward 1 s, the set as one song<br/>T-13, T-34, T-14, T-16, T-30, T-15 · rc.12"]
+    M0 --> M3
+    M3 --> M2["M2 · The main interface, Advanced mode, Set-up<br/>T-07 … T-12, T-32, T-33 page side, T-35, T-36 · rc.13"]
+    M2 --> M4["M4 · FreeShow is the one source; restart resumes<br/>T-17 … T-23, ticket T-37"]
     M2 --> M5["M5 · Install and booth ops<br/>T-24 … T-27"]
-    M4 --> M6["M6 · Prep, evidence, later latency<br/>T-28 … T-31"]
+    M4 --> M6["M6 · Prep, evidence, later latency<br/>T-28, T-29, T-31"]
 ```
 
 Milestone 5 touches no Sunday path, so its tasks fill gaps between other lanes once their decisions are in.
@@ -76,16 +98,16 @@ Milestone 5 touches no Sunday path, so its tasks fill gaps between other lanes o
 | Milestone | Goal | Stories | Risk retired | Exit criteria (measurable) | If it slips |
 |---|---|---|---|---|---|
 | **M0** · Shadow Sunday and lag evidence (2026-12-05 … 12-08) | Collect the first observed Sunday and explain rc.10's lag, with no software change | US-60, US-61, US-22 | Latency work aimed at a guess | Shadow log, observer record and tapped truth on disk; one numbers-only report; each of the three lag hypotheses marked confirmed or ruled out with numbers | M3 waits; M1 and M2 do not |
-| **M1** · Nothing moves a stopped slide; one way in (rc.11) | HOLD, STOP and the watchdog hold survive every reconnect, and a lost FreeShow is said at once; every start passes one rule; Space means HOLD; no blank before speech | US-12, US-14, US-70, US-71, US-73, US-76 | A wrong move after STOP; following past a failed check | Tests prove each of the four T-03 … T-06 breaks red then green; e2e counts 0 `start_listening` calls from Listen, tray and Space until Start Songs; an HTTP start runs the check and starts only on Ready, never on Not ready or a stale Ready; T-04's simulation of every way in against every check state and race passes (FD-07); a lost FreeShow shows on screen within 2 s and logs one `presenter_lost` line (FD-02); rc.11 passes the PE-stamp check; the first Sunday on rc.11 logs 0 `dispatch` lines with `result: sent` while HOLD or STOP is on | M2 cannot ship (the swap needs it) |
-| **M2** · Simple opens first with a two-answer check (rc.12) | The founder's 04:58 complaints closed: the rich page first as "Simple", "Advanced" lists the slide keys, the check says Ready or Not ready inline, waits show the working mark, the tray icon shows the live state | US-10, US-11, US-13, US-15, US-16, US-17, US-18, US-74, US-75 | The operator cannot navigate or read the verdict | All seven 03 seam rows green; every S-01, S-02, S-03 state in 03's tables built; the window-close behaviour tested on the booth (04); a cold-user run of "start Songs" passes without help | The booth keeps the one-column page first |
-| **M3** · Latency toward 1 s (rc.13) | Every move's lag in the log; the GPU recogniser on the booth with a CPU fallback | US-20, US-21, US-23, US-26, US-83 | The 1 s goal stuck at ~4 s on CPU Tiny | Median heard-to-confirmed lag ≤ 2.0 s and p90 ≤ 2.5 s on one live Sunday (V24 estimate 1.9 s; the PRD's 1.0 s median needs the onset trigger, T-30); V24-01 … V24-05 pass; a missing `vulkan-1.dll` falls back to CPU Tiny | G2 is judged at 1.5 s for longer (FD-10) |
-| **M4** · FreeShow is the one source; a restart resumes | The order and the slides come from FreeShow; Start and a restart pick up from FreeShow's slide | US-30 … US-34, US-40 … US-46 | A stale order; a restart that jumps | A FreeShow project with a media item builds a set without it; a restart mid-song resumes on FreeShow's live slide with 0 moves before the Resume card's answer | The tech lead keeps the Planning Center panel |
+| **M1** · Nothing moves a stopped slide; one way in (rc.11, once all five tasks are in) | Top-right flags; STOP, a hand move and a lost connection put voxxa in Manual, and Manual and the watchdog hold survive every reconnect; a lost FreeShow raises a flag at once; every start passes one rule; HOLD goes and Space does nothing; no blank before speech | US-12, US-14, US-19, US-70, US-71, US-73, US-76, US-77, US-78 | A wrong move after STOP or a hand move; following past a failed check | Tests prove each break of T-33, T-03, T-06, T-04 and T-05 red then green; e2e counts 0 `start_listening` calls from Start Listening, the tray, Space and the Stream Deck until the check reads Ready; an HTTP start runs the check and starts only on Ready, never on Not ready or a stale Ready; T-04's simulation of every way in against every check state and race passes (FD-07); a lost FreeShow raises the flag within 2 s, puts voxxa in Manual and logs one `presenter_lost` line (FD-02, FD-42); rc.11 passes the PE-stamp check; the first Sunday on rc.11 logs 0 `dispatch` lines with `result: sent` while voxxa is in Manual | M3 and M2 wait |
+| **M2** · Simple opens first with a two-answer check (rc.13) | The main interface as the founder described it opens first (FD-39); "Advanced mode" adds the hotkeys and a command console (FD-41); "Set-up" checks the detected app and input (FD-40); the flags show on the page (T-33's page side); the check says Ready or Not ready inline; waits show the working mark; the tray icon shows the live state | US-10, US-11, US-13, US-15, US-16, US-17, US-18, US-19, US-47, US-74, US-75 | The operator cannot navigate or read the verdict | All 03 seam rows green; every S-01, S-02, S-03, S-06 state in 03's tables built; the window-close behaviour tested on the booth (04); a cold-user run of "start listening" passes without help | The booth keeps today's one-column page first |
+| **M3** · Latency toward 1 s (rc.12) | Every move's lag in the log; the GPU recogniser on the booth with a CPU fallback; the whole set matched as one song (T-34) | US-20, US-21, US-23, US-24, US-26, US-27, US-83 | The 1 s goal stuck at ~4 s on CPU Tiny | Median heard-to-confirmed lag ≤ 2.0 s and p90 ≤ 2.5 s on one live Sunday (V24 estimate 1.9 s; the PRD's 1.0 s median needs the onset trigger, T-30, which ships off by default); V24-01 … V24-05 pass; a missing `vulkan-1.dll` falls back to CPU Tiny; T-34's replay checks pass (per T-34 spec); T-30 is behind a default-off switch with eval numbers (FD-49) | G2 stays below its 1 s bar for longer (FD-37; FD-10 settled by FD-37, confirmed 20:35 UTC); the reports keep a 1.5 s column; M2 waits (FD-37) |
+| **M4** · FreeShow is the one source; a restart resumes | The order and the slides come from FreeShow; Start and a restart pick up from FreeShow's slide | US-30 … US-34, US-40 … US-46 | A stale order; a restart that jumps | A FreeShow project with a media item builds a set without it; a restart mid-song opens on FreeShow's live slide with 0 moves before Start Listening (the Resume card per T-20 spec) | The tech lead keeps the Planning Center panel |
 | **M5** · Install and booth ops | The names Windows shows read as decided; rollback in ≤ 5 min; the first silent install takes | US-80, US-81, US-82, US-83, US-84 | A bad rc stuck on the booth | Rollback timed ≤ 5 min with saved choices intact; the first `/S` run replaces the binary 3 times out of 3 | Each install keeps the 3-run retry |
-| **M6** · Prep, evidence, later latency | One weekly checklist; a report per Sunday; the onset trigger and HOP 500 if shadow data supports them | US-24, US-25, US-50 … US-52, US-63 | Manual prep drift; no comparison across Sundays | The checklist run twice by the founder; 4 Sunday reports comparable; onset and HOP each behind a default-off switch with eval numbers | G3's gate takes longer to read |
+| **M6** · Prep, evidence, later latency | One weekly checklist; a report per Sunday; HOP 500 if shadow data supports it (the onset trigger moved to M3, FD-49) | US-25, US-50 … US-52, US-55, US-63 | Manual prep drift; no comparison across Sundays | The checklist run twice by the founder; 4 Sunday reports comparable; HOP behind a default-off switch with eval numbers | G3's gate takes longer to read |
 
 ## Defining done for every task
 
-Every code task (T-03 … T-31 except the booth tasks) is done when all of these hold. A task block lists only what it adds.
+Every code task (T-03 … T-36 except the booth tasks) is done when all of these hold. A task block lists only what it adds.
 
 1. **Spec approved.** The Phase A spec names its seams and records the founder's approval date (`00-orchestration.md`).
 2. **Acceptance criteria pass,** including each failure case, for every story the task names (Ship Audit row 15).
@@ -102,6 +124,8 @@ Every code task (T-03 … T-31 except the booth tasks) is done when all of these
    (Ship Audit row 16).
 9. **Records:** `status.md`, `handoff.md`, the role decision files and a tickets file for anything deferred.
 10. **Booth checklist lines** for anything only the booth can prove, for the founder to run.
+11. **User docs ship with the change** (FD-45): a task that changes Call for help, Set-up or Advanced mode updates the user-facing
+    docs in the same release, so they never describe something not yet installed.
 
 Ship Audit rows that a Windows desktop app at 420 × 600 cannot meet as written: 2 (no network in a service; read it as "FreeShow slow"),
 4 (no on-screen keyboard), 12 (no deep links), 29 (no phone browser). They are N/A for every task.
@@ -134,97 +158,172 @@ down. A lane that cannot fit removes lines first or stops and reports.
 
 ### Milestone 1 · Nothing moves a stopped slide; one way in
 
-#### T-03 · Keep HOLD and STOP through a FreeShow reconnect
+Run in this order: T-33 → T-03 → T-06 → T-04 → T-05 (see [Choosing Milestone 1](#choosing-milestone-1)). No rc ships until all
+five are in. Final specs: `t03/hold-through-reconnect` (d087110), `t06/no-speech-no-blank` (84b95ee), `t04/start-gate`
+(279e7aa), `t05/ways-in-through-check` (cb31b5a); T-33's spec is on `v23/rich-page-first` (caf3000). Wiring in merge order: 1,428 →
+T-03 1,435 → T-06 1,435 → T-04 1,423 → T-05 1,422 (cap 1,438).
 
-- **Traces:** US-70, US-71, US-76 · F-04, F-05 · S-01, S-03, S-04, S-05 (the lost-connection sentence and strip), S-09 (Settings
-  connect), S-06 (guide connect) · E-02 (`presenter_lost`, `presenter_back`), E-11 · API-14 · FD-02 (answered: "yes with notification
-  that connection was lost").
+#### T-33 · Flags at the top right
+
+- **Traces:** US-19, US-76, US-77 · F-04, F-05, F-13 · S-11, S-01, S-03 · E-02 · API-37 · FD-26, FD-29, FD-42, FD-44.
+- **Source of truth:** the T-33 lane's spec (`v23-build`, branch `v23/rich-page-first`, caf3000). It owns the flag kinds,
+  the copy, how flags stack, close, time out and dedupe, and the event: `voxxa://flag` with the payload
+  `{kind, cause?, text, detail?, action?}` (05 API-37). The UI lane proposed API-48 for the event; 05 assigns API-37, because API-48
+  is `POST /api/v1/listen/stop`.
+- **Flags named so far** (03 S-11): lost connection to the presentation app, with the cause and what to do (FD-26, FD-42); the app is
+  back; audio input source changed (FD-29); Manual (FD-27, FD-44); the mic is lost.
+- **Split:** the event and the backend causes that raise it ship in Milestone 1, so T-03, T-06 and T-04 can raise flags; the page
+  side (the S-11 component on S-01 and S-03) ships with the page work in Milestone 2.
+- **Files, seams, budget:** per T-33 spec.
+- **Done when:** each flag in 03 S-11 shows for its cause; a flag never covers the current slide card or ◀ Start Listening ▶ and never
+  takes the keys (F13, F14 and F20 keep working); text, not colour alone, carries the meaning; every state in 03 S-11's table is built.
+
+#### T-03 · Keep Manual through a FreeShow reconnect; flag a lost connection
+
+- **Traces:** US-70, US-71, US-76 · F-04, F-05 · S-01, S-03, S-04, S-05 (the strip), S-09 (Settings connect), S-06 (Set-up connect),
+  S-11 (the flag) · E-02 (`presenter_lost`, `presenter_back`), E-11 · API-14, API-37 · FD-02 (answered: "yes with notification that
+  connection was lost"), FD-27, FD-33, FD-42.
+- **Spec:** `t03/hold-through-reconnect`, final at d087110. Its probe asks FreeShow every 1 s with a 750 ms timeout, and T-06 uses
+  the same probe to catch a move made in FreeShow.
 - **Files:** `src-tauri/src/commands/mod.rs` (`connect_presenter`, `:807-833`); `src-tauri/src/dispatch.rs` (`Sent`, `:14-39`);
   the session log writer (`src-tauri/src/session/`); `src/main.js` (`:1338-1356`, show the refusal; `:909`, today's `presenter-error`
   toast); `src/simple/simple.js` (`:124`); the stage strip (`src/stage*`); `src-tauri/tests/dispatch.rs`, `tests/gui/e2e.mjs`.
 - **Seams (confirm in Phase A):** `connect_presenter` through the command with a fake presenter; `Sent`'s public methods; the
-  listening loop with a presenter stub that stops answering; e2e over the GUI mock for the sentence. Breaks: a reconnect clears
-  `stopped`, `holding` or the watchdog hold; a reconnect while following is accepted; a lost FreeShow shows nothing for more than 2 s;
-  no `presenter_lost` line is written; a move is sent while FreeShow is lost.
-- **Budget:** wiring 1,428 / 1,438 (10 left; `commands/` and `dispatch.rs` are both in it); session 329 / 570; GUI 2,803 / 3,000;
-  Simple 467 / 600. Estimate 8 Rust lines for the reconnect, plus the loss notice. Phase A measures the notice: today's
-  `presenter-error` event covers a failed move; saying the loss while nothing is sent needs the 2 s probe (04 F-05 step 2). If wiring
-  cannot hold it, the lane removes lines first or stops and reports.
-- **Done when:** a reconnect while following is refused with "I'm following right now. Press Off, then connect." (05); a reconnect while
-  Off keeps HOLD, STOP and the watchdog hold and resets only the sent position; S-09's error state shows the refusal; while Songs runs,
-  a lost FreeShow shows "I lost the connection to FreeShow. I'm holding and sending nothing. Open FreeShow; I'll ask before I move again."
-  on the page in front and "‖ holding: offline" on the stage within 2 s, and the session log gets one `presenter_lost` line and, when
-  FreeShow answers, one `presenter_back` line (US-76); Ship Audit rows 3, 7, 9, 11.
+  listening loop with a presenter stub that stops answering; e2e over the GUI mock for the flag. Breaks: a reconnect clears Manual
+  (`stopped`) or the watchdog hold; a reconnect while listening is accepted; a lost FreeShow raises no flag for more than 2 s or leaves
+  voxxa out of Manual; no `presenter_lost` line is written; a move is sent while FreeShow is lost; voxxa starts again by itself when
+  FreeShow answers.
+- **Budget:** wiring 1,428 / 1,438 before, 1,435 after T-03 (`commands/` and `dispatch.rs` are both in it); session 329 / 570; GUI 2,803 / 3,000;
+  Simple 467 / 600. Estimate 8 Rust lines for the reconnect, plus the loss notice, which raises T-33's flag. Phase A measures the
+  notice: today's `presenter-error` event covers a failed move; saying the loss while nothing is sent needs the probe (04 F-05
+  step 2; every 1 s in T-03's spec). If wiring cannot hold it, the lane removes lines first or stops and reports.
+- **Done when:** a reconnect while listening is refused with "I'm following right now. Press STOP, then connect." (05; copy per T-03
+  spec); a reconnect while not listening keeps Manual and the watchdog hold and resets only the sent position; S-09's error state shows
+  the refusal; while listening, a lost FreeShow puts voxxa in Manual within 2 s and raises the flag "Lost connection to FreeShow" with
+  the likely cause, what voxxa did and what to do next (FD-42; copy per T-33 spec), the stage strip shows Manual, and the session log gets
+  one `presenter_lost` line and, when FreeShow answers, one `presenter_back` line (US-76); voxxa never starts again by itself (FD-42;
+  T-37 holds auto-recover); Ship Audit rows 3, 7, 9, 11.
 
 #### T-04 · One start rule for every way in
 
-- **Traces:** US-14, US-13 (the blocking list), US-70 · F-03, F-04 · S-02, S-10 · E-11 · API-04, API-07, API-47 · FD-03, FD-06, FD-07
-  (all answered 2026-12-05 06:17 UTC; FD-03 and FD-07 follow the orchestrator's reading, pending the founder's correction).
+- **Traces:** US-14, US-13 (the blocking list), US-70, US-78 · F-03, F-04, F-13 · S-02, S-10, S-11 · E-11 · API-04, API-07, API-37,
+  API-47 · FD-03, FD-06, FD-07 (answered 2026-12-05 06:17 UTC), FD-29, FD-30, FD-31, FD-43 (FD-31 and FD-43 confirm the FD-03
+  reading).
+- **Spec:** `t04/start-gate`, final at 279e7aa.
 - **Files:** a new `src-tauri/src/gate/` module and its `scripts/loc_budget.py` row (FD-07); `src-tauri/src/commands/mod.rs`
-  (`start_listening_with_state`, `:238-276`); `src-tauri/src/http_api/mod.rs` (`:86`, `:245`); `src-tauri/tests/http_api.rs`,
+  (`start_listening_with_state`, `:238-276`); `src-tauri/src/http_api/mod.rs` (`:86`, `:245`; the routes `:83`, `:84`, `:85`, `:87`
+  go); `src-tauri/tests/http_api.rs`,
   `src-tauri/tests/readiness.rs`; ADR-034 amendment for § 4. Keep one blocking list: Phase A picks where it lives, and the gate module
   is the recommendation, so the window and HTTP cannot disagree; API-07's reply then carries "start allowed" for T-08 to read.
 - **Seams:** a pure `gate` function (last verdict, its time, changes since: load, Refresh, reconnect) and the router test for
   `POST /api/v1/listen/start`. Breaks: HTTP starts past Not ready; a Ready older than 60 s starts; a load, Refresh or reconnect after the
-  Ready still starts; the re-arm after STOP accepts a Not ready; an HTTP start with no fresh Ready starts without running the check.
+  Ready still starts; Start Listening in Manual accepts a Not ready; an HTTP start with no fresh Ready starts without running the check;
+  an input change in Set-up leaves Ready standing.
 - **The critical simulation (FD-07: "also take into critical simulation").** The gate is safety-critical, so T-04 proves it with a
   table-driven simulation that runs every way in against every check state and every race, and asserts that exactly zero or one
   session starts and that none starts past a Not ready or a stale Ready:
-  - **Ways in:** Start Songs on S-01, Songs on S-03, the tray's "Start Songs", Space, `POST /api/v1/listen/start`, and the re-arm
-    after STOP.
-  - **Check states:** none yet; running; Ready under 60 s; Ready over 60 s; Ready then a load, a Refresh or a reconnect; Not ready on
-    each blocking row; the check failed or timed out at 10 s.
+  - **Ways in:** Start Listening on S-01 and in Advanced mode (S-03), Start Listening in Manual, the tray's start item, Space (it must
+    start nothing), the Stream Deck's start listening button (`POST /api/v1/listen/start`, FD-30, FD-43), and HTTP from any other
+    caller.
+  - **Check states:** none yet; running; Ready under 60 s; Ready over 60 s; Ready then a load, a Refresh, a reconnect, or an app or
+    input change in Set-up (FD-29, FD-40); Not ready on each blocking row; the check failed or timed out at 10 s.
   - **Races:** a double press; HTTP and the window together; a reconnect, a Refresh or a load while the check runs; Off or STOP while
     the check runs; a second HTTP start while the first one's check runs.
   The pure `gate` function takes the full cross product in a Rust test; the races run as Rust tests with threads against the `ARMING`
   lock and a stub presenter; the GUI ways run as e2e over the GUI mock. Every cell names the outcome it expects, so a mutation of the
   gate turns at least one cell red.
-- **Budget:** new gate row, estimate 60, cap 180 (FA-54 "× 3", FD-07); wiring 10 left after T-03 (likely fewer); readiness 1,300 / 1,300
+- **Budget:** new gate row, estimate 60, cap 180 (FA-54 "× 3", FD-07); wiring 1,435 → 1,423 (−12); readiness 1,300 / 1,300
   (no line added there).
+- **The HTTP routes (settled 2026-12-05):** T-04 removes `/pause`, `/resume`, `/panic` and `/listen/stop` (API-44 … API-46,
+  API-48); each answers 404 and changes no state. `GET /api/v1/state` (API-40) stays read-only for Companion's button feedback. The
+  four Stream Deck actions are next, previous, blank and start listening (FD-30).
+- **The re-arm in Manual (T-04 spec § 3.7):** Start Listening in Manual runs the same check and, on Ready, re-arms in place with no
+  second mic capture and no new session log. It relies on Manual keeping the mic, the aligner and the session log running (T-06,
+  settled 2026-12-05) to hand back within 1 s; booth line 8 times it.
 - **Done when:** the window, the tray and HTTP all use the one rule; an HTTP start with no fresh Ready runs the check in the window and
-  starts on Ready, and on Not ready starts nothing and replies with the blocking row's sentence (FD-03); Phase A records which reply
-  code means "check running" and which "refused"; every cell of the critical simulation passes; Ship Audit rows 3 (double press and
+  starts on Ready, and on Not ready starts nothing and replies with the blocking row's sentence (FD-03); the reply codes are T-04
+  spec § 3.6's (204 started, 202 check running, 409 refused, 503 the check did not begin; 05 API-47); each removed route answers 404
+  and changes no state; an input change raises the flag "Audio input source changed" (API-37) and voids
+  Ready (FD-29); every cell of the critical simulation passes; Ship Audit rows 3 (double press and
   HTTP plus GUI together start one session), 7, 15, 20.
 
-#### T-05 · Send the window's ways in through the check; Space means HOLD
+#### T-05 · Send the window's ways in through the check; HOLD goes; Space does nothing
 
-- **Traces:** US-12, US-14 · F-03, F-04 · S-01 (today's `#app`), S-03, S-10 · API-04, API-07, API-09 · FD-04, FD-05 (both answered).
-  Space while following stays HOLD: the orchestrator's reading, pending the founder's correction. If he means nothing at all, this
-  task drops Space-as-HOLD. The tray icon is T-32.
+- **Traces:** US-12, US-14, US-71 · F-03, F-04 · S-01 (today's `#app`), S-03, S-04, S-10 · API-04, API-07, API-09 ·
+  FD-04, FD-05, FD-30, FD-32, FD-33, FD-43, FD-44. HOLD goes from every surface (FD-33): the button, F15 and Space here; the HTTP
+  routes in T-04. The tray icon is T-32.
+- **Spec:** `t05/ways-in-through-check`, final at cb31b5a.
+- **The HOLD machine (settled 2026-12-05):** T-05 deletes the operator-HOLD machine, which no surface reaches once HOLD goes, in its
+  own commit with an ADR-034 amendment (T-05 spec § 3.4, D-7). The watchdog hold stays, and the re-arm (code 4) clears it on Ready,
+  as Resume (code 2) did; the way past a watchdog hold is STOP, then Start Listening.
+- **Re-anchoring on Start Listening (settled 2026-12-05):** the re-arm (code 4) reads FreeShow's current slide and re-anchors there
+  before voxxa's first move, so a move made in FreeShow while in Manual (T-06) is where voxxa picks up. Done in T-05 spec § 3.8: the
+  re-anchor adopts FreeShow's slide through T-06's `Baseline` (one record of what voxxa last put on the output). Added break: a first move computed from voxxa's own last slide instead of FreeShow's.
 - **Files:** `src/main.js` (Listen `:725-740`, tray handler `:911-913`, keys `:1613-1626`, help text `:1659`);
-  `src-tauri/src/tray/mod.rs` (`:14`, `:24-40`, the label "Start Songs"); `src/health/health.js` (opened from `#app`);
-  `tests/gui/e2e.mjs`.
-- **Seams:** e2e over the GUI mock. Breaks: a path that calls `start_listening` before Start Songs on the check; Space wired to start or
-  stop; Space while Off doing anything (FD-04).
+  `src-tauri/src/tray/mod.rs` (`:14`, `:24-40`, plain labels, FD-32); `src-tauri/src/presenters/hotkeys.rs` (F15, `:38`);
+  `src-tauri/src/dispatch.rs` (the HOLD state; the watchdog clear on op 4, `:56`); `src/run/run.js` (the HOLD button `:121`, Space
+  `:127-133`); `src/run/logic.js` (`:101`, `:123`); `src/health/health.js` (opened from `#app`); `tests/gui/e2e.mjs`.
+- **Seams:** e2e over the GUI mock; `Sent` through T-04's re-arm harness. Breaks: a path that calls `start_listening` before the check
+  reads Ready; Space or F15 doing anything (FD-04, FD-33); a HOLD control left on any surface; a watchdog hold that survives a re-arm
+  on Ready, or one a re-arm clears on Not ready.
 - **Budget:** GUI 2,803 / 3,000. `tray/` counts in "everything else" (904 / 904, 0 left), so the tray change must not add a line.
-- **Done when:** the check in M1 is today's full-window check page (M2 makes it inline); the `?` list and help text say
-  "Space: HOLD while Songs is on"; Ship Audit rows 9, 11, 21, 24.
+  Wiring 1,423 → 1,422.
+- **Done when:** the check in M1 is today's full-window check page (M2 makes it inline); the start button reads "Start Listening"
+  (FD-44; its place between ◀ and ▶ is T-07); the `?` list and help text list neither Space nor F15; Ship Audit rows 9, 11, 21, 24.
 
-#### T-06 · No speech yet never blanks
+#### T-06 · A hand move means Manual; no speech yet never blanks
 
-- **Traces:** US-73 · F-02 · E-11 · API-11, API-13.
-- **Files:** `src-tauri/src/aligner/mod.rs` (`last_speech`, `:209`, `:247`, `:378-381`); `src-tauri/tests/conductor_scripted.rs`.
-- **Seams:** the `Conductor` public API with scripted time. Breaks: a manual Next or a song jump before any speech leads to
-  `BlankHold`; the fix suppresses a real blank after real silence.
-- **Budget:** conductor 1,186 / 1,200 (14 left). Estimate 6 lines.
-- **Done when:** a manual move before any speech starts the silence clock at the move (as `resume` does, `:366-374`); replay and golden
-  tests unchanged; Ship Audit row 15.
+- **Traces:** US-73, US-77, US-78 · F-02, F-04 · S-01, S-04, S-11 · E-11 · API-11, API-13, API-41 … API-43 · FD-27, FD-28, FD-35,
+  FD-44.
+- **Spec:** `t06/no-speech-no-blank`, final at 84b95ee.
+- **Files:** `src-tauri/src/aligner/mod.rs` (`last_speech`, `:209`, `:247`, `:378-381`); `src-tauri/src/dispatch.rs` (`Sent`); the
+  move commands and `src-tauri/src/http_api/mod.rs` (API-41 … API-43, the Stream Deck's buttons); `src/main.js` (the status word, the
+  no-audio line); `src-tauri/tests/conductor_scripted.rs`, `tests/gui/e2e.mjs`.
+- **Seams:** the `Conductor` public API with scripted time; a hand move through each way in (◀, ▶, Blank, F13, F14, a song chip,
+  API-41 … API-43) followed by a decision the follower would act on. Breaks: an automatic move after a hand move; the status not
+  reading "Manual"; a manual Next or a song jump before any speech leads to `BlankHold`; the fix suppresses a real blank after real
+  silence.
+- **Budget:** conductor 1,186 / 1,200 (14 left); wiring 1,435 → 1,435 (net 0). Estimate 6 lines for the silence clock; Phase A measures
+  Manual. If it does not fit, the lane removes lines first or stops and reports.
+- **Settled (2026-12-05):** in Manual voxxa keeps listening, aligning and logging; the mic and the session log stay open, so Start
+  Listening hands back within the 1 s goal. T-04 spec § 3.7 relies on it for that return. The no-audio text change on the main
+  interface is T-07's (b252f1f).
+- **A move made in FreeShow itself (settled 2026-12-05, FD-27):** a slide change, a show change or a clear there is a hand move.
+  voxxa goes to Manual with the `manual` flag, cause Moved. T-06 catches it within about 1 s through T-03's probe, with a check at
+  send time as the backstop, so voxxa never jumps over the operator. Done in T-06's spec (84b95ee): the probe compares its
+  `get_output` reading with `Baseline`, and `goto_slide` refuses to jump on a mismatch. Known risk of today's
+  build (a90d1dc): voxxa does not notice such a move; its next move in the same song puts its own slide back, and after a move to
+  another song every later move fails with `OTHER_SONG`. Added breaks: a FreeShow-side move leaves voxxa following for more than
+  ~1 s; a move sent after FreeShow's slide changed under voxxa.
+- **Done when:** any hand move puts voxxa in Manual within 100 ms (02 attribute 3) and the status reads "Manual" (FD-35, FD-44); no
+  automatic move follows until Start Listening and a Ready check; in Manual the mic, the aligner and the session log keep running; a
+  hand move before any speech never leads to a blank (the silence
+  clock starts at the move, as `resume` does, `:366-374`); replay and golden tests unchanged; Ship Audit row 15.
 
 ### Milestone 2 · Simple opens first with a two-answer check
 
-Phase A for T-07 … T-12 runs while M1 builds. The V23 phase A draft (`.10x/specs/2026-12-05-v23-spec.md`, local commit 842b0cc) is
+Milestone 2 follows Milestone 3 (FD-37). It carries T-07, T-33's page side, T-35, T-36 and T-32, with T-08 … T-12. T-07, T-33,
+T-35 and T-36 are specced on `v23/rich-page-first`. Phase A for this page work can run while M1 and M3 build. The V23
+phase A draft (`.10x/specs/2026-12-05-v23-spec.md`, local commit 842b0cc) is
 folded into 03 and feeds these specs.
 
-#### T-07 · Open on the rich page as "Simple"; "Advanced" lists the slide keys
+#### T-07 · Open on the main interface; links to Set-up and Advanced mode; Call for help in Settings
 
-- **Traces:** US-10, US-11 · F-01, F-02 · S-01, S-03, S-06, S-07 · E-05, E-18 · 03 D1 (a) · FD-09.
+- **Traces:** US-10, US-11, US-77 · F-01, F-02, F-13, F-14 · S-01, S-03, S-06, S-07, S-09 · E-05, E-18 · 03 D1 (a) · FD-09, FD-34,
+  FD-39, FD-40, FD-41, FD-44.
+- **Spec:** `v23/rich-page-first`, final at caf3000 (the hearing row since b252f1f).
 - **Files:** `index.html` (`:11-22`); `src/simple/simple.js` (`:16-38`); `src/main.js` (load); `src/simple/help.js` (reachable from both
   pages); `tests/gui/e2e.mjs`; ADR-017 amendment 2 (amends ADR-010 D4).
-- **Seams:** e2e "the launch page" row (03 § 9). Breaks: the rich page hidden again; a remembered page choice.
+- **Seams:** e2e "the launch page" row (03 § 9). Breaks: the rich page hidden again; a remembered page choice; Call for help on the
+  main interface.
 - **Budget:** GUI 2,803 / 3,000; Simple 467 / 600. Estimate 40 lines (03 D1).
-- **Done when:** both pages' header labels read "Simple" and "Advanced" as the founder named them; the guide opens over S-01; Call for
-  help shows on both pages; the main window's close button behaviour is tested on the booth and recorded (04: no `CloseRequested`
-  handler in `lib.rs`); Ship Audit rows 1, 9, 11, 14, 17, 21.
+- **Done when:** the main interface matches 03 S-01 (FD-39), with ◀ Start Listening ▶ beside the slide controls (FD-44); its links
+  read "Set-up" (S-06, T-36) and "Advanced mode" (S-03, T-35), and Advanced mode links back with "Simple mode"; today's one-column
+  page retires (FD-41 reading); Call for help opens from Settings only (FD-34); the hearing row on the main interface reads "No audio
+  source detected yet" until a voice is heard, replacing today's "Waiting for audio…" (FD-28; T-07 spec, b252f1f); the song chips sit
+  in one row that scrolls sideways (FD-39);
+  the main window's close button behaviour is tested on
+  the booth and recorded (04: no `CloseRequested` handler in `lib.rs`); Ship Audit rows 1, 9, 11, 14, 17, 21.
 
 #### T-08 · Two answers from the check, inline on both pages
 
@@ -237,14 +336,18 @@ folded into 03 and feeds these specs.
 - **Done when:** the band never shows a third answer and the button never reads "anyway" (resolved, README change log); practice rows
   sit under "For the tech lead"; all eight S-02 states built in both hosts; Ship Audit rows 5, 9, 11, 15, 17, 25.
 
-#### T-09 · The Run card and the hold sentence on both pages
+#### T-09 · The status words and Manual on the main interface and the stage
 
-- **Traces:** US-17, US-71, US-75 · F-04 · S-01, S-04, S-05 · API-06 · FD-14 (stage words).
+- **Traces:** US-17, US-71, US-75, US-77 · F-04 · S-01, S-03, S-04, S-05 · API-06 · FD-14 (settled by FD-35), FD-33, FD-35, FD-44.
 - **Files:** `src/run/run.js`, `src/run/run.css`, `src/main.js` (`get_status` poll), `src/stage*`; `tests/gui/run_logic.test.mjs`, e2e.
-- **Seams:** e2e over the run mock. Breaks: no HOLD button on S-01 while following; the hold sentence differs between pages; a stale
-  "following" after two failed `get_status` polls.
+- **Seams:** e2e over the run mock. Breaks: a HOLD button anywhere (FD-33); the status word differs between S-01, S-03 and the
+  stage; a stale "Following" after two failed `get_status` polls.
 - **Budget:** Run 253 / 350; GUI 2,803 / 3,000.
-- **Done when:** the red strip shows on S-01 for STOP and a refused move; Ship Audit rows 9, 10, 11, 24.
+- **Done when:** the status reads "Following", "Listening", "Holding (no signal)", "Holding (interpreting signal)" or "Manual"
+  (FD-35) on S-01 and S-03, with the watchdog reasons mapped to the two "Holding" words in Phase A; the stage strip shows "Holding"
+  with no parenthetical, to keep V21-08's length limit (orchestrator call; it stands, 20:35 UTC); Manual shows on S-01, S-03
+  and the stage strip for
+  STOP, a hand move, a refused move and a lost connection; Ship Audit rows 9, 10, 11, 24.
 
 #### T-10 · The working animation
 
@@ -291,9 +394,38 @@ folded into 03 and feeds these specs.
 - **Done when:** each look shows in the state 03 S-10 names; the tooltip names the state; a hold or stop never shows the singing look;
   the icon reads at 100 % and 200 % Windows scaling on the booth (booth checklist line); Ship Audit rows 9, 11, 24.
 
+#### T-35 · Advanced mode and its command console
+
+- **Traces:** US-11, US-12, US-77 · F-14 · S-03 · E-02 (one `console` line per command) · API-49 (`log_console`) · FD-41.
+- **Spec:** on `v23/rich-page-first`, caf3000. Its proposed ids map to the pack's: S-11 "Advanced mode" is 03 S-03, and
+  API-49 `log_console` keeps API-49 (05 § Mapping the lane specs' ids).
+- **Rules (FD-41 and the orchestrator's call):** Advanced mode is the main interface with the hotkeys laid out and a small console.
+  The console runs only a fixed list of voxxa's own commands (the founder named reset and detect a different audio source), never a
+  system shell, and writes every command it runs to the session log. Keys typed in the console never move a slide (US-12). The
+  founder approved the list on 2026-12-05 at 20:35 UTC: help, status, audio (list the inputs, or pick one), reconnect, reset,
+  clear, off. `reset` stops listening and reloads the set from FreeShow, and is refused while voxxa is following.
+- **Files, seams, budget:** per T-35 spec. Today's one-column page (`src/simple/`, Simple 467 / 600) retires, so the lane removes
+  those lines first.
+- **Done when:** a line not on the list runs nothing and says how to see the list; every command run appears in the session log;
+  Advanced mode shows the same song and slide as S-01, and switching views changes nothing in listening, the log or FreeShow; user docs
+  ship with the release (FD-45).
+
+#### T-36 · Set-up
+
+- **Traces:** US-47, US-40, US-10 · F-01, F-13 · S-06 · E-04 · FD-18, FD-29, FD-31, FD-40.
+- **Spec:** on `v23/rich-page-first`, caf3000. Its proposed S-12 "Set-up" is 03 S-06.
+- **What it shows (FD-40):** the first menu (Songs; Songs + Scripture), the import from Planning Center with the saved pair, and the
+  presentation software and audio input voxxa detected, each with "Is that right?" and a way to change it. The one-time Planning
+  Center pairing lives in Settings, not in Set-up (FD-18, answered 2026-12-05 20:35 UTC).
+- **Files, seams, budget:** per T-36 spec. Today's guide (`src/simple/firstrun.js`) is the starting point; what stays of it is per
+  T-36 spec.
+- **Done when:** Set-up never asks for the Planning Center pair again (US-40); an app or input change voids Ready, and an input change
+  raises "Audio input source changed" (FD-29); the next start runs the full check (FD-31); user docs ship with the release (FD-45).
+
 ### Milestone 3 · Latency toward 1 s
 
-Starts after T-01 and T-02. T-02's result may reorder T-13 … T-16.
+Follows Milestone 1 (FD-37). Starts after T-01 and T-02. Order: T-13 → T-34 → T-14 → T-16 → T-30 → T-15. T-30 joins from
+Milestone 6 (FD-49, approved 2026-12-05 20:35 UTC). T-02's result may still reorder the latency tasks.
 
 #### T-13 · Each move carries its lag
 
@@ -329,6 +461,72 @@ Starts after T-01 and T-02. T-02's result may reorder T-13 … T-16.
 - **Seams:** the listening loop with a presenter stub that sleeps 3 s. Break: a slow move delays the next decode.
 - **Budget:** wiring. If it does not fit, the lane proposes a row through an ADR and stops.
 
+#### T-34 · Match the whole set as one song
+
+- **Traces:** US-27, US-20 · F-02 · S-05 (NEXT crosses songs), S-01 (the song chips stay the display order; unchanged) · E-02 (the
+  start line's `config`, read by replay) · FD-36, FD-37, FD-46 … FD-49 · ADR-009, ADR-016 Decision 10, ADR-022, ADR-030 · 02 stage 6,
+  D7.
+- **Spec:** `.10x/specs/2026-12-05-T-34-spec.md` on `refine/t34-one-song`, final at 9acc8b0. Phase A; the orchestrator accepted
+  Q1 … Q3 and Q7 … Q12 on 2026-12-05. Q4 … Q6 are FD-46 … FD-48 and Q13 (T-30 into this milestone) is FD-49; the founder answered
+  yes to all four on 2026-12-05 at 20:35 UTC. No code is written until the spec records that approval date.
+- **The design (the spec's approach B):**
+  - A new `SmartConfig.one_song` switch: `#[serde(default)]` on the field reads `false` for any log or stored setting without it, and
+    `SmartConfig::default()` sets `true`. No GUI switch (Q7).
+  - The span: while lyrics show in song A, the tracker's candidates are A's slides plus the lead, song A+1's first slide that has
+    words and is not a credit slide. The lead's weight is the next-slide prior (0.9) at A's last lyric slide and the section-start
+    prior (0.6) otherwise, so a song cut short usually crosses on the second transcript (Q2). The last song has no lead.
+  - The guard: the tracker crosses to the lead only when the lead's word score on this transcript is strictly above every slide of A,
+    on top of today's threshold, margin and dwell. A tie keeps the slide on screen.
+  - The order in `on_transcript`: the tracker decides once over the span. When it moves, or when the span explains the newest words
+    (best word score ≥ 0.5), the all-songs score is skipped. Otherwise today's path runs, and a non-adjacent song still needs today's
+    strict gates and the 8 s song dwell (Q3). While lyrics are blanked, and for the first song of the service, today's path runs
+    unchanged (Q9).
+  - A crossing resets the tracker's position and evidence and keeps its 12-word window; `start_song` restarts the 1,500 ms dwell.
+  - The Goto's next text reads across songs, so the stage window's NEXT shows B's first line at A's last slide (Q5, FD-47).
+  - FA-102 holds: the crossing's Goto is bounded by B's slide count, B's show is one the set was built from, and STOP, the automatic
+    holds and an uncertain position refuse it in `drive` as they refuse any move.
+- **Files:** `src-tauri/src/aligner/mod.rs` (`on_transcript` `:416-547`, `goto_action_for_current` `:664-681`, `SmartConfig`
+  `:69-116`); `src-tauri/src/aligner/evidence/mod.rs` (`decide`, the reset); a new `src-tauri/src/aligner/evidence/songs.rs` that
+  takes the all-songs score and the string-ratio helpers (Q12); `src-tauri/tests/conductor_one_song.rs` (new),
+  `src-tauri/tests/dispatch.rs`, `src-tauri/tests/replay_determinism.rs` (unchanged). No `src/` change; the stage window's
+  `stage.js` is unchanged.
+- **Seams:** the public `Conductor` API (`new`, `apply` with `Input::Heard` and `Input::Tick`, `manual_step`, `last_scores`) on a
+  scripted clock with made-up words; `dispatch::drive` with its presenter stub; serde and replay. Thirteen tests (T-34 spec § 8).
+  Breaks: the crossing still needs song detection; the all-songs score still runs inside a song; the guard compares with `>=`; the
+  lead comes from song+2; a stale tracker after a crossing; the next text stops at a song's end; out-of-order songs can no longer
+  switch; a crossing bypasses STOP or a hold; old logs replay differently.
+- **Existing tests (Q11, with the orchestrator's condition):** Phase B pins to `one_song: false` only a test that goes red under the
+  new default, plus `conductor_unchanged.rs`; it lists every pinned test by file and name in the PR body and the spec's drift note;
+  it changes no expected value without the founder's approval, and a test that would need one stops the lane. Known red before any
+  run: `goto_action_next_text_none_at_song_end`, and `manual_step_clamped_at_song_end` if Q6 (FD-48) is yes.
+- **Budget:** conductor 1,186 / 1,200: −70 moved into `evidence/songs.rs`, +20, +6 if Q6, about 1,136 … 1,142 after. Conductor
+  evidence 215 / 500, about 325 after. No new row and no cap raised. If the move into `songs.rs` is refused, the lane stops and
+  reports. T-06 (M1) needs about 6 of the conductor's room and merges first.
+- **Latency (inferred from the code, not measured):** a song boundary on CPU Tiny costs ~6.5 … 10.5 s today and ~3.2 … 4.2 s with
+  T-34; with T-14 ~1.6 … 1.9 s; with T-14 and T-30 ~0.2 … 0.5 s from the onset. T-34 alone does not reach 1 s. Every figure stays
+  inferred until T-13's `lag_ms` lines exist.
+- **ADR amendments in T-34's PR (02 D7):** ADR-016 Decision 10 (the next song's first lyric slide becomes a candidate); ADR-022's
+  song-start bullet (one clean, guarded transcript crosses; Q1); ADR-030 Decision 1 (FIRE may reach the next song's lead, never two
+  songs ahead; Q8). T-30 carries the ADR-030 code.
+- **Handed to T-16 (Q10):** trimming the boundary's redundant FreeShow requests (the second jump after a select, the one-show layout
+  cache), after T-16 lands.
+- **Done when:** tests 1 … 13 green and every mutation in T-34 spec § 8 red or a listed survivor; the existing-test rule above held;
+  a move into the next song costs what a move inside a song costs; FA-102's bounds, the 4-word floor and the 1,500 ms dwell stay; the
+  three ADR amendments merged with the PR; a booth checklist line compares boundary `lag_ms` with inside-song `lag_ms` on the first
+  shadow Sunday after T-34 (needs T-13).
+
+#### T-30 · Fire on the next line's first sound (moved from M6, FD-49)
+
+- **Traces:** US-24 · ADR-030 (Decision 1 amended by T-34) · onset row (cap 750) · FD-10, FD-37, FD-49 (T-34 Q13).
+- **Why here:** the 1 s goal (FD-37) needs the onset trigger; the GPU recogniser alone is estimated at ~1.9 s (V24). The founder
+  approved the move into Milestone 3 on 2026-12-05 at 20:35 UTC (FD-49).
+- **Why after T-34, T-14 and T-16 (T-34 spec § 6.1):** T-34 gives it a next slide at every song's end; ADR-030's lab shows the trigger
+  pays off only near 1 s passes (T-14); the detector runs in the listening loop, which a blocking send would stall (T-16). If T-16
+  slips, T-30 can follow T-14, with its fire-time send measured by T-13's lag lines.
+- **What it takes from T-34:** a fired crossing goes through the conductor's crossing (`start_song` and the tracker reset), so a
+  word-driven and an onset-driven crossing leave the same state. T-30's spec names this seam.
+- **Done when:** it ships off by default and turns on only with eval numbers from shadow Sundays.
+
 ### Milestone 4 · FreeShow is the one source; a restart resumes
 
 #### T-17 · Take the order from FreeShow's project
@@ -343,11 +541,12 @@ Starts after T-01 and T-02. T-02's result may reorder T-13 … T-16.
 
 #### T-18 · Start picks up from FreeShow's slide
 
-- **Traces:** US-43, US-42 (verify) · F-05, F-07 · S-04 (Resume card) · E-11 · API-17 · ADR-036 · FD-17.
+- **Traces:** US-43, US-42 (verify) · F-05, F-07 · S-04 (Resume card) · E-11 · API-17 · ADR-036 · FD-17 (settled by FD-42).
 - **Files:** `src-tauri/src/position/` (row cap 900); `src-tauri/src/commands/mod.rs` (arming); `src-tauri/tests/conductor_scripted.rs`.
 - **Seams:** the `Conductor` public API with a FreeShow `current_state()` stub. Breaks: a show not in the set places the follower; a
   re-anchor moves FreeShow.
-- **Done when:** when FreeShow comes back mid-service, voxxa holds until the Resume card is answered (FD-17).
+- **Done when:** when FreeShow comes back mid-service, voxxa stays in Manual until the operator presses Start Listening, then places
+  itself on FreeShow's live slide (FD-42); whether the Resume card still asks first is per T-20 spec.
 
 #### T-19 · Ask about a change during the service
 
@@ -355,12 +554,12 @@ Starts after T-01 and T-02. T-02's result may reorder T-13 … T-16.
 - **Files:** `src-tauri/src/setsource/`; `src/run/`.
 - **Seams:** `setsource`'s change check against the stub. Break: a change mid-song re-slices under the singer.
 
-#### T-20 · Resume after a restart; HOLD and STOP survive it
+#### T-20 · Resume after a restart; Manual survives it
 
-- **Traces:** US-44, US-41 (verify) · F-07 · S-01, S-03 (status sentence), S-04 · E-02 (v2 `resumes`), E-17 · FD-12, FD-13.
+- **Traces:** US-44, US-41 (verify) · F-07 · S-01, S-03 (status sentence), S-04 · E-02 (v2 `resumes`), E-17 · FD-12, FD-13, FD-42.
 - **Files:** `src-tauri/src/session/`; `src-tauri/src/readiness/` (only by removing lines first); `src/simple/`, `src/main.js`.
 - **Seams:** session start with an abandoned log on disk; launch with E-17 present. Breaks: the old log is rewritten; the position comes
-  from the old log, not FreeShow; a held service reopens following.
+  from the old log, not FreeShow; a service in Manual reopens following.
 
 #### T-21 · One record per service day
 
@@ -374,13 +573,29 @@ Starts after T-01 and T-02. T-02's result may reorder T-13 … T-16.
 - **Files:** `src/main.js` (`readJsonStorage`, `:1440-1456`).
 - **Seams:** a Node test over a storage stub. Break: a broken value reads as "never set" and reopens the guide.
 
-#### T-23 · Retire the Planning Center panel
+#### T-23 · Retire the Planning Center panel; pair once in Settings
 
-- **Traces:** US-33, US-40 · F-12 · S-01 (loader) · E-04 · API-28 … API-31 · 02 D2 · FD-18.
+- **Traces:** US-33, US-40, US-47 · F-12, F-13 · S-01 (loader), S-06, S-09 · E-04 · API-28 … API-31 · 02 D2 · FD-18, FD-40.
+- **Scope (re-scoped by FD-18, answered 2026-12-05 20:35 UTC; no longer held):** the old Planning Center panel leaves the main
+  interface, and the one-time pairing (app id and secret) moves into the Settings tab (S-09). Set-up's "Import from Planning Center"
+  (T-36, S-06) keeps reading the saved pair and never asks for it again, so the Planning Center client and its four calls
+  (API-28 … API-31) stay.
 - **Runs:** one rc after T-17 passes a shadow Sunday (01 Q4).
-- **Files:** `src-tauri/src/planning_center/` (280 lines); `src-tauri/src/commands/mod.rs` (`:940-979`); `index.html` (`:67-94`);
-  `src/main.js` (`:129-268`). Lines go down in importers, wiring and GUI.
-- **Done when:** `voxxa.pcoForm` is deleted on first launch; file import still works.
+- **Files:** `index.html` (`:67-94`) and `src/main.js` (`:129-268`) lose the panel, and the pairing form moves to the Settings tab;
+  `src-tauri/src/planning_center/` (280 lines) and `src-tauri/src/commands/mod.rs` (`:940-979`) stay for the import. The exact lines
+  are per T-23 spec. Lines go down in the GUI.
+- **Seams:** per T-23 spec. Breaks it must catch: a Planning Center field on S-01; Set-up or the import asks for the pair when one
+  is saved; a pair saved in Settings is lost on update.
+- **Done when:** S-01 shows no Planning Center field; a pair saved once in Settings serves every later import with no second prompt
+  (US-40); `voxxa.pcoForm` survives an update (E-04, T-22); file import still works.
+
+#### T-37 · Recover a lost connection by itself (ticket)
+
+- **Traces:** US-76 · F-05 · S-11 · FD-42.
+- **Status:** a ticket, not scheduled. For now voxxa never starts again by itself after a lost connection; automatic recovery is a
+  later ticket (FD-42). The founder says when it moves.
+- **Before Phase A:** the spec must show how voxxa knows FreeShow came back on the slide it left, because a wrong slide after an
+  automatic restart is the risk FD-42 avoids.
 
 ### Milestone 5 · Install and booth ops
 
@@ -418,16 +633,15 @@ Starts after T-01 and T-02. T-02's result may reorder T-13 … T-16.
 
 #### T-28 · One weekly checklist, and the rotation show in the check
 
-- **Traces:** US-50, US-51 (verify: code 8 shipped in V17a), US-52 · F-09 · E-12 … E-14 · FD-22 (Song origin).
+- **Traces:** US-50, US-51 (verify: code 8 shipped in V17a), US-52, US-55 (FreeShow's 500 ms fade, FD-38) · F-09 · E-12 … E-14 ·
+  FD-22 (Song origin).
 - **Files:** `kit/` checklist; the Songs row's rotation check.
 
 #### T-29 · A report after each Sunday
 
 - **Traces:** US-61, US-63 · E-02 · `voxxa-eval --service-report` (row cap 720).
 
-#### T-30 · Fire on the next line's first sound
-
-- **Traces:** US-24 · ADR-030 · onset row (cap 750) · FD-10. Default off; turns on only with eval numbers from shadow Sundays.
+T-30, the onset trigger, moved to [Milestone 3](#milestone-3--latency-toward-1-s) (FD-49, approved 2026-12-05 20:35 UTC).
 
 #### T-31 · Halve the hop to 500 ms
 
@@ -439,39 +653,41 @@ Tests run at public seams, test-first (supermatt `tdd`): each names its break, g
 
 | Level | What gets it | How it runs |
 |---|---|---|
-| Unit (Rust) | the start rule, `Sent` across a reconnect, the conductor's clocks, the input chain's silence test, `setsource` against recorded shapes, the tray's state → look function | `cargo test --features cli` |
+| Unit (Rust) | the start rule, `Sent` and Manual across a reconnect, the conductor's clocks, the flag's dedupe (per T-33 spec), the console's command list (T-35), the input chain's silence test, `setsource` against recorded shapes, the tray's state → look function | `cargo test --features cli` |
 | Simulation (Rust and e2e, T-04, FD-07) | the start gate: every way in × every check state × every race, each cell with its expected outcome (zero or one session, never past Not ready or a stale Ready) | `cargo test --features cli` for the gate and the races; `npm run test:gui:e2e` for the GUI ways |
 | Unit (Node) | the verdict function, the run logic, tokens | `npm run test:gui` |
 | Integration (Rust) | the HTTP router, the command layer with a fake presenter, the listening loop with a presenter that stops answering (US-76), the session log, replay determinism | `cargo test --features cli` (`src-tauri/tests/*.rs`) |
-| End to end (GUI) | the launch page, every way in, Space, the working mark, fit at 420 × 600 | `npm run test:gui:e2e` over the GUI mock |
-| Booth (founder) | install, rollback, window close, GPU warm-up, Voice Clarity off | checklist lines in each PR |
+| End to end (GUI) | the launch page, every way in, Space, Manual, the flags, Advanced mode and its console, Set-up, the working mark, fit at 420 × 600 | `npm run test:gui:e2e` over the GUI mock |
+| Booth (founder) | install, rollback, window close, GPU warm-up, Voice Clarity off, the Stream Deck's four buttons, FreeShow's 500 ms fade | checklist lines in each PR |
 | Sunday evidence | Correct and On time per move against tapped truth | `voxxa-eval`, after each shadow or live Sunday |
 
 **Fixtures** are public recordings only (`src-tauri/tests/fixtures/voxxad/`); the media guard fails a PR that adds anything else.
 
-**Shipped stories that still need a proof:** US-40 (T-23), US-41 (T-20), US-42 (T-18), US-51 (T-28), US-72 (the first live Sunday on
+**Shipped stories that still need a proof:** US-40 (T-36, T-23), US-55 (T-28's checklist), US-41 (T-20), US-42 (T-18), US-51 (T-28), US-72 (the first live Sunday on
 rc.11 runs on the watchdog defaults; after one green Sunday the founder removes the booth override, FA-126).
 
 ## Tracing every story to a task
 
 | Story | Task | Story | Task | Story | Task |
 |---|---|---|---|---|---|
-| US-10, US-11 | T-07 | US-30 … US-32 | T-17 | US-60 | T-01 |
-| US-12 | T-05 | US-33 | T-23 | US-61 | T-01, T-29 |
-| US-13 | T-04, T-08 | US-34 | T-19 | US-62 | T-13 |
-| US-14 | T-04, T-05, T-08 | US-40 | T-23 | US-63 | T-29 |
-| US-15 | T-10 | US-41 | T-20 | US-64 | not tasked (Could) |
-| US-16 | T-11 | US-42, US-43 | T-18 | US-70 | T-03, T-04 |
-| US-17 | T-09 | US-44 | T-20 | US-71 | T-03, T-09 |
-| US-18 | T-32 | US-45 | T-21 | US-72 | verify, rc.11 Sunday |
-| US-20 | T-13 | US-46 | T-22 | US-73 | T-06 |
-| US-21 | T-14 | US-50 … US-52 | T-28 | US-74 | T-12 |
-| US-22 | T-02 | US-53 | not tasked (Could) | US-75 | T-09 |
-| US-23 | T-15 | US-54 | booth setting (FD-22) | US-76 | T-03 |
+| US-10 | T-07, T-36 | US-30 … US-32 | T-17 | US-60 | T-01 |
+| US-11 | T-07, T-35 | US-33 | T-23 (FD-18) | US-61 | T-01, T-29 |
+| US-12 | T-05, T-35 | US-34 | T-19 | US-62 | T-13 |
+| US-13 | T-04, T-08 | US-40 | T-36, T-23 | US-63 | T-29 |
+| US-14 | T-04, T-05, T-08 | US-41 | T-20 | US-64 | not tasked (Could) |
+| US-15 | T-10 | US-42, US-43 | T-18 | US-70 | T-03, T-04 |
+| US-16 | T-11 | US-44 | T-20 | US-71 | T-03, T-05, T-09 |
+| US-17 | T-09 | US-45 | T-21 | US-72 | verify, rc.11 Sunday |
+| US-18 | T-32 | US-46 | T-22 | US-73 | T-06 |
+| US-19 | T-33 | US-47 | T-36 | US-74 | T-12 |
+| US-20 | T-13 | US-50 … US-52 | T-28 | US-75 | T-09 |
+| US-21 | T-14 | US-53 | not tasked (Could) | US-76 | T-03, T-33; T-37 later |
+| US-22 | T-02 | US-54 | booth setting (FD-22) | US-77 | T-06, T-09, T-33 |
+| US-23 | T-15 | US-55 | done on the booth; T-28 checks it | US-78 | T-04, T-06 |
 | US-24 | T-30 | | | US-80 | T-25, T-26 |
 | US-25 | T-31 | | | US-81 | T-25 |
 | US-26 | T-16 | | | US-82 | T-24 |
-| | | | | US-83 | T-10, T-14, T-27 |
+| US-27 | T-34 | | | US-83 | T-10, T-14, T-27 |
 | | | | | US-84 | T-27 |
 
 ## Recording drift
@@ -480,7 +696,8 @@ When a build departs from 01 … 06, the lane edits the doc in the same PR and a
 every departure has a row (Ship Audit row 16).
 
 Rows dated 2026-12-05 record the founder's answers to FD-01 … FD-08 (06:17 UTC), folded in before any build. Their "Built" column
-reads "doc only". The integrator's first-round edits to 01 … 05 are in `00-README.md`'s change log.
+reads "doc only". The integrator's first-round edits to 01 … 05 are in `00-README.md`'s change log. The rows after FD-08 record
+amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05, and the approval of FD-26 … FD-49 at 20:35 UTC), also doc only.
 
 | Date | Task | Doc and section | Planned | Built | Why |
 |---|---|---|---|---|---|
@@ -492,6 +709,32 @@ reads "doc only". The integrator's first-round edits to 01 … 05 are in `00-REA
 | 2026-12-05 | T-04, T-08 | 01 Q2; 03 Q-03-1 | the blocking list as recommended | doc only: unchanged, marked answered | FD-06 "yes that all sounds right" |
 | 2026-12-05 | T-04 | 06 T-04, M1, test plan | a gate row capped at 180 | doc only: the row confirmed, plus the critical simulation of every way in, check state and race | FD-07 "Yes please give it its own ... also take into critical simulation" (orchestrator's reading) |
 | 2026-12-05 | all | 00-orchestration cargo and install rules; 01 constraints; 06 sequencing | closed hours set by FD-08 | doc only: open at all hours; no cargo during a live service, pending the founder | FD-08 "always open until this is done" |
+| 2026-12-05 | T-33 (new) | 01 US-19; 03 S-11; 04 F-04, F-05, F-13; 05 API-37; 06 M1, T-33 | a red sentence on the page in front | doc only: top-right flags through one event, API-37 (the UI lane proposed API-48, which is `POST /api/v1/listen/stop`) | FD-26, FD-29, FD-42 |
+| 2026-12-05 | T-03, T-05, T-06, T-09 | 01 US-12, US-71, US-77; 02 attribute 3, readiness, access; 03 S-01, S-03, S-04; 04 F-04, keys, follower states; 05 E-17, API-44 … API-46; 06 T-03, T-05, T-06, T-09 | HOLD on Space, F15, the button and HTTP; STOP lasts the service | doc only: STOP is the one control; STOP and any hand move lead to Manual; Start Listening hands back through the check | FD-27, FD-33, FD-35, FD-44 |
+| 2026-12-05 | T-03, T-37 (new) | 01 US-76; 03 S-11; 04 F-05; 06 T-03, T-18, T-37 | a hold, then the Resume card before any move | doc only: Manual and a verbose flag; voxxa never starts again by itself; auto-recover is ticket T-37 | FD-42 |
+| 2026-12-05 | T-04, T-05, T-06 | 01 US-78; 04 F-03; 05 API-41 … API-43, API-47 | no Stream Deck page (FA-59 "not now") | doc only: four buttons through voxxa's HTTP API; a button press is a hand move | FD-30, FD-43 |
+| 2026-12-05 | T-04 | 01 US-14, US-19; 04 F-03, F-13; 06 T-04 | the check gates the window and HTTP | doc only: every way in, Manual and the Stream Deck included, runs the same check; an input change raises a flag and voids Ready | FD-29, FD-31 |
+| 2026-12-05 | T-07, T-35 (new), T-36 (new) | 01 US-10, US-11, US-47; 03 S-01, S-03, S-06, S-07; 04 map, F-01, F-13, F-14; 06 M2 | the rich page as "Simple", the one-column page as "Advanced", the first-run guide link, Call for help on both pages | doc only: the main interface as described; Advanced mode with the hotkeys and a console of fixed commands; Set-up; Call for help in Settings | FD-34, FD-39, FD-40, FD-41 |
+| 2026-12-05 | T-34 (new) | 01 US-27; 03 S-04; 06 M3, T-34 | (no task) | doc only: the whole set matched as one song; the song chips stay the display order | FD-36 |
+| 2026-12-05 | all | 06 Choosing Milestone 1, sequencing, milestones | M1 → M2 → M3; M1 runs T-03 … T-06 | doc only: M1 → M3 → M2 (rc.12 and rc.13 swap); M1 runs T-33 → T-03 → T-06 → T-04 → T-05 with no rc until all five are in; M3 runs T-13 → T-34 → T-14 → T-16 → T-30 → T-15; T-33's page side moves to M2 | FD-37; the orchestrator's order |
+| 2026-12-05 | T-30 | 06 M3, M6, T-30 | onset trigger in M6 | doc only: moved to M3, off by default until shadow-Sunday data; pending founder | FD-37 (the 1 s goal needs it) |
+| 2026-12-05 | T-06, T-07, T-09 | 01 US-77, US-78; 03 S-01, S-04, S-05; 04 F-04, states, session record; 06 T-06, T-07, T-09 | open: listening in Manual, the hearing text, the stage form | doc only: voxxa keeps listening, aligning and logging in Manual; "No audio source detected yet" replaces "Waiting for audio…" (T-07); the stage strip shows "Holding" (orchestrator call, the founder can overrule) | the orchestrator's answers, 2026-12-05 |
+| 2026-12-05 | T-28 | 01 US-55; 06 T-28 | (not tracked) | doc only: FreeShow's 500 ms fade restored on the booth; T-28's checklist checks it | FD-38 |
+| 2026-12-05 | T-23 | 01 non-goals; 06 T-23 | retire the Planning Center panel | doc only: held; Set-up keeps the import until the founder answers FD-18 | FD-40 |
+| 2026-12-05 | T-34 | 01 US-27; 02 stage 6, D6, D7; 03 S-05; 06 T-34, T-30 | the rule for a shared line "per T-34 spec" | doc only: the span, the strict guard, the skipped all-songs score, the crossing reset, NEXT across songs; three ADR amendments in T-34's PR; Q4 … Q6 and Q13 to the founder | T-34 spec 9acc8b0; FD-36, FD-37 |
+| 2026-12-05 | T-04, T-05 | 01 US-71; 04 F-04; 05 API-40, API-44 … API-46, API-48, E-11, E-17; 06 T-04, T-05; 07 HOLD and FD-33 rows | HOLD over HTTP "per T-05 spec" | doc only: T-04 removes four routes (404, no state change); `GET /state` stays read-only; T-05 deletes the operator-HOLD machine, keeps the watchdog hold, and the re-arm (code 4) clears it on Ready | the orchestrator's answers; T-04 27c9562, T-05 9402f4b |
+| 2026-12-05 | T-04 | 05 API-47; 06 T-04 | reply codes left to Phase A | doc only: 204, 202, 409, 503 (T-04 spec § 3.6) | T-04 27c9562 |
+| 2026-12-05 | T-04, T-06 | 04 F-04; 06 T-04, T-06; 07 Manual row | Manual keeps listening (settled) | doc only: T-04 § 3.7's re-arm in place relies on it; a move made in FreeShow itself stays open, because T-06's spec does not decide it | the orchestrator's answers; T-06 49c213e |
+| 2026-12-05 | T-07 | 01 US-73; 03 S-01; 06 T-07; 07 hearing row | the no-audio text "when no audio is heard" | doc only: on the main interface, until a voice is heard, and again for each new session | T-07 b252f1f |
+| 2026-12-05 | T-35 | 05 API-49, E-02; 06 T-35 | the console's log line per T-35 spec | doc only: API-49 `log_console` and the `console` line; `console-YYYYMMDD.jsonl` while no session is open | T-35 caf3000 |
+| 2026-12-05 | T-28 | 02 stage 9; 07 FD-38 | "who changed it is not known"; "Reading:" on the 1 s goal | doc only: set to 100 ms on 2026-12-04 between 16:37 and 22:54, round 2 credited it to founder decision 1 (21:31), not confirmed; the 1 s counts to the slide command and the fade runs after it (confirmed) | the orchestrator's answers; FD-37, FD-38 |
+| 2026-12-05 | T-34, T-30 | 01 US-27; 03 S-04, S-05; 04 F-04; 05 mapping; 06 T-34, T-30, T-06, open questions; 07 numbering, new FD-46 … FD-49 | T-34's Q4 … Q6 and Q13 with no FD number; the suggestion card and a FreeShow-side move open | doc only: FD-46 … FD-49, pending founder; the suggestion card unchanged in M3, revisit after shadow-Sunday data; a FreeShow-side move open, orchestrator checking | the orchestrator's answers |
+| 2026-12-05 | T-01, T-29 | 01 Q3; 06 M3; 07 FD-10, FD-37, the on-time row | FD-10 open: judge at 1.5 s until the GPU build | doc only: settled by FD-37 (the 1 s bar), founder to confirm; the reports may show 1.5 s as a second column | the orchestrator's answer; FD-37 |
+| 2026-12-05 | all | 05 § Mapping the lane specs' ids; 06 Choosing Milestone 1, M1, T-33, T-35, T-36 | lane ids as proposed | doc only: the pack's ids stand; one mapping table; every spec branch names its commit | the orchestrator's answer |
+| 2026-12-05 | T-06, T-05 | 01 US-77; 04 F-04 items 3, 4; 06 T-06, T-05, open questions; 07 FD-27 | a move made in FreeShow: open, orchestrator checking | doc only: a slide change, show change or clear in FreeShow is a hand move; Manual with `manual(Moved)` within ~1 s via T-03's probe, send-time check as backstop; op 4 re-anchors on FreeShow's slide; today's build named as a known risk | the orchestrator's answer after reading the code; FD-27 |
+| 2026-12-05 | T-03, T-04, T-05, T-06, T-07 | 00 change log; 01 US-73; 04 F-04, F-05; 05 E-17, API-47, mapping; 06 Choosing Milestone 1, M1, T-03 … T-07, open questions; 07 FD-27 | lane specs at 7a50308, 49c213e, 27c9562, 9402f4b; the FreeShow-side specs pending; wiring "whatever T-03 left"; a 2 s probe | doc only: final specs T-03 d087110, T-06 84b95ee, T-04 279e7aa, T-05 cb31b5a, v23 caf3000, T-34 9acc8b0; T-06 holds the probe and the send-time backstop, T-05 § 3.8 re-anchors through T-06's `Baseline`; wiring 1,428 → 1,435 → 1,435 → 1,423 → 1,422 (cap 1,438); the probe runs every 1 s | the final lane specs |
+| 2026-12-05 | all; T-23, T-30, T-33, T-34, T-35, T-36 | 00 … 07 headers; 00 counts and change log; 01 non-goals, US-27, US-33, US-40, Q3, Q4; 02 trust boundary, credential rows, D2; 03 S-03, S-05, S-06, S-09; 04 F-12, F-13; 05 E-04, mapping; 06 Choosing Milestone 1, M3, M6, T-09, T-23, T-30, T-34, T-35, T-36, trace, open questions; 07 status, counts, conflicts, FD-10, FD-18, FD-46 … FD-49, new "Approving amendment 1" | amendment 1 waiting on the founder: FD-10, FD-18 (T-23 held), FD-46 … FD-49, the console's commands, the flag wording, the overridable calls | doc only: approved; T-23 re-scoped (the panel leaves the main interface, the pairing moves to Settings, the client stays for Set-up's import); T-30 in M3, off by default; Milestone 1's Phase B starts with T-33; FD-38's fade source stays not confirmed | the founder's "Yes to all", 2026-12-05 20:35 UTC |
+| 2026-12-05 | all | 00-orchestration cargo rule; 00 summary and counts; 01 constraints; 06 sequencing, open questions; 07 FD-08 | no cargo during a live service, pending the founder | doc only: settled, with no exception; for Sunday 2026-12-06, no cargo from 06:00 to 13:00 America/Chicago | the summary the founder approved at 20:35 UTC: "None run during a service." |
 
 ## Open questions
 
@@ -501,8 +744,29 @@ The three questions 06 raised were answered on 2026-12-05 06:17 UTC (07 holds th
 - **FD-07:** the start gate gets its own row, capped at 180, and T-04 runs the critical simulation.
 - **FD-08:** the booth PC is open at all hours until the plan is done.
 
-Two items wait on the founder:
+The orchestrator's rule beside FD-08 is settled: no cargo during a live service, with no exception (approved with the summary,
+2026-12-05 20:35 UTC; see [Sequencing on one PC](#sequencing-on-one-pc)).
 
-- **No cargo during a live service:** the orchestrator raised it as the one exception to FD-08. Lanes treat it as in force until he
-  answers.
-- **The tray row for T-32:** a new row capped at 186, with "everything else" falling to 838; T-32's Phase A confirms it.
+One item waits on the founder, for Milestone 2:
+
+- **The tray row for T-32:** a new row capped at 186, with "everything else" falling to 838; T-32's Phase A confirms it, along with
+  the four looks.
+
+Amendment 1 and its second pass raised eight more. The founder answered seven on 2026-12-05 at 20:35 UTC ("Yes to all"; 07 §
+Approving amendment 1):
+
+- **FD-18:** keep the import from Planning Center in Set-up, and move the one-time pairing to Settings. T-23 is re-scoped and no
+  longer held.
+- **FD-49:** T-30 moves into Milestone 3 and ships off by default until shadow-Sunday data.
+- **FD-10:** the Sunday reports judge On time at 1 s (FD-37), with 1.5 s as a second column.
+- **FD-46 … FD-48 (T-34's Q4 … Q6):** keep the 5 s blank between songs; the stage's NEXT crosses songs; ◀ and ▶ cross songs.
+- **The stage strip's "Holding":** the orchestrator's call stands.
+- **T-35's command list:** approved: help, status, audio, reconnect, reset, clear, off.
+- **A move made in FreeShow itself:** a hand move that puts voxxa in Manual, as T-06 (84b95ee) and T-05 (cb31b5a) § 3.8 specify.
+
+One stays open:
+
+- **T-37:** the founder says when automatic recovery moves from ticket to task.
+
+The suggestion card ("<song> is next. Put it live?") is not an open question: no change in Milestone 3, revisit after shadow-Sunday
+data (03 S-04).
