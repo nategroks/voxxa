@@ -48,7 +48,7 @@ decisions.
    console (FD-41); "Set-up" checks the detected app and input (FD-40); the check says Ready or Not ready inline; the tray icon shows
    off, listening, processing or singing.
 8. Milestones 4 to 6: the order from FreeShow, resume after a restart, the "voxxa" name in Windows, rollback, prep and reports.
-9. One build lane plus one review per task, one cargo user at a time, any hour but never during a live service (pending your answer).
+9. One build lane plus one review per task, one cargo user at a time, any hour but never during a live service (approved 2026-12-05 20:35 UTC, with no exception).
 
 ## Listing the milestones
 
@@ -70,8 +70,9 @@ Choosing Milestone 1.
 49 decisions in `07-founder-decisions.md`. **34 are answered:** the 8 before Milestone 1 (FD-01 … FD-08), your answers of
 2026-12-05 to choices A … J and the main interface (FD-26 … FD-45), and your "Yes to all" of 20:35 UTC (FD-10, FD-18,
 FD-46 … FD-49); 07 quotes your words and, where they leave room, the orchestrator's reading. Those answers also settle FD-14 and
-FD-17. **13 can wait** (the rest of FD-09 … FD-25). Four more items were already settled by your own words. Two items still wait
-on you: no cargo during a live service (the one exception to FD-08), and T-32's new tray budget row.
+FD-17. **13 can wait** (the rest of FD-09 … FD-25). Four more items were already settled by your own words. The rule beside FD-08
+is settled: no cargo during a live service, with no exception. One item still waits on you, for Milestone 2: T-32's new tray budget
+row and its four looks.
 
 ## Logging the edits to 01 … 07
 
@@ -90,7 +91,10 @@ You answered the orchestrator's summary of eight questions with "Yes to all" at 
 - **`06-implementation-plan.md`:** Milestone 1's Phase B starts with T-33. T-30 sits in Milestone 3 with no pending mark. T-23 is
   re-scoped and no longer held: the old panel leaves the main interface, the pairing moves to Settings, and the Planning Center
   client stays for Set-up's import. T-34, T-35 (the approved command list) and T-36 follow the answers; the open questions keep only
-  T-37, no cargo during a live service, and T-32's tray row.
+  T-37 and T-32's tray row.
+- **No cargo during a live service:** settled, with no exception. The summary you approved said "None run during a service." For
+  Sunday 2026-12-06 that means no cargo from 06:00 to 13:00 America/Chicago (00-orchestration, 01 constraints, 06 sequencing,
+  07 FD-08).
 - **`01-prd.md`:** the non-goals, US-33, US-40, US-27, Q3 and Q4 follow FD-18, FD-46 … FD-48 and FD-10.
 - **`02-trd.md`:** the trust boundary, the credential rows and door D2 keep the Planning Center client for Set-up's import (FD-18).
 - **`03-uiux-and-handoff.md`:** S-03's console lists the approved commands; S-05's NEXT and "Holding" calls stand; S-06's import

@@ -730,7 +730,7 @@ motion while it loads.
 ## Constraints
 
 - **One PC** is the booth and the build machine (TELOS C0, FA-92). It is open for builds and tests at all hours until this plan is
-  done (FD-08); the one exception, pending the founder's answer, is no cargo during a live service.
+  done (FD-08), with one rule and no exception: no cargo during a live service (approved 2026-12-05 20:35 UTC).
 - **Lyrics and recordings stay on this PC** (TELOS C2, ADR-007, ADR-026). No lyric, heard word or title reaches a log, a test fixture, a
   commit or a cloud service.
 - **Line budgets** cap each module (`scripts/loc_budget.py`; rows in `status.md:61`). Caps only go down; a new module gets a new row

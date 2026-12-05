@@ -69,8 +69,9 @@ The booth PC (4 cores, 16 GB, GTX 960 2 GB) is also the build machine (TELOS C0)
 - **One cargo user at a time.** A Phase B build and a review transaction each hold the shared target `C:\dev\v13a-pony-target` with
   `-j 2`. A GPU build uses `C:\dev\vulkan-target` (cold build 14 min 39 s, V24) and still counts as the one cargo user.
 - **The booth PC is open for builds and tests at all hours until this plan is done** (FD-08, founder 2026-12-05 06:17: "always open
-  until this is done"). One exception, raised with the founder and pending his answer: no cargo command while a live service runs,
-  because FreeShow and voxxa share the 4 cores. Lanes treat it as in force until he answers.
+  until this is done"). One rule, with no exception: no cargo command while a live service runs, because FreeShow and voxxa share
+  the 4 cores. The founder approved it on 2026-12-05 at 20:35 UTC, with the summary that said "The builds run one at a time on the
+  booth PC. None run during a service." For Sunday 2026-12-06 that means no cargo from 06:00 to 13:00 America/Chicago.
 - **Phase A needs no cargo.** Specs are reading and writing, so the next task's Phase A runs while the current task builds.
 - **Shadow Sunday 2026-12-06 changes no software** (founder, 2026-12-04: "don't modify the software for this in any way"). Nothing in this
   plan reaches the booth before Monday 2026-12-07. rc.10 is the baseline.
@@ -733,6 +734,7 @@ amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05, and the approval
 | 2026-12-05 | T-06, T-05 | 01 US-77; 04 F-04 items 3, 4; 06 T-06, T-05, open questions; 07 FD-27 | a move made in FreeShow: open, orchestrator checking | doc only: a slide change, show change or clear in FreeShow is a hand move; Manual with `manual(Moved)` within ~1 s via T-03's probe, send-time check as backstop; op 4 re-anchors on FreeShow's slide; today's build named as a known risk | the orchestrator's answer after reading the code; FD-27 |
 | 2026-12-05 | T-03, T-04, T-05, T-06, T-07 | 00 change log; 01 US-73; 04 F-04, F-05; 05 E-17, API-47, mapping; 06 Choosing Milestone 1, M1, T-03 … T-07, open questions; 07 FD-27 | lane specs at 7a50308, 49c213e, 27c9562, 9402f4b; the FreeShow-side specs pending; wiring "whatever T-03 left"; a 2 s probe | doc only: final specs T-03 d087110, T-06 84b95ee, T-04 279e7aa, T-05 cb31b5a, v23 caf3000, T-34 9acc8b0; T-06 holds the probe and the send-time backstop, T-05 § 3.8 re-anchors through T-06's `Baseline`; wiring 1,428 → 1,435 → 1,435 → 1,423 → 1,422 (cap 1,438); the probe runs every 1 s | the final lane specs |
 | 2026-12-05 | all; T-23, T-30, T-33, T-34, T-35, T-36 | 00 … 07 headers; 00 counts and change log; 01 non-goals, US-27, US-33, US-40, Q3, Q4; 02 trust boundary, credential rows, D2; 03 S-03, S-05, S-06, S-09; 04 F-12, F-13; 05 E-04, mapping; 06 Choosing Milestone 1, M3, M6, T-09, T-23, T-30, T-34, T-35, T-36, trace, open questions; 07 status, counts, conflicts, FD-10, FD-18, FD-46 … FD-49, new "Approving amendment 1" | amendment 1 waiting on the founder: FD-10, FD-18 (T-23 held), FD-46 … FD-49, the console's commands, the flag wording, the overridable calls | doc only: approved; T-23 re-scoped (the panel leaves the main interface, the pairing moves to Settings, the client stays for Set-up's import); T-30 in M3, off by default; Milestone 1's Phase B starts with T-33; FD-38's fade source stays not confirmed | the founder's "Yes to all", 2026-12-05 20:35 UTC |
+| 2026-12-05 | all | 00-orchestration cargo rule; 00 summary and counts; 01 constraints; 06 sequencing, open questions; 07 FD-08 | no cargo during a live service, pending the founder | doc only: settled, with no exception; for Sunday 2026-12-06, no cargo from 06:00 to 13:00 America/Chicago | the summary the founder approved at 20:35 UTC: "None run during a service." |
 
 ## Open questions
 
@@ -742,11 +744,13 @@ The three questions 06 raised were answered on 2026-12-05 06:17 UTC (07 holds th
 - **FD-07:** the start gate gets its own row, capped at 180, and T-04 runs the critical simulation.
 - **FD-08:** the booth PC is open at all hours until the plan is done.
 
-Two items wait on the founder:
+The orchestrator's rule beside FD-08 is settled: no cargo during a live service, with no exception (approved with the summary,
+2026-12-05 20:35 UTC; see [Sequencing on one PC](#sequencing-on-one-pc)).
 
-- **No cargo during a live service:** the orchestrator raised it as the one exception to FD-08. Lanes treat it as in force until the
-  founder answers.
-- **The tray row for T-32:** a new row capped at 186, with "everything else" falling to 838; T-32's Phase A confirms it.
+One item waits on the founder, for Milestone 2:
+
+- **The tray row for T-32:** a new row capped at 186, with "everything else" falling to 838; T-32's Phase A confirms it, along with
+  the four looks.
 
 Amendment 1 and its second pass raised eight more. The founder answered seven on 2026-12-05 at 20:35 UTC ("Yes to all"; 07 §
 Approving amendment 1):

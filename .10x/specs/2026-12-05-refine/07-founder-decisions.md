@@ -41,7 +41,7 @@ you correct it.
 | FD-05 | Does the tray keep a start item? | 04 Q4 (03 S-10 agrees) | Yes, labelled "Start Songs": it shows the window and opens the check. | "the tray icon can be initiate to show the status of listening, processing or singing". Reading: the tray icon itself shows the live state in four looks (off, listening, processing, singing), and the menu keeps "Start Songs", which opens the check. **Amendment 1:** the menu keeps plain labels for now and the icon must ship (FD-32). | T-05 (the menu); T-32 and US-18 (the icon); 03 S-10 owns the four looks. |
 | FD-06 | Which check rows make it say Not ready? Do amber rows stay under a green Ready? | 01 Q2, 03 Q-03-1 | Not ready on anything that can make a move wrong or makes following impossible: FreeShow not answering, no songs, a set song missing, changed since the build, or over 3 lines, and a mic that delivers pure silence (US-74). Everything else, amber included, is a line under Ready. | "yes that all sounds right" | As recommended: T-04's blocking list; T-08's verdict; T-12; amends FA-62 as answered through FA-110. |
 | FD-07 | The one start rule needs about 60 lines, but readiness is at 1,300 / 1,300 and wiring has 10 left. May it get its own row? | 06 | Yes: a "start gate" row for `src-tauri/src/gate/`, capped at 180 (FA-54's "× 3" on 60), through an ADR-028 amendment. No existing cap goes up. | "Yes please give it its own, Remember to give it its own row, also take into critical simulation". Reading: the gate is safety-critical, so T-04 proves it with a simulation of every way in (button, tray, Space, HTTP, re-arm after STOP) against every check state and race (double press, HTTP and window together, a reconnect or Refresh while the check runs, a stale Ready). **Amendment 1:** the ways in are now the "Start Listening" button, the tray, the Stream Deck's "start listening" (HTTP), Advanced mode's console if it offers a start (per T-35 spec), and Start Listening after STOP or Manual; Space is no longer one. | T-04's files, budget, seams and done check; 06's test plan; `scripts/loc_budget.py`. |
-| FD-08 | Which hours is the booth PC closed to builds and tests? | 06 | Saturday from your prep start, and Sunday 07:00 to 13:00. Lanes check the clock before a cargo command and wait. | "always open until this is done". The booth PC has no closed hours. One exception is raised with you and pending: no cargo during a live service, because FreeShow runs on the same 4-core PC. Lanes treat it as in force until you answer. | 06's sequencing; `00-orchestration.md`'s cargo and install rules; 01's constraints. |
+| FD-08 | Which hours is the booth PC closed to builds and tests? | 06 | Saturday from your prep start, and Sunday 07:00 to 13:00. Lanes check the clock before a cargo command and wait. | "always open until this is done". The booth PC has no closed hours, with one rule and no exception: no cargo during a live service, because FreeShow runs on the same 4-core PC. You approved it on 2026-12-05 at 20:35 UTC with the summary that said "The builds run one at a time on the booth PC. None run during a service." For Sunday 2026-12-06 that means no cargo from 06:00 to 13:00 America/Chicago. | 06's sequencing; `00-orchestration.md`'s cargo and install rules; 01's constraints. |
 
 ## Answering choices A … J and the main interface: FD-26 … FD-45
 
@@ -171,7 +171,11 @@ The reply also leaves standing each call the summary said you could overrule:
 - Automatic recovery after a lost connection is T-37.
 - A slide, show or blank change made in FreeShow is a hand move and puts voxxa in Manual (FD-27's note).
 
-The summary also asked whether you remember who set FreeShow's text fade to 100 ms. The reply does not say, so FD-38's source
+The summary also said "The builds run one at a time on the booth PC. None run during a service." Your approval settles the rule
+beside FD-08: no cargo during a live service, with no exception. For Sunday 2026-12-06 that means no cargo from 06:00 to 13:00
+America/Chicago.
+
+It also asked whether you remember who set FreeShow's text fade to 100 ms. The reply does not say, so FD-38's source
 stays "not confirmed".
 
 ## Deciding later

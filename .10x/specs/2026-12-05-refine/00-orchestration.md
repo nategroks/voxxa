@@ -57,9 +57,10 @@ tool, no other path to the same effect. A refusal that blocks the task stops the
 - `CARGO_TARGET_DIR=C:\dev\v13a-pony-target` (warm cache), `-j 2`, **one cargo command at a time on this PC**, started in the background
   and polled (a cold command takes 10–20 min). A GPU build uses `C:\dev\vulkan-target` and still counts as the one cargo user.
 - The booth PC is open for builds and tests at all hours until this plan is done (FD-08, founder 2026-12-05 06:17: "always
-  open until this is done"). One exception, raised with the founder and pending his answer: no cargo command while a live
-  service runs, because FreeShow and voxxa share the 4 cores. Treat it as in force until he answers: before a cargo command,
-  check that no service is running; if one is, wait.
+  open until this is done"). One rule, with no exception: no cargo command while a live service runs, because FreeShow and
+  voxxa share the 4 cores. The founder approved it on 2026-12-05 at 20:35 UTC, with the summary that said "The builds run one
+  at a time on the booth PC. None run during a service." For Sunday 2026-12-06 that means no cargo from 06:00 to 13:00
+  America/Chicago. Before a cargo command, check that no service is running; if one is, wait.
 - Every local release build sets the V0 flags first (`-O2` on whisper.cpp; `scripts/check-msvc-release-flags.sh` must pass). whisper-rs-sys
   does not rebuild when only flags change, so clean it first (`cargo clean -p whisper-rs-sys --release`; ticket 2026-12-05 03:45).
 
