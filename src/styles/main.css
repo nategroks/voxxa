@@ -18,7 +18,7 @@
   --accent: #09c2c7;       /* oklch(0.74 0.13 198): the ring teal of the circle logo (FA-81) */
   --accent-hover: #06adb2; /* oklch(0.68 0.13 198) */
   --on-accent: #080d0e; --focus: var(--accent);
-  --r-control: 8px; --r-surface: 12px; --r-pill: 999px; --inset: 4px;
+  --r-control: 8px; --r-surface: 12px; --r-pill: 999px; --inset: 4px; --z-flags: 950; /* T-33: over the check page (5), the Run overlay (6) and the report (900), under the cards (1000) and the toast (1100) */
   --dur-fast: 120ms; --dur-base: 200ms; --dur-slow: 300ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-in: cubic-bezier(0.32, 0, 0.67, 0);
   --fs-small: 14px; --fs-body: 16px; --fs-status: 17px; --fs-title: 20px;

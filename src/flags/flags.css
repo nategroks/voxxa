@@ -1,0 +1,16 @@
+/* The top-right flags (T-33, spec § 8): a notice like the toast (main.css), on the same theme, at the right edge under the
+   visible page's anchor. flags.js sets the layer's top. Nothing here cuts words: no ellipsis, no line clamp, no fixed height. */
+#flags { position: fixed; right: 8px; top: 8px; z-index: var(--z-flags); width: min(360px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.flag { pointer-events: auto; max-height: 60vh; overflow-y: auto; min-height: 44px; padding: 8px 8px 8px 12px; background: var(--surface-3); color: var(--text); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--r-surface); box-shadow: var(--shadow-overlay); font-size: var(--fs-body); overflow-wrap: anywhere; animation: flag-in var(--dur-base) var(--ease-out); }
+.flag-presenter_lost, .flag-gate_verdict { border-left-color: var(--danger); }
+.flag-presenter_back, .flag-gate_verdict[data-cause="ready"] { border-left-color: var(--ok); }
+.flag.leaving { animation: flag-out var(--dur-base) var(--ease-in) forwards; }
+.flag-text { font-weight: 600; }
+.flag-detail { margin-top: 4px; color: var(--text-dim); }
+.flag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.flag-more-detail, .flag-more { min-height: 44px; padding: 0 8px; background: none; border: none; color: var(--text-dim); font-size: var(--fs-small); text-decoration: underline; cursor: pointer; }
+.flag-x { margin-left: auto; width: 44px; height: 44px; background: none; border: none; border-radius: var(--r-control); color: var(--text-dim); font-size: var(--fs-title); cursor: pointer; }
+.flag-more { pointer-events: auto; align-self: flex-end; }
+.flag-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes flag-in { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes flag-out { to { transform: translateX(8px); opacity: 0; } }
