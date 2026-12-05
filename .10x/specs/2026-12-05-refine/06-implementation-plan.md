@@ -1,8 +1,9 @@
 # 06 · Implementation plan: the order of work, one lane per task
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
-**Status:** Approved (the Pre-Code Gate passed). **Approved:** 2026-12-05 06:17 UTC by the founder (FD-01).
+**Status:** Approved (the Pre-Code Gate passed). **Approved:** 2026-12-05 06:17 UTC by the founder (FD-01); amendment 1
+approved 2026-12-05 20:35 UTC.
 **Written:** 2026-12-05 (UTC) by the integrator (Opus), read-only on `C:\dev\voxxa-newton` at `main` d73532c (rc.10).
 **Cites:** `01-prd.md` (US-10 … US-84), `02-trd.md` (quality attributes, doors D1 … D7, seams), `03-uiux-and-handoff.md` (S-01 … S-11,
 D1 … D6), `04-app-flow.md` (F-01 … F-14), `05-backend.md` (E-01 … E-18, API-01 … API-49), `07-founder-decisions.md` (FD-01 … FD-49).
@@ -44,11 +45,12 @@ blanks FreeShow, because a missing `last_speech` reads as 86,400 s of silence (`
 voxxa in **Manual**, and a top-right flag says so (FD-27, FD-33, FD-42). Its order is T-33 → T-03 → T-06 → T-04 → T-05 (set by the
 orchestrator, 2026-12-05). T-33 builds the flag that T-03, T-06 and T-04 raise. T-06 builds Manual, which T-04's start rule and
 T-05's Start Listening start from, so T-06 no longer moves out of Milestone 1 if it must shrink. No rc ships until all five are
-in. T-33's backend half (the event, API-37) is in Milestone 1; its page half ships with the page work in Milestone 2.
+in. T-33's backend half (the event, API-37) is in Milestone 1; its page half ships with the page work in Milestone 2. The founder
+approved starting Milestone 1 on 2026-12-05 at 20:35 UTC ("Yes to all"), so **Milestone 1's Phase B starts with T-33.**
 
 Speed comes next (FD-37: "Focus on make the transitions as fast as possible"). Milestone 3 runs T-13 → T-34 → T-14 → T-16 → T-30
-→ T-15. T-30, the onset trigger, moves from Milestone 6 into Milestone 3, **pending founder**, because the 1 s goal needs it; it ships
-off by default until shadow-Sunday data supports it. The page work (Milestone 2: T-07, T-33's page side, T-35, T-36, T-32, with
+→ T-15. T-30, the onset trigger, moves from Milestone 6 into Milestone 3 (FD-49, approved 20:35 UTC), because the 1 s goal needs
+it; it ships off by default until shadow-Sunday data supports it. The page work (Milestone 2: T-07, T-33's page side, T-35, T-36, T-32, with
 T-08 … T-12) follows Milestone 3. Phase A for the page work can still run while Milestones 1 and 3 build, because Phase A needs no
 cargo.
 
@@ -97,10 +99,10 @@ Milestone 5 touches no Sunday path, so its tasks fill gaps between other lanes o
 | **M0** · Shadow Sunday and lag evidence (2026-12-05 … 12-08) | Collect the first observed Sunday and explain rc.10's lag, with no software change | US-60, US-61, US-22 | Latency work aimed at a guess | Shadow log, observer record and tapped truth on disk; one numbers-only report; each of the three lag hypotheses marked confirmed or ruled out with numbers | M3 waits; M1 and M2 do not |
 | **M1** · Nothing moves a stopped slide; one way in (rc.11, once all five tasks are in) | Top-right flags; STOP, a hand move and a lost connection put voxxa in Manual, and Manual and the watchdog hold survive every reconnect; a lost FreeShow raises a flag at once; every start passes one rule; HOLD goes and Space does nothing; no blank before speech | US-12, US-14, US-19, US-70, US-71, US-73, US-76, US-77, US-78 | A wrong move after STOP or a hand move; following past a failed check | Tests prove each break of T-33, T-03, T-06, T-04 and T-05 red then green; e2e counts 0 `start_listening` calls from Start Listening, the tray, Space and the Stream Deck until the check reads Ready; an HTTP start runs the check and starts only on Ready, never on Not ready or a stale Ready; T-04's simulation of every way in against every check state and race passes (FD-07); a lost FreeShow raises the flag within 2 s, puts voxxa in Manual and logs one `presenter_lost` line (FD-02, FD-42); rc.11 passes the PE-stamp check; the first Sunday on rc.11 logs 0 `dispatch` lines with `result: sent` while voxxa is in Manual | M3 and M2 wait |
 | **M2** · Simple opens first with a two-answer check (rc.13) | The main interface as the founder described it opens first (FD-39); "Advanced mode" adds the hotkeys and a command console (FD-41); "Set-up" checks the detected app and input (FD-40); the flags show on the page (T-33's page side); the check says Ready or Not ready inline; waits show the working mark; the tray icon shows the live state | US-10, US-11, US-13, US-15, US-16, US-17, US-18, US-19, US-47, US-74, US-75 | The operator cannot navigate or read the verdict | All 03 seam rows green; every S-01, S-02, S-03, S-06 state in 03's tables built; the window-close behaviour tested on the booth (04); a cold-user run of "start listening" passes without help | The booth keeps today's one-column page first |
-| **M3** · Latency toward 1 s (rc.12) | Every move's lag in the log; the GPU recogniser on the booth with a CPU fallback; the whole set matched as one song (T-34) | US-20, US-21, US-23, US-24, US-26, US-27, US-83 | The 1 s goal stuck at ~4 s on CPU Tiny | Median heard-to-confirmed lag ≤ 2.0 s and p90 ≤ 2.5 s on one live Sunday (V24 estimate 1.9 s; the PRD's 1.0 s median needs the onset trigger, T-30, which ships off by default); V24-01 … V24-05 pass; a missing `vulkan-1.dll` falls back to CPU Tiny; T-34's replay checks pass (per T-34 spec); T-30 is behind a default-off switch with eval numbers (pending founder) | G2 stays below its 1 s bar for longer (FD-37; FD-10 settled by FD-37, founder to confirm); the reports keep a 1.5 s column; M2 waits (FD-37) |
+| **M3** · Latency toward 1 s (rc.12) | Every move's lag in the log; the GPU recogniser on the booth with a CPU fallback; the whole set matched as one song (T-34) | US-20, US-21, US-23, US-24, US-26, US-27, US-83 | The 1 s goal stuck at ~4 s on CPU Tiny | Median heard-to-confirmed lag ≤ 2.0 s and p90 ≤ 2.5 s on one live Sunday (V24 estimate 1.9 s; the PRD's 1.0 s median needs the onset trigger, T-30, which ships off by default); V24-01 … V24-05 pass; a missing `vulkan-1.dll` falls back to CPU Tiny; T-34's replay checks pass (per T-34 spec); T-30 is behind a default-off switch with eval numbers (FD-49) | G2 stays below its 1 s bar for longer (FD-37; FD-10 settled by FD-37, confirmed 20:35 UTC); the reports keep a 1.5 s column; M2 waits (FD-37) |
 | **M4** · FreeShow is the one source; a restart resumes | The order and the slides come from FreeShow; Start and a restart pick up from FreeShow's slide | US-30 … US-34, US-40 … US-46 | A stale order; a restart that jumps | A FreeShow project with a media item builds a set without it; a restart mid-song opens on FreeShow's live slide with 0 moves before Start Listening (the Resume card per T-20 spec) | The tech lead keeps the Planning Center panel |
 | **M5** · Install and booth ops | The names Windows shows read as decided; rollback in ≤ 5 min; the first silent install takes | US-80, US-81, US-82, US-83, US-84 | A bad rc stuck on the booth | Rollback timed ≤ 5 min with saved choices intact; the first `/S` run replaces the binary 3 times out of 3 | Each install keeps the 3-run retry |
-| **M6** · Prep, evidence, later latency | One weekly checklist; a report per Sunday; HOP 500 if shadow data supports it (the onset trigger moved to M3, pending founder) | US-25, US-50 … US-52, US-55, US-63 | Manual prep drift; no comparison across Sundays | The checklist run twice by the founder; 4 Sunday reports comparable; HOP behind a default-off switch with eval numbers | G3's gate takes longer to read |
+| **M6** · Prep, evidence, later latency | One weekly checklist; a report per Sunday; HOP 500 if shadow data supports it (the onset trigger moved to M3, FD-49) | US-25, US-50 … US-52, US-55, US-63 | Manual prep drift; no comparison across Sundays | The checklist run twice by the founder; 4 Sunday reports comparable; HOP behind a default-off switch with eval numbers | G3's gate takes longer to read |
 
 ## Defining done for every task
 
@@ -342,7 +344,7 @@ folded into 03 and feeds these specs.
 - **Budget:** Run 253 / 350; GUI 2,803 / 3,000.
 - **Done when:** the status reads "Following", "Listening", "Holding (no signal)", "Holding (interpreting signal)" or "Manual"
   (FD-35) on S-01 and S-03, with the watchdog reasons mapped to the two "Holding" words in Phase A; the stage strip shows "Holding"
-  with no parenthetical, to keep V21-08's length limit (orchestrator call; the founder can overrule it); Manual shows on S-01, S-03
+  with no parenthetical, to keep V21-08's length limit (orchestrator call; it stands, 20:35 UTC); Manual shows on S-01, S-03
   and the stage strip for
   STOP, a hand move, a refused move and a lost connection; Ship Audit rows 9, 10, 11, 24.
 
@@ -398,7 +400,9 @@ folded into 03 and feeds these specs.
   API-49 `log_console` keeps API-49 (05 § Mapping the lane specs' ids).
 - **Rules (FD-41 and the orchestrator's call):** Advanced mode is the main interface with the hotkeys laid out and a small console.
   The console runs only a fixed list of voxxa's own commands (the founder named reset and detect a different audio source), never a
-  system shell, and writes every command it runs to the session log. Keys typed in the console never move a slide (US-12).
+  system shell, and writes every command it runs to the session log. Keys typed in the console never move a slide (US-12). The
+  founder approved the list on 2026-12-05 at 20:35 UTC: help, status, audio (list the inputs, or pick one), reconnect, reset,
+  clear, off. `reset` stops listening and reloads the set from FreeShow, and is refused while voxxa is following.
 - **Files, seams, budget:** per T-35 spec. Today's one-column page (`src/simple/`, Simple 467 / 600) retires, so the lane removes
   those lines first.
 - **Done when:** a line not on the list runs nothing and says how to see the list; every command run appears in the session log;
@@ -407,10 +411,11 @@ folded into 03 and feeds these specs.
 
 #### T-36 · Set-up
 
-- **Traces:** US-47, US-40, US-10 · F-01, F-13 · S-06 · E-04 · FD-29, FD-31, FD-40 · FD-18 (open).
+- **Traces:** US-47, US-40, US-10 · F-01, F-13 · S-06 · E-04 · FD-18, FD-29, FD-31, FD-40.
 - **Spec:** on `v23/rich-page-first`, caf3000. Its proposed S-12 "Set-up" is 03 S-06.
 - **What it shows (FD-40):** the first menu (Songs; Songs + Scripture), the import from Planning Center with the saved pair, and the
-  presentation software and audio input voxxa detected, each with "Is that right?" and a way to change it.
+  presentation software and audio input voxxa detected, each with "Is that right?" and a way to change it. The one-time Planning
+  Center pairing lives in Settings, not in Set-up (FD-18, answered 2026-12-05 20:35 UTC).
 - **Files, seams, budget:** per T-36 spec. Today's guide (`src/simple/firstrun.js`) is the starting point; what stays of it is per
   T-36 spec.
 - **Done when:** Set-up never asks for the Planning Center pair again (US-40); an app or input change voids Ready, and an input change
@@ -419,7 +424,7 @@ folded into 03 and feeds these specs.
 ### Milestone 3 · Latency toward 1 s
 
 Follows Milestone 1 (FD-37). Starts after T-01 and T-02. Order: T-13 → T-34 → T-14 → T-16 → T-30 → T-15. T-30 joins from
-Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
+Milestone 6 (FD-49, approved 2026-12-05 20:35 UTC). T-02's result may still reorder the latency tasks.
 
 #### T-13 · Each move carries its lag
 
@@ -461,8 +466,8 @@ Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
   start line's `config`, read by replay) · FD-36, FD-37, FD-46 … FD-49 · ADR-009, ADR-016 Decision 10, ADR-022, ADR-030 · 02 stage 6,
   D7.
 - **Spec:** `.10x/specs/2026-12-05-T-34-spec.md` on `refine/t34-one-song`, final at 9acc8b0. Phase A; the orchestrator accepted
-  Q1 … Q3 and Q7 … Q12 on 2026-12-05. Q4 … Q6 are FD-46 … FD-48 and Q13 (T-30 into this milestone) is FD-49, all pending founder.
-  No code is written until the spec records the founder's approval date.
+  Q1 … Q3 and Q7 … Q12 on 2026-12-05. Q4 … Q6 are FD-46 … FD-48 and Q13 (T-30 into this milestone) is FD-49; the founder answered
+  yes to all four on 2026-12-05 at 20:35 UTC. No code is written until the spec records that approval date.
 - **The design (the spec's approach B):**
   - A new `SmartConfig.one_song` switch: `#[serde(default)]` on the field reads `false` for any log or stored setting without it, and
     `SmartConfig::default()` sets `true`. No GUI switch (Q7).
@@ -509,12 +514,11 @@ Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
   three ADR amendments merged with the PR; a booth checklist line compares boundary `lag_ms` with inside-song `lag_ms` on the first
   shadow Sunday after T-34 (needs T-13).
 
-#### T-30 · Fire on the next line's first sound (moved from M6, pending founder, FD-49)
+#### T-30 · Fire on the next line's first sound (moved from M6, FD-49)
 
 - **Traces:** US-24 · ADR-030 (Decision 1 amended by T-34) · onset row (cap 750) · FD-10, FD-37, FD-49 (T-34 Q13).
-- **Why here:** the 1 s goal (FD-37) needs the onset trigger; the GPU recogniser alone is estimated at ~1.9 s (V24). Moving it into
-  Milestone 3 is the orchestrator's recommendation and waits on the founder's approval; if the founder says no, it returns to
-  Milestone 6.
+- **Why here:** the 1 s goal (FD-37) needs the onset trigger; the GPU recogniser alone is estimated at ~1.9 s (V24). The founder
+  approved the move into Milestone 3 on 2026-12-05 at 20:35 UTC (FD-49).
 - **Why after T-34, T-14 and T-16 (T-34 spec § 6.1):** T-34 gives it a next slide at every song's end; ADR-030's lab shows the trigger
   pays off only near 1 s passes (T-14); the detector runs in the listening loop, which a blocking send would stall (T-16). If T-16
   slips, T-30 can follow T-14, with its fire-time send measured by T-13's lag lines.
@@ -568,16 +572,21 @@ Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
 - **Files:** `src/main.js` (`readJsonStorage`, `:1440-1456`).
 - **Seams:** a Node test over a storage stub. Break: a broken value reads as "never set" and reopens the guide.
 
-#### T-23 · Retire the Planning Center panel
+#### T-23 · Retire the Planning Center panel; pair once in Settings
 
-- **Traces:** US-33, US-40 · F-12 · S-01 (loader) · E-04 · API-28 … API-31 · 02 D2 · FD-18.
-- **Held (amendment 1), pending founder:** Set-up keeps the import from Planning Center (FD-40), so FD-18 is open again. The
-  recommendation keeps the import in Set-up and moves the one-time pairing to Settings; T-23 would then retire only the old panel on
-  the main interface. T-23 does not run until the founder answers FD-18.
+- **Traces:** US-33, US-40, US-47 · F-12, F-13 · S-01 (loader), S-06, S-09 · E-04 · API-28 … API-31 · 02 D2 · FD-18, FD-40.
+- **Scope (re-scoped by FD-18, answered 2026-12-05 20:35 UTC; no longer held):** the old Planning Center panel leaves the main
+  interface, and the one-time pairing (app id and secret) moves into the Settings tab (S-09). Set-up's "Import from Planning Center"
+  (T-36, S-06) keeps reading the saved pair and never asks for it again, so the Planning Center client and its four calls
+  (API-28 … API-31) stay.
 - **Runs:** one rc after T-17 passes a shadow Sunday (01 Q4).
-- **Files:** `src-tauri/src/planning_center/` (280 lines); `src-tauri/src/commands/mod.rs` (`:940-979`); `index.html` (`:67-94`);
-  `src/main.js` (`:129-268`). Lines go down in importers, wiring and GUI.
-- **Done when:** `voxxa.pcoForm` is deleted on first launch; file import still works.
+- **Files:** `index.html` (`:67-94`) and `src/main.js` (`:129-268`) lose the panel, and the pairing form moves to the Settings tab;
+  `src-tauri/src/planning_center/` (280 lines) and `src-tauri/src/commands/mod.rs` (`:940-979`) stay for the import. The exact lines
+  are per T-23 spec. Lines go down in the GUI.
+- **Seams:** per T-23 spec. Breaks it must catch: a Planning Center field on S-01; Set-up or the import asks for the pair when one
+  is saved; a pair saved in Settings is lost on update.
+- **Done when:** S-01 shows no Planning Center field; a pair saved once in Settings serves every later import with no second prompt
+  (US-40); `voxxa.pcoForm` survives an update (E-04, T-22); file import still works.
 
 #### T-37 · Recover a lost connection by itself (ticket)
 
@@ -631,8 +640,7 @@ Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
 
 - **Traces:** US-61, US-63 · E-02 · `voxxa-eval --service-report` (row cap 720).
 
-T-30, the onset trigger, moved to [Milestone 3](#milestone-3--latency-toward-1-s), pending founder. If the founder keeps it here,
-its block moves back unchanged.
+T-30, the onset trigger, moved to [Milestone 3](#milestone-3--latency-toward-1-s) (FD-49, approved 2026-12-05 20:35 UTC).
 
 #### T-31 · Halve the hop to 500 ms
 
@@ -654,7 +662,7 @@ Tests run at public seams, test-first (supermatt `tdd`): each names its break, g
 
 **Fixtures** are public recordings only (`src-tauri/tests/fixtures/voxxad/`); the media guard fails a PR that adds anything else.
 
-**Shipped stories that still need a proof:** US-40 (T-36; T-23 is held), US-55 (T-28's checklist), US-41 (T-20), US-42 (T-18), US-51 (T-28), US-72 (the first live Sunday on
+**Shipped stories that still need a proof:** US-40 (T-36, T-23), US-55 (T-28's checklist), US-41 (T-20), US-42 (T-18), US-51 (T-28), US-72 (the first live Sunday on
 rc.11 runs on the watchdog defaults; after one green Sunday the founder removes the booth override, FA-126).
 
 ## Tracing every story to a task
@@ -662,9 +670,9 @@ rc.11 runs on the watchdog defaults; after one green Sunday the founder removes 
 | Story | Task | Story | Task | Story | Task |
 |---|---|---|---|---|---|
 | US-10 | T-07, T-36 | US-30 … US-32 | T-17 | US-60 | T-01 |
-| US-11 | T-07, T-35 | US-33 | T-23 (held, FD-18) | US-61 | T-01, T-29 |
+| US-11 | T-07, T-35 | US-33 | T-23 (FD-18) | US-61 | T-01, T-29 |
 | US-12 | T-05, T-35 | US-34 | T-19 | US-62 | T-13 |
-| US-13 | T-04, T-08 | US-40 | T-36 (T-23 held) | US-63 | T-29 |
+| US-13 | T-04, T-08 | US-40 | T-36, T-23 | US-63 | T-29 |
 | US-14 | T-04, T-05, T-08 | US-41 | T-20 | US-64 | not tasked (Could) |
 | US-15 | T-10 | US-42, US-43 | T-18 | US-70 | T-03, T-04 |
 | US-16 | T-11 | US-44 | T-20 | US-71 | T-03, T-05, T-09 |
@@ -688,7 +696,7 @@ every departure has a row (Ship Audit row 16).
 
 Rows dated 2026-12-05 record the founder's answers to FD-01 … FD-08 (06:17 UTC), folded in before any build. Their "Built" column
 reads "doc only". The integrator's first-round edits to 01 … 05 are in `00-README.md`'s change log. The rows after FD-08 record
-amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05), also doc only.
+amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05, and the approval of FD-26 … FD-49 at 20:35 UTC), also doc only.
 
 | Date | Task | Doc and section | Planned | Built | Why |
 |---|---|---|---|---|---|
@@ -724,6 +732,7 @@ amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05), also doc only.
 | 2026-12-05 | all | 05 § Mapping the lane specs' ids; 06 Choosing Milestone 1, M1, T-33, T-35, T-36 | lane ids as proposed | doc only: the pack's ids stand; one mapping table; every spec branch names its commit | the orchestrator's answer |
 | 2026-12-05 | T-06, T-05 | 01 US-77; 04 F-04 items 3, 4; 06 T-06, T-05, open questions; 07 FD-27 | a move made in FreeShow: open, orchestrator checking | doc only: a slide change, show change or clear in FreeShow is a hand move; Manual with `manual(Moved)` within ~1 s via T-03's probe, send-time check as backstop; op 4 re-anchors on FreeShow's slide; today's build named as a known risk | the orchestrator's answer after reading the code; FD-27 |
 | 2026-12-05 | T-03, T-04, T-05, T-06, T-07 | 00 change log; 01 US-73; 04 F-04, F-05; 05 E-17, API-47, mapping; 06 Choosing Milestone 1, M1, T-03 … T-07, open questions; 07 FD-27 | lane specs at 7a50308, 49c213e, 27c9562, 9402f4b; the FreeShow-side specs pending; wiring "whatever T-03 left"; a 2 s probe | doc only: final specs T-03 d087110, T-06 84b95ee, T-04 279e7aa, T-05 cb31b5a, v23 caf3000, T-34 9acc8b0; T-06 holds the probe and the send-time backstop, T-05 § 3.8 re-anchors through T-06's `Baseline`; wiring 1,428 → 1,435 → 1,435 → 1,423 → 1,422 (cap 1,438); the probe runs every 1 s | the final lane specs |
+| 2026-12-05 | all; T-23, T-30, T-33, T-34, T-35, T-36 | 00 … 07 headers; 00 counts and change log; 01 non-goals, US-27, US-33, US-40, Q3, Q4; 02 trust boundary, credential rows, D2; 03 S-03, S-05, S-06, S-09; 04 F-12, F-13; 05 E-04, mapping; 06 Choosing Milestone 1, M3, M6, T-09, T-23, T-30, T-34, T-35, T-36, trace, open questions; 07 status, counts, conflicts, FD-10, FD-18, FD-46 … FD-49, new "Approving amendment 1" | amendment 1 waiting on the founder: FD-10, FD-18 (T-23 held), FD-46 … FD-49, the console's commands, the flag wording, the overridable calls | doc only: approved; T-23 re-scoped (the panel leaves the main interface, the pairing moves to Settings, the client stays for Set-up's import); T-30 in M3, off by default; Milestone 1's Phase B starts with T-33; FD-38's fade source stays not confirmed | the founder's "Yes to all", 2026-12-05 20:35 UTC |
 
 ## Open questions
 
@@ -739,22 +748,21 @@ Two items wait on the founder:
   founder answers.
 - **The tray row for T-32:** a new row capped at 186, with "everything else" falling to 838; T-32's Phase A confirms it.
 
-Amendment 1 adds five:
+Amendment 1 and its second pass raised eight more. The founder answered seven on 2026-12-05 at 20:35 UTC ("Yes to all"; 07 §
+Approving amendment 1):
 
-- **FD-18, re-opened (pending founder):** Set-up keeps the import from Planning Center (FD-40), so T-23 is held until the founder
-  answers. Recommendation: keep the import in Set-up and move the one-time pairing to Settings.
-- **T-30 into Milestone 3 (FD-49, pending founder):** recommended because the 1 s goal needs the onset trigger; it ships off by default.
-- **The stage strip's "Holding":** an orchestrator call the founder can overrule.
-- **T-35's command list:** the founder named two commands; Phase A lists the rest for the founder's approval.
+- **FD-18:** keep the import from Planning Center in Set-up, and move the one-time pairing to Settings. T-23 is re-scoped and no
+  longer held.
+- **FD-49:** T-30 moves into Milestone 3 and ships off by default until shadow-Sunday data.
+- **FD-10:** the Sunday reports judge On time at 1 s (FD-37), with 1.5 s as a second column.
+- **FD-46 … FD-48 (T-34's Q4 … Q6):** keep the 5 s blank between songs; the stage's NEXT crosses songs; ◀ and ▶ cross songs.
+- **The stage strip's "Holding":** the orchestrator's call stands.
+- **T-35's command list:** approved: help, status, audio, reconnect, reset, clear, off.
+- **A move made in FreeShow itself:** a hand move that puts voxxa in Manual, as T-06 (84b95ee) and T-05 (cb31b5a) § 3.8 specify.
+
+One stays open:
+
 - **T-37:** the founder says when automatic recovery moves from ticket to task.
-
-Pass 2 adds three:
-
-- **FD-10:** settled by FD-37 (the 1 s bar); the founder confirms it.
-- **FD-46 … FD-48 (T-34's Q4 … Q6, pending founder):** keep the 5 s blank between songs; the stage's NEXT crosses songs; ◀ and ▶
-  cross songs. FD-49 is the T-30 item above (Q13).
-- **A move made in FreeShow itself:** settled 2026-12-05 under FD-27 and done in the specs: T-06 (84b95ee) holds the probe and the
-  backstop, and T-05 (cb31b5a) § 3.8 re-anchors through T-06's `Baseline`. No longer open.
 
 The suggestion card ("<song> is next. Put it live?") is not an open question: no change in Milestone 3, revisit after shadow-Sunday
 data (03 S-04).

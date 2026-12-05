@@ -1,6 +1,6 @@
 # 05 · Backend schema: what voxxa stores, and how it changes
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 | | |
 |---|---|
@@ -87,9 +87,9 @@ One JSON Lines file per Start Songs (ADR-013). The app writes numbers only: no h
 - **Written:** after `pco_verify` accepts the pair (`main.js:179`). **Removed:** "Forget these" (`main.js:150-154`).
 - **Location:** same WebView2 `localStorage` as E-03.
 - **Class:** secret. Cleartext today (V22 chose option O3a). The help bundle redacts both (`appid` and `secret` match, `help/mod.rs:41-43`). This doc never prints its value, and no log line carries it.
-- **Amendment 1, pending founder (FD-18):** Set-up's import reads this pair and never asks for it again (FD-40). The recommendation
-  moves the one-time pairing (entering and verifying the pair) to Settings, so Set-up only imports; the key and its fields stay as
-  they are.
+- **Amendment 1 (FD-18, answered 2026-12-05 20:35 UTC):** Set-up's import reads this pair and never asks for it again (FD-40).
+  The one-time pairing (entering and verifying the pair) moves to Settings with T-23, so Set-up only imports; the key and its
+  fields stay as they are.
 
 ### E-05 Operator preferences (other `voxxa.*` keys)
 
@@ -345,7 +345,7 @@ text until their next edit; nothing else changes.
 | T-05 (`t05/ways-in-through-check`, cb31b5a) | S-03 | today's one-column page (`#simple`), retiring | none of its own: 03 S-03 now names Advanced mode, which replaces that page (FD-41) |
 | T-05 | "S-04 Stage strip" (its handoff heading) | the stage window's state label | **S-05**; 03 S-04 is STOP, Manual and the cards |
 | T-06 (`t06/no-speech-no-blank`, 84b95ee) | S-03 | the one-column page's no-audio row | as T-05's S-03 |
-| T-34 (`refine/t34-one-song`, 9acc8b0) | Q1 … Q13 | its decisions | **FD-46** = Q4, **FD-47** = Q5, **FD-48** = Q6, **FD-49** = Q13, all pending founder. Q1 … Q3 and Q7 … Q12 are orchestrator calls with no FD number |
+| T-34 (`refine/t34-one-song`, 9acc8b0) | Q1 … Q13 | its decisions | **FD-46** = Q4, **FD-47** = Q5, **FD-48** = Q6, **FD-49** = Q13, all answered yes 2026-12-05 20:35 UTC. Q1 … Q3 and Q7 … Q12 are orchestrator calls with no FD number |
 | Any lane | "08 FD-09 … FD-21", "09 FD-22 … FD-28" | founder rows from the drafts | the same row plus 17 (FD-26 … FD-45) |
 
 T-03 (d087110), T-04 (279e7aa) and T-07 (caf3000) use the pack's ids as they stand.

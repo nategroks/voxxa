@@ -1,6 +1,6 @@
 # 02 · Technical requirements: how the refined voxxa works
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 **Status:** Approved (the Pre-Code Gate passed). **Approved:** 2026-12-05 06:17 UTC by the founder (FD-01).
 **Written:** 2026-12-05 by refine-prd-trd (Opus), read-only on `C:\dev\voxxa-newton` at `main` d73532c (rc.10).
@@ -173,7 +173,8 @@ Trust boundaries:
 - **The booth PC** is one trust zone run by one Windows user. voxxa, FreeShow and the prep scripts trust each other's files only as far
   as each file's schema check goes; FreeShow's REST API still needs its API password (`freeshow.rs`, Bearer only).
 - **The internet** is untrusted. voxxa reaches it only when a person asks: an update (signature checked, ADR-020) or a model download
-  (SHA-256 checked, FA-113). FreeShow, not voxxa, talks to Planning Center (A3). After US-33 voxxa holds no Planning Center credential.
+  (SHA-256 checked, FA-113). FreeShow carries the order from Planning Center (A3). voxxa keeps one Planning Center path, Set-up's
+  import with the saved pair, started by a person (FD-18, answered 2026-12-05 20:35 UTC).
 - **voxxa's own HTTP API** binds `127.0.0.1` only and needs a bearer token on every route (`http_api/mod.rs:4-8`).
 
 ### Level 2: containers inside voxxa
@@ -314,7 +315,7 @@ FA-92 and TELOS C0: there is no second machine. The rules that follow from it:
 | Dev | `npm run dev` + `tauri dev` in a worktree; voxxad and voxxa-eval with `--features cli` | none; `VOXXA_FS_KEY` from the shell when a lab run talks to FreeShow |
 | CI | GitHub Actions `ci.yml` (three OSes) and `build.yml` (portable AVX/AVX2/FMA, `GGML_NATIVE` off, `-O2`) | Signing secrets when the founder adds them (ADR-020) |
 | rc | A tag `v0.1.0-rc.N` builds a draft pre-release with NSIS and MSI (`build.yml:5-6`, `:24`) | updater key offline (ADR-008) |
-| Booth | The installed rc under `%LOCALAPPDATA%\Voxxa\voxxa.exe` (directory listing 2026-12-05) | FreeShow API password; Planning Center pair until US-33 |
+| Booth | The installed rc under `%LOCALAPPDATA%\Voxxa\voxxa.exe` (directory listing 2026-12-05) | FreeShow API password; Planning Center pair (kept for Set-up's import, FD-18) |
 
 ### Installing and rolling back
 
@@ -378,7 +379,7 @@ window, so it must be on whichever page is open (US-17, US-75), readable from on
 | Secret | Today | After the refinement | Who sees it |
 |---|---|---|---|
 | FreeShow API password | WebView localStorage `voxxa.presenterForm`, in the clear, kept so the booth reconnects at launch (ADR-032 D8; `main.js:1439`); Rust holds it in memory and sends it only as `Authorization: Bearer` (strategy reader (4)); redacted in Call for help (`help/mod.rs:42-61`) | Same store, same redaction. voxxa never writes it to a file it owns, a log, a set file, a session file or the help bundle. Moving it to Windows DPAPI is open question T2 | The Windows user |
-| Planning Center pair | `voxxa.pcoForm`, in the clear (V22, `main.js:129-131`), redacted | Deleted at launch after US-33; no new Planning Center credential | The Windows user |
+| Planning Center pair | `voxxa.pcoForm`, in the clear (V22, `main.js:129-131`), redacted | Kept for Set-up's import; the pairing moves to Settings with US-33 (FD-18); no new Planning Center credential | The Windows user |
 | Local HTTP API token | Not persisted (strategy reader Q1d) | Same | The client the operator gives it to |
 | Updater private key | Offline, two holders (ADR-008) | Same | Founder |
 | Signing secrets | Not yet added (ADR-020) | Same | CI only |
@@ -391,8 +392,8 @@ window, so it must be on whichever page is open (US-17, US-75), readable from on
 - Session logs and reports are numbers only (ADR-013 amendment 1). The help bundle leaves whole setlists out (`help/mod.rs:70-76`).
 - Tests and fixtures use public-domain or text-to-speech audio only (ADR-007, ADR-026, TELOS C2); private audio and lyrics never enter the
   repo; the lane scan runs on every commit.
-- Planning Center is reached only by FreeShow and LighthouseSync. voxxa's network calls are the update check and model downloads, both
-  started by a person.
+- Planning Center is reached by FreeShow, LighthouseSync and voxxa's Set-up import (FD-18). voxxa's network calls are the update
+  check, model downloads and that import, each started by a person.
 
 ### Threat notes
 
@@ -412,7 +413,7 @@ refinement are cited here. New ADRs are numbered from 039.
 | Door | Decision | Reversibility | Record |
 |---|---|---|---|
 | **D1 · The GPU recogniser ships** | Build the installer with whisper-rs `vulkan`; delay-load `vulkan-1.dll`; fall back to CPU Tiny on a missing runtime or a failed load; pick the largest model that fits in the GPU memory left beside FreeShow (Base on the booth: 1,335 of 2,048 MiB) | Costly once churches depend on the speed: every installer then carries GPU code, and the CPU-only path becomes the fallback that must stay tested | **ADR-021 amendment 3** (§§ 2-3 are Proposed; § 3 kept Vulkan dev-only "never in installers until the no-loader start test passes"; V24 passed that start test). Blockers V24-01 … V24-05 are its acceptance |
-| **D2 · FreeShow is the one source; the Planning Center client goes** | The order comes from FreeShow's project (`get_projects` origin `pco`, most recently used, one confirm; `get_project` for its shows); the set is FreeShow's slides (already ADR-038); voxxa's Planning Center client (`planning_center/mod.rs`, 280 lines; commands `commands/mod.rs:940-979`; GUI `index.html:67-94`, `main.js:129-268`) is deleted one rc after US-30 passes a shadow Sunday | One-way: deleting the client removes a path for installs without FreeShow; churches on other apps then load files | **ADR-038 amendment 2** (order from the project; extends D1 "the set comes from FreeShow") and an **ADR-007** note (ADR-007 names Planning Center as a source). Founder records already point this way: FA-115, FA-117, FA-131 ("This panel goes away when the order comes from FreeShow") |
+| **D2 · FreeShow is the one source; the Planning Center client goes** | The order comes from FreeShow's project (`get_projects` origin `pco`, most recently used, one confirm; `get_project` for its shows); the set is FreeShow's slides (already ADR-038); voxxa's Planning Center client (`planning_center/mod.rs`, 280 lines; commands `commands/mod.rs:940-979`; GUI `index.html:67-94`, `main.js:129-268`) is deleted one rc after US-30 passes a shadow Sunday. **Amendment 1 (FD-18, answered 2026-12-05 20:35 UTC):** the client stays for Set-up's import with the saved pair; only the old panel leaves the main interface, and the one-time pairing moves to Settings (T-23) | One-way: deleting the client removes a path for installs without FreeShow; churches on other apps then load files | **ADR-038 amendment 2** (order from the project; extends D1 "the set comes from FreeShow") and an **ADR-007** note (ADR-007 names Planning Center as a source). Founder records already point this way: FA-115, FA-117, FA-131 ("This panel goes away when the order comes from FreeShow") |
 | **D3 · The executable name** | `mainBinaryName` "voxxa"; `productName` stays "Voxxa"; pre-install hook removes the old binary | Two-way as decided (one config line). Becomes costly if `productName` changes too: the installer file name, the Start-menu and uninstall display names and the winget manifest change, and every booth needs a verified upgrade over the old names | **ADR-039 (written with T-24): the executable and display names**. 07 FD-20 recommends `productName` "voxxa", because the file is already `voxxa.exe` (05) |
 | D4 · The full page opens first, names swapped (two-way, recorded because it reverses an Accepted ADR) | The full page opens at launch labelled "Simple"; the one-line page is labelled "Advanced"; the check runs inline on both; one key map | Easy (a `hidden` attribute and labels), but ADR-017's "Reversibility: Easy" is stale (strategy reader: the health page, first run and Run card now mount inside `#simple`) | **ADR-017 amendment 2**, which also amends **ADR-010 Decision 4** ("default view with the three controls") and **ADR-034 § 4** (two-state check; blocking rows per PRD Q2) |
 | D5 · One record per service day (two-way) | A service record indexes the day's session files; session files stay one per Start | Easy: an index beside the logs; the replay contract is untouched | **ADR-013 amendment 3** (written with T-21). The alternative, one appended log per day, touches the `t` base the replay gates score on (strategy reader option E) and is not taken |

@@ -1,6 +1,6 @@
 # 04 · App flow: how the operator moves through voxxa
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 | | |
 |---|---|
@@ -324,10 +324,10 @@ Every journey names its trigger, the path today, the path planned, its failure p
 - **Stories:** US-40, US-33.
 - **The founder's words:** "I don't want to have to plug in the planning center API and secret over and over again."
 - **Today (V22):** after `pco_verify` accepts the pair, the page saves `{appId, secret}` under `voxxa.pcoForm` (`main.js:131-180`; E-04). The next launch fills the form from it. "Forget these" removes the key. The help bundle redacts both fields (`src-tauri/src/help/mod.rs:41-65`: names containing `secret` or `appid`).
-- **Planned:** the same flow until the founder answers FD-18 (pending; the recommendation moves this one-time pairing to Settings and keeps the import in Set-up, F-13). The pair stays in `voxxa.pcoForm` (E-04); moving it to Windows' per-user encryption is FD-23.
+- **Planned (FD-18, answered 2026-12-05 20:35 UTC):** the one-time pairing moves into the Settings tab (S-09) with T-23, and the import stays in Set-up (F-13). The pair stays in `voxxa.pcoForm` (E-04); moving it to Windows' per-user encryption is FD-23.
 - **Failure paths:** the pair stops working (revoked in Planning Center): `pco_verify` fails, the page names the error and keeps the saved pair until the operator presses Forget these or saves a new one.
 - **Peak moment:** next Sunday's plan list loads with no typing.
-- **Last screen:** S-01 Simple, the loader's Planning Center import (03 S-09 Law Pass note), plan imported.
+- **Last screen:** today, S-01 Simple, the loader's Planning Center import, plan imported. After T-23, S-09 Settings with the pair verified; the next import from Set-up (S-06, F-13) needs no typing.
 
 ### F-13 Checking the basics in Set-up
 
@@ -337,7 +337,7 @@ Every journey names its trigger, the path today, the path planned, its failure p
 - **Planned (FD-40):**
   1. The operator presses "Set-up" on S-01. S-06 opens over it.
   2. Set-up shows the first menu (Songs; Songs + Scripture disabled), the import from Planning Center, and two lines: the presentation software voxxa detected and the audio input it detected, each asking "Is that right?" with a way to change it.
-  3. The import uses the saved pair (`voxxa.pcoForm`, E-04) and never asks for it again. Whether it reads Planning Center or FreeShow's project is FD-18, pending founder; the recommendation keeps the import here and moves the one-time pairing to Settings (S-09).
+  3. The import reads Planning Center with the saved pair (`voxxa.pcoForm`, E-04) and never asks for it again. The one-time pairing lives in Settings (S-09), not here (FD-18, answered 2026-12-05 20:35 UTC).
   4. A change of input or app voids Ready; the next Start Listening runs the full check (FD-31). An input change raises the flag "Audio input source changed" (FD-29).
   5. The operator confirms and returns to S-01. Order, copy, and what Set-up allows while listening are per T-36 spec.
 - **Failure paths:** no app or no input found: the line says so and offers Change. The import fails: the line names what failed; the saved pair stays. While listening, nothing changes for FreeShow or the follower until the operator confirms a change (per T-36 spec).

@@ -1,12 +1,13 @@
 # voxxa refinement Doc Pack: start here
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 This folder is the plan for refining voxxa rc.10 into one Sunday tool the booth operator trusts. It is a no-vibe-tells Doc Pack in the
 medium form (six docs), plus the orchestration that runs it and one list of your decisions. You approved it on 2026-12-05 at 06:17 UTC
 (FD-01) and answered the eight decisions before Milestone 1, so the Phase A specs for T-03 … T-06 can start. Each task's own spec still
 needs your approval before its code starts. Amendment 1 (2026-12-05) folds in your answers to choices A … J and your description of the
-main interface (FD-26 … FD-45).
+main interface (FD-26 … FD-45), plus T-34's four questions (FD-46 … FD-49). You approved it on 2026-12-05 at 20:35 UTC ("Yes to all"),
+so Milestone 1's Phase B starts with T-33.
 
 Written 2026-12-05 (UTC), read-only against `C:\dev\voxxa-newton` at `main` d73532c (rc.10). In the repo the pack lives at
 `.10x/specs/2026-12-05-refine/`, landed on the branch `docs/refine-pack`.
@@ -18,7 +19,7 @@ decisions.
 
 | Order | File | What it holds | Owns |
 |---|---|---|---|
-| 1 | `07-founder-decisions.md` | Every open question, once, with a recommended answer and, for FD-01 … FD-08 and FD-26 … FD-45, your answer | FD-01 … FD-49 |
+| 1 | `07-founder-decisions.md` | Every open question, once, with a recommended answer and, for FD-01 … FD-08, FD-10, FD-18 and FD-26 … FD-49, your answer | FD-01 … FD-49 |
 | 2 | `06-implementation-plan.md` | Milestones, tasks, the Milestone 1 argument, the test plan, the drift log | T-01 … T-37, M0 … M6 |
 | 3 | `01-prd.md` | The problem in your words, personas, metrics, stories with Given/When/Then | US-10 … US-84 |
 | 4 | `02-trd.md` | Stack, ranked quality attributes, latency budget, storage, install and rollback, one-way doors | doors D1 … D7 |
@@ -41,8 +42,8 @@ decisions.
    simulation. The Stream Deck has four buttons, all through voxxa (FD-30, FD-43).
 5. HOLD goes, Space does nothing (FD-04, FD-33), and a hand move before anyone sings never blanks the screen.
 6. Speed comes next (FD-37). Milestone 3, after the shadow data, logs each move's lag, matches the whole set as one song (T-34, FD-36),
-   brings the GPU recogniser (~1.9 s est.) with a CPU fallback, and, pending your approval, the onset trigger (T-30), off by default
-   until shadow-Sunday data supports it.
+   brings the GPU recogniser (~1.9 s est.) with a CPU fallback, and the onset trigger (T-30, FD-49), off by default until
+   shadow-Sunday data supports it.
 7. Then Milestone 2, the page work: the main interface you described opens first (FD-39); "Advanced mode" adds the hotkeys and a command
    console (FD-41); "Set-up" checks the detected app and input (FD-40); the check says Ready or Not ready inline; the tray icon shows
    off, listening, processing or singing.
@@ -55,9 +56,9 @@ decisions.
 |---|---|---|
 | M0 | Shadow Sunday and the lag evidence; no software change | T-01, T-02 |
 | **M1** | **Nothing moves a slide you stopped or moved by hand, and every start passes one check** (rc.11, once all five are in) | T-33 → T-03 → T-06 → T-04 → T-05 |
-| M3 | Latency toward 1 s and the set as one song, after the shadow data (rc.12) | T-13 → T-34 → T-14 → T-16 → T-30 (pending you) → T-15 |
+| M3 | Latency toward 1 s and the set as one song, after the shadow data (rc.12) | T-13 → T-34 → T-14 → T-16 → T-30 → T-15 |
 | M2 | The main interface opens first; Advanced mode and Set-up; the flags on the page; a two-answer check inline; the working animation; the tray icon (rc.13) | T-07 … T-12, T-32, T-33's page side, T-35, T-36 |
-| M4 | FreeShow is the one source; a restart resumes | T-17 … T-23 (T-23 held, FD-18); ticket T-37 |
+| M4 | FreeShow is the one source; a restart resumes | T-17 … T-23 (T-23 re-scoped by FD-18: the panel goes, the pairing moves to Settings); ticket T-37 |
 | M5 | Install and booth ops, the executable's name included | T-24 … T-27 |
 | M6 | Prep, evidence, later latency | T-28, T-29, T-31 |
 
@@ -66,14 +67,35 @@ Choosing Milestone 1.
 
 ## Counting the decisions
 
-49 decisions in `07-founder-decisions.md`. **28 are answered:** the 8 before Milestone 1 (FD-01 … FD-08) and your answers of
-2026-12-05 to choices A … J and the main interface (FD-26 … FD-45); 07 quotes your words and, where they leave room, the orchestrator's
-reading. Those answers settle FD-14 and FD-17, settle FD-10 at the 1 s bar (FD-37; waiting only on your confirmation), and open
-FD-18 again (Set-up keeps the import from Planning Center). **14 can wait** (the rest of FD-09 … FD-25). **4 wait on you
-now:** FD-46 … FD-49, from T-34's spec (the 5 s blank between songs, NEXT across songs, ◀ and ▶ across songs, and the onset trigger
-into Milestone 3). Four more items were already settled by your own words. Two items wait on you: no cargo during a live service (the one exception to FD-08), and T-32's new tray budget row.
+49 decisions in `07-founder-decisions.md`. **34 are answered:** the 8 before Milestone 1 (FD-01 … FD-08), your answers of
+2026-12-05 to choices A … J and the main interface (FD-26 … FD-45), and your "Yes to all" of 20:35 UTC (FD-10, FD-18,
+FD-46 … FD-49); 07 quotes your words and, where they leave room, the orchestrator's reading. Those answers also settle FD-14 and
+FD-17. **13 can wait** (the rest of FD-09 … FD-25). Four more items were already settled by your own words. Two items still wait
+on you: no cargo during a live service (the one exception to FD-08), and T-32's new tray budget row.
 
 ## Logging the edits to 01 … 07
+
+### Amendment 1 approved (2026-12-05 20:35 UTC)
+
+You answered the orchestrator's summary of eight questions with "Yes to all" at 20:35 UTC. The integrator recorded it on
+2026-12-05; 06's drift log has the row.
+
+- **Every doc's header:** amendment 1 folds in FD-26 … FD-49 and carries your approval, 2026-12-05 20:35 UTC.
+- **`07-founder-decisions.md`:** a new section, "Approving amendment 1", quotes your reply, maps the eight questions to their rows,
+  and lists the calls that stand (the tray's Off without asking, no Off on the main interface, "Holding" on the stage, the Stream
+  Deck depending on voxxa, Companion reading `GET /state`, the steady header, Presenter's process check as a later ticket,
+  auto-recover as T-37, a move made in FreeShow meaning Manual). FD-10, FD-18 and FD-46 … FD-49 read answered; the conflict rows
+  for Planning Center, the on-time bar, the console and the stage strip close. FD-38's fade source stays "not confirmed": the reply
+  does not say who changed it.
+- **`06-implementation-plan.md`:** Milestone 1's Phase B starts with T-33. T-30 sits in Milestone 3 with no pending mark. T-23 is
+  re-scoped and no longer held: the old panel leaves the main interface, the pairing moves to Settings, and the Planning Center
+  client stays for Set-up's import. T-34, T-35 (the approved command list) and T-36 follow the answers; the open questions keep only
+  T-37, no cargo during a live service, and T-32's tray row.
+- **`01-prd.md`:** the non-goals, US-33, US-40, US-27, Q3 and Q4 follow FD-18, FD-46 … FD-48 and FD-10.
+- **`02-trd.md`:** the trust boundary, the credential rows and door D2 keep the Planning Center client for Set-up's import (FD-18).
+- **`03-uiux-and-handoff.md`:** S-03's console lists the approved commands; S-05's NEXT and "Holding" calls stand; S-06's import
+  and S-09's Law Pass note place the pairing in Settings.
+- **`04-app-flow.md`** F-12, F-13 and **`05-backend.md`** E-04 and the id mapping follow FD-18 and FD-46 … FD-49.
 
 ### Amendment 1, pass 2: the task specs' final answers (2026-12-05)
 

@@ -1,6 +1,6 @@
 # 01 · Product requirements: refining voxxa into one Sunday tool
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 **Status:** Approved (the Pre-Code Gate passed). **Approved:** 2026-12-05 06:17 UTC by the founder (FD-01).
 **Written:** 2026-12-05 by refine-prd-trd (Opus), read-only on the repo mirror `C:\dev\voxxa-newton` at `main` d73532c (rc.10).
@@ -24,7 +24,7 @@ Two page names change in this refinement, and the old names collide with the new
 |---|---|---|
 | **the main interface** (also **the full page**) | "Simple"; its link to the other view reads "Advanced mode" | the old operator window, `#app` in `index.html:11`, labelled "Advanced" |
 | **Advanced mode** | "Advanced mode"; its link back reads "Simple mode" | does not exist: the main interface with the hotkeys laid out and a small console for voxxa's own commands (FD-41) |
-| **the one-line page** | retires (FD-41 reading) | the one-column page in `src/simple/` (`simple.js:16-30`), labelled "Simple" |
+| **the one-line page** | retires (FD-41 reading, confirmed 2026-12-05 20:35 UTC) | the one-column page in `src/simple/` (`simple.js:16-30`), labelled "Simple" |
 
 The swap is the founder's decision 4 of 2026-12-04 21:31 ("Advanced needs to open first, but call it Simple and call simple advanced.").
 Amendment 1 keeps it: the main interface is "Simple", and the founder's 2026-12-05 answers (FD-39, FD-41) make "Advanced mode" the main
@@ -133,7 +133,7 @@ should change while replaying the recording; `voxxa-eval` compares voxxa's moves
 
 ### Should
 
-US-16 full page readable at 420 × 600, US-18 the tray icon shows the live state (FD-05, FD-32), US-23 live pass time, US-33 Planning Center panel retired (waits on FD-18),
+US-16 full page readable at 420 × 600, US-18 the tray icon shows the live state (FD-05, FD-32), US-23 live pass time, US-33 Planning Center panel retired and the pairing moved to Settings (FD-18),
 US-34 mid-service change asked about, US-44 restart mid-service resumes, US-45 one record per service day, US-46 saved choices survive
 updates, US-52 rotation show checked, US-63 service report, US-73 no audio named and never blanks (FD-28), US-75 Manual plain on the full page, US-83
 startup within 20 s, US-84 quiet updater.
@@ -151,8 +151,8 @@ US-54 song origin local, US-64 gate progress shown.
   the keystroke presenter stays as it is.
 - **No Scripture mode.** "Songs + Scripture" stays disabled.
 - **No new voxxa call to Planning Center, and none to Canva.** LighthouseSync is the only Canva path (FA-115); FreeShow syncs Planning
-  Center. Amendment 1: Set-up keeps an "import from Planning Center" (FD-40); whether it reads Planning Center with the saved pair or
-  through FreeShow's project is FD-18, pending founder (recommendation: keep the import in Set-up, pairing once in Settings).
+  Center. Amendment 1: Set-up keeps an "import from Planning Center" (FD-40) that reads Planning Center with the saved pair; the
+  one-time pairing moves to Settings (FD-18, answered 2026-12-05 20:35 UTC).
 - **No time-based prediction.** ADR-022 § 5 keeps it off. The onset trigger (US-24) reacts to heard sound and is a Could.
 - **No lowering of the 4-word floor or the 1,500 ms dwell** before shadow data shows it is safe (FA-102).
 - **No second machine** (FA-92), no cloud service, no account.
@@ -362,7 +362,7 @@ FD-37).
 - Given the band cuts song A short and starts song B, when B's first line is heard, then voxxa may cross early at the section-start weight,
   which usually takes two transcripts (T-34 Q2).
 - Given voxxa is on A's last slide, then NEXT on the stage window shows B's first line, as the main window's NEXT card already does; at
-  the last slide of the set it reads "(End of song)" (FD-47, T-34 Q5; pending founder).
+  the last slide of the set it reads "(End of song)" (FD-47, T-34 Q5).
 - Given the main interface, when the set is matched as one, then the song chips still show the songs in set order and the current song's
   chip is filled. Song names, "3 / 7" and the FreeShow shows stay per song (FD-36).
 - Given a session log recorded before T-34, when it is replayed, then it replays as recorded: a config without the new switch reads off
@@ -373,8 +373,8 @@ FD-37).
   While the screen is blank, B shows only when the newest words match its start. STOP and the automatic holds refuse a crossing as they
   refuse any move. FA-102's bounds, the 4-word floor and the 1,500 ms dwell stay (non-goals). Every rule is proven on public replay
   fixtures before it ships.
-- **Pending founder (FD-46 … FD-48, T-34 Q4 … Q6):** keep the 5 s silence blank between songs (FD-46); the stage's NEXT crosses
-  songs (FD-47); ◀ and ▶ cross songs too (FD-48).
+- **Answered 2026-12-05 20:35 UTC (FD-46 … FD-48, T-34 Q4 … Q6):** keep the 5 s silence blank between songs (FD-46); the
+  stage's NEXT crosses songs (FD-47); ◀ and ▶ cross songs too (FD-48).
 
 ### A3 · FreeShow as the one source (US-30 … US-39)
 
@@ -404,11 +404,12 @@ guessed, so that the wrong lyrics never show (FA-102).
 - **Fails safe:** given the operator starts anyway after fixing other rows (open question Q2), when the singer sings that song, then voxxa
   holds on it and says "I don't have this song in FreeShow. You're driving until the next song."
 
-**US-33 · Retire the Planning Center panel.** (Should) As the tech lead, I want the Planning Center fields gone once the order comes from
-FreeShow so that there is one way to load Sunday's set.
+**US-33 · Retire the Planning Center panel.** (Should) As the tech lead, I want the Planning Center fields gone from the main
+interface once the order comes from FreeShow so that there is one way to load Sunday's set.
 
-- Given US-30 passed one shadow Sunday, when the next rc installs, then the Planning Center section is gone from the full page and the
-  saved pair `voxxa.pcoForm` is deleted at launch.
+- Given US-30 passed one shadow Sunday, when the next rc installs, then the Planning Center section is gone from the main interface,
+  the one-time pairing (app id and secret) sits in the Settings tab, and the saved pair `voxxa.pcoForm` stays for Set-up's import
+  (FD-18, answered 2026-12-05 20:35 UTC; US-40, US-47).
 - **Fails safe:** given an install without FreeShow (keystroke presenter), when its operator opens the set loader, then file import still
   works and the page says where to get a plan file.
 
@@ -422,7 +423,7 @@ Songs runs, and ask, so that it never moves to a slide index that shifted.
 
 ### A4 · Persistence (US-40 … US-49)
 
-**US-40 · Planning Center pair entered once.** (shipped in V22, verify; retires with US-33) As the tech lead, I want the Planning Center
+**US-40 · Planning Center pair entered once.** (shipped in V22, verify; the pairing moves to Settings with US-33, FD-18) As the tech lead, I want the Planning Center
 application id and secret kept on this PC so that I type them once.
 
 - Given I connected once, when voxxa restarts, then both fields are filled (`voxxa.pcoForm`, `main.js:131`).
@@ -750,8 +751,8 @@ because the file is already `voxxa.exe`). Q2 was answered on 2026-12-05 06:17 UT
 |---|---|---|
 | Q1 | Should voxxa remember which page was open last? | No. Open the main interface every launch, as you said: "It just needs to stay on advanced interface". Advanced mode is one press away. |
 | Q2 | Which check rows block Start? Today only a red Slides-app row blocks (`logic.js:107`, `canStart`). | Block on anything that can make a move wrong: FreeShow not answering, no songs, a set song missing, changed since the build, or over 3 lines. Everything else is a line under "Ready". This changes FA-62 as answered through FA-110. |
-| Q3 | The on-time bar for G2: 1.0 s (FA-104) or 1.5 s (ADR-022)? | Amendment 1: settled by FD-37 (the 1 s bar), founder to confirm. The Sunday reports judge G2 at 1.0 s and may show 1.5 s as a second column. See FD-10. |
-| Q4 | Keep a Planning Center client for installs without FreeShow? | Amendment 1: FD-40 keeps "import from Planning Center" in Set-up (US-47), so the old answer (remove the panel, US-33) needs your word again. **Pending founder.** Recommendation: keep the import in Set-up and move the one-time pairing to Settings. See FD-18. |
+| Q3 | The on-time bar for G2: 1.0 s (FA-104) or 1.5 s (ADR-022)? | Amendment 1: settled by FD-37 (the 1 s bar), confirmed 2026-12-05 20:35 UTC. The Sunday reports judge G2 at 1.0 s and show 1.5 s as a second column. See FD-10. |
+| Q4 | Keep a Planning Center client for installs without FreeShow? | Amendment 1: FD-40 keeps "import from Planning Center" in Set-up (US-47). **Answered 2026-12-05 20:35 UTC:** keep the import in Set-up and move the one-time pairing to Settings; US-33 retires only the old panel. See FD-18. |
 | Q5 | Set FreeShow's Song origin to "local" (FA-121)? | Yes. Formatted songs then survive every Sync now. |
 | Q6 | Should STOP and Manual survive a restart? (HOLD is no longer an operator control, FD-33.) | Yes for this refinement: a restart during Manual reopens in Manual (US-44). It costs one small file beside the sets. |
 | Q7 | "Save previous sessions": resume today, or reopen past Sundays? | Both. Today resumes on its own (US-41, US-43, US-44); past Sundays are a read-only list of 8 for practice and reports (US-45). |

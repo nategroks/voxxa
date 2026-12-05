@@ -1,6 +1,6 @@
 # 03 · UI/UX and handoff: every screen the operator sees, in every state
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 **Status: Approved, 2026-12-05. Founder approval: 2026-12-05 06:17 UTC (FD-01).**
 Writer: agent v23-build (Opus). Skills followed: `no-vibe-tells` (doc 3, Phase 1 block, Law Pass, Motion Pass),
@@ -398,8 +398,10 @@ through voxxa's HTTP API (FD-30, FD-43; S-09's HTTP API line).
 
 **Console.** One labelled text field and one answer line under it. It takes only voxxa's own commands from a fixed list,
 never a system shell, and writes every command it runs to the session log (FD-41, orchestrator call). The founder
-named two: reset, and detect a different audio source. The command words, the full list, the answers, and what a
-command may do while listening are per T-35 spec. One command lists the others.
+named two: reset, and detect a different audio source. The founder approved the list on 2026-12-05 at 20:35 UTC: help,
+status, audio (list the inputs, or pick one), reconnect, reset, clear, off. `reset` stops listening and reloads the set
+from FreeShow, and is refused while voxxa is following. The answers, and what each other command may do while
+listening, are per T-35 spec. `help` lists the others.
 
 | State | What shows |
 |---|---|
@@ -468,13 +470,13 @@ is the largest live control (Fitts). Start Listening beside ◀ and ▶ (proximi
 
 | State | What shows |
 |---|---|
-| Default | strip "▶ voxxa following" (FD-35's "Following"; strip text per T-09 spec), song, NOW text (large), NEXT text, "3 / 7". With T-34, NEXT at a song's last slide shows the next song's first line, as the main window's NEXT card already does; the song name and "3 / 7" stay per song until the crossing (T-34 spec § 10; FD-47, pending founder) |
+| Default | strip "▶ voxxa following" (FD-35's "Following"; strip text per T-09 spec), song, NOW text (large), NEXT text, "3 / 7". With T-34, NEXT at a song's last slide shows the next song's first line, as the main window's NEXT card already does; the song name and "3 / 7" stay per song until the crossing (T-34 spec § 10; FD-47, answered 2026-12-05 20:35 UTC) |
 | Loading | N/A: events only; before the first event the page reads "Waiting…" (stage.html:19) |
 | Empty | NOW "—", NEXT "(End of song)"; with T-34, "(End of song)" shows only at the last slide of the set |
 | No results | N/A |
 | Error | N/A: the stage shows no errors; a refused move shows Manual ("✋ You're driving" today) |
 | Offline (FreeShow lost while following) | Manual (US-76, FD-42), replacing the earlier "‖ holding: offline"; when listening is off the strip shows Manual too |
-| Partial (a hold) | "Holding", with no parenthetical, for both automatic holds (FD-35 shortened to keep V21-08's limit; orchestrator call, the founder can overrule it). No strip for a pressed HOLD: HOLD is gone (FD-33) |
+| Partial (a hold) | "Holding", with no parenthetical, for both automatic holds (FD-35 shortened to keep V21-08's limit; orchestrator call, which stands, 2026-12-05 20:35 UTC). No strip for a pressed HOLD: HOLD is gone (FD-33) |
 | Success | "▶ voxxa following" |
 
 **Sizes.** The stage window opens at 520 × 480 (its own size); at 200 % the words must fit the `nowrap` strip.
@@ -493,8 +495,8 @@ profile it opens over S-01 (US-10).
 
 **Layout.** Order and copy per T-36 spec. The lines below are proposals in the FA-110 voice.
 - The first menu: Songs · Songs + Scripture (disabled, "Scripture comes in a later update").
-- "Import from Planning Center": uses the saved pair (`voxxa.pcoForm`, US-40) and never asks for it again. Pending
-  founder (FD-18): the recommendation keeps this import in Set-up and moves the one-time pairing to Settings (S-09).
+- "Import from Planning Center": uses the saved pair (`voxxa.pcoForm`, US-40) and never asks for it again. The
+  one-time pairing lives in Settings (S-09), not here (FD-18, answered 2026-12-05 20:35 UTC).
 - "Presentation software: FreeShow on this computer. Is that right?" with Yes and Change.
 - "Audio input: <device>. Is that right?" with Yes and Change.
 
@@ -577,7 +579,8 @@ line lists `/listen/start` as "runs the check and starts on Ready; a Ready under
 four Stream Deck buttons: next, previous, blank, start listening (FD-30; API-41, API-42, API-43, API-47). **Sizes.** 200 %: every label sits above its
 field; no field narrower than 160 px. **Motion.** W5, W7. **Accessibility.** Every field has a visible `label`; errors
 sit under their field with `aria-describedby`. **Law Pass.** Groups by task (proximity); the Planning Center import lives
-in Set-up (S-06, FD-40), and FD-18 decides its future.
+in Set-up (S-06, FD-40), and the one-time Planning Center pairing (app id, secret, verify, Forget these) moves into this
+tab with T-23 (FD-18, answered 2026-12-05 20:35 UTC).
 
 ### S-10 The tray menu
 
@@ -679,7 +682,7 @@ flags (FD-42), and a glance needs short ones; the first line serves the glance, 
 | V19B234-15 disabled buttons still change on hover | main.css:62-77 | Components: no hover change when disabled |
 | V19B234-16 chip pills touch the song line and card | main.css:663-682 | S-01 layout: 44 px hit area around a 32 px pill |
 | V19B234-17 scrollbar over the corner; "20-second" split; pressed secondary on a card | simple.css:28, firstrun.js:187, main.css:79 | S-06 fixes; Components (pressed secondary one step up on a card) |
-| V21-08 the stage says "holding" without the reason | stage.js:43-45 | S-05 Partial: "Holding", FD-35's word without the parenthetical (FD-14 settled; orchestrator call, the founder can overrule it) |
+| V21-08 the stage says "holding" without the reason | stage.js:43-45 | S-05 Partial: "Holding", FD-35's word without the parenthetical (FD-14 settled; orchestrator call, which stands, 2026-12-05 20:35 UTC) |
 | V17A-19 "What to do:" inside the set sentences; "Refresh from FreeShow" said twice | health/logic.js Songs 6–8 | S-02 Songs row copy: plain steps; the link carries "Refresh from FreeShow" once |
 | No working mark on waits | P11 | § 4, W1–W7 |
 

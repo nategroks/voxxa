@@ -1,6 +1,6 @@
 # 00 · Orchestration: how the plan runs, lane by lane
 
-**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-45 (`07-founder-decisions.md`).
+**Approved by the founder 2026-12-05 06:17 UTC (FD-01).** **Amendment 1:** 2026-12-05, folds in FD-26 … FD-49; approved by the founder 2026-12-05 20:35 UTC ("Yes to all", `07-founder-decisions.md`).
 
 **Status:** Approved with the pack (FD-01). **Written:** 2026-12-05 (UTC) by the integrator (Opus).
 **Built on:** `tmp\common-rules.md` (rewritten 2026-12-01, binding), the lane briefs `tmp\v22-build\brief.md`, `tmp\v23-build\brief.md`
