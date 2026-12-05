@@ -13,6 +13,7 @@ founder's two answer sets of 2026-12-05 afternoon (quoted in full below).
 **Numbering (amendment 1).** The rows FD-01 … FD-25 keep their numbers. The founder's answers continue from FD-26: choices
 A … J are FD-26 … FD-38, the main interface FD-39 … FD-45. An earlier draft of those answers used FD-09 … FD-28, which collided
 with this file; read any "FD-09 … FD-21 (08)" in a lane spec as that number plus 17, and "FD-22 … FD-28 (09)" likewise.
+Pass 2 numbers T-34's four questions for you: FD-46 = Q4, FD-47 = Q5, FD-48 = Q6, FD-49 = Q13.
 
 ## Answering these
 
@@ -20,7 +21,8 @@ Each decision has an ID (FD-xx), the docs it came from, a recommended answer and
 "yes", "no" or your own answer beside the ID. **A blank answer means the recommendation stands.** When you answer, the next lane that
 touches the named docs edits them to match and logs the change in 06's drift log.
 
-There are **45 decisions: 28 answered, 2 more settled by those answers, and 15 still open** for later milestones. Four more items
+There are **49 decisions: 28 answered, 2 more settled by those answers, FD-10 settled by FD-37 and waiting on your confirmation,
+14 still open for later milestones, and 4 from T-34's spec (FD-46 … FD-49) waiting on you.** Four more items
 were settled by your own words before the pack was written; they are listed last.
 
 ## Deciding before Milestone 1
@@ -121,6 +123,18 @@ FD-30, FD-33 and FD-42 as noted.
 | The Stream Deck if voxxa stops | the buttons sent keys (FA-59 "not now") | the four buttons go through voxxa (FD-43), so they do nothing if voxxa is down. A known risk of FD-43: the operator then drives in FreeShow directly. A "FreeShow direct" Companion fallback page is a later option, not planned | no (known risk) |
 | Listening in Manual | STOP kept listening and logging ("I'll keep listening and logging") | voxxa keeps listening, aligning and logging in Manual: the mic and the session log stay open, which is what lets Start Listening hand back within the 1 s goal (orchestrator, 2026-12-05). T-04 spec § 3.7 relies on it: the re-arm in Manual takes no second mic capture and opens no new log | no (settled) |
 | The flag event's API id | the UI lane proposed API-48 | API-48 is already `POST /api/v1/listen/stop` in 05; the flag event takes API-37 (05) | no |
+
+## Deciding for Milestone 3 (T-34's questions)
+
+T-34's spec (`refine/t34-one-song`, 9acc8b0, § 11) asked thirteen questions. The orchestrator accepted nine as recommended; these
+four wait on you and are in your summary. Each recommendation is provisional until you answer.
+
+| ID | T-34 | Question | Recommended answer | What it changes |
+|---|---|---|---|---|
+| FD-46 | Q4 | Keep the 5 s silence blank between songs? | Keep. T-34 changes matching only; what the room sees during talk and prayer changes only with shadow data. | US-27; T-34. |
+| FD-47 | Q5 | Does the stage window's NEXT show the next song's first line at a song's last slide, with "(End of song)" only at the set's end? | Yes. It then matches the main window's NEXT card; no copy changes. | US-27; 03 S-05; T-34. |
+| FD-48 | Q6 | Do ◀ and ▶ cross songs too (▶ at a song's last slide goes to the next song; ◀ at its first slide goes back)? | Yes, in T-34. Today ▶ at a song's end sends a raw key, so voxxa and FreeShow disagree. If the conductor row has no room, T-34 stops and reports. | US-27; T-34's budget and tests. |
+| FD-49 | Q13 | Move T-30, the onset trigger, from Milestone 6 into Milestone 3, after T-14 and T-16? | Yes. Words alone stop at ~1.6 … 1.9 s; one second needs an onset-fired move. T-30 ships off by default until shadow-Sunday data. | 06 M3, M6, T-30. |
 
 ## Deciding later
 

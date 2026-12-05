@@ -362,7 +362,7 @@ FD-37).
 - Given the band cuts song A short and starts song B, when B's first line is heard, then voxxa may cross early at the section-start weight,
   which usually takes two transcripts (T-34 Q2).
 - Given voxxa is on A's last slide, then NEXT on the stage window shows B's first line, as the main window's NEXT card already does; at
-  the last slide of the set it reads "(End of song)" (T-34 Q5, provisional, founder to confirm).
+  the last slide of the set it reads "(End of song)" (FD-47, T-34 Q5; pending founder).
 - Given the main interface, when the set is matched as one, then the song chips still show the songs in set order and the current song's
   chip is filled. Song names, "3 / 7" and the FreeShow shows stay per song (FD-36).
 - Given a session log recorded before T-34, when it is replayed, then it replays as recorded: a config without the new switch reads off
@@ -373,8 +373,8 @@ FD-37).
   While the screen is blank, B shows only when the newest words match its start. STOP and the automatic holds refuse a crossing as they
   refuse any move. FA-102's bounds, the 4-word floor and the 1,500 ms dwell stay (non-goals). Every rule is proven on public replay
   fixtures before it ships.
-- **Founder to confirm (T-34 Q4 to Q6, provisional):** keep the 5 s silence blank between songs; the stage's NEXT crosses songs; ◀ and ▶
-  cross songs too.
+- **Pending founder (FD-46 … FD-48, T-34 Q4 … Q6):** keep the 5 s silence blank between songs (FD-46); the stage's NEXT crosses
+  songs (FD-47); ◀ and ▶ cross songs too (FD-48).
 
 ### A3 · FreeShow as the one source (US-30 … US-39)
 

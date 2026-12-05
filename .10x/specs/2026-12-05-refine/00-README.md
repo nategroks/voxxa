@@ -18,7 +18,7 @@ decisions.
 
 | Order | File | What it holds | Owns |
 |---|---|---|---|
-| 1 | `07-founder-decisions.md` | Every open question, once, with a recommended answer and, for FD-01 … FD-08 and FD-26 … FD-45, your answer | FD-01 … FD-45 |
+| 1 | `07-founder-decisions.md` | Every open question, once, with a recommended answer and, for FD-01 … FD-08 and FD-26 … FD-45, your answer | FD-01 … FD-49 |
 | 2 | `06-implementation-plan.md` | Milestones, tasks, the Milestone 1 argument, the test plan, the drift log | T-01 … T-37, M0 … M6 |
 | 3 | `01-prd.md` | The problem in your words, personas, metrics, stories with Given/When/Then | US-10 … US-84 |
 | 4 | `02-trd.md` | Stack, ranked quality attributes, latency budget, storage, install and rollback, one-way doors | doors D1 … D7 |
@@ -66,12 +66,12 @@ Choosing Milestone 1.
 
 ## Counting the decisions
 
-45 decisions in `07-founder-decisions.md`. **28 are answered:** the 8 before Milestone 1 (FD-01 … FD-08) and your answers of
+49 decisions in `07-founder-decisions.md`. **28 are answered:** the 8 before Milestone 1 (FD-01 … FD-08) and your answers of
 2026-12-05 to choices A … J and the main interface (FD-26 … FD-45); 07 quotes your words and, where they leave room, the orchestrator's
 reading. Those answers settle FD-14 and FD-17, settle FD-10 at the 1 s bar (FD-37; waiting only on your confirmation), and open
-FD-18 again (Set-up keeps the import from Planning Center). **14 can wait** (the rest of FD-09 … FD-25). Four more items were
-already settled by
-your own words. Two items wait on you: no cargo during a live service (the one exception to FD-08), and T-32's new tray budget row.
+FD-18 again (Set-up keeps the import from Planning Center). **14 can wait** (the rest of FD-09 … FD-25). **4 wait on you
+now:** FD-46 … FD-49, from T-34's spec (the 5 s blank between songs, NEXT across songs, ◀ and ▶ across songs, and the onset trigger
+into Milestone 3). Four more items were already settled by your own words. Two items wait on you: no cargo during a live service (the one exception to FD-08), and T-32's new tray budget row.
 
 ## Logging the edits to 01 … 07
 
@@ -85,7 +85,7 @@ and T-34 9acc8b0. 06's drift log has one row per change.
 
 - US-27 (the set as one song) takes T-34's design: the next song's first lyric slide is a candidate, it wins only when it scores
   strictly above every slide of the current song, and a song boundary costs what a move inside a song costs. T-34's questions Q4 … Q6
-  wait on you.
+  wait on you as FD-46 … FD-48.
 - US-71: `/pause`, `/resume`, `/panic` and `/listen/stop` answer 404; the re-arm clears a watchdog hold on Ready.
 - US-73: "No audio source detected yet" shows until a voice is heard (T-07).
 - Q3: settled by FD-37 (the 1 s bar), waiting on your confirmation.
@@ -99,14 +99,14 @@ and T-34 9acc8b0. 06's drift log has one row per change.
 
 **`03-uiux-and-handoff.md`**
 
-- S-01's hearing row shows the no-audio text until a voice is heard (T-07). S-05's NEXT crosses songs with T-34 (provisional, Q5).
-- Whether the suggestion card stays once the set is one song is open: T-34's spec does not decide it.
+- S-01's hearing row shows the no-audio text until a voice is heard (T-07). S-05's NEXT crosses songs with T-34 (FD-47, pending you).
+- S-04's suggestion card: no change in Milestone 3; revisit after shadow-Sunday data.
 
 **`04-app-flow.md`**
 
 - F-04: T-04 removes the four HOLD and STOP routes; T-05 deletes the operator-HOLD machine and keeps the watchdog hold; T-04 § 3.7's
-  re-arm relies on Manual keeping the mic and log open. Whether a move made in FreeShow puts voxxa in Manual is open (T-06's spec does
-  not decide it).
+  re-arm relies on Manual keeping the mic and log open. Whether a move made in FreeShow puts voxxa in Manual is open, and the
+  orchestrator is checking the code (T-06's spec does not decide it).
 
 **`05-backend.md`**
 
@@ -123,6 +123,7 @@ and T-34 9acc8b0. 06's drift log has one row per change.
 
 - FD-10: settled by FD-37 (the 1 s bar), founder to confirm; the reports may show 1.5 s as a second column. The HOLD, hearing and
   Manual conflict rows take the answers above. FD-18 (Planning Center) stays open.
+- New FD-46 … FD-49 for T-34's Q4, Q5, Q6 and Q13, all pending you, in a new section "Deciding for Milestone 3".
 
 ### Amendment 1: your answers to A … J and the main interface (2026-12-05)
 

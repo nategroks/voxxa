@@ -5,7 +5,7 @@
 **Status:** Approved (the Pre-Code Gate passed). **Approved:** 2026-12-05 06:17 UTC by the founder (FD-01).
 **Written:** 2026-12-05 (UTC) by the integrator (Opus), read-only on `C:\dev\voxxa-newton` at `main` d73532c (rc.10).
 **Cites:** `01-prd.md` (US-10 … US-84), `02-trd.md` (quality attributes, doors D1 … D7, seams), `03-uiux-and-handoff.md` (S-01 … S-11,
-D1 … D6), `04-app-flow.md` (F-01 … F-14), `05-backend.md` (E-01 … E-18, API-01 … API-49), `07-founder-decisions.md` (FD-01 … FD-45).
+D1 … D6), `04-app-flow.md` (F-01 … F-14), `05-backend.md` (E-01 … E-18, API-01 … API-49), `07-founder-decisions.md` (FD-01 … FD-49).
 This doc owns the T-xx tasks and the milestones. `00-orchestration.md` says how each task runs as a lane.
 
 ## Reading this plan
@@ -273,7 +273,8 @@ five are in. Spec branches: `t03/hold-through-reconnect` (7a50308), `t06/no-spee
 - **Settled (2026-12-05):** in Manual voxxa keeps listening, aligning and logging; the mic and the session log stay open, so Start
   Listening hands back within the 1 s goal. T-04 spec § 3.7 relies on it for that return. The no-audio text change on the main
   interface is T-07's (b252f1f).
-- **Open:** whether a move made in FreeShow itself puts voxxa in Manual. T-06's spec (49c213e) does not decide it.
+- **Open, orchestrator checking:** whether a move made in FreeShow itself puts voxxa in Manual. T-06's spec (49c213e) does not
+  decide it; the code is being read first.
 - **Done when:** any hand move puts voxxa in Manual within 100 ms (02 attribute 3) and the status reads "Manual" (FD-35, FD-44); no
   automatic move follows until Start Listening and a Ready check; in Manual the mic, the aligner and the session log keep running; a
   hand move before any speech never leads to a blank (the silence
@@ -439,10 +440,11 @@ Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
 #### T-34 · Match the whole set as one song
 
 - **Traces:** US-27, US-20 · F-02 · S-05 (NEXT crosses songs), S-01 (the song chips stay the display order; unchanged) · E-02 (the
-  start line's `config`, read by replay) · FD-36, FD-37 · ADR-009, ADR-016 Decision 10, ADR-022, ADR-030 · 02 stage 6, D7.
+  start line's `config`, read by replay) · FD-36, FD-37, FD-46 … FD-49 · ADR-009, ADR-016 Decision 10, ADR-022, ADR-030 · 02 stage 6,
+  D7.
 - **Spec:** `.10x/specs/2026-12-05-T-34-spec.md` on `refine/t34-one-song`, final at 9acc8b0. Phase A; the orchestrator accepted
-  Q1 … Q3 and Q7 … Q12 on 2026-12-05. Q4 … Q6 are provisional and go to the founder; Q13 (T-30 into this milestone) goes to the
-  founder too. No code is written until the spec records the founder's approval date.
+  Q1 … Q3 and Q7 … Q12 on 2026-12-05. Q4 … Q6 are FD-46 … FD-48 and Q13 (T-30 into this milestone) is FD-49, all pending founder.
+  No code is written until the spec records the founder's approval date.
 - **The design (the spec's approach B):**
   - A new `SmartConfig.one_song` switch: `#[serde(default)]` on the field reads `false` for any log or stored setting without it, and
     `SmartConfig::default()` sets `true`. No GUI switch (Q7).
@@ -456,7 +458,7 @@ Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
     strict gates and the 8 s song dwell (Q3). While lyrics are blanked, and for the first song of the service, today's path runs
     unchanged (Q9).
   - A crossing resets the tracker's position and evidence and keeps its 12-word window; `start_song` restarts the 1,500 ms dwell.
-  - The Goto's next text reads across songs, so the stage window's NEXT shows B's first line at A's last slide (Q5).
+  - The Goto's next text reads across songs, so the stage window's NEXT shows B's first line at A's last slide (Q5, FD-47).
   - FA-102 holds: the crossing's Goto is bounded by B's slide count, B's show is one the set was built from, and STOP, the automatic
     holds and an uncertain position refuse it in `drive` as they refuse any move.
 - **Files:** `src-tauri/src/aligner/mod.rs` (`on_transcript` `:416-547`, `goto_action_for_current` `:664-681`, `SmartConfig`
@@ -472,7 +474,7 @@ Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
 - **Existing tests (Q11, with the orchestrator's condition):** Phase B pins to `one_song: false` only a test that goes red under the
   new default, plus `conductor_unchanged.rs`; it lists every pinned test by file and name in the PR body and the spec's drift note;
   it changes no expected value without the founder's approval, and a test that would need one stops the lane. Known red before any
-  run: `goto_action_next_text_none_at_song_end`, and `manual_step_clamped_at_song_end` if Q6 is yes.
+  run: `goto_action_next_text_none_at_song_end`, and `manual_step_clamped_at_song_end` if Q6 (FD-48) is yes.
 - **Budget:** conductor 1,186 / 1,200: −70 moved into `evidence/songs.rs`, +20, +6 if Q6, about 1,136 … 1,142 after. Conductor
   evidence 215 / 500, about 325 after. No new row and no cap raised. If the move into `songs.rs` is refused, the lane stops and
   reports. T-06 (M1) needs about 6 of the conductor's room and merges first.
@@ -489,9 +491,9 @@ Milestone 6, pending founder. T-02's result may still reorder the latency tasks.
   three ADR amendments merged with the PR; a booth checklist line compares boundary `lag_ms` with inside-song `lag_ms` on the first
   shadow Sunday after T-34 (needs T-13).
 
-#### T-30 · Fire on the next line's first sound (moved from M6, pending founder)
+#### T-30 · Fire on the next line's first sound (moved from M6, pending founder, FD-49)
 
-- **Traces:** US-24 · ADR-030 (Decision 1 amended by T-34) · onset row (cap 750) · FD-10, FD-37 · T-34 Q13.
+- **Traces:** US-24 · ADR-030 (Decision 1 amended by T-34) · onset row (cap 750) · FD-10, FD-37, FD-49 (T-34 Q13).
 - **Why here:** the 1 s goal (FD-37) needs the onset trigger; the GPU recogniser alone is estimated at ~1.9 s (V24). Moving it into
   Milestone 3 is the orchestrator's recommendation and waits on the founder's approval; if the founder says no, it returns to
   Milestone 6.
@@ -699,6 +701,7 @@ amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05), also doc only.
 | 2026-12-05 | T-07 | 01 US-73; 03 S-01; 06 T-07; 07 hearing row | the no-audio text "when no audio is heard" | doc only: on the main interface, until a voice is heard, and again for each new session | T-07 b252f1f |
 | 2026-12-05 | T-35 | 05 API-49, E-02; 06 T-35 | the console's log line per T-35 spec | doc only: API-49 `log_console` and the `console` line; `console-YYYYMMDD.jsonl` while no session is open | T-35 caf3000 |
 | 2026-12-05 | T-28 | 02 stage 9; 07 FD-38 | "who changed it is not known"; "Reading:" on the 1 s goal | doc only: set to 100 ms on 2026-12-04 between 16:37 and 22:54, round 2 credited it to founder decision 1 (21:31), not confirmed; the 1 s counts to the slide command and the fade runs after it (confirmed) | the orchestrator's answers; FD-37, FD-38 |
+| 2026-12-05 | T-34, T-30 | 01 US-27; 03 S-04, S-05; 04 F-04; 05 mapping; 06 T-34, T-30, T-06, open questions; 07 numbering, new FD-46 … FD-49 | T-34's Q4 … Q6 and Q13 with no FD number; the suggestion card and a FreeShow-side move open | doc only: FD-46 … FD-49, pending founder; the suggestion card unchanged in M3, revisit after shadow-Sunday data; a FreeShow-side move open, orchestrator checking | the orchestrator's answers |
 | 2026-12-05 | T-01, T-29 | 01 Q3; 06 M3; 07 FD-10, FD-37, the on-time row | FD-10 open: judge at 1.5 s until the GPU build | doc only: settled by FD-37 (the 1 s bar), founder to confirm; the reports may show 1.5 s as a second column | the orchestrator's answer; FD-37 |
 | 2026-12-05 | all | 05 § Mapping the lane specs' ids; 06 Choosing Milestone 1, M1, T-33, T-35, T-36 | lane ids as proposed | doc only: the pack's ids stand; one mapping table; every spec branch names its commit | the orchestrator's answer |
 
@@ -720,15 +723,18 @@ Amendment 1 adds five:
 
 - **FD-18, re-opened (pending founder):** Set-up keeps the import from Planning Center (FD-40), so T-23 is held until the founder
   answers. Recommendation: keep the import in Set-up and move the one-time pairing to Settings.
-- **T-30 into Milestone 3 (pending founder):** recommended because the 1 s goal needs the onset trigger; it ships off by default.
+- **T-30 into Milestone 3 (FD-49, pending founder):** recommended because the 1 s goal needs the onset trigger; it ships off by default.
 - **The stage strip's "Holding":** an orchestrator call the founder can overrule.
 - **T-35's command list:** the founder named two commands; Phase A lists the rest for the founder's approval.
 - **T-37:** the founder says when automatic recovery moves from ticket to task.
 
-Pass 2 adds four:
+Pass 2 adds three:
 
 - **FD-10:** settled by FD-37 (the 1 s bar); the founder confirms it.
-- **T-34's Q4 … Q6 (provisional):** keep the 5 s blank between songs; the stage's NEXT crosses songs; ◀ and ▶ cross songs.
-- **A move made in FreeShow itself:** whether it puts voxxa in Manual. T-06's spec (49c213e) does not decide it.
-- **The suggestion card** ("<song> is next. Put it live?"): whether it stays once the set is one song. T-34's spec leaves the Run card
-  untouched and does not decide it.
+- **FD-46 … FD-48 (T-34's Q4 … Q6, pending founder):** keep the 5 s blank between songs; the stage's NEXT crosses songs; ◀ and ▶
+  cross songs. FD-49 is the T-30 item above (Q13).
+- **A move made in FreeShow itself:** whether it puts voxxa in Manual. Open, orchestrator checking: T-06's spec (49c213e) does not
+  decide it, and the code is being read first.
+
+The suggestion card ("<song> is next. Put it live?") is not an open question: no change in Milestone 3, revisit after shadow-Sunday
+data (03 S-04).

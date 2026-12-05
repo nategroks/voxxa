@@ -345,7 +345,7 @@ text until their next edit; nothing else changes.
 | T-05 (`t05/ways-in-through-check`, 9402f4b) | S-03 | today's one-column page (`#simple`), retiring | none of its own: 03 S-03 now names Advanced mode, which replaces that page (FD-41) |
 | T-05 | "S-04 Stage strip" (its handoff heading) | the stage window's state label | **S-05**; 03 S-04 is STOP, Manual and the cards |
 | T-06 (`t06/no-speech-no-blank`, 49c213e) | S-03 | the one-column page's no-audio row | as T-05's S-03 |
-| T-34 (`refine/t34-one-song`, 9acc8b0) | Q1 … Q13 | its decisions | no FD number yet. Q1 … Q3 and Q7 … Q12 are orchestrator calls; Q4 … Q6 and Q13 wait on the founder |
+| T-34 (`refine/t34-one-song`, 9acc8b0) | Q1 … Q13 | its decisions | **FD-46** = Q4, **FD-47** = Q5, **FD-48** = Q6, **FD-49** = Q13, all pending founder. Q1 … Q3 and Q7 … Q12 are orchestrator calls with no FD number |
 | Any lane | "08 FD-09 … FD-21", "09 FD-22 … FD-28" | founder rows from the drafts | the same row plus 17 (FD-26 … FD-45) |
 
 T-03 (7a50308), T-04 (27c9562) and T-07 use the pack's ids as they stand.

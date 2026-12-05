@@ -443,7 +443,7 @@ S-01. Trade-off: a console invites typing anything; the fixed list and the no-sh
 | Offline (the app lost) | "Manual" | the lost-connection flag (S-11) |
 | Manual (STOP or a hand move) | "Manual" | a flag says you are driving; Start Listening between ◀ and ▶ |
 | Resume card (after a restart, US-44) | "Manual" | voxxa reopens in Manual (FD-12) and moves nothing until Start Listening; whether the card stays is per T-20 spec |
-| Suggestion card | | "<song> is next (song 2 of 5). Put it live?" (run/logic.js:17); whether it stays once the set is matched as one song (FD-36) is open: T-34's spec (9acc8b0) leaves the Run card untouched and does not decide it |
+| Suggestion card | | "<song> is next (song 2 of 5). Put it live?" (run/logic.js:17); no change in Milestone 3: T-34 (9acc8b0) leaves it as it is. Whether it stays once the set is matched as one song (FD-36): revisit after shadow-Sunday data (orchestrator, 2026-12-05) |
 | Off confirm | | "I heard singing in the last 5 minutes. Turn me off?"; whether it stays now that STOP hands back in one press is per T-03 spec |
 
 **Retired by amendment 1.** HOLD as a control (its button, F15, Space), its sentence "Holding slide 3 of 7. Press HOLD
@@ -468,7 +468,7 @@ is the largest live control (Fitts). Start Listening beside ◀ and ▶ (proximi
 
 | State | What shows |
 |---|---|
-| Default | strip "▶ voxxa following" (FD-35's "Following"; strip text per T-09 spec), song, NOW text (large), NEXT text, "3 / 7". With T-34, NEXT at a song's last slide shows the next song's first line, as the main window's NEXT card already does; the song name and "3 / 7" stay per song until the crossing (T-34 spec § 10; Q5, provisional, founder to confirm) |
+| Default | strip "▶ voxxa following" (FD-35's "Following"; strip text per T-09 spec), song, NOW text (large), NEXT text, "3 / 7". With T-34, NEXT at a song's last slide shows the next song's first line, as the main window's NEXT card already does; the song name and "3 / 7" stay per song until the crossing (T-34 spec § 10; FD-47, pending founder) |
 | Loading | N/A: events only; before the first event the page reads "Waiting…" (stage.html:19) |
 | Empty | NOW "—", NEXT "(End of song)"; with T-34, "(End of song)" shows only at the last slide of the set |
 | No results | N/A |
