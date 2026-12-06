@@ -7,6 +7,7 @@ import { openFirstRun, maybeFirstRun, applySavedDevice, reconnectPresenter, load
 import { openHelp } from "./help.js";
 import { openHealth, healthOpen, closeHealth } from "../health/health.js";
 import * as run from "../run/run.js";
+import { sessionStarted } from "../flags/flags.js"; // loads the top-right flags (T-33) on every page
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -17,16 +18,16 @@ const root = document.createElement("main");
 root.id = "simple";
 root.innerHTML = `
   <h1 class="logo"><img src="/voxxa-logo.png" alt="" height="28" /> voxxa</h1>
-  <div class="s-switch" role="radiogroup" aria-label="Mode">
+  <div class="s-switch" role="radiogroup" aria-label="Mode" data-flag-anchor>
     <button role="radio" data-mode="off">Off</button>
     <button role="radio" data-mode="songs">Songs</button>
     <button role="radio" data-mode="scripture" disabled title="Scripture comes in a later update">Songs + Scripture</button>
   </div>
   <div class="s-status" role="status" aria-live="polite"><span class="s-light" id="s-light"></span><span id="s-sentence"></span></div>
-  <button class="s-link s-what" id="s-runbook" hidden>What to do</button>
+  <button class="s-link s-what" id="s-runbook" data-flag-floor hidden>What to do</button>
   <div class="s-now"><div id="s-song"></div><div id="s-slide"></div></div>
-  <button class="s-help" id="s-help">Call for help</button>
-  <button class="s-link" id="s-advanced">Advanced</button>`;
+  <button class="s-help" id="s-help" data-flag-floor>Call for help</button>
+  <button class="s-link" id="s-advanced" data-flag-floor>Advanced</button>`;
 document.body.insertBefore(root, advanced);
 run.mount(root.querySelector(".s-now")); // the Run card takes the "Now showing" lines' place while Songs is on (V14)
 advanced.querySelector(".header").insertAdjacentHTML("beforeend",
@@ -75,7 +76,7 @@ async function refresh() {
   polling = true;
   try {
     const [st, presenter] = await Promise.all([invoke("get_status"), invoke("get_presenter_info")]);
-    if (st.is_running && !s.running) s.micLost = s.presenterError = false; // a new session
+    if (st.is_running && !s.running) { s.micLost = s.presenterError = false; sessionStarted(); } // a new session (and T-33's clear)
     const form = savedPresenter() || {}; // connected means: to the app last chosen
     Object.assign(s, { running: st.is_running, setlist: st.total_slides > 0, model: st.model_loaded, state: st.machine_state, isBlank: !!st.is_blank, presenter, chosen: form.kind || null, profile: form.keystroke_profile || null, heardVoice: st.heard_voice !== false });
     s.song = songPosition(songs, st.current_slide, st.song_title);
