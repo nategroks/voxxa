@@ -12,7 +12,7 @@ layer.innerHTML = '<button class="modal-close flag-close" aria-label="Close the 
 document.body.append(layer);
 const [shut, more, polite, loud] = layer.children;
 const els = new Map(), opened = new Set(); // slot -> its element (a replacement changes in place); slots whose Details is open
-let list = [], all = false, extra = 0, before = null, lost = null, back = false, frame = 0; // `before`: where focus was when it entered the flags
+let list = [], all = false, extra = 0, before = null, lost = null, mine = false, frame = 0; // `before`: where focus was when it entered the flags
 
 // The two actions run the window's own controls: Start Listening is the button between ◀ and ▶ (Simple mode's Songs
 // presses it too), and the check is Songs' check page, or the Run card's Check link while a session runs.
@@ -34,27 +34,30 @@ function make(slot) {
   const el = document.createElement("div");
   el.dataset.slot = slot;
   el.innerHTML = `<div class="flag-head"><p class="flag-text"></p><button class="modal-close flag-x" aria-label="Dismiss">×</button></div><p class="flag-detail" id="flag-d-${slot}"></p><div class="flag-row"><button class="link-btn flag-more-detail" aria-controls="flag-d-${slot}"></button><button class="secondary-btn flag-act"></button></div>`;
-  const [details, act] = el.querySelector(".flag-row").children;
+  const [details, act] = el.querySelector(".flag-row").children, now = () => list.find((e) => e.slot === slot)?.flag;
   details.onclick = () => { if (!opened.delete(slot)) opened.add(slot); draw(); };
-  // aria-disabled, not disabled, until the start ends: a disabled button drops the focus it holds.
-  act.onclick = () => { if (act.getAttribute("aria-disabled") === "true") return; const a = list.find((e) => e.slot === slot).flag.action; if (a === "listen") act.setAttribute("aria-disabled", "true"); ACT[a](); };
-  el.querySelector(".flag-x").onclick = () => update({ type: "dismiss", slot });
-  const pause = () => setTimeout(() => update({ type: "pause", slot, paused: el.matches(":hover") || el.contains(document.activeElement) }));
-  for (const t of ["pointerenter", "pointerleave", "focusin", "focusout"]) el.addEventListener(t, pause);
+  // A pointer press acts on the flag it went down on: a replacement in the slot before the click ends it (a keyboard
+  // press, event.detail 0, has no such gap). aria-disabled, not disabled, until the start ends: a disabled button drops
+  // its focus. Start Listening only ever starts: once voxxa runs, a press does nothing (#listen-btn toggles).
+  const press = (b, go) => { let on = null; b.onpointerdown = () => { on = now(); }; b.onclick = (e) => { const was = e.detail ? on : null; if (!was || was === now()) go(); }; };
+  press(act, () => { const a = now()?.action; if (!a || act.getAttribute("aria-disabled") === "true" || (a === "listen" && running())) return; if (a === "listen") act.setAttribute("aria-disabled", "true"); ACT[a](); });
+  press(el.querySelector(".flag-x"), () => dismiss(slot));
+  // Hovered, or focused while the window has focus, holds a ready verdict; the window losing focus lets it go.
+  el.pause = () => setTimeout(() => update({ type: "pause", slot, paused: el.matches(":hover") || (el.contains(document.activeElement) && document.hasFocus()) }));
+  for (const t of ["pointerenter", "pointerleave", "focusin", "focusout"]) el.addEventListener(t, el.pause);
   return el;
 }
 
-// A flag that holds focus and leaves (dismissed, pushed out of the view, cleared by a session or expired) hands focus to
-// the next shown flag's ×, else the one before it, else the bar or "+N more", else back to where focus was before the
-// flags, else the anchor.
+// Only the operator's own act moves focus (spec § 4), and only while the window has focus; never to an anchor. A
+// dismissed flag that held it hands it to the next shown flag's ×, else the one before it; any other clear (a session,
+// the 6 s, a flag pushed out of the view) and a dismiss with no flag left drop it to body. A replacement keeps it, and
+// a focused flag folded under "+N more" loses it as any hidden control does.
+const give = (to) => { if (to && document.hasFocus()) to.focus({ preventScroll: true }); else if (layer.contains(document.activeElement)) document.activeElement.blur(); };
+const dismiss = (slot) => { mine = true; update({ type: "dismiss", slot }); mine = false; }; // × or Esc: the operator's
 function refocus(was, old) {
   const k = old.indexOf(was), stay = (o) => o.isConnected && !o.classList.contains("leaving") && !o.hidden;
   const next = [...old.slice(k + 1), ...old.slice(0, k).reverse()].find(stay);
-  home(next && next.querySelector(".flag-x"));
-}
-function home(to) {
-  to = to || (!more.hidden && more) || (before && before.isConnected && before.checkVisibility() ? before : [...document.querySelectorAll("[data-flag-anchor] button")].find((b) => b.checkVisibility()));
-  if (to) to.focus({ preventScroll: true });
+  give(next && next.querySelector(".flag-x"));
 }
 
 function draw() {
@@ -62,7 +65,8 @@ function draw() {
   const small = innerWidth < 360 || innerHeight < 400, v = view(list, { all, small }); // 200 % of 420 × 600 is 210 × 300
   const keep = new Set(v.shown.map((e) => e.slot)), old = [...layer.querySelectorAll(".flag:not(.leaving)")];
   const was = layer.contains(document.activeElement) && document.activeElement.closest(".flag");
-  for (const [slot, el] of els) if (!keep.has(slot)) { els.delete(slot); el.classList.add("leaving"); setTimeout(() => el.remove(), 250); }
+  // A leaving flag fades where it stood for 250 ms, out of the column (flags.css: no room, no press).
+  for (const [slot, el] of els) if (!keep.has(slot)) { els.delete(slot); el.style.top = `${el.offsetTop}px`; el.style.width = `${el.offsetWidth}px`; el.classList.add("leaving"); setTimeout(() => el.remove(), 250); }
   v.shown.forEach(({ slot, flag, open }, i) => {
     if (!els.has(slot)) els.set(slot, make(slot));
     const el = els.get(slot), [head, detail, row] = el.children, text = head.firstElementChild, [details, act] = row.children, shown = open || opened.has(slot);
@@ -83,7 +87,7 @@ function draw() {
   extra = v.more;
   layer.classList.toggle("open", all);
   shut.hidden = !all;
-  if (was && was.classList.contains("leaving")) lost = { was, old };
+  if (was && was.classList.contains("leaving")) { if (mine) lost = { was, old }; else give(null); }
   schedule();
 }
 
@@ -114,23 +118,22 @@ function place() {
   } else more.hidden = true;
   layer.style.top = `${at}px`;
   layer.style.maxHeight = all ? `${innerHeight - top - 8}px` : "";
-  const held = document.activeElement && layer.contains(document.activeElement) && document.activeElement.closest(".flag");
   if (lost) refocus(lost.was, lost.old);
-  else if (held && held.hidden) refocus(held, fs);
-  if (back) home();
   lost = null;
-  back = false;
 }
 
-const close = () => { all = false; back = true; draw(); };
-more.onclick = () => { all = true; draw(); shut.focus({ preventScroll: true }); };
+// Closing the open stack hands focus back to the control it came from (`before` is always outside the flags), when that
+// is still in view and no anchor; else to body.
+const close = () => { all = false; draw(); give(before && !before.closest("[data-flag-anchor]") && before.checkVisibility() ? before : null); };
+more.onclick = () => { all = true; draw(); give(shut); };
 shut.onclick = close;
 layer.addEventListener("focusin", (e) => { if (!layer.contains(e.relatedTarget)) before = e.relatedTarget; });
 // Esc closes the open stack; on a flag in the closed layer it dismisses that flag.
-layer.addEventListener("keydown", (e) => { const el = e.target.closest(".flag"); if (e.key !== "Escape" || !(all || el)) return; e.stopPropagation(); if (all) close(); else update({ type: "dismiss", slot: el.dataset.slot }); });
+layer.addEventListener("keydown", (e) => { const el = e.target.closest(".flag"); if (e.key !== "Escape" || !(all || el)) return; e.stopPropagation(); if (all) close(); else dismiss(el.dataset.slot); });
 // A refused start ends in the window's refused toast and a status badge write (main.js setListeningState): press again.
 new MutationObserver(() => { for (const b of layer.querySelectorAll(".flag-act")) b.removeAttribute("aria-disabled"); }).observe($("status-badge"), { attributes: true, attributeFilter: ["class"] });
 addEventListener("resize", draw);
+addEventListener("blur", () => { for (const el of els.values()) el.pause(); }); // the window losing focus lets a ready verdict go
 addEventListener("scroll", schedule, { capture: true, passive: true }); // a page that scrolls moves its anchor and its rows
 setInterval(() => { update({ type: "tick" }); schedule(); }, 500);
 window.__TAURI__.event.listen("flag", (e) => {

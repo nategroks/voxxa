@@ -107,6 +107,25 @@ fn audio_input_changed_names_a_forty_character_device_and_offers_the_check() {
 }
 
 #[test]
+fn audio_input_changed_shortens_a_two_hundred_character_device_to_fit_the_headline() {
+    let device: String = "Mikrofon (USB-Audio é) "
+        .chars()
+        .cycle()
+        .take(200)
+        .collect();
+    assert_eq!(device.chars().count(), 200);
+    let flag = audio_input_changed(&device);
+    assert_contract(&flag, "audio_input_changed", None, Some("open_check"));
+    let start: String = device.chars().take(100).collect();
+    assert!(flag.text.contains(&start), "the name's start still shows");
+    assert_eq!(
+        flag.text.chars().count(),
+        MAX_TEXT,
+        "the cut name fills the headline, no more"
+    );
+}
+
+#[test]
 fn gate_verdict_carries_its_outcome_and_the_action_that_fixes_it() {
     let rows = [
         (Verdict::Ready, "ready", None),

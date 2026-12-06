@@ -1787,6 +1787,9 @@ try {
 
   // 19. T-33: the top-right flags (src/flags/; API-37; spec § 6, TS-33-3 to TS-33-8), raised through the mock's `flag`
   // event. Placeholder words only: flags.rs owns the real ones, and TS-33-1 holds them to their lengths.
+  // The window is in front, as the operator's is when they press a flag: the flags move focus only while it is.
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  check("flags: the page has focus", await ev(`return document.hasFocus()`));
   const F = {
     lost: { kind: "presenter_lost", cause: "frozen", text: "Lost alpha. Bravo charlie.", detail: "Delta echo foxtrot." },
     back: { kind: "presenter_back", text: "Golf is back.", detail: "Hotel india.", action: "listen" },
@@ -1920,6 +1923,16 @@ try {
   check("flags (TS-33-5): the same flag twice is not read again", (await ev(`return document.querySelector('#flags [role="alert"]').textContent`)) === "");
   // lost, then back in its place; manual; ready, then not_ready in its place; audio newest: four, newest first. Three are
   // in the view; as many as fit above the Run card's buttons show, the rest go under "+N more".
+  const FLAGS = `[...document.querySelectorAll("#flags .flag:not(.leaving)")].filter((f) => f.checkVisibility())`;
+  // focus() calls on the flags and the anchors (founder review 2: only an operator's own act moves focus, never to an anchor).
+  const countFocus = () => ev(`if (!window.__fc) { const f = HTMLElement.prototype.focus; window.__fc = { n: 0 };
+      HTMLElement.prototype.focus = function (...a) { if (this.closest("#flags, [data-flag-anchor]")) window.__fc.n += 1; return f.apply(this, a); }; }
+    window.__fc.n = 0; return true`);
+  const focusCalls = () => ev(`return window.__fc ? window.__fc.n : -1`);
+  const active = () => ev(`const a = document.activeElement; return a ? a.tagName + "#" + a.id + "." + a.className : "none"`);
+  // A real press: the pointer goes down on the element's centre and comes up there (focus moves as a user's press moves it).
+  const pointerAt = (sel) => ev(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }`);
+  const mouse = (type, p) => send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount: 1 });
   const order = () => ev(`return [...document.querySelectorAll("#flags .flag:not(.leaving)")].map((f) => f.className.replace("flag flag-", "")).join(" ")`);
   const moreText = () => ev(`const m = document.querySelector("#flags .flag-more"); return m.checkVisibility() ? m.textContent : ""`);
   const fitted = await flagCount();
@@ -1930,6 +1943,21 @@ try {
     await ev(`const l = document.getElementById("flags"); return getComputedStyle(l).overflowY + " " + l.scrollHeight + "/" + l.clientHeight`));
   let at = await clear(RUN_ROW);
   check("flags: four flags up, the Run card's controls stay pressable at 420 × 600", at.startsWith("ok"), at);
+  // Founder review 1: a dismissed flag fades for 250 ms; while it does it takes no room and no press, so the flags that
+  // move up into the view never push the stack over the control row.
+  const ghost = await ev(`const top = ${FLAGS}[0], was = top.getBoundingClientRect(); top.querySelector(".flag-x").click(); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+    if (!top.isConnected || !top.classList.contains("leaving")) return "the dismissed flag already gone: nothing measured";
+    const out = [], hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    for (const b of document.querySelectorAll(${JSON.stringify(RUN_ROW)})) { const r = b.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+      if (![0.1, 0.5, 0.9].every((f) => b.contains(document.elementFromPoint(r.left + f * r.width, y)))) out.push("covered: " + b.id); }
+    for (const f of ${SHOWN}) for (const row of document.querySelectorAll("[data-flag-floor]")) if (row.checkVisibility() && hit(f.getBoundingClientRect(), row.getBoundingClientRect())) out.push(f.className + " over a control row");
+    const now = top.getBoundingClientRect(); if (Math.abs(now.top - was.top) > 1 || Math.abs(now.width - was.width) > 1) out.push("the leaving flag moved: " + Math.round(was.top) + "→" + Math.round(now.top) + ", " + Math.round(was.width) + "→" + Math.round(now.width) + " wide");
+    const q = top.getBoundingClientRect(); if (top.contains(document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2))) out.push("the leaving flag takes a press");
+    return out.join("; ") || "ok";`);
+  check("flags (review 1): right after a dismiss, while the flag fades, every control of the Run card takes a press", ghost === "ok", ghost);
+  await sleep(300);
+  await raise(F.audio); // the four again
+  check("flags: four flags again", await waitFor(`return document.querySelectorAll("#flags .flag:not(.leaving)").length === 3 && !document.querySelector("#flags .flag-more").hidden`, 1000));
   // The bar (the re-check's sliver): where not one whole flag fits under the anchor, the flags fold into one 44 px bar,
   // "N notices · Show", its words whole, in the first gap that holds it; where no gap holds it, nothing of the layer shows.
   await metrics(210, 300, 2);
@@ -1954,7 +1982,6 @@ try {
   check("flags: four flags up, the Advanced home's controls stay pressable at 200 %", at.startsWith("ok"), at);
   // A focused flag that no longer fits hands focus on: the newest flag shows at the top of Settings at 420 × 600; scrolled
   // so the Connect row sits right under the tab bar, no flag fits above it and the bar goes directly under the row.
-  const FLAGS = `[...document.querySelectorAll("#flags .flag:not(.leaving)")].filter((f) => f.checkVisibility())`;
   const isBar = () => ev(`const m = document.querySelector("#flags .flag-more"), r = m.getBoundingClientRect();
     return ${SHOWN}.length === 1 && m.checkVisibility() && m.textContent === "4 notices · Show" && r.height >= 43.5 && r.height <= 44.5 && m.scrollWidth <= m.clientWidth`);
   // Scrolls the Connect row's own scroller so the row's top sits `gap` px under the tab bar.
@@ -1965,12 +1992,13 @@ try {
   await click('.tab[data-tab="settings"]');
   check("flags: at the top of Settings at 420 × 600 the newest flag shows", await waitFor(`return ${FLAGS}.length >= 1`, 1000), await placed());
   await ev(`${FLAGS}[0]?.querySelector(".flag-x").focus(); return true`);
+  await countFocus();
   const sat = await rowUnderTabs(0);
   await sleep(300);
   check("flags: a scrolled page with the control row near the top gives the bar, 4 notices · Show, directly under the row", (await isBar())
     && (await ev(`return document.querySelector("#flags .flag-more").getBoundingClientRect().top >= document.getElementById("connect-presenter-btn").getBoundingClientRect().bottom`)), `row ${sat} px under the tabs; ${await shownNow()}`);
-  check("flags: the focused flag folded into the bar hands focus to the bar", await ev(`return document.activeElement === document.querySelector("#flags .flag-more")`),
-    await ev(`const a = document.activeElement; return a ? a.tagName + "." + a.className : "none"`));
+  check("flags (review 2): a focused flag folded into the bar is no operator's act: no focus() call, focus drops to body",
+    (await focusCalls()) === 0 && (await ev(`return document.activeElement === document.body`)), `${await focusCalls()} calls; ${await active()}`);
   check("flags: the bar sits at the right edge, under the anchor, over no control", (await placed()) === "ok", await placed());
   at = await clear("#connect-presenter-btn, #discover-btn");
   check("flags: with the bar, the control row takes a press", at.startsWith("ok"), at);
@@ -1987,26 +2015,30 @@ try {
   await rowUnderTabs(64); // pressing scrolled the row up to the tabs, where the bar has no gap; back to the sliver
   check("flags: the bar again", await waitFor(`return document.querySelector("#flags .flag-more").checkVisibility()`, 1000), await shownNow());
   await shot("t33-bar-200pct");
-  // Show opens the whole stack over the page, the operator having asked for it; Esc or × closes it, focus back on the bar.
+  // Show opens the whole stack over the page, the operator having asked for it; Esc or × closes it, and focus goes back to
+  // the control it came from when that is a visible control outside the flags and no anchor, else to body (review 2).
   const pressEsc = async () => { await send("Input.dispatchKeyEvent", { type: "keyDown", ...esc }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...esc }); };
   const isOpen = (n) => waitFor(`const l = document.getElementById("flags"); return l.classList.contains("open") && document.activeElement === l.querySelector(".flag-close") && ${FLAGS}.length === ${n} && l.getBoundingClientRect().bottom <= innerHeight + 0.5`, 1000);
-  const isShut = () => waitFor(`const m = document.querySelector("#flags .flag-more"); return !document.getElementById("flags").classList.contains("open") && document.activeElement === m && m.checkVisibility()`, 1000);
-  await ev(`document.querySelector("#flags .flag-more").focus(); document.activeElement.click(); return true`);
+  const isShut = (to = "") => waitFor(`const a = document.activeElement; return !document.getElementById("flags").classList.contains("open")
+    && ${to ? `a === ${to}` : `!document.getElementById("flags").contains(a) && !a.closest("[data-flag-anchor]")`}`, 1000);
+  const CONNECT = `document.getElementById("connect-presenter-btn")`;
+  await ev(`${CONNECT}.focus({ preventScroll: true }); document.querySelector("#flags .flag-more").focus(); document.activeElement.click(); return true`);
   check("flags: Show opens the whole stack over the page, inside the window, its × focused", await isOpen(4));
   await shot("t33-open-200pct");
   check("flags: every flag of the open stack scrolls into view inside the window, and its dismiss takes a press", await ev(`return ${FLAGS}.every((f) => {
       const x = f.querySelector(".flag-x"); x.scrollIntoView({ block: "nearest" }); const r = x.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= innerHeight + 0.5 && x.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); })`));
   await pressEsc();
-  check("flags: Esc closes the stack and focus goes back to the bar", await isShut());
+  check("flags: Esc closes the stack and focus goes back to the control it came from", await isShut(CONNECT), await active());
   await ev(`document.querySelector("#flags .flag-more").click(); return true`);
   check("flags: Show again", await isOpen(4));
   await ev(`document.querySelector("#flags .flag-close")?.click(); return true`);
-  check("flags: × closes the stack and focus goes back to the bar", await isShut());
+  check("flags: × closes the stack and focus goes back to the control it came from", await isShut(CONNECT), await active());
   await metrics(420, 600, 1);
   await click('.tab[data-tab="home"]');
   await click("#s-simple");
   await sleep(300);
+  await ev(`document.querySelector(".s-switch button").focus(); document.querySelector("#flags .flag-more").focus(); return true`);
   await click("#flags .flag-more");
   check("flags: +N more opens every flag over the page, inside the window", await isOpen(4));
   await shot("t33-stack-open");
@@ -2019,7 +2051,14 @@ try {
   const flagUnder44 = await ev(`return [...document.querySelectorAll("#flags button")].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44 ? b.textContent + " " + Math.round(r.width) + "×" + Math.round(r.height) : ""; }).filter(Boolean).join("; ")`);
   check("flags: every button on a flag, Less included, and the stack's × are at least 44 × 44", flagUnder44 === "", flagUnder44);
   await pressEsc();
-  check("flags: Esc closes the stack and focus goes back to +N more", await isShut());
+  check("flags (review 2): Esc closes the stack opened from an anchor's control, and focus goes to body, never the anchor", await isShut("document.body"), await active());
+  // Opened from Call for help, closed from the newest flag (which stays in view) after Call for help has gone from view.
+  await ev(`document.getElementById("s-help").focus({ preventScroll: true }); const m = document.querySelector("#flags .flag-more"); m.focus(); m.click(); return true`);
+  check("flags: +N more opens the stack again", await isOpen(4));
+  await ev(`${FLAGS}[0].querySelector(".flag-x").focus(); document.getElementById("s-help").style.display = "none"; return true`);
+  await pressEsc();
+  check("flags (review 2): Esc closes the stack whose control has gone from view, and focus goes to body, not to a flag", await isShut("document.body"), `${await active()}; ${await shownNow()}`);
+  await ev(`document.getElementById("s-help").style.display = ""; return true`);
   await ev(`${FLAGS}[0]?.querySelector(".flag-x").focus(); return true`);
   await pressEsc();
   check("flags: Esc dismisses the focused flag and focus goes to the next flag's dismiss", await waitFor(`return document.querySelectorAll("#flags .flag:not(.leaving)").length === 3 && document.activeElement && document.activeElement.classList.contains("flag-x") && document.activeElement.checkVisibility()`, 1000));
@@ -2050,11 +2089,40 @@ try {
   await ev(`document.getElementById("listen-btn").click(); return true`);
   await sleep(1000);
   check("flags (TS-33-6): the flag's Start Listening makes the same calls as the main button", (await ev(`return [...new Set(__mock.calls.slice(${mainAt}).map((c) => c.cmd))].join(",")`)) === flagCalls, flagCalls);
-  await ev(`__mock.st.startError = null; document.querySelector(".s-switch button").focus(); document.querySelector("#flags .flag-manual .flag-act").focus(); return true`);
-  await ev(`document.activeElement.click(); return true`);
-  check("flags: a session start clears presenter_back, manual, audio and the verdict that is not ready", await waitFor(`return __mock.st.running && !document.querySelector("#flags .flag:not(.leaving)")`, 4000), await order());
-  check("flags: the last flag gone, focus goes back to where it was before the flags", await ev(`return document.activeElement === document.querySelector(".s-switch button")`),
-    await ev(`const a = document.activeElement; return a ? a.tagName + "#" + a.id + "." + a.className : "none"`));
+  // Founder review 3: the flag's Start Listening only ever starts. A start that succeeded re-enables it (the badge's class
+  // changes) before Simple mode's 1 s poll clears the flag; a second press in that gap leaves voxxa listening.
+  await countFocus();
+  const twiceAt = await ev(`return __mock.calls.length`);
+  const pressedTwice = await ev(`__mock.st.startError = null; const b = document.querySelector("#flags .flag-manual .flag-act"); b.focus(); window.__fc.n = 0; b.click();
+    for (let i = 0; i < 300 && !document.getElementById("listen-btn").classList.contains("active"); i++) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 20)); const again = document.querySelector("#flags .flag-manual:not(.leaving) .flag-act");
+    if (!again || again.getAttribute("aria-disabled") === "true") return "no second press possible: " + (again ? "still aria-disabled" : "the flag gone");
+    again.click(); return "pressed";`);
+  check("flags (review 3): after a start that succeeded, the flag's Start Listening takes a second press before the flag clears", pressedTwice === "pressed", pressedTwice);
+  check("flags: a session start clears presenter_back, manual, audio and the verdict that is not ready", await waitFor(`return !document.querySelector("#flags .flag:not(.leaving)")`, 4000), await order());
+  await sleep(500);
+  check("flags (review 3): and voxxa is still listening, no stop sent", await ev(`return __mock.st.running && !__mock.calls.slice(${twiceAt}).some((c) => c.cmd === "stop_listening")`),
+    await ev(`return __mock.calls.slice(${twiceAt}).map((c) => c.cmd).join(",")`));
+  // Founder review 2: a session start is no operator's act: clearing the focused flag calls no focus(), focus drops to body.
+  check("flags (review 2): a session-start clear of the focused flag calls no focus(), and focus drops to body", (await focusCalls()) === 0 && (await ev(`return document.activeElement === document.body`)),
+    `${await focusCalls()} calls; ${await active()}`);
+  // And with a flag the session keeps (presenter_lost): focus leaves the cleared flag at once, and goes to no other flag.
+  await ev(`__mock.st.running = false; return true`);
+  await sleep(1300);
+  await raise(F.lost);
+  await raise(F.manual);
+  await waitFor(`return !!document.querySelector("#flags .flag-manual:not(.leaving)")?.checkVisibility() && !!document.querySelector("#flags .flag-presenter-lost:not(.leaving)")?.checkVisibility()`, 1000);
+  await ev(`document.querySelector("#flags .flag-manual .flag-x").focus(); return true`);
+  await countFocus();
+  const kept = await ev(`__mock.st.running = true;
+    for (let i = 0; i < 300 && !document.querySelector("#flags .flag-manual.leaving"); i++) await new Promise((r) => setTimeout(r, 10));
+    if (!document.querySelector("#flags .flag-manual.leaving")) return "manual never cleared";
+    const a = document.activeElement; return a === document.body ? "body" : a.tagName + "." + a.className;`);
+  await sleep(400);
+  check("flags (review 2): a session start that clears the focused flag and keeps another drops focus to body at once, no focus() call",
+    kept === "body" && (await focusCalls()) === 0 && (await ev(`return document.activeElement === document.body && !!document.querySelector("#flags .flag-presenter-lost:not(.leaving)")`)),
+    `${kept}; ${await focusCalls()} calls; ${await active()}`);
+  await dismissAll();
   await raise(F.audio);
   await ev(`document.querySelector("#flags .flag-audio-input-changed .flag-act").click(); return true`);
   check("flags (TS-33-6): Open the check opens the check page", await waitFor(`return document.getElementById("health").checkVisibility()`, 3000));
@@ -2066,11 +2134,83 @@ try {
   await ev(`document.querySelector("#flags .flag-gate-verdict .flag-x").focus(); return true`);
   await sleep(7000);
   check("flags: a ready verdict stays while focus is inside it (WCAG 2.2.1)", await ev(`return !!document.querySelector("#flags .flag-gate-verdict:not(.leaving)")`));
+  // Founder review 4: focus still inside it, the window losing focus (document.hasFocus() false) restarts the 6 s.
+  await ev(`Object.defineProperty(document, "hasFocus", { value: () => false, configurable: true }); dispatchEvent(new Event("blur")); return true`);
+  check("flags (review 4): and clears 6 s after the window loses focus, focus still inside it", await waitFor(`return !document.querySelector("#flags .flag-gate-verdict:not(.leaving)")`, 8000));
+  // Founder review 2: with the window not in front, not even the operator's dismiss moves focus.
+  await raise(F.lost);
+  await raise(F.manual);
+  await waitFor(`return ${FLAGS}.length === 2`, 1000);
+  await ev(`document.querySelector("#flags .flag-manual .flag-x").focus(); return true`);
+  await countFocus();
+  await pressEsc();
+  check("flags (review 2): with the window not in front, Esc dismisses with no focus() call, focus on body",
+    await waitFor(`return !document.querySelector("#flags .flag-manual:not(.leaving)") && document.activeElement === document.body`, 1000) && (await focusCalls()) === 0, `${await focusCalls()} calls; ${await active()}`);
+  await ev(`delete document.hasFocus; return true`);
+  await dismissAll();
+  await raise({ ...F.ready, text: "Quebec romeo three." });
+  await ev(`document.querySelector("#flags .flag-gate-verdict .flag-x").focus(); return true`);
+  await sleep(300);
   await ev(`document.activeElement.blur(); return true`);
   check("flags: and clears 6 s after focus leaves", await waitFor(`return !document.querySelector("#flags .flag-gate-verdict:not(.leaving)")`, 8000));
 
-  // TS-33-7: never cut, at 420 × 600 and at 200 %, with the longest words the backend may send (160 and 240 characters).
+  // Founder review 2, in Simple mode at 420 × 600: dismissing a flag by a real press hands focus to the next flag's
+  // dismiss; dismissing the last, focus having been nowhere before the flags, leaves focus on body, never on Off.
   await load();
+  await ev(`document.activeElement.blur(); return true`);
+  await raise(F.lost);
+  await raise(F.manual);
+  await waitFor(`return ${FLAGS}.length === 2`, 1000);
+  const stood = await ev(`const r = document.querySelector("#flags .flag-presenter-lost").getBoundingClientRect(); return { top: r.top, width: r.width }`);
+  let p = await pointerAt("#flags .flag-presenter-lost .flag-x");
+  await mouse("mousePressed", p);
+  await mouse("mouseReleased", p);
+  const fade = await ev(`await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); const g = document.querySelector("#flags .flag-presenter-lost.leaving");
+    if (!g) return null; const r = g.getBoundingClientRect(); return { top: r.top, width: r.width }`);
+  check("flags (review 1): a flag dismissed under another fades where it stood", !!fade && Math.abs(fade.top - stood.top) <= 1 && Math.abs(fade.width - stood.width) <= 1, `${JSON.stringify(fade)} vs ${JSON.stringify(stood)}`);
+  check("flags (review 2): dismissing a flag by a press hands focus to the next flag's dismiss, else the one before it",
+    await waitFor(`return document.activeElement === document.querySelector("#flags .flag-manual:not(.leaving) .flag-x")`, 1000), await active());
+  p = await pointerAt("#flags .flag-manual .flag-x");
+  await mouse("mousePressed", p);
+  await mouse("mouseReleased", p);
+  await sleep(400);
+  check("flags (review 2): dismissing the only flag by a press leaves focus on body, never an anchor", await ev(`return !document.querySelector("#flags .flag") && document.activeElement === document.body`), await active());
+  // Founder review 5: a press that began on a flag and ends after a replacement in its slot does nothing to the new one,
+  // on its dismiss and on its action.
+  await raise(F.lost);
+  await waitFor(`return ${FLAGS}.length === 1`, 1000);
+  p = await pointerAt("#flags .flag-presenter-lost .flag-x");
+  await mouse("mousePressed", p);
+  await raise({ ...F.lost, cause: "closed", text: "Lost alpha two." });
+  await sleep(150);
+  await mouse("mouseReleased", p);
+  await sleep(300);
+  check("flags (review 5): a dismiss pressed on a flag replaced before the release leaves the new flag up", await ev(`const f = document.querySelector("#flags .flag-presenter-lost:not(.leaving)"); return !!f && f.querySelector(".flag-text").textContent === "Lost alpha two."`));
+  // A press dragged off the dismiss ends with no click; a keyboard press after a replacement still dismisses the new flag.
+  p = await pointerAt("#flags .flag-presenter-lost .flag-x");
+  const aside = await pointerAt("#flags .flag-presenter-lost .flag-text");
+  await mouse("mousePressed", p);
+  await mouse("mouseMoved", aside);
+  await mouse("mouseReleased", aside);
+  await raise({ ...F.lost, cause: "moved", text: "Lost alpha three." });
+  await sleep(150);
+  await ev(`document.querySelector("#flags .flag-presenter-lost .flag-x").focus(); return true`);
+  const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+  await send("Input.dispatchKeyEvent", { type: "keyDown", ...enter, text: "\r" });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", ...enter });
+  check("flags (review 5): Enter on a dismiss after a press dragged off it dismisses the flag shown now", await waitFor(`return !document.querySelector("#flags .flag-presenter-lost:not(.leaving)")`, 1000));
+  await dismissAll();
+  await raise(F.audio);
+  await waitFor(`return ${FLAGS}.length === 1`, 1000);
+  p = await pointerAt("#flags .flag-audio-input-changed .flag-act");
+  await mouse("mousePressed", p);
+  await raise({ ...F.audio, text: "Audio november two." });
+  await sleep(150);
+  await mouse("mouseReleased", p);
+  await sleep(300);
+  check("flags (review 5): an action pressed on a flag replaced before the release does nothing", !(await ev(`return !!document.getElementById("health")?.checkVisibility()`)));
+  await dismissAll();
+  await ev(`document.activeElement.blur(); return true`);
   const longFlag = { kind: "presenter_lost", cause: "closed", text: "Alpha bravo charlie delta echo foxtrot ".repeat(5).slice(0, 160), detail: "Golf hotel india juliet kilo lima mike ".repeat(7).slice(0, 240) };
   await raise(F.manual);
   await raise(longFlag);
@@ -2110,9 +2250,11 @@ try {
   await raise(F.manual);
   check("flags: two short flags both show at 420 × 600", await waitFor(`return ${FLAGS}.length === 2`, 1000), String(await flagCount()));
   await ev(`${FLAGS}[1]?.querySelector(".flag-x").focus(); return true`);
+  await countFocus();
   await metrics(210, 300, 2);
-  check("flags: a focused flag pushed out of the view hands focus to the next flag's dismiss, or the bar", await waitFor(`const a = document.activeElement; return !document.querySelector("#flags .flag-audio-input-changed:not(.leaving)") && !!a && (a.classList.contains("flag-x") || a.classList.contains("flag-more")) && !a.closest(".leaving") && a.checkVisibility()`, 1000),
-    await ev(`const a = document.activeElement; return a ? a.tagName + "." + a.className : "none"`));
+  check("flags (review 2): a focused flag pushed out of the view is no operator's act: no focus() call, focus drops to body",
+    await waitFor(`return !document.querySelector("#flags .flag-audio-input-changed:not(.leaving)") && document.activeElement === document.body`, 1000) && (await focusCalls()) === 0,
+    `${await focusCalls()} calls; ${await active()}`);
   await metrics(420, 600, 1);
   await sleep(300);
 

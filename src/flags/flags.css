@@ -9,7 +9,7 @@
 #flags.open .flag { box-shadow: none; }
 .flag-presenter-lost, .flag-gate-verdict { border-left-color: var(--danger); }
 .flag-presenter-back, .flag-gate-verdict[data-cause="ready"] { border-left-color: var(--ok); }
-.flag.leaving { animation: flag-out var(--dur-base) var(--ease-in) forwards; }
+.flag.leaving { position: absolute; pointer-events: none; animation: flag-out var(--dur-base) var(--ease-in) forwards; } /* fades where it stood (flags.js pins it), out of the column */
 .flag-head { display: flex; align-items: flex-start; }
 .flag-text { flex: 1; padding-top: 12px; font-weight: 600; }
 .flag-detail { margin: 4px 12px 0 0; color: var(--text-dim); }

@@ -107,9 +107,10 @@ pub fn manual(by: ManualBy) -> Flag {
     flag("manual", Some(name), text, detail, Some("listen"))
 }
 
-/// The `audio_input_changed` flag for the input voxxa now hears from (FD-29).
+/// The `audio_input_changed` flag for the input voxxa now hears from (FD-29). The words around the
+/// name take 45 of `MAX_TEXT`, so the name keeps its first 115 characters (`.115` cuts by character).
 pub fn audio_input_changed(device: &str) -> Flag {
-    let text = format!("Audio input source changed. I now hear from {device}.");
+    let text = format!("Audio input source changed. I now hear from {device:.115}.");
     let next = "The last check no longer counts, so I'll check again before I start.";
     flag("audio_input_changed", None, text, next, Some("open_check"))
 }
