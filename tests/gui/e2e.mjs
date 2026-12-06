@@ -1814,16 +1814,18 @@ try {
   const flagsOn = async (page) => { await raise(F.lost); await waitFor(`return ${SHOWN}.length`, 2000); await sleep(250);
     const at = await placed(); check(`flags (TS-33-3): ${page}: at the right edge, under the anchor, over no control`, at === "ok", at); await shot(`t33-${page.replace(/\W+/g, "-")}`);
     await dismissAll(); };
-  // The control rows stay pressable: each button scrolled into view is the element under its own centre, never a flag or
-  // the bar; and the layer ends inside the window. A button the page cannot bring into view is listed, not failed.
+  // The control rows stay pressable: each button scrolled into view is the element under its centre and under the points a tenth
+  // in from either end, never a flag or the bar; and the layer ends inside the window. A button the page cannot
+  // bring into view is listed, not failed.
   const clear = async (sel) => {
     const out = [], away = [], n = await ev(`return document.querySelectorAll(${JSON.stringify(sel)}).length`);
     for (let i = 0; i < n; i++) {
       const b = `document.querySelectorAll(${JSON.stringify(sel)})[${i}]`;
       await ev(`${b}.scrollIntoView({ block: "nearest" }); return true`);
       await sleep(250); // the layer re-places on the next frame after a scroll
-      const r = await ev(`const b = ${b}; if (!b.checkVisibility()) return ""; const r = b.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-        if (y < 0 || y > innerHeight) return "away:" + (b.id || b.textContent); return b.contains(document.elementFromPoint(x, y)) ? "" : "covered: " + (b.id || b.textContent);`);
+      const r = await ev(`const b = ${b}; if (!b.checkVisibility()) return ""; const r = b.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+        if (y < 0 || y > innerHeight) return "away:" + (b.id || b.textContent);
+        return [0.1, 0.5, 0.9].every((f) => b.contains(document.elementFromPoint(r.left + f * r.width, y))) ? "" : "covered: " + (b.id || b.textContent);`);
       (r.startsWith("away:") ? away : out).push(r);
     }
     out.push(await ev(`return document.getElementById("flags").getBoundingClientRect().bottom > innerHeight + 0.5 ? "past the window" : ""`));
@@ -1852,10 +1854,16 @@ try {
   for (const tab of ["home", "models", "settings"]) { await click(`.tab[data-tab="${tab}"]`); await flagsOn(`Advanced, the ${tab} tab`); await rowsOn(`Advanced, the ${tab} tab`, `${ROWS}, ${TAB_ROWS[tab]}`); }
   await click('.tab[data-tab="home"]');
   await click("#s-simple");
+  // Red Sound and Slides-app rows, so the check page has rows with a What to do button; then back to the check as it was.
+  const healthWas = await ev(`return JSON.stringify(__mock.st.health.result)`);
+  await ev(`__mock.st.health.result.rows = [[3, -70, 0], [3, 0, 0], [0, 5, 0], [2, 0, 0], [0, 0, 0], [3, 0, 0]]; return true`);
   await click('[data-mode="songs"]');
-  check("flags: the check page opens", await checkOpen());
+  check("flags: the check page opens, its Sound and Slides-app rows red with What to do", await waitFor(`return document.getElementById("health").checkVisibility() && document.querySelectorAll("#h-rows .h-link").length === 2`, 4000));
   await flagsOn("the check page");
   await rowsOn("the check page", "#health button[data-flag-floor], #health [data-flag-floor] button, #h-start, #h-again, #h-close, #h-rows button"); // the page covers Simple mode's own rows
+  await ev(`__mock.st.health.result = ${healthWas}; return true`);
+  await click("#h-again");
+  check("flags: the check page, green again", await waitFor(`return !document.getElementById("h-start").disabled`, 2000));
   await click("#h-start");
   check("flags: Start Songs starts listening", await waitFor(`return __mock.st.running && document.getElementById("run-card").checkVisibility()`, 4000));
   await flagsOn("the Run card");
@@ -1864,6 +1872,15 @@ try {
   check("flags: the Run overlay (the suggestion card) shows", await waitFor(`return document.getElementById("suggest").checkVisibility()`, 2000));
   await flagsOn("the Run overlay");
   await rowsOn("the Run overlay", "#suggest .card-buttons button");
+  for (const f of [F.lost, F.manual, F.audio]) await raise(f);
+  await metrics(210, 300, 2);
+  await sleep(300);
+  const sug = await clear("#suggest .card-buttons button");
+  check("flags: the Run overlay at 200 %: three flags up, its buttons take a press", sug.startsWith("ok"), sug);
+  await metrics(420, 600, 1);
+  await sleep(300); // a small window draws one flag; back at 420 × 600 the other two get their elements on the resize
+  await dismissAll();
+  check("flags: every flag dismissed", await ev(`return !document.querySelector("#flags .flag")`));
   await click("#suggest-no");
   // The layer reads the page's layout at most once a frame, however many scrolls arrive in it.
   const reads = await ev(`await new Promise(requestAnimationFrame); let n = 0; const g = Element.prototype.getBoundingClientRect;
@@ -1882,7 +1899,8 @@ try {
     await sleep(150);
     const loud = name === "lost" || name === "notReady";
     check(`flags (TS-33-4): ${name} leaves focus where it was`, await ev(`return document.activeElement === document.getElementById("run-now")`));
-    check(`flags (TS-33-5): ${name} is read once, ${loud ? "assertive" : "polite"}`, (await ev(`return document.querySelector('#flags [role="${loud ? "alert" : "status"}"]').textContent`)) === `${f.text} ${f.detail}`);
+    const said = await ev(`return document.querySelector('#flags [role="${loud ? "alert" : "status"}"]').textContent`);
+    check(`flags (TS-33-5): ${name} is read once, ${loud ? "assertive" : "polite"}`, said === `${f.text} ${f.detail}`, said);
   }
   check("flags (TS-33-4): no window API was called", (await winCalls()) === winBefore);
   await ev(`document.querySelector('#flags [role="alert"]').textContent = ""; return true`);
@@ -1907,8 +1925,8 @@ try {
   await ev(`document.getElementById("run-hold").scrollIntoView({ block: "start" }); return true`);
   await sleep(300);
   check("flags: at 200 % with the Run card's rows filling the window, nothing of the layer shows over them", (await ev(`return ${SHOWN}.length`)) === 0, await placed());
-  at = await clear(RUN_ROW);
-  check("flags: four flags up, the Run card's controls stay pressable at 200 %", at.startsWith("ok"), at);
+  at = await clear(`${RUN_ROW}, #run-check`);
+  check("flags: four flags up, the Run card's controls and its Check link stay pressable at 200 %", at.startsWith("ok"), at);
   await shot("t33-stack-200pct");
   await metrics(420, 600, 1);
   await click("#s-advanced");
@@ -1960,6 +1978,9 @@ try {
   await ev(`document.querySelector("#flags .flag-more").focus(); document.activeElement.click(); return true`);
   check("flags: Show opens the whole stack over the page, inside the window, its × focused", await isOpen(4));
   await shot("t33-open-200pct");
+  check("flags: every flag of the open stack scrolls into view inside the window, and its dismiss takes a press", await ev(`return ${FLAGS}.every((f) => {
+      const x = f.querySelector(".flag-x"); x.scrollIntoView({ block: "nearest" }); const r = x.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight + 0.5 && x.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); })`));
   await pressEsc();
   check("flags: Esc closes the stack and focus goes back to the bar", await isShut());
   await ev(`document.querySelector("#flags .flag-more").click(); return true`);
@@ -2046,6 +2067,14 @@ try {
     return out.join("; ") || "ok";`);
   check("flags (TS-33-7): 160 and 240 characters, the long flag shown whole at 420 × 600", (await ev(`return document.querySelector("#flags .flag-presenter-lost").checkVisibility()`)) && (await whole()) === "ok", `${await whole()}; ${await shownNow()}`);
   await shot("t33-long-420");
+  // Simple mode's own rows are floors: a third flag would carry the stack down over Call for help and Advanced.
+  await raise(F.audio);
+  await sleep(300);
+  const tallRows = await clear("#s-help, #s-advanced");
+  check("flags: Simple mode, three tall flags up: Call for help and Advanced take a press", tallRows.startsWith("ok"), `${tallRows}; ${await shownNow()}; help at ${await ev(`const r = document.getElementById("s-help").getBoundingClientRect(); return Math.round(r.top) + "-" + Math.round(r.bottom)`)}`);
+  await shot("t33-tall-420");
+  await ev(`document.querySelector("#flags .flag-audio-input-changed .flag-x").click(); return true`);
+  await waitFor(`return !document.querySelector("#flags .flag-audio-input-changed")`, 1000);
   await metrics(210, 300, 2);
   await sleep(300);
   check("flags (TS-33-7): at 200 % the long flag does not fit under the anchor, and the bar shows, 2 notices · Show", (await flagCount()) === 0 && (await moreText()) === "2 notices · Show", `${await flagCount()} shown; ${await moreText()}`);
