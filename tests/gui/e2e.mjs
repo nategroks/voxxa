@@ -1796,57 +1796,81 @@ try {
     notReady: { kind: "gate_verdict", cause: "not_ready", text: "Tango uniform.", detail: "Victor.", action: "open_check" },
   };
   const raise = (f) => ev(`__mock.emit("flag", ${JSON.stringify(f)}); return true`);
-  const flagCount = () => ev(`return document.querySelectorAll("#flags .flag:not(.leaving)").length`);
-  // Where every shown flag sits: 16 px from the right edge (as #app), under the visible page's anchor, over none of the controls.
-  const COVERS = "#status-badge, .header .s-back, nav.tabs, .controls, .s-switch, .run-buttons, #run-stop, .h-actions, #suggest .card-buttons";
+  const flagCount = () => ev(`return [...document.querySelectorAll("#flags .flag:not(.leaving)")].filter((f) => f.checkVisibility()).length`);
+  const SHOWN = `[...document.querySelectorAll("#flags .flag:not(.leaving), #flags .flag-more")].filter((f) => f.checkVisibility())`;
+  const dismissAll = async () => { await ev(`for (const x of document.querySelectorAll("#flags .flag-x")) x.click(); return true`); await waitFor(`return !document.querySelector("#flags .flag")`, 1000); };
+  // Where every shown flag, and the bar, sits: 16 px from the right edge (as #app), 8 px under the visible page's lowest
+  // anchor, over none of its controls (the anchors, the control rows, the header's badge and links).
+  const COVERS = "#status-badge, .header .s-back, [data-flag-anchor], [data-flag-floor]";
   const placed = () => ev(`const r = (e) => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
-    const fs = [...document.querySelectorAll("#flags .flag:not(.leaving)")]; if (!fs.length || !fs.every((f) => f.checkVisibility())) return "no flag shown";
-    const out = [], a = [...document.querySelectorAll("[data-flag-anchor]")].find((e) => e.getClientRects().length);
+    const fs = ${SHOWN}; if (!fs.length) return "no flag shown";
+    const out = [], low = Math.max(-Infinity, ...[...document.querySelectorAll("[data-flag-anchor]")].filter((e) => e.getClientRects().length).map((e) => r(e).bottom));
     for (const f of fs) { const b = r(f);
       if (Math.abs(innerWidth - b.right - 16) > 1) out.push("right edge " + (innerWidth - b.right));
-      if (a && b.top < r(a).bottom + 7.5) out.push("above the anchor");
+      if (b.top < low + 7.5) out.push("above the anchor");
+      if (b.bottom > innerHeight + 0.5) out.push("past the window");
       for (const e of document.querySelectorAll(${JSON.stringify(COVERS)})) if (e.checkVisibility() && hit(b, r(e))) out.push("covers " + (e.id || e.className)); }
     return out.join("; ") || "ok";`);
-  const flagsOn = async (page) => { await raise(F.lost); await waitFor(`return document.querySelector("#flags .flag") && document.querySelector("#flags .flag").checkVisibility()`, 2000); await sleep(250);
+  const flagsOn = async (page) => { await raise(F.lost); await waitFor(`return ${SHOWN}.length`, 2000); await sleep(250);
     const at = await placed(); check(`flags (TS-33-3): ${page}: at the right edge, under the anchor, over no control`, at === "ok", at); await shot(`t33-${page.replace(/\W+/g, "-")}`);
-    await ev(`document.querySelector("#flags .flag-x").click(); return true`); await waitFor(`return !document.querySelector("#flags .flag")`, 1000); };
+    await dismissAll(); };
   // The control rows stay pressable: each button scrolled into view is the element under its own centre, never a flag or
-  // "+N more"; and the layer ends inside the window. A button the page cannot bring into view is listed, not failed.
+  // the bar; and the layer ends inside the window. A button the page cannot bring into view is listed, not failed.
   const clear = async (sel) => {
     const out = [], away = [], n = await ev(`return document.querySelectorAll(${JSON.stringify(sel)}).length`);
     for (let i = 0; i < n; i++) {
       const b = `document.querySelectorAll(${JSON.stringify(sel)})[${i}]`;
       await ev(`${b}.scrollIntoView({ block: "nearest" }); return true`);
-      await sleep(650); // the layer re-places on its 500 ms tick
+      await sleep(250); // the layer re-places on the next frame after a scroll
       const r = await ev(`const b = ${b}; if (!b.checkVisibility()) return ""; const r = b.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
-        if (y < 0 || y > innerHeight) return "away:" + b.id; return b.contains(document.elementFromPoint(x, y)) ? "" : "covered: " + b.id;`);
+        if (y < 0 || y > innerHeight) return "away:" + (b.id || b.textContent); return b.contains(document.elementFromPoint(x, y)) ? "" : "covered: " + (b.id || b.textContent);`);
       (r.startsWith("away:") ? away : out).push(r);
     }
     out.push(await ev(`return document.getElementById("flags").getBoundingClientRect().bottom > innerHeight + 0.5 ? "past the window" : ""`));
     return (out.filter(Boolean).join("; ") || "ok") + (away.length ? ` (out of the page's reach: ${away.join(", ")})` : "");
   };
   const RUN_ROW = "#run-hold, #run-back, #run-next-btn, #run-stop", HOME_ROW = "#prev-btn, #listen-btn, #next-btn, #blank-btn";
+  // Every button of a page's control rows and anchors (the re-check's floors on every action row): with three flags up,
+  // each one takes a press.
+  const ROWS = "button[data-flag-floor], [data-flag-floor] button, [data-flag-floor] summary, [data-flag-anchor] button";
+  const rowsOn = async (page, sel = ROWS) => {
+    for (const f of [F.lost, F.manual, F.audio]) await raise(f);
+    await sleep(300);
+    const at = await clear(sel); check(`flags: ${page}: three flags up, every button of its control rows takes a press`, at.startsWith("ok"), at);
+    await dismissAll(); };
   const winCalls = () => ev(`return __mock.calls.filter((c) => /plugin:window|focus|unminimi|attention|always_on_top/i.test(c.cmd)).length`);
   await ev(`localStorage.setItem("voxxa.presenterForm", JSON.stringify({ kind: "free_show" })); return true`);
   await load();
   await ev(`__mock.st.presenter = { kind: "free_show", display_name: "FreeShow", connected: true }; __mock.models[0].downloaded = __mock.models[0].loaded = true; return true`);
   await ev(`const input = document.getElementById("file-input"); const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify(runSet))}], "placeholder.json", { type: "application/json" })); input.files = dt.files; input.dispatchEvent(new Event("change")); return true`);
   check("flags: the songs are loaded", await waitFor(`return __mock.st.songs && __mock.st.songs.length === 3`, 3000));
+  // Each page's own controls are named too, so a row that lost its attribute is still pressed.
+  const TAB_ROWS = { home: "#export-setlist-btn, #song-strip button, .controls button", models: "#model-list button", settings: "#connect-presenter-btn, #discover-btn, #diag-btn" };
   await flagsOn("Simple mode");
+  await rowsOn("Simple mode", `${ROWS}, .s-switch button, #s-help, #s-advanced`);
   await click("#s-advanced");
-  for (const tab of ["home", "models", "settings"]) { await click(`.tab[data-tab="${tab}"]`); await flagsOn(`Advanced, the ${tab} tab`); }
+  for (const tab of ["home", "models", "settings"]) { await click(`.tab[data-tab="${tab}"]`); await flagsOn(`Advanced, the ${tab} tab`); await rowsOn(`Advanced, the ${tab} tab`, `${ROWS}, ${TAB_ROWS[tab]}`); }
   await click('.tab[data-tab="home"]');
   await click("#s-simple");
   await click('[data-mode="songs"]');
   check("flags: the check page opens", await checkOpen());
   await flagsOn("the check page");
+  await rowsOn("the check page", "#health button[data-flag-floor], #health [data-flag-floor] button, #h-start, #h-again, #h-close, #h-rows button"); // the page covers Simple mode's own rows
   await click("#h-start");
   check("flags: Start Songs starts listening", await waitFor(`return __mock.st.running && document.getElementById("run-card").checkVisibility()`, 4000));
   await flagsOn("the Run card");
+  await rowsOn("the Run card", `${ROWS}, ${RUN_ROW}, #run-check`);
   await ev(`__mock.emit("suggestion", { song: 2 }); return true`);
   check("flags: the Run overlay (the suggestion card) shows", await waitFor(`return document.getElementById("suggest").checkVisibility()`, 2000));
   await flagsOn("the Run overlay");
+  await rowsOn("the Run overlay", "#suggest .card-buttons button");
   await click("#suggest-no");
+  // The layer reads the page's layout at most once a frame, however many scrolls arrive in it.
+  const reads = await ev(`await new Promise(requestAnimationFrame); let n = 0; const g = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () { if (this.matches("[data-flag-anchor]")) n += 1; return g.call(this); };
+    for (let i = 0; i < 10; i++) dispatchEvent(new Event("scroll")); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+    Element.prototype.getBoundingClientRect = g; return n;`);
+  check("flags: ten scrolls in one frame make one read of the page's layout (two at most, with the 500 ms tick)", reads >= 1 && reads <= 2, `${reads} reads of the anchor`);
 
   // TS-33-4: no flag takes focus or calls a window API. TS-33-5: each is read once, assertive for a lost app and a
   // verdict that is not ready, polite for the rest; the same flag twice is not read again.
@@ -1865,65 +1889,130 @@ try {
   await raise(F.notReady);
   await sleep(150);
   check("flags (TS-33-5): the same flag twice is not read again", (await ev(`return document.querySelector('#flags [role="alert"]').textContent`)) === "");
-  // lost, then back in its place; manual; ready, then not_ready in its place; audio newest: four, newest first.
+  // lost, then back in its place; manual; ready, then not_ready in its place; audio newest: four, newest first. Three are
+  // in the view; as many as fit above the Run card's buttons show, the rest go under "+N more".
   const order = () => ev(`return [...document.querySelectorAll("#flags .flag:not(.leaving)")].map((f) => f.className.replace("flag flag-", "")).join(" ")`);
-  check("flags: one per slot, a replacement in place, newest on top, three shown and +1 more", (await order()) === "audio-input-changed gate-verdict manual"
-    && (await ev(`return document.querySelector("#flags .flag-more").textContent`)) === "+1 more", await order());
+  const moreText = () => ev(`const m = document.querySelector("#flags .flag-more"); return m.checkVisibility() ? m.textContent : ""`);
+  const fitted = await flagCount();
+  check("flags: one per slot, a replacement in place, newest on top; those that fit show, the rest under +N more", (await order()) === "audio-input-changed gate-verdict manual"
+    && fitted >= 1 && (await moreText()) === `+${4 - fitted} more`, `${await order()}; ${fitted} shown; ${await moreText()}`);
   await shot("t33-stack");
+  check("flags: the closed layer never scrolls", await ev(`const l = document.getElementById("flags"); return getComputedStyle(l).overflowY === "visible" && l.scrollHeight <= l.clientHeight + 1`),
+    await ev(`const l = document.getElementById("flags"); return getComputedStyle(l).overflowY + " " + l.scrollHeight + "/" + l.clientHeight`));
   let at = await clear(RUN_ROW);
-  check("flags: three flags and +1 more, the Run card's controls stay pressable at 420 × 600", at.startsWith("ok"), at);
-  await click("#flags .flag-more");
-  check("flags: +1 more shows all four and reads Show fewer", (await flagCount()) === 4 && (await ev(`return document.querySelector("#flags .flag-more").textContent`)) === "Show fewer");
-  at = await clear(RUN_ROW);
-  check("flags: all four shown, the Run card's controls stay pressable at 420 × 600", at.startsWith("ok"), at);
-  await shot("t33-stack-all");
+  check("flags: four flags up, the Run card's controls stay pressable at 420 × 600", at.startsWith("ok"), at);
+  // The bar (the re-check's sliver): where not one whole flag fits under the anchor, the flags fold into one 44 px bar,
+  // "N notices · Show", its words whole, in the first gap that holds it; where no gap holds it, nothing of the layer shows.
   await metrics(210, 300, 2);
+  await ev(`document.getElementById("run-hold").scrollIntoView({ block: "start" }); return true`);
+  await sleep(300);
+  check("flags: at 200 % with the Run card's rows filling the window, nothing of the layer shows over them", (await ev(`return ${SHOWN}.length`)) === 0, await placed());
   at = await clear(RUN_ROW);
-  check("flags: all four shown, the Run card's controls stay pressable at 200 %", at.startsWith("ok"), at);
-  await shot("t33-stack-all-200pct");
+  check("flags: four flags up, the Run card's controls stay pressable at 200 %", at.startsWith("ok"), at);
+  await shot("t33-stack-200pct");
   await metrics(420, 600, 1);
   await click("#s-advanced");
   at = await clear(HOME_ROW);
-  check("flags: all four shown, the Advanced home's controls stay pressable at 420 × 600", at.startsWith("ok"), at);
+  check("flags: four flags up, the Advanced home's controls stay pressable at 420 × 600", at.startsWith("ok"), at);
   await metrics(210, 300, 2);
   at = await clear(HOME_ROW);
-  check("flags: all four shown, the Advanced home's controls stay pressable at 200 %", at.startsWith("ok"), at);
+  check("flags: four flags up, the Advanced home's controls stay pressable at 200 %", at.startsWith("ok"), at);
+  // A focused flag that no longer fits hands focus on: the newest flag shows at the top of Settings at 420 × 600; scrolled
+  // so the Connect row sits right under the tab bar, no flag fits above it and the bar goes directly under the row.
+  const FLAGS = `[...document.querySelectorAll("#flags .flag:not(.leaving)")].filter((f) => f.checkVisibility())`;
+  const isBar = () => ev(`const m = document.querySelector("#flags .flag-more"), r = m.getBoundingClientRect();
+    return ${SHOWN}.length === 1 && m.checkVisibility() && m.textContent === "4 notices · Show" && r.height >= 43.5 && r.height <= 44.5 && m.scrollWidth <= m.clientWidth`);
+  const shownNow = () => ev(`return ${SHOWN}.map((e) => e.className + " " + Math.round(e.getBoundingClientRect().top) + "+" + Math.round(e.getBoundingClientRect().height) + "px: " + e.textContent.slice(0, 24)).join(" | ")`);
+  // Scrolls the Connect row's own scroller so the row's top sits `gap` px under the tab bar.
+  const rowUnderTabs = (gap) => ev(`const row = document.getElementById("connect-presenter-btn").parentElement, tabs = document.querySelector("nav.tabs").getBoundingClientRect();
+    let p = row.parentElement; while (p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+    (p || document.scrollingElement).scrollTop += row.getBoundingClientRect().top - (tabs.bottom + ${gap}); return Math.round(row.getBoundingClientRect().top - tabs.bottom)`);
   await metrics(420, 600, 1);
+  await click('.tab[data-tab="settings"]');
+  check("flags: at the top of Settings at 420 × 600 the newest flag shows", await waitFor(`return ${FLAGS}.length >= 1`, 1000), await placed());
+  await ev(`${FLAGS}[0]?.querySelector(".flag-x").focus(); return true`);
+  const sat = await rowUnderTabs(0);
+  await sleep(300);
+  check("flags: a scrolled page with the control row near the top gives the bar, 4 notices · Show, directly under the row", (await isBar())
+    && (await ev(`return document.querySelector("#flags .flag-more").getBoundingClientRect().top >= document.getElementById("connect-presenter-btn").getBoundingClientRect().bottom`)), `row ${sat} px under the tabs; ${await shownNow()}`);
+  check("flags: the focused flag folded into the bar hands focus to the bar", await ev(`return document.activeElement === document.querySelector("#flags .flag-more")`),
+    await ev(`const a = document.activeElement; return a ? a.tagName + "." + a.className : "none"`));
+  check("flags: the bar sits at the right edge, under the anchor, over no control", (await placed()) === "ok", await placed());
+  at = await clear("#connect-presenter-btn, #discover-btn");
+  check("flags: with the bar, the control row takes a press", at.startsWith("ok"), at);
+  await shot("t33-bar-420");
+  // The re-check's sliver: at 200 %, a room under the tab bar too small for a whole flag gives the bar there.
+  await metrics(210, 300, 2);
+  await sleep(300);
+  const s200 = await rowUnderTabs(64);
+  await sleep(300);
+  check("flags: a scrolled page at 200 % with too little room under the anchor gives the bar there, 4 notices · Show", await isBar(), `row ${s200} px under the tabs; ${await shownNow()}`);
+  check("flags: at 200 % the bar sits at the right edge, under the anchor, over no control", (await placed()) === "ok", await placed());
+  at = await clear("#connect-presenter-btn, #discover-btn");
+  check("flags: with the bar at 200 %, the control row takes a press", at.startsWith("ok"), at);
+  await rowUnderTabs(64); // pressing scrolled the row up to the tabs, where the bar has no gap; back to the sliver
+  check("flags: the bar again", await waitFor(`return document.querySelector("#flags .flag-more").checkVisibility()`, 1000), await shownNow());
+  await shot("t33-bar-200pct");
+  // Show opens the whole stack over the page, the operator having asked for it; Esc or × closes it, focus back on the bar.
+  const pressEsc = async () => { await send("Input.dispatchKeyEvent", { type: "keyDown", ...esc }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...esc }); };
+  const isOpen = (n) => waitFor(`const l = document.getElementById("flags"); return l.classList.contains("open") && document.activeElement === l.querySelector(".flag-close") && ${FLAGS}.length === ${n} && l.getBoundingClientRect().bottom <= innerHeight + 0.5`, 1000);
+  const isShut = () => waitFor(`const m = document.querySelector("#flags .flag-more"); return !document.getElementById("flags").classList.contains("open") && document.activeElement === m && m.checkVisibility()`, 1000);
+  await ev(`document.querySelector("#flags .flag-more").focus(); document.activeElement.click(); return true`);
+  check("flags: Show opens the whole stack over the page, inside the window, its × focused", await isOpen(4));
+  await shot("t33-open-200pct");
+  await pressEsc();
+  check("flags: Esc closes the stack and focus goes back to the bar", await isShut());
+  await ev(`document.querySelector("#flags .flag-more").click(); return true`);
+  check("flags: Show again", await isOpen(4));
+  await ev(`document.querySelector("#flags .flag-close")?.click(); return true`);
+  check("flags: × closes the stack and focus goes back to the bar", await isShut());
+  await metrics(420, 600, 1);
+  await click('.tab[data-tab="home"]');
   await click("#s-simple");
   await sleep(300);
   await click("#flags .flag-more");
+  check("flags: +N more opens every flag over the page, inside the window", await isOpen(4));
+  await shot("t33-stack-open");
+  check("flags: the open stack's flags cast no shadow the stack would clip", await ev(`return ${FLAGS}.every((f) => getComputedStyle(f).boxShadow === "none")`));
+  check("flags: a press between two flags of the open stack lands on the stack, not the page under it", await ev(`const l = document.getElementById("flags"), [a, b] = ${FLAGS}, r = l.getBoundingClientRect();
+    return l.contains(document.elementFromPoint((r.left + r.right) / 2, (a.getBoundingClientRect().bottom + b.getBoundingClientRect().top) / 2))`));
   check("flags: the newest shows its detail; an older one keeps it behind Details", await ev(`const [a, b] = document.querySelectorAll("#flags .flag"); return a.querySelector(".flag-detail").checkVisibility() && !b.querySelector(".flag-detail").checkVisibility() && b.querySelector(".flag-more-detail").getAttribute("aria-expanded") === "false"`));
   await ev(`document.querySelectorAll("#flags .flag")[1].querySelector(".flag-more-detail").click(); return true`);
   check("flags: Details shows an older flag's detail", await ev(`const b = document.querySelectorAll("#flags .flag")[1]; return b.querySelector(".flag-detail").checkVisibility() && b.querySelector(".flag-more-detail").getAttribute("aria-expanded") === "true"`));
   const flagUnder44 = await ev(`return [...document.querySelectorAll("#flags button")].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44 ? b.textContent + " " + Math.round(r.width) + "×" + Math.round(r.height) : ""; }).filter(Boolean).join("; ")`);
-  check("flags: every button on a flag, Less included, is at least 44 × 44", flagUnder44 === "", flagUnder44);
-  await ev(`document.querySelector("#flags .flag .flag-x").focus(); return true`);
-  const escKey = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 };
-  await send("Input.dispatchKeyEvent", { type: "keyDown", ...escKey });
-  await send("Input.dispatchKeyEvent", { type: "keyUp", ...escKey });
-  check("flags: Esc dismisses the focused flag and focus goes to the next flag's dismiss", await waitFor(`return document.querySelectorAll("#flags .flag:not(.leaving)").length === 3 && document.activeElement && document.activeElement.classList.contains("flag-x")`, 1000));
+  check("flags: every button on a flag, Less included, and the stack's × are at least 44 × 44", flagUnder44 === "", flagUnder44);
+  await pressEsc();
+  check("flags: Esc closes the stack and focus goes back to +N more", await isShut());
+  await ev(`${FLAGS}[0]?.querySelector(".flag-x").focus(); return true`);
+  await pressEsc();
+  check("flags: Esc dismisses the focused flag and focus goes to the next flag's dismiss", await waitFor(`return document.querySelectorAll("#flags .flag:not(.leaving)").length === 3 && document.activeElement && document.activeElement.classList.contains("flag-x") && document.activeElement.checkVisibility()`, 1000));
 
   // Off, every flag dismissed, then the four a session start clears.
   await off();
   check("flags: Off stops listening", await waitFor(`return !__mock.st.running`, 3000));
   await ev(`for (const x of document.querySelectorAll("#flags .flag-x")) x.click(); return true`);
   check("flags: × dismisses each flag", await waitFor(`return !document.querySelector("#flags .flag")`, 1000));
-  for (const f of [F.back, F.manual, F.audio, F.notReady]) await raise(f);
-  check("flags: four flags before the session", (await waitFor(`return document.querySelectorAll("#flags .flag:not(.leaving)").length === 3 && !document.querySelector("#flags .flag-more").hidden`, 1000)) !== false, await order());
+  for (const f of [F.notReady, F.audio, F.back, F.manual]) await raise(f);
+  check("flags: four flags before the session, the manual one on top", (await waitFor(`return document.querySelectorAll("#flags .flag:not(.leaving)").length === 3 && !document.querySelector("#flags .flag-more").hidden && document.querySelector("#flags .flag-manual").checkVisibility()`, 1000)) !== false, await order());
 
   // TS-33-6: Start Listening on a flag makes the same calls as the button between ◀ and ▶; a refused start keeps the
   // flag and lets it be pressed again; a session start clears the flags it should.
   await ev(`__mock.st.startError = "Placeholder refusal"; return true`);
   const callsAt = await ev(`return __mock.calls.length`);
-  await ev(`const b = document.querySelector("#flags .flag-manual .flag-act"); b.click(); b.click(); return true`);
+  // While the start runs the button looks as a disabled button does (main.css .secondary-btn:disabled).
+  const look = await ev(`const b = document.querySelector("#flags .flag-manual .flag-act"); b.click(); const d = Object.assign(document.createElement("button"), { className: "secondary-btn", disabled: true });
+    document.body.append(d); const s = getComputedStyle(b), t = getComputedStyle(d), out = [s.opacity, s.cursor].join(" ") + (b.getAttribute("aria-disabled") === "true" ? "" : " not aria-disabled") + " / " + [t.opacity, t.cursor].join(" ");
+    d.remove(); b.click(); return out`);
+  check("flags: a Start Listening that is running looks disabled, as a disabled button", look.split(" / ")[0] === look.split(" / ")[1], look);
   check("flags (TS-33-6): a refused start keeps the flag and the button comes back", await waitFor(`const m = document.querySelector("#flags .flag-manual"); return !!m && m.querySelector(".flag-act").getAttribute("aria-disabled") !== "true" && __mock.calls.some((c) => c.cmd === "start_listening")`, 3000));
   await sleep(1000); // the same 1 s window the main button gets below
   check("flags (TS-33-6): a second press while the start runs sends nothing", (await ev(`return __mock.calls.slice(${callsAt}).filter((c) => c.cmd === "start_listening").length`)) === 1);
-  const flagCalls = await ev(`return __mock.calls.slice(${callsAt}).map((c) => c.cmd).join(",")`);
+  // The commands each press sends, in order, once each: Simple mode's status poll repeats get_status in either window.
+  const flagCalls = await ev(`return [...new Set(__mock.calls.slice(${callsAt}).map((c) => c.cmd))].join(",")`);
   const mainAt = await ev(`return __mock.calls.length`);
   await ev(`document.getElementById("listen-btn").click(); return true`);
   await sleep(1000);
-  check("flags (TS-33-6): the flag's Start Listening makes the same calls as the main button", (await ev(`return __mock.calls.slice(${mainAt}).map((c) => c.cmd).join(",")`)) === flagCalls, flagCalls);
+  check("flags (TS-33-6): the flag's Start Listening makes the same calls as the main button", (await ev(`return [...new Set(__mock.calls.slice(${mainAt}).map((c) => c.cmd))].join(",")`)) === flagCalls, flagCalls);
   await ev(`__mock.st.startError = null; document.querySelector(".s-switch button").focus(); document.querySelector("#flags .flag-manual .flag-act").focus(); return true`);
   await ev(`document.activeElement.click(); return true`);
   check("flags: a session start clears presenter_back, manual, audio and the verdict that is not ready", await waitFor(`return __mock.st.running && !document.querySelector("#flags .flag:not(.leaving)")`, 4000), await order());
@@ -1946,31 +2035,41 @@ try {
   // TS-33-7: never cut, at 420 × 600 and at 200 %, with the longest words the backend may send (160 and 240 characters).
   await load();
   const longFlag = { kind: "presenter_lost", cause: "closed", text: "Alpha bravo charlie delta echo foxtrot ".repeat(5).slice(0, 160), detail: "Golf hotel india juliet kilo lima mike ".repeat(7).slice(0, 240) };
-  await raise(longFlag);
   await raise(F.manual);
-  const whole = () => ev(`const out = []; for (const f of document.querySelectorAll("#flags .flag:not(.leaving)")) { const b = f.getBoundingClientRect(), cs = getComputedStyle(f);
+  await raise(longFlag);
+  const whole = () => ev(`const out = []; for (const f of ${FLAGS}) { const b = f.getBoundingClientRect(), cs = getComputedStyle(f);
       if (b.left < 0 || b.right > innerWidth + 0.5) out.push("outside the window");
       if (f.scrollHeight > f.clientHeight + 1 && !/auto|scroll/.test(cs.overflowY)) out.push("cut at the bottom");
       for (const p of f.querySelectorAll(".flag-text, .flag-detail")) { const s = getComputedStyle(p); if (!p.checkVisibility()) continue;
         if (p.scrollWidth > p.clientWidth + 1 || s.textOverflow === "ellipsis" || s.webkitLineClamp !== "none") out.push("cut: " + p.className);
         const q = p.getBoundingClientRect(); if (q.left < b.left - 0.5 || q.right > b.right + 0.5) out.push("wider than the flag: " + p.className); } }
     return out.join("; ") || "ok";`);
-  check("flags (TS-33-7): 160 and 240 characters, nothing cut at 420 × 600", (await whole()) === "ok", await whole());
+  check("flags (TS-33-7): 160 and 240 characters, the long flag shown whole at 420 × 600", (await ev(`return document.querySelector("#flags .flag-presenter-lost").checkVisibility()`)) && (await whole()) === "ok", `${await whole()}; ${await shownNow()}`);
   await shot("t33-long-420");
   await metrics(210, 300, 2);
   await sleep(300);
-  check("flags (TS-33-7): at 200 % one flag shows with +1 more, its detail behind Details, nothing cut", (await flagCount()) === 1 && (await ev(`return document.querySelector("#flags .flag-more").checkVisibility() && !document.querySelector("#flags .flag-detail").checkVisibility()`)) && (await whole()) === "ok", await whole());
+  check("flags (TS-33-7): at 200 % the long flag does not fit under the anchor, and the bar shows, 2 notices · Show", (await flagCount()) === 0 && (await moreText()) === "2 notices · Show", `${await flagCount()} shown; ${await moreText()}`);
+  await click("#flags .flag-more");
+  check("flags (TS-33-7): at 200 % Show opens both whole, inside the window, every detail behind Details", (await isOpen(2)) && (await whole()) === "ok" && (await ev(`return ${FLAGS}.every((f) => !f.querySelector(".flag-detail").checkVisibility())`)), await whole());
   await shot("t33-long-200pct");
-  check("flags: at 200 % the long flag's dismiss stays in the window and takes a press", await ev(`const x = document.querySelector("#flags .flag:not(.leaving) .flag-x"), r = x.getBoundingClientRect();
+  check("flags: at 200 % the long flag's dismiss, scrolled to inside the stack, takes a press", await ev(`const x = document.querySelector("#flags .flag-presenter-lost .flag-x"); x.scrollIntoView({ block: "nearest" }); const r = x.getBoundingClientRect();
     return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && x.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2))`));
-  check("flags: at 200 % on a page with no control row, the flags end inside the window and scroll", await ev(`const l = document.getElementById("flags"); return l.getBoundingClientRect().bottom <= innerHeight + 0.5 && l.scrollHeight > l.clientHeight`));
+  await pressEsc();
+  check("flags: Esc closes the stack at 200 %", await isShut());
   await metrics(420, 600, 1);
   await sleep(300);
+  // A focused flag that leaves the view hands focus on: two flags at 420 × 600, the lower one focused; at 200 % only one
+  // is in the view.
+  await dismissAll();
   await raise(F.audio);
-  await sleep(150);
-  await ev(`[...document.querySelectorAll("#flags .flag:not(.leaving)")].pop().querySelector(".flag-x").focus(); return true`);
-  await raise(F.notReady);
-  check("flags: a focused flag pushed into +N more hands focus to the next flag's dismiss", await waitFor(`const a = document.activeElement; return !!a && a.classList.contains("flag-x") && !a.closest(".leaving") && a.checkVisibility()`, 1000));
+  await raise(F.manual);
+  check("flags: two short flags both show at 420 × 600", await waitFor(`return ${FLAGS}.length === 2`, 1000), String(await flagCount()));
+  await ev(`${FLAGS}[1]?.querySelector(".flag-x").focus(); return true`);
+  await metrics(210, 300, 2);
+  check("flags: a focused flag pushed out of the view hands focus to the next flag's dismiss, or the bar", await waitFor(`const a = document.activeElement; return !document.querySelector("#flags .flag-audio-input-changed:not(.leaving)") && !!a && (a.classList.contains("flag-x") || a.classList.contains("flag-more")) && !a.closest(".leaving") && a.checkVisibility()`, 1000),
+    await ev(`const a = document.activeElement; return a ? a.tagName + "." + a.className : "none"`));
+  await metrics(420, 600, 1);
+  await sleep(300);
 
   // TS-33-8: under reduced motion a flag does not move.
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });

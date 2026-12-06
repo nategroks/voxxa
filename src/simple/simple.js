@@ -24,10 +24,10 @@ root.innerHTML = `
     <button role="radio" data-mode="scripture" disabled title="Scripture comes in a later update">Songs + Scripture</button>
   </div>
   <div class="s-status" role="status" aria-live="polite"><span class="s-light" id="s-light"></span><span id="s-sentence"></span></div>
-  <button class="s-link s-what" id="s-runbook" hidden>What to do</button>
+  <button class="s-link s-what" id="s-runbook" data-flag-floor hidden>What to do</button>
   <div class="s-now"><div id="s-song"></div><div id="s-slide"></div></div>
-  <button class="s-help" id="s-help">Call for help</button>
-  <button class="s-link" id="s-advanced">Advanced</button>`;
+  <button class="s-help" id="s-help" data-flag-floor>Call for help</button>
+  <button class="s-link" id="s-advanced" data-flag-floor>Advanced</button>`;
 document.body.insertBefore(root, advanced);
 run.mount(root.querySelector(".s-now")); // the Run card takes the "Now showing" lines' place while Songs is on (V14)
 advanced.querySelector(".header").insertAdjacentHTML("beforeend",

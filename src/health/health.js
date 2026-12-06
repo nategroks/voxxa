@@ -24,7 +24,7 @@ page.innerHTML = `
     <button class="h-start" id="h-start">Start Songs</button>
     <button class="h-again" id="h-again">Check again</button>
   </div>
-  <button class="s-link h-close" id="h-close">Not now</button>`;
+  <button class="s-link h-close" id="h-close" data-flag-floor>Not now</button>`;
 // The page's own elements; it joins #simple when it first opens (this module loads before Simple mode's root exists).
 const $ = (id) => page.querySelector(`#${id}`);
 
@@ -68,7 +68,7 @@ function line(colour, name, text, runbook, refresh) {
   label.className = "h-name"; label.textContent = name;
   body.className = "h-text"; body.textContent = text;
   li.append(dot, label, body);
-  if (runbook || refresh) {
+  if (runbook || refresh) { li.dataset.flagFloor = ""; // a row with a button is a control row the flags stay above (T-33)
     const link = document.createElement("button");
     link.className = "s-link h-link";
     if (runbook) { link.textContent = "What to do"; link.dataset.runbook = runbook; link.onclick = () => invoke("open_runbook", { name: runbook }).catch((err) => console.error("open_runbook:", err)); }
