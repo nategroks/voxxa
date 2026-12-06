@@ -1,16 +1,19 @@
 /* The top-right flags (T-33, spec § 8): a notice like the toast (main.css), on the same theme, at the right edge under the
-   visible page's anchor. flags.js sets the layer's top. Nothing here cuts words: no ellipsis, no line clamp, no fixed height. */
-#flags { position: fixed; right: 8px; top: 8px; z-index: var(--z-flags); width: min(360px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-.flag { pointer-events: auto; max-height: 60vh; overflow-y: auto; min-height: 44px; padding: 8px 8px 8px 12px; background: var(--surface-3); color: var(--text); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--r-surface); box-shadow: var(--shadow-overlay); font-size: var(--fs-body); overflow-wrap: anywhere; animation: flag-in var(--dur-base) var(--ease-out); }
-.flag-presenter_lost, .flag-gate_verdict { border-left-color: var(--danger); }
-.flag-presenter_back, .flag-gate_verdict[data-cause="ready"] { border-left-color: var(--ok); }
+   visible page's anchor. flags.js sets the layer's top and its max-height (down to the first control row); the layer
+   scrolls when the flags need more. Nothing here cuts words: no ellipsis, no line clamp, no fixed height. */
+#flags { position: fixed; right: 16px; top: 8px; z-index: var(--z-flags); width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 6px; overflow-y: auto; pointer-events: none; }
+#flags [hidden] { display: none; }
+.flag { pointer-events: auto; flex: none; min-height: 44px; padding: 0 0 8px 12px; background: var(--surface-3); color: var(--text); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--r-surface); box-shadow: var(--shadow-overlay); font-size: var(--fs-body); overflow-wrap: anywhere; animation: flag-in var(--dur-base) var(--ease-out); }
+.flag-presenter-lost, .flag-gate-verdict { border-left-color: var(--danger); }
+.flag-presenter-back, .flag-gate-verdict[data-cause="ready"] { border-left-color: var(--ok); }
 .flag.leaving { animation: flag-out var(--dur-base) var(--ease-in) forwards; }
-.flag-text { font-weight: 600; }
-.flag-detail { margin-top: 4px; color: var(--text-dim); }
-.flag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
-.flag-more-detail, .flag-more { min-height: 44px; padding: 0 8px; background: none; border: none; color: var(--text-dim); font-size: var(--fs-small); text-decoration: underline; cursor: pointer; }
-.flag-x { margin-left: auto; width: 44px; height: 44px; background: none; border: none; border-radius: var(--r-control); color: var(--text-dim); font-size: var(--fs-title); cursor: pointer; }
-.flag-more { pointer-events: auto; align-self: flex-end; }
+.flag-head { display: flex; align-items: flex-start; }
+.flag-text { flex: 1; padding-top: 12px; font-weight: 600; }
+.flag-detail { margin: 4px 12px 0 0; color: var(--text-dim); }
+.flag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 8px 12px 0 0; }
+.flag .link-btn { margin: 0; min-width: 44px; }
+.flag-more { pointer-events: auto; flex: none; align-self: flex-end; min-width: 44px; min-height: 44px; padding: 0 12px; background: var(--surface-3); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--fs-small); cursor: pointer; }
+@media (hover: hover) { .flag-more:hover { border-color: var(--accent); } }
 .flag-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @keyframes flag-in { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 @keyframes flag-out { to { transform: translateX(8px); opacity: 0; } }

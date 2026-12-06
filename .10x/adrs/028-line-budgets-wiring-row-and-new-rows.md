@@ -221,7 +221,7 @@ Amendment 5 (the `setsource` row) is recorded in ADR-038 § 7.
 | Row (label in `loc_budget.py`) | Path | Language | Estimate | Cap | Used at the draft PR | Owner | Step |
 |---|---|---|---|---|---|---|---|
 | `flags (src-tauri/src/flags.rs)` | `src-tauri/src/flags.rs` (the `Flag` payload of API-37 (the T-33 spec's API-48; Doc Pack 05 § Mapping), `MAX_TEXT` and `MAX_DETAIL`, one constructor per kind that holds the words, `flag_event`; its tests live in `src-tauri/tests/flags.rs`) | Rust | 92 (the spec's, 20 of them tests) | **130** (the approved spec's; see the review trigger) | 128 | T-33's SDE (m1-hold and m1-gate emit through it) | T-33 |
-| `flags (src/flags/)` | `src/flags/` (`logic.js` the pure list, `flags.js` the layer, `flags.css` on the theme) | JS, CSS | 135 (`logic.js` 45, `flags.js` 55, `flags.css` 35) | **200** | 130 | T-33's SDE | T-33 |
+| `flags (src/flags/)` | `src/flags/` (`logic.js` the pure list, `flags.js` the layer, `flags.css` on the theme) | JS, CSS | 135 (`logic.js` 45, `flags.js` 55, `flags.css` 35) | **200** | 143 | T-33's SDE | T-33 |
 
 **Why.** ADR-028's rule: a new module gets a new recorded row. `flags.rs` is subtracted from "everything else"; `src/flags/` is
 subtracted from the GUI row the way `src/simple/`, `src/health/` and `src/run/` are. Both caps are the approved spec's, under
@@ -231,11 +231,12 @@ subtracted from the GUI row the way `src/simple/`, `src/health/` and `src/run/` 
 - "everything else" 904 → **903** / 904: +1 `pub mod flags;` (public because nothing calls the constructors until m1-hold and
   m1-gate land, and a private module fails clippy's dead-code lint); −2 the seven importer re-exports grouped into one
   `pub use importers::{…};` (5 lines under rustfmt).
-- GUI 2,803 → **2,803** / 3,000: the anchor on the tab bar and the `--z-flags` token sit on existing lines.
+- GUI 2,803 → **2,803** / 3,000: the anchor on the tab bar, the floor on its control row (`data-flag-floor`) and the `--z-flags` token sit on existing lines; so do the floors on the Run card (253 / 350) and the check page (226 / 450).
 - Simple mode **468** / 600 (+1, the import of `sessionStarted`; the anchor on the mode switch sits on an existing line).
 - No cap raised.
 
-**Review trigger.** `flags.rs` measured 128 against its 92 estimate, past the 95 % line of its cap (123). The estimate
-assumed the words fit on fewer lines; rustfmt's default widths put each word of the five lost causes and the four verdicts
-on its own line (about 55 lines), the same factor the readiness row saw. Reported to the orchestrator at 21:02 UTC with three
-options; the cap stays 130 until the founder or the orchestrator re-bases it.
+**Review trigger.** `flags.rs` measured 128 of its 130 cap (98 %) against its 92 estimate, past the 95 % line (123). The
+estimate assumed the words fit on fewer lines; rustfmt's default widths put each phrase of the five lost causes and the four
+verdicts on its own line (about 55 lines), the same factor the readiness row saw. The orchestrator kept the cap at 130
+(2026-12-05): the founder approved it with the spec, and 128 is under it. A later change to the words that needs room
+brings its own budget line for the founder to approve.

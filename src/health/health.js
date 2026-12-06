@@ -20,7 +20,7 @@ page.innerHTML = `
   <p class="h-pass" id="h-pass" hidden></p>
   <p class="h-today" id="h-today" hidden></p>
   <details class="h-tech" id="h-tech"><summary>For the tech lead</summary><ul id="h-hidden"></ul></details>
-  <div class="h-actions">
+  <div class="h-actions" data-flag-floor>
     <button class="h-start" id="h-start">Start Songs</button>
     <button class="h-again" id="h-again">Check again</button>
   </div>

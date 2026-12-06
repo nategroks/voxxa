@@ -7,11 +7,12 @@ const $ = (id) => document.getElementById(id);
 const layer = document.createElement("section");
 layer.id = "flags";
 layer.setAttribute("aria-label", "Notices");
+layer.tabIndex = -1; // a scrolling layer is a Tab stop of its own in Chromium; its flags' buttons are the stops
 layer.innerHTML = '<button class="flag-more" hidden></button><span class="flag-say" role="status" aria-live="polite"></span><span class="flag-say" role="alert"></span>';
 document.body.append(layer);
 const [more, polite, loud] = layer.children;
 const els = new Map(), opened = new Set(); // slot -> its element (a replacement changes in place); slots whose Details is open
-let list = [], all = false;
+let list = [], all = false, before = null; // `before`: where focus was when it entered the flags
 
 // The two actions run the window's own controls: Start Listening is the button between ◀ and ▶ (Simple mode's Songs
 // presses it too), and the check is Songs' check page, or the Run card's Check link while a session runs.
@@ -32,34 +33,38 @@ function update(event) {
 function make(slot) {
   const el = document.createElement("div");
   el.dataset.slot = slot;
-  el.innerHTML = `<p class="flag-text"></p><p class="flag-detail" id="flag-d-${slot}"></p><div class="flag-row"><button class="flag-more-detail" aria-controls="flag-d-${slot}"></button><button class="secondary-btn flag-act"></button><button class="flag-x" aria-label="Dismiss">×</button></div>`;
-  const [details, act, x] = el.querySelector(".flag-row").children;
+  el.innerHTML = `<div class="flag-head"><p class="flag-text"></p><button class="modal-close flag-x" aria-label="Dismiss">×</button></div><p class="flag-detail" id="flag-d-${slot}"></p><div class="flag-row"><button class="link-btn flag-more-detail" aria-controls="flag-d-${slot}"></button><button class="secondary-btn flag-act"></button></div>`;
+  const [details, act] = el.querySelector(".flag-row").children;
   details.onclick = () => { if (!opened.delete(slot)) opened.add(slot); draw(); };
-  act.onclick = () => { const a = list.find((e) => e.slot === slot).flag.action; act.disabled = a === "listen"; ACT[a](); }; // until the start ends
-  x.onclick = () => dismiss(el);
+  // aria-disabled, not disabled, until the start ends: a disabled button drops the focus it holds.
+  act.onclick = () => { if (act.getAttribute("aria-disabled") === "true") return; const a = list.find((e) => e.slot === slot).flag.action; if (a === "listen") act.setAttribute("aria-disabled", "true"); ACT[a](); };
+  el.querySelector(".flag-x").onclick = () => update({ type: "dismiss", slot });
   const pause = () => setTimeout(() => update({ type: "pause", slot, paused: el.matches(":hover") || el.contains(document.activeElement) }));
   for (const t of ["pointerenter", "pointerleave", "focusin", "focusout"]) el.addEventListener(t, pause);
   return el;
 }
 
-// Esc or × on a focused flag moves focus to the next flag's ×, or lets it go; a flag that did not hold focus moves none.
-function dismiss(el) {
-  const had = el.contains(document.activeElement), next = [...layer.querySelectorAll(".flag:not(.leaving)")].find((o) => o !== el);
-  update({ type: "dismiss", slot: el.dataset.slot });
-  if (had && next) next.querySelector(".flag-x").focus({ preventScroll: true });
-  else if (had) document.activeElement.blur();
+// A flag that holds focus and leaves (dismissed, pushed into "+N more", cleared by a session or expired) hands focus to
+// the next shown flag's ×, else the one before it, else back to where focus was before the flags, else the anchor.
+function refocus(was, old) {
+  const k = old.indexOf(was), stay = (o) => o.isConnected && !o.classList.contains("leaving");
+  const next = [...old.slice(k + 1), ...old.slice(0, k).reverse()].find(stay);
+  const back = before && before.isConnected && before.checkVisibility() ? before : [...document.querySelectorAll("[data-flag-anchor] button")].find((b) => b.checkVisibility());
+  const to = next ? next.querySelector(".flag-x") : back;
+  if (to) to.focus({ preventScroll: true });
 }
 
 function draw() {
   const small = innerWidth < 360 || innerHeight < 400, v = view(list, { all, small }); // 200 % of 420 × 600 is 210 × 300
-  const keep = new Set(v.shown.map((e) => e.slot));
+  const keep = new Set(v.shown.map((e) => e.slot)), old = [...layer.querySelectorAll(".flag:not(.leaving)")];
+  const was = layer.contains(document.activeElement) && document.activeElement.closest(".flag");
   for (const [slot, el] of els) if (!keep.has(slot)) { els.delete(slot); el.classList.add("leaving"); setTimeout(() => el.remove(), 250); }
   v.shown.forEach(({ slot, flag, open }, i) => {
     if (!els.has(slot)) els.set(slot, make(slot));
-    const el = els.get(slot), [text, detail, row] = el.children, [details, act] = row.children, shown = open || opened.has(slot);
+    const el = els.get(slot), [head, detail, row] = el.children, text = head.firstElementChild, [details, act] = row.children, shown = open || opened.has(slot);
     const at = i ? els.get(v.shown[i - 1].slot).nextElementSibling : layer.firstElementChild;
     if (at !== el) layer.insertBefore(el, at);
-    el.className = `flag flag-${flag.kind}`;
+    el.className = `flag flag-${flag.kind.replaceAll("_", "-")}`;
     el.dataset.cause = flag.cause || "";
     text.textContent = flag.text;
     detail.textContent = flag.detail || "";
@@ -69,24 +74,33 @@ function draw() {
     details.setAttribute("aria-expanded", String(shown));
     act.hidden = !flag.action;
     act.textContent = ACTIONS[flag.action] || "";
+    row.hidden = details.hidden && act.hidden;
   });
   more.hidden = !v.more && !(all && view(list, { small }).more);
   more.textContent = all ? "Show fewer" : `+${v.more} more`;
   more.setAttribute("aria-expanded", String(all));
+  if (was && was.classList.contains("leaving")) refocus(was, old);
   place();
 }
 
-// The layer's top: 8 px under the visible page's anchor (the tab bar; Set-up adds its own), or 8 px from the top.
+// The layer runs from 8 px under the visible page's anchor (the tab bar or Simple mode's switch) down to 8 px above the
+// first control row under it (`data-flag-floor`) or the window's bottom, and scrolls inside when the flags need more.
 function place() {
   const a = [...document.querySelectorAll("[data-flag-anchor]")].find((el) => el.getClientRects().length);
-  layer.style.top = `${(a ? a.getBoundingClientRect().bottom : 0) + 8}px`;
+  const top = Math.max(8, (a ? a.getBoundingClientRect().bottom : 0) + 8);
+  const floors = [...document.querySelectorAll("[data-flag-floor]")].map((el) => el.getBoundingClientRect()).filter((r) => r.height && r.bottom > top);
+  const end = Math.min(innerHeight, ...floors.map((r) => r.top)) - 8;
+  layer.style.top = `${top}px`;
+  layer.style.maxHeight = `${Math.max(0, end - top)}px`;
 }
 
 more.onclick = () => { all = !all; draw(); };
-layer.addEventListener("keydown", (e) => { const el = e.target.closest(".flag"); if (e.key === "Escape" && el) { e.stopPropagation(); dismiss(el); } });
+layer.addEventListener("focusin", (e) => { if (!layer.contains(e.relatedTarget)) before = e.relatedTarget; });
+layer.addEventListener("keydown", (e) => { const el = e.target.closest(".flag"); if (e.key === "Escape" && el) { e.stopPropagation(); update({ type: "dismiss", slot: el.dataset.slot }); } });
 // A refused start ends in the window's refused toast and a status badge write (main.js setListeningState): press again.
-new MutationObserver(() => { for (const b of layer.querySelectorAll(".flag-act")) b.disabled = false; }).observe($("status-badge"), { attributes: true, attributeFilter: ["class"] });
+new MutationObserver(() => { for (const b of layer.querySelectorAll(".flag-act")) b.removeAttribute("aria-disabled"); }).observe($("status-badge"), { attributes: true, attributeFilter: ["class"] });
 addEventListener("resize", draw);
+addEventListener("scroll", place, { capture: true, passive: true }); // a page that scrolls moves its anchor and its rows
 setInterval(() => { update({ type: "tick" }); place(); }, 500);
 window.__TAURI__.event.listen("flag", (e) => {
   const why = malformed(e.payload);

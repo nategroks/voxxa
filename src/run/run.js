@@ -25,12 +25,12 @@ box.innerHTML = `
     <div class="run-box run-now" id="run-now" tabindex="0"><div class="run-box-label">NOW</div><div class="run-box-pos" id="run-now-pos"></div><div class="run-line" id="run-now-line"></div></div>
     <div class="run-box run-next" id="run-next"><div class="run-box-label">NEXT</div><div class="run-box-pos" id="run-next-pos"></div><div class="run-line" id="run-next-line"></div></div>
     <p class="run-reason" id="run-reason" hidden></p>
-    <div class="run-buttons">
+    <div class="run-buttons" data-flag-floor>
       <button class="run-btn" id="run-hold" aria-pressed="false">‖ HOLD <kbd>F15</kbd></button>
       <button class="run-btn" id="run-back">◀ Back one <kbd>F14</kbd></button>
       <button class="run-btn" id="run-next-btn">Next ▶ <kbd>F13</kbd></button>
     </div>
-    <button class="run-stop" id="run-stop">■ STOP FOLLOWING (rest of service) <kbd>F20</kbd></button>
+    <button class="run-stop" id="run-stop" data-flag-floor>■ STOP FOLLOWING (rest of service) <kbd>F20</kbd></button>
     <p class="run-note" id="run-keys-note" hidden>${L.KEYS_NOTE}</p>
     <p class="run-note" id="run-refused" hidden></p>
     <button class="s-link run-check" id="run-check"><span class="run-check-dot" id="run-check-dot" aria-hidden="true"></span>Check</button>

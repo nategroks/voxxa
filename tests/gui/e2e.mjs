@@ -1797,19 +1797,35 @@ try {
   };
   const raise = (f) => ev(`__mock.emit("flag", ${JSON.stringify(f)}); return true`);
   const flagCount = () => ev(`return document.querySelectorAll("#flags .flag:not(.leaving)").length`);
-  // Where every shown flag sits: 8 px from the right edge, under the visible page's anchor, over none of the controls.
+  // Where every shown flag sits: 16 px from the right edge (as #app), under the visible page's anchor, over none of the controls.
   const COVERS = "#status-badge, .header .s-back, nav.tabs, .controls, .s-switch, .run-buttons, #run-stop, .h-actions, #suggest .card-buttons";
   const placed = () => ev(`const r = (e) => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
     const fs = [...document.querySelectorAll("#flags .flag:not(.leaving)")]; if (!fs.length || !fs.every((f) => f.checkVisibility())) return "no flag shown";
     const out = [], a = [...document.querySelectorAll("[data-flag-anchor]")].find((e) => e.getClientRects().length);
     for (const f of fs) { const b = r(f);
-      if (Math.abs(innerWidth - b.right - 8) > 1) out.push("right edge " + (innerWidth - b.right));
+      if (Math.abs(innerWidth - b.right - 16) > 1) out.push("right edge " + (innerWidth - b.right));
       if (a && b.top < r(a).bottom + 7.5) out.push("above the anchor");
       for (const e of document.querySelectorAll(${JSON.stringify(COVERS)})) if (e.checkVisibility() && hit(b, r(e))) out.push("covers " + (e.id || e.className)); }
     return out.join("; ") || "ok";`);
   const flagsOn = async (page) => { await raise(F.lost); await waitFor(`return document.querySelector("#flags .flag") && document.querySelector("#flags .flag").checkVisibility()`, 2000); await sleep(250);
     const at = await placed(); check(`flags (TS-33-3): ${page}: at the right edge, under the anchor, over no control`, at === "ok", at); await shot(`t33-${page.replace(/\W+/g, "-")}`);
     await ev(`document.querySelector("#flags .flag-x").click(); return true`); await waitFor(`return !document.querySelector("#flags .flag")`, 1000); };
+  // The control rows stay pressable: each button scrolled into view is the element under its own centre, never a flag or
+  // "+N more"; and the layer ends inside the window. A button the page cannot bring into view is listed, not failed.
+  const clear = async (sel) => {
+    const out = [], away = [], n = await ev(`return document.querySelectorAll(${JSON.stringify(sel)}).length`);
+    for (let i = 0; i < n; i++) {
+      const b = `document.querySelectorAll(${JSON.stringify(sel)})[${i}]`;
+      await ev(`${b}.scrollIntoView({ block: "nearest" }); return true`);
+      await sleep(650); // the layer re-places on its 500 ms tick
+      const r = await ev(`const b = ${b}; if (!b.checkVisibility()) return ""; const r = b.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+        if (y < 0 || y > innerHeight) return "away:" + b.id; return b.contains(document.elementFromPoint(x, y)) ? "" : "covered: " + b.id;`);
+      (r.startsWith("away:") ? away : out).push(r);
+    }
+    out.push(await ev(`return document.getElementById("flags").getBoundingClientRect().bottom > innerHeight + 0.5 ? "past the window" : ""`));
+    return (out.filter(Boolean).join("; ") || "ok") + (away.length ? ` (out of the page's reach: ${away.join(", ")})` : "");
+  };
+  const RUN_ROW = "#run-hold, #run-back, #run-next-btn, #run-stop", HOME_ROW = "#prev-btn, #listen-btn, #next-btn, #blank-btn";
   const winCalls = () => ev(`return __mock.calls.filter((c) => /plugin:window|focus|unminimi|attention|always_on_top/i.test(c.cmd)).length`);
   await ev(`localStorage.setItem("voxxa.presenterForm", JSON.stringify({ kind: "free_show" })); return true`);
   await load();
@@ -1851,15 +1867,36 @@ try {
   check("flags (TS-33-5): the same flag twice is not read again", (await ev(`return document.querySelector('#flags [role="alert"]').textContent`)) === "");
   // lost, then back in its place; manual; ready, then not_ready in its place; audio newest: four, newest first.
   const order = () => ev(`return [...document.querySelectorAll("#flags .flag:not(.leaving)")].map((f) => f.className.replace("flag flag-", "")).join(" ")`);
-  check("flags: one per slot, a replacement in place, newest on top, three shown and +1 more", (await order()) === "audio_input_changed gate_verdict manual"
+  check("flags: one per slot, a replacement in place, newest on top, three shown and +1 more", (await order()) === "audio-input-changed gate-verdict manual"
     && (await ev(`return document.querySelector("#flags .flag-more").textContent`)) === "+1 more", await order());
   await shot("t33-stack");
+  let at = await clear(RUN_ROW);
+  check("flags: three flags and +1 more, the Run card's controls stay pressable at 420 × 600", at.startsWith("ok"), at);
   await click("#flags .flag-more");
   check("flags: +1 more shows all four and reads Show fewer", (await flagCount()) === 4 && (await ev(`return document.querySelector("#flags .flag-more").textContent`)) === "Show fewer");
+  at = await clear(RUN_ROW);
+  check("flags: all four shown, the Run card's controls stay pressable at 420 × 600", at.startsWith("ok"), at);
+  await shot("t33-stack-all");
+  await metrics(210, 300, 2);
+  at = await clear(RUN_ROW);
+  check("flags: all four shown, the Run card's controls stay pressable at 200 %", at.startsWith("ok"), at);
+  await shot("t33-stack-all-200pct");
+  await metrics(420, 600, 1);
+  await click("#s-advanced");
+  at = await clear(HOME_ROW);
+  check("flags: all four shown, the Advanced home's controls stay pressable at 420 × 600", at.startsWith("ok"), at);
+  await metrics(210, 300, 2);
+  at = await clear(HOME_ROW);
+  check("flags: all four shown, the Advanced home's controls stay pressable at 200 %", at.startsWith("ok"), at);
+  await metrics(420, 600, 1);
+  await click("#s-simple");
+  await sleep(300);
   await click("#flags .flag-more");
   check("flags: the newest shows its detail; an older one keeps it behind Details", await ev(`const [a, b] = document.querySelectorAll("#flags .flag"); return a.querySelector(".flag-detail").checkVisibility() && !b.querySelector(".flag-detail").checkVisibility() && b.querySelector(".flag-more-detail").getAttribute("aria-expanded") === "false"`));
   await ev(`document.querySelectorAll("#flags .flag")[1].querySelector(".flag-more-detail").click(); return true`);
   check("flags: Details shows an older flag's detail", await ev(`const b = document.querySelectorAll("#flags .flag")[1]; return b.querySelector(".flag-detail").checkVisibility() && b.querySelector(".flag-more-detail").getAttribute("aria-expanded") === "true"`));
+  const flagUnder44 = await ev(`return [...document.querySelectorAll("#flags button")].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44 ? b.textContent + " " + Math.round(r.width) + "×" + Math.round(r.height) : ""; }).filter(Boolean).join("; ")`);
+  check("flags: every button on a flag, Less included, is at least 44 × 44", flagUnder44 === "", flagUnder44);
   await ev(`document.querySelector("#flags .flag .flag-x").focus(); return true`);
   const escKey = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 };
   await send("Input.dispatchKeyEvent", { type: "keyDown", ...escKey });
@@ -1878,29 +1915,33 @@ try {
   // flag and lets it be pressed again; a session start clears the flags it should.
   await ev(`__mock.st.startError = "Placeholder refusal"; return true`);
   const callsAt = await ev(`return __mock.calls.length`);
-  await ev(`[...document.querySelectorAll("#flags .flag")].find((f) => f.classList.contains("flag-manual")).querySelector(".flag-act").click(); return true`);
-  check("flags (TS-33-6): a refused start keeps the flag and the button comes back", await waitFor(`const m = document.querySelector("#flags .flag-manual"); return !!m && !m.querySelector(".flag-act").disabled && __mock.calls.some((c) => c.cmd === "start_listening")`, 3000));
+  await ev(`const b = document.querySelector("#flags .flag-manual .flag-act"); b.click(); b.click(); return true`);
+  check("flags (TS-33-6): a refused start keeps the flag and the button comes back", await waitFor(`const m = document.querySelector("#flags .flag-manual"); return !!m && m.querySelector(".flag-act").getAttribute("aria-disabled") !== "true" && __mock.calls.some((c) => c.cmd === "start_listening")`, 3000));
+  await sleep(1000); // the same 1 s window the main button gets below
+  check("flags (TS-33-6): a second press while the start runs sends nothing", (await ev(`return __mock.calls.slice(${callsAt}).filter((c) => c.cmd === "start_listening").length`)) === 1);
   const flagCalls = await ev(`return __mock.calls.slice(${callsAt}).map((c) => c.cmd).join(",")`);
   const mainAt = await ev(`return __mock.calls.length`);
   await ev(`document.getElementById("listen-btn").click(); return true`);
   await sleep(1000);
   check("flags (TS-33-6): the flag's Start Listening makes the same calls as the main button", (await ev(`return __mock.calls.slice(${mainAt}).map((c) => c.cmd).join(",")`)) === flagCalls, flagCalls);
-  await ev(`__mock.st.startError = null; return true`);
-  await ev(`document.querySelector("#flags .flag-manual .flag-act").click(); return true`);
+  await ev(`__mock.st.startError = null; document.querySelector(".s-switch button").focus(); document.querySelector("#flags .flag-manual .flag-act").focus(); return true`);
+  await ev(`document.activeElement.click(); return true`);
   check("flags: a session start clears presenter_back, manual, audio and the verdict that is not ready", await waitFor(`return __mock.st.running && !document.querySelector("#flags .flag:not(.leaving)")`, 4000), await order());
+  check("flags: the last flag gone, focus goes back to where it was before the flags", await ev(`return document.activeElement === document.querySelector(".s-switch button")`),
+    await ev(`const a = document.activeElement; return a ? a.tagName + "#" + a.id + "." + a.className : "none"`));
   await raise(F.audio);
-  await ev(`document.querySelector("#flags .flag-audio_input_changed .flag-act").click(); return true`);
+  await ev(`document.querySelector("#flags .flag-audio-input-changed .flag-act").click(); return true`);
   check("flags (TS-33-6): Open the check opens the check page", await waitFor(`return document.getElementById("health").checkVisibility()`, 3000));
   await click("#h-close");
   await raise(F.ready);
-  check("flags: a ready verdict clears the audio flag", await waitFor(`return !document.querySelector("#flags .flag-audio_input_changed:not(.leaving)")`, 1000));
-  check("flags: a ready verdict clears itself after 6 s", await waitFor(`return !document.querySelector("#flags .flag-gate_verdict:not(.leaving)")`, 8000));
+  check("flags: a ready verdict clears the audio flag", await waitFor(`return !document.querySelector("#flags .flag-audio-input-changed:not(.leaving)")`, 1000));
+  check("flags: a ready verdict clears itself after 6 s", await waitFor(`return !document.querySelector("#flags .flag-gate-verdict:not(.leaving)")`, 8000));
   await raise({ ...F.ready, text: "Quebec romeo two." });
-  await ev(`document.querySelector("#flags .flag-gate_verdict .flag-x").focus(); return true`);
+  await ev(`document.querySelector("#flags .flag-gate-verdict .flag-x").focus(); return true`);
   await sleep(7000);
-  check("flags: a ready verdict stays while focus is inside it (WCAG 2.2.1)", await ev(`return !!document.querySelector("#flags .flag-gate_verdict:not(.leaving)")`));
+  check("flags: a ready verdict stays while focus is inside it (WCAG 2.2.1)", await ev(`return !!document.querySelector("#flags .flag-gate-verdict:not(.leaving)")`));
   await ev(`document.activeElement.blur(); return true`);
-  check("flags: and clears 6 s after focus leaves", await waitFor(`return !document.querySelector("#flags .flag-gate_verdict:not(.leaving)")`, 8000));
+  check("flags: and clears 6 s after focus leaves", await waitFor(`return !document.querySelector("#flags .flag-gate-verdict:not(.leaving)")`, 8000));
 
   // TS-33-7: never cut, at 420 × 600 and at 200 %, with the longest words the backend may send (160 and 240 characters).
   await load();
@@ -1920,13 +1961,21 @@ try {
   await sleep(300);
   check("flags (TS-33-7): at 200 % one flag shows with +1 more, its detail behind Details, nothing cut", (await flagCount()) === 1 && (await ev(`return document.querySelector("#flags .flag-more").checkVisibility() && !document.querySelector("#flags .flag-detail").checkVisibility()`)) && (await whole()) === "ok", await whole());
   await shot("t33-long-200pct");
+  check("flags: at 200 % the long flag's dismiss stays in the window and takes a press", await ev(`const x = document.querySelector("#flags .flag:not(.leaving) .flag-x"), r = x.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && x.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2))`));
+  check("flags: at 200 % on a page with no control row, the flags end inside the window and scroll", await ev(`const l = document.getElementById("flags"); return l.getBoundingClientRect().bottom <= innerHeight + 0.5 && l.scrollHeight > l.clientHeight`));
   await metrics(420, 600, 1);
   await sleep(300);
+  await raise(F.audio);
+  await sleep(150);
+  await ev(`[...document.querySelectorAll("#flags .flag:not(.leaving)")].pop().querySelector(".flag-x").focus(); return true`);
+  await raise(F.notReady);
+  check("flags: a focused flag pushed into +N more hands focus to the next flag's dismiss", await waitFor(`const a = document.activeElement; return !!a && a.classList.contains("flag-x") && !a.closest(".leaving") && a.checkVisibility()`, 1000));
 
   // TS-33-8: under reduced motion a flag does not move.
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await raise(F.audio);
-  check("flags (TS-33-8): under reduced motion a flag's animation takes 0 s", (await waitFor(`const f = document.querySelector("#flags .flag-audio_input_changed"); return !!f && getComputedStyle(f).animationDuration === "0s"`, 1000)) !== false);
+  check("flags (TS-33-8): under reduced motion a flag's animation takes 0 s", (await waitFor(`const f = document.querySelector("#flags .flag-audio-input-changed"); return !!f && getComputedStyle(f).animationDuration === "0s"`, 1000)) !== false);
   await send("Emulation.setEmulatedMedia", { features: [] });
   check("flags: a malformed payload is dropped with one warning", await ev(`const n = document.querySelectorAll("#flags .flag").length, warn = console.warn; let warned = 0;
     console.warn = (...a) => { warned += 1; warn(...a); }; __mock.emit("flag", { kind: "weather", text: "Whiskey." }); console.warn = warn;
