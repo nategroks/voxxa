@@ -1798,6 +1798,7 @@ try {
   const raise = (f) => ev(`__mock.emit("flag", ${JSON.stringify(f)}); return true`);
   const flagCount = () => ev(`return [...document.querySelectorAll("#flags .flag:not(.leaving)")].filter((f) => f.checkVisibility()).length`);
   const SHOWN = `[...document.querySelectorAll("#flags .flag:not(.leaving), #flags .flag-more")].filter((f) => f.checkVisibility())`;
+  const shownNow = () => ev(`return ${SHOWN}.map((e) => e.className + " " + Math.round(e.getBoundingClientRect().top) + "+" + Math.round(e.getBoundingClientRect().height) + "px: " + e.textContent.slice(0, 24)).join(" | ")`);
   const dismissAll = async () => { await ev(`for (const x of document.querySelectorAll("#flags .flag-x")) x.click(); return true`); await waitFor(`return !document.querySelector("#flags .flag")`, 1000); };
   // Where every shown flag, and the bar, sits: 16 px from the right edge (as #app), 8 px under the visible page's lowest
   // anchor, over none of its controls (the anchors, the control rows, the header's badge and links).
@@ -1853,6 +1854,16 @@ try {
   await click("#s-advanced");
   for (const tab of ["home", "models", "settings"]) { await click(`.tab[data-tab="${tab}"]`); await flagsOn(`Advanced, the ${tab} tab`); await rowsOn(`Advanced, the ${tab} tab`, `${ROWS}, ${TAB_ROWS[tab]}`); }
   await click('.tab[data-tab="home"]');
+  // A page that changes under the flags with no scroll and no new flag (a tab switch) re-places them on the 500 ms tick.
+  for (const f of [F.lost, F.manual, F.audio]) await raise(f);
+  await sleep(300);
+  await ev(`document.querySelector('.tab[data-tab="models"]').click(); return true`);
+  let moved = await placed();
+  for (let t = 0; t < 8 && moved !== "ok"; t++) { await sleep(150); moved = await placed(); }
+  check("flags: a tab switch with no scroll re-places the flags within a tick, over no control", moved === "ok", moved);
+  await ev(`document.querySelector('.tab[data-tab="home"]').click(); return true`);
+  await sleep(600);
+  await dismissAll();
   await click("#s-simple");
   // Red Sound and Slides-app rows, so the check page has rows with a What to do button; then back to the check as it was.
   const healthWas = await ev(`return JSON.stringify(__mock.st.health.result)`);
@@ -1925,6 +1936,12 @@ try {
   await ev(`document.getElementById("run-hold").scrollIntoView({ block: "start" }); return true`);
   await sleep(300);
   check("flags: at 200 % with the Run card's rows filling the window, nothing of the layer shows over them", (await ev(`return ${SHOWN}.length`)) === 0, await placed());
+  // T33-12, accepted: the layer waits there, and a scroll that opens room brings the notices back, over no control.
+  await ev(`document.getElementById("run-hold").scrollIntoView({ block: "end" }); return true`);
+  check("flags (T33-12): a scroll that opens room above the Run card's rows brings the bar or a whole flag back, over no control",
+    (await waitFor(`return ${SHOWN}.length >= 1`, 1000)) && (await placed()) === "ok", `${await shownNow()}; ${await placed()}`);
+  await ev(`document.getElementById("run-hold").scrollIntoView({ block: "start" }); return true`);
+  await sleep(300);
   at = await clear(`${RUN_ROW}, #run-check`);
   check("flags: four flags up, the Run card's controls and its Check link stay pressable at 200 %", at.startsWith("ok"), at);
   await shot("t33-stack-200pct");
@@ -1940,7 +1957,6 @@ try {
   const FLAGS = `[...document.querySelectorAll("#flags .flag:not(.leaving)")].filter((f) => f.checkVisibility())`;
   const isBar = () => ev(`const m = document.querySelector("#flags .flag-more"), r = m.getBoundingClientRect();
     return ${SHOWN}.length === 1 && m.checkVisibility() && m.textContent === "4 notices · Show" && r.height >= 43.5 && r.height <= 44.5 && m.scrollWidth <= m.clientWidth`);
-  const shownNow = () => ev(`return ${SHOWN}.map((e) => e.className + " " + Math.round(e.getBoundingClientRect().top) + "+" + Math.round(e.getBoundingClientRect().height) + "px: " + e.textContent.slice(0, 24)).join(" | ")`);
   // Scrolls the Connect row's own scroller so the row's top sits `gap` px under the tab bar.
   const rowUnderTabs = (gap) => ev(`const row = document.getElementById("connect-presenter-btn").parentElement, tabs = document.querySelector("nav.tabs").getBoundingClientRect();
     let p = row.parentElement; while (p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
