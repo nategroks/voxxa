@@ -16,7 +16,7 @@
       </header>
 
       <!-- Navigation tabs -->
-      <nav class="tabs">
+      <nav class="tabs" data-flag-anchor>
         <button class="tab active" data-tab="home">Slides</button>
         <button class="tab" data-tab="models">Models</button>
         <button class="tab" data-tab="settings">Settings</button>
@@ -27,7 +27,7 @@
         <!-- Setlist loader -->
         <div class="setlist-loader" id="setlist-loader">
           <p class="helper-text">Load songs to get started</p>
-          <button type="button" class="file-btn" id="file-btn">Choose files</button>
+          <button type="button" class="file-btn" id="file-btn" data-flag-floor>Choose files</button>
           <input
             type="file"
             id="file-input"
@@ -41,13 +41,13 @@
           <p class="import-error" id="import-error" hidden></p>
 
           <!-- Recent setlists (kept in localStorage; cleared from Settings). -->
-          <div class="recent-section" id="recent-section" hidden>
+          <div class="recent-section" id="recent-section" data-flag-floor hidden>
             <div class="recent-title">Recent setlists</div>
             <div class="recent-list" id="recent-list"></div>
           </div>
 
           <!-- Hymnary.org public-domain hymn lookup -->
-          <details class="pco-section" id="hymnary-section">
+          <details class="pco-section" id="hymnary-section" data-flag-floor>
             <summary>Or search Hymnary.org for a public-domain hymn</summary>
             <div class="pco-body">
               <label for="hymnary-q">Search</label>
@@ -64,7 +64,7 @@
           </details>
 
           <!-- Planning Center import -->
-          <details class="pco-section" id="pco-section">
+          <details class="pco-section" id="pco-section" data-flag-floor>
             <summary>Or import from Planning Center</summary>
             <div class="pco-body">
               <label for="pco-app-id">Application ID</label>
@@ -96,13 +96,13 @@
 
         <!-- Active slide view (hidden until setlist loaded) -->
         <div class="slide-view" id="slide-view" hidden>
-          <div class="song-title-row">
+          <div class="song-title-row" data-flag-anchor>
             <div class="song-title" id="song-title"></div>
             <button class="link-btn" id="export-setlist-btn" title="Save the current setlist as a .voxxa-set file you can share">Export</button>
           </div>
 
           <!-- Song nav strip (hidden for single-song setlists). -->
-          <nav class="song-strip" id="song-strip" hidden></nav>
+          <nav class="song-strip" id="song-strip" data-flag-anchor hidden></nav>
 
           <!-- Current slide display -->
           <div class="slide-card current" id="current-slide">
@@ -143,7 +143,7 @@
           </div>
 
           <!-- Controls -->
-          <div class="controls">
+          <div class="controls" data-flag-floor>
             <button class="ctrl-btn" id="prev-btn" title="Previous slide (← or P)" aria-label="Previous slide">&#9664;</button>
             <button class="listen-btn" id="listen-btn" title="Start / stop listening (Space)">
               <svg class="mic-icon" viewBox="0 0 24 24" fill="currentColor">
@@ -154,7 +154,7 @@
             </button>
             <button class="ctrl-btn" id="next-btn" title="Next slide (→ or N)" aria-label="Next slide">&#9654;</button>
           </div>
-          <div class="controls secondary">
+          <div class="controls secondary" data-flag-floor>
             <button class="ctrl-btn wide" id="blank-btn" title="Blank output (B or .)">Blank</button>
             <button class="ctrl-btn wide" id="stage-btn" title="Open Stage Display on a second screen (S)">Stage</button>
             <button class="ctrl-btn small" id="help-btn" title="Show keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
@@ -166,7 +166,7 @@
       <section class="panel" id="section-models" hidden>
         <h2>Voice models</h2>
         <p class="panel-desc">Download a model to enable speech recognition. Larger models are more accurate but slower.</p>
-        <div class="model-list" id="model-list"></div>
+        <div class="model-list" id="model-list" data-flag-floor></div>
       </section>
 
       <!-- Settings panel -->
@@ -238,7 +238,7 @@
             <p class="helper-sub">OpenSong &rarr; Settings &rarr; General &rarr; System &rarr; Automation API.</p>
           </div>
 
-          <div class="connect-row">
+          <div class="connect-row" data-flag-floor>
             <button class="primary-btn" id="connect-presenter-btn">Connect</button>
             <button class="secondary-btn" id="discover-btn" title="Scan localhost and the LAN for known presentation apps">Auto-detect</button>
           </div>
@@ -339,7 +339,7 @@
         <div class="setting-group" id="update-group">
           <div class="smart-title">Updates</div>
           <p class="helper-sub" id="update-text" aria-live="polite"></p>
-          <div class="connect-row" id="update-actions"></div>
+          <div class="connect-row" id="update-actions" data-flag-floor></div>
         </div>
 
         <!-- Local HTTP API (Stream Deck, foot pedals, automation). -->
@@ -360,7 +360,7 @@
 
         <!-- Diagnostics: generate a copy-pasteable report. -->
         <div class="setting-group">
-          <button class="secondary-btn" id="diag-btn">Generate diagnostic report</button>
+          <button class="secondary-btn" id="diag-btn" data-flag-floor>Generate diagnostic report</button>
           <p class="helper-sub">For bug reports. Voxxa won’t upload anything — copy the text and attach it where you want.</p>
         </div>
       </section>
