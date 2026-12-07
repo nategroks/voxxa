@@ -1,11 +1,14 @@
 # rc.11 Set-up wizard spec: six steps, the topographic look, an optional AI helper (settings and test only), secrets in the credential store
 
-**Status:** Draft 2026-12-07, revised the same day after review: every blocker and should-fix applied; the one review
-claim the code contradicts is noted in open point 20. Not approved. No test and no application code written.
-**BLOCKING** (§ 0): the founder approved a different Set-up design on 2026-12-05 20:35 UTC. A build lane starts only
-after the founder answers open point 1.
-**Branch:** none yet. Written in the scratch folder `C:\dev\t36-setup`, which the team lead turns into a worktree. Code
-read on main 618f9d9 (T-33 merged, PR #226) in `C:\dev\voxxa-newton`, plus the T-03, T-04 and T-36 specs on their branches.
+**Status:** **Approved 2026-12-07 18:09 UTC.** The founder's words, verbatim: "1. yes 2. release it together. 3. yes
+that is fine 4. increase to whatever you need". They answer, in order: (1) this wizard replaces T-36's approved
+check-page design (open point 1, § 0, no longer blocking); (2) the wizard, T-07 and T-35 release together in rc.11
+(open points 2 and 15); (3) the AI helper in rc.11 is settings, key store and test only, and its first job waits for the
+next rc (open point 7); (4) the budget rows and the `keyring` dependency, at whatever caps the work needs (open points 5
+and 16). The other open points take their recommendations unless the founder says otherwise. Grok Build read it as its
+front-end builder (G-0023, G-0024); both findings are applied.
+**Branch:** `rc11/setup-wizard` (spec only). Builds: PR-A on a Rust branch (Francis), PR-B and PR-C's screens on Grok
+Build's branches off its T-07 work, PR-C's Rust on a Francis branch. Code read on main 618f9d9 (T-33 merged, PR #226) in `C:\dev\voxxa-newton`, plus the T-03, T-04 and T-36 specs on their branches.
 **Written:** 2026-12-07 by a spec lane (Opus). Skills: design-handoff (§ 7), ui-consistency finding-patterns (§ 8),
 claude-api (the Anthropic request shape in § 3.3).
 **Pack:** `06-implementation-plan.md` § T-36 (:417-427) and § M1 (:86, :102); `03-uiux-and-handoff.md` S-06 (:488-519), the
@@ -551,9 +554,10 @@ Rows are named by their `loc_budget.py` labels (`:212-238`).
 **ADR-028 amendment 7 (proposed, needs the founder):** two new rows, capped near the trimmed estimates plus a small
 margin, as the latest rows were: T-33's flags rows are 130 and 200 "as the approved spec set them" and sit at 128 and
 168 (`loc_budget.py:183-188`), the Run row is 350 "as the block set it" (`:102-108`), and T-04's gate row is 180 for an
-estimate of 171. Setup GUI, cap 500 (about 480 estimated; 560 if the import moves there); setup Rust, cap 145 (about
-135). FA-54's "× 3" (1,440 and 405) only if the founder asks for it: a × 3 cap lets the wizard double before the cap
-stops it (open point 16). The review trigger fires when a row passes its estimate. `loc_budget.py` subtracts
+estimate of 171. **Set by the team lead under the founder's "increase to whatever you need" (2026-12-07 18:09 UTC):**
+setup GUI, cap 680 (about 540 estimated with the import in `src/setup/pco.js`, plus about 25 % room); setup Rust, cap
+170 (about 135 estimated, plus about 25 % room). Not FA-54's × 3: a × 3 cap lets the wizard double before the cap stops
+it. If T-07 or T-35 needs the GUI row raised, that PR states the new cap and cites the same answer (open point 16). The review trigger fires when a row passes its estimate. `loc_budget.py` subtracts
 `src/setup/` from the GUI row and `setup/` from "everything else", as it does for `setsource/`. Why not ADR-017's Simple
 row, made for "Simple mode and its first-run flow" (`:93-96`): once `firstrun.js` retires it has about 330 free lines
 (not measured), so Set-up fits there only if its GUI part stays under about 320, and the estimate is 480. No cap is
@@ -994,8 +998,8 @@ the checker.
 
 1. **The wizard against the approved T-36 design (BLOCKING).** Does the 2026-12-07 15:21 message replace T-36 § 10 point 1
    (Set-up as a variant of the check page)? Recommended: yes. Set-up becomes this wizard, the guide retires so there is
-   one stepped flow, and step 6 uses the check's own code (§ 0).
-2. **rc.11 scope.** 06 says no rc until M1's five tasks are in; this adds three PRs after T-05. Recommended: merge PR-A
+   one stepped flow, and step 6 uses the check's own code (§ 0). **Founder, 2026-12-07 18:09 UTC: "yes".**
+2. **rc.11 scope.** **Founder, 2026-12-07 18:09 UTC: "release it together"** (the wizard with T-07 and T-35, in rc.11). 06 says no rc until M1's five tasks are in; this adds three PRs after T-05. Recommended: merge PR-A
    (secrets), PR-B (the wizard without the AI step) and PR-C (the AI step and its test op) last in rc.11. If PR-C is
    late, ship PR-A and PR-B: the step array simply has no `ai` entry. If PR-B is late too, ship rc.11 with PR-A alone:
    it fixes the confirmed secrets bug, and the founder's rule that secrets live in the credential store should not wait
@@ -1010,7 +1014,8 @@ the checker.
    A move frees no room under `loc_budget.py:83-85`'s rule (both caps change by the moved lines), so that ticket needs
    real room in readiness or a decision from the founder, and it costs its verdict as a row and an arm in T-04's
    `gate::allows`, in T-04's gate row.
-5. **A new dependency, `keyring`.** It talks to Windows Credential Manager, the Keychain and the Secret Service.
+5. **A new dependency, `keyring`.** **Founder, 2026-12-07 18:09 UTC: approved with the budget ("increase to whatever you
+   need"); vetted before it is added.** It talks to Windows Credential Manager, the Keychain and the Secret Service.
    Recommended: yes, vetted before it is added (dependency-vetting, `cargo deny`), with the features named:
    `windows-native`, `apple-native`, and `sync-secret-service` or `linux-native-sync-persistent`, never bare
    `linux-native`; a startup check that the default builder is not the mock; the Windows persistence scope recorded
@@ -1019,7 +1024,7 @@ the checker.
    Secret Service is not checked here.
 6. **The 20-second test.** It starts a real session from the guide (`firstrun.js:219`). Recommended: drop it. Step 6's
    check covers the sound and the app, and Set-up never starts listening.
-7. **The first AI job.** Recommended: none in rc.11. rc.11 ships the panel, the key store and the list-models test. The
+7. **The first AI job.** **Founder, 2026-12-07 18:09 UTC: "yes that is fine".** Recommended: none in rc.11. rc.11 ships the panel, the key store and the list-models test. The
    first job, spoken forms for a designed slide's headline (local only, since it needs text), is a ticket for the next
    rc, and it must meet ADR-040's rules (§ 3.3): the projection, the text wall with cloud models refused, the asks, the
    idle rule in the check with its probe-failure rule, and the guard taken before `admit`. Nothing new acts on the set
@@ -1051,9 +1056,8 @@ the checker.
 15. **FD-40's "first menu".** Settled by the approved T-07 (Grok Build, G-0023): the main interface (`#app`) opens at
     every launch, `#simple` never shows, and Set-up's entry is `#app`'s header link "Set-up". No new button. T-07,
     T-35 and T-36 ship in the same rc (T-07 § 4), so a wizard in rc.11 brings T-07 and T-35 into rc.11 too.
-16. **The caps of the two new rows.** Recommended: near the estimates plus a small margin, as T-33 and T-04 were:
-    setup GUI 500 (560 with the import), setup Rust 145. FA-54's × 3 (1,440 and 405) only if the founder asks: it lets
-    the wizard double before the cap stops it.
+16. **The caps of the two new rows.** **Founder, 2026-12-07 18:09 UTC: "increase to whatever you need".** Set at setup
+    GUI 680 and setup Rust 170 (the estimates plus about 25 % room, § 6), not FA-54's × 3.
 17. **Set-up while voxxa follows.** Recommended: the one "I'm following right now" screen, no steps (§ 4). The other
     choice, read-only steps, puts a second state on every step and needs the key guard to pass every key but Esc
     through on every step while running.
