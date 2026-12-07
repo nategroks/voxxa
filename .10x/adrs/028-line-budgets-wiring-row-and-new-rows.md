@@ -213,3 +213,30 @@ Recorded in ADR-003 amendment 1 (the protocol ADR carries the text) with a cross
 | `session log (src-tauri/src/session/)` | `src-tauri/src/session/` (ADR-013's line schema `Line` / `Kind` / `Act`, the recorder, the session file with its name rule and 14-day sweep, the `Operator` trace line, the `Session` with the app's numbers-only rule, the slot helpers the app's wiring calls; ADR-013 amendment 1) | Rust | 190 (the lines measured in `cli/voxxad/events.rs` and `main.rs` before the move) | **570** | 284 (the slot helpers, `start` and `stop`, the `Operator` line and the docs are over the estimate; the review trigger fired at merge, as for every tripled row) | V14's SDE (V12 next, for `--learn`'s stop) | V14 task 1g |
 
 Effect on the other rows (measured 2026-12-03, tokei 15.0.0, `loc_budget.py` exit 0): voxxad 593 → **420** / 600 (what moved out; `--replay` stays); "everything else" 902 → **903** / 904 (`pub mod session;`; the path is new and never counted there); wiring 1,383 → **1,398** / 1,438 (+15 for the app's hook: the slot on `Sessions`, the open with the `start` line, the sink's one record call, the `stop` line, the operator line beside the GUI event, and the `Operator` variant of `Trace` in `listen.rs`; the Phase 2 message said 12; 40 left against the open ceilings' 50: V8c 20, V11 20, V9 10, so 10 over their sum and under the cap, reported). No cap raised.
+
+## Amendment 6 (Accepted 2026-12-05, T-33; founder approval of the T-33 spec, "Yes to all", 2026-12-05 20:35 UTC)
+
+Amendment 5 (the `setsource` row) is recorded in ADR-038 § 7.
+
+| Row (label in `loc_budget.py`) | Path | Language | Estimate | Cap | Used at the draft PR | Owner | Step |
+|---|---|---|---|---|---|---|---|
+| `flags (src-tauri/src/flags.rs)` | `src-tauri/src/flags.rs` (the `Flag` payload of API-37 (the T-33 spec's API-48; Doc Pack 05 § Mapping), `MAX_TEXT` and `MAX_DETAIL`, one constructor per kind that holds the words, `flag_event`; its tests live in `src-tauri/tests/flags.rs`) | Rust | 92 (the spec's, 20 of them tests) | **130** (the approved spec's; see the review trigger) | 128 | T-33's SDE (m1-hold and m1-gate emit through it) | T-33 |
+| `flags (src/flags/)` | `src/flags/` (`logic.js` the pure list, `flags.js` the layer, `flags.css` on the theme) | JS, CSS | 135 (`logic.js` 45, `flags.js` 55, `flags.css` 35) | **200** | 172 (143 before the UI re-check's bar and open stack) | T-33's SDE | T-33 |
+
+**Why.** ADR-028's rule: a new module gets a new recorded row. `flags.rs` is subtracted from "everything else"; `src/flags/` is
+subtracted from the GUI row the way `src/simple/`, `src/health/` and `src/run/` are. Both caps are the approved spec's, under
+1.5 × the estimate (FA-54 allows × 3).
+
+**Effect on the other rows (measured 2026-12-05, tokei, `loc_budget.py` exit 0):**
+- "everything else" 904 → **903** / 904: +1 `pub mod flags;` (public because nothing calls the constructors until m1-hold and
+  m1-gate land, and a private module fails clippy's dead-code lint); −2 the seven importer re-exports grouped into one
+  `pub use importers::{…};` (5 lines under rustfmt).
+- GUI 2,803 → **2,803** / 3,000: the anchors (the tab bar, the Slides page's set line and song chips), the floors (`data-flag-floor`: both control rows, the set loader's rows, the model list, Settings' button rows) and the `--z-flags` token sit on existing lines; so do the floors on the Run card and its cards (253 / 350) and the check page (226 / 450).
+- Simple mode **468** / 600 (+1, the import of `sessionStarted`; the anchor on the mode switch and the floors on What to do, Call for help and Advanced sit on existing lines).
+- No cap raised.
+
+**Review trigger.** `flags.rs` measured 128 of its 130 cap (98 %) against its 92 estimate, past the 95 % line (123). The
+estimate assumed the words fit on fewer lines; rustfmt's default widths put each phrase of the five lost causes and the four
+verdicts on its own line (about 55 lines), the same factor the readiness row saw. The orchestrator kept the cap at 130
+(2026-12-05): the founder approved it with the spec, and 128 is under it. A later change to the words that needs room
+brings its own budget line for the founder to approve.

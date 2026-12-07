@@ -25,27 +25,27 @@ box.innerHTML = `
     <div class="run-box run-now" id="run-now" tabindex="0"><div class="run-box-label">NOW</div><div class="run-box-pos" id="run-now-pos"></div><div class="run-line" id="run-now-line"></div></div>
     <div class="run-box run-next" id="run-next"><div class="run-box-label">NEXT</div><div class="run-box-pos" id="run-next-pos"></div><div class="run-line" id="run-next-line"></div></div>
     <p class="run-reason" id="run-reason" hidden></p>
-    <div class="run-buttons">
+    <div class="run-buttons" data-flag-floor>
       <button class="run-btn" id="run-hold" aria-pressed="false">‖ HOLD <kbd>F15</kbd></button>
       <button class="run-btn" id="run-back">◀ Back one <kbd>F14</kbd></button>
       <button class="run-btn" id="run-next-btn">Next ▶ <kbd>F13</kbd></button>
     </div>
-    <button class="run-stop" id="run-stop">■ STOP FOLLOWING (rest of service) <kbd>F20</kbd></button>
+    <button class="run-stop" id="run-stop" data-flag-floor>■ STOP FOLLOWING (rest of service) <kbd>F20</kbd></button>
     <p class="run-note" id="run-keys-note" hidden>${L.KEYS_NOTE}</p>
     <p class="run-note" id="run-refused" hidden></p>
-    <button class="s-link run-check" id="run-check"><span class="run-check-dot" id="run-check-dot" aria-hidden="true"></span>Check</button>
+    <button class="s-link run-check" id="run-check" data-flag-floor><span class="run-check-dot" id="run-check-dot" aria-hidden="true"></span>Check</button>
   </section>
   <div class="run-overlay" id="resume" hidden><div class="card" role="dialog" aria-labelledby="resume-q">
     <p class="card-q" id="resume-q">${L.RESUME_Q}</p><p class="card-line" id="resume-line"></p>
-    <div class="card-buttons"><button class="card-btn" id="resume-yes">Yes</button><button class="card-btn" id="resume-behind">No, it's behind</button><button class="card-btn" id="resume-ahead">No, it's ahead</button></div>
+    <div class="card-buttons" data-flag-floor><button class="card-btn" id="resume-yes">Yes</button><button class="card-btn" id="resume-behind">No, it's behind</button><button class="card-btn" id="resume-ahead">No, it's ahead</button></div>
   </div></div>
   <div class="run-overlay" id="suggest" hidden><div class="card" role="dialog" aria-labelledby="suggest-q">
     <p class="card-q" id="suggest-q"></p>
-    <div class="card-buttons card-two"><button class="card-btn" id="suggest-yes">Put it live</button><button class="card-btn" id="suggest-no">Not now</button></div>
+    <div class="card-buttons card-two" data-flag-floor><button class="card-btn" id="suggest-yes">Put it live</button><button class="card-btn" id="suggest-no">Not now</button></div>
   </div></div>
   <div class="run-overlay" id="off-confirm" hidden><div class="card" role="dialog" aria-labelledby="off-q">
     <p class="card-q" id="off-q">${L.OFF_CONFIRM}</p>
-    <div class="card-buttons card-two"><button class="card-btn" id="off-keep">Keep following</button><button class="card-btn" id="off-go">Turn off</button></div>
+    <div class="card-buttons card-two" data-flag-floor><button class="card-btn" id="off-keep">Keep following</button><button class="card-btn" id="off-go">Turn off</button></div>
   </div></div>`;
 const $ = (id) => box.querySelector(`#${id}`);
 
