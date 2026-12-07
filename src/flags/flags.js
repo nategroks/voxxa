@@ -142,6 +142,6 @@ window.__TAURI__.event.listen("flag", (e) => {
   else update({ type: "flag", flag: e.payload });
 });
 
-// A session starts (Simple mode's status poll sees is_running turn true): presenter_back, manual, audio and a verdict
-// that is not ready clear.
+// A session starts (Simple mode's status poll sees is_running turn true): every flag but a ready verdict clears,
+// presenter_lost included (T-03, FD-44: voxxa follows again, and the new session's probe flags an app still lost).
 export const sessionStarted = () => update({ type: "session" });

@@ -39,9 +39,13 @@
     }),
     get_presenter_info: () => ({ ...st.presenter, capabilities: st.presenter.capabilities || {} }),
     list_presenters: () => ["keystroke", "pro_presenter7_rest", "free_show", "open_lp_v2"].map((kind) => ({ kind, display_name: presenterOf(kind) })),
-    // The WorshipTools profile has no blank key (ADR-019 § 4), so it reports can_blank false.
-    connect_presenter: ({ args }) => (st.presenter = { kind: args.kind, display_name: presenterOf(args.kind), connected: true,
-      capabilities: args.keystroke_profile === "worship_tools_presenter" ? { can_blank: false, can_goto_slide: false, can_query_state: false } : {} }) && { ...st.presenter },
+    // The WorshipTools profile has no blank key (ADR-019 § 4), so it reports can_blank false. T-03 (Sent::may_reconnect):
+    // refused while a session runs and voxxa follows (not in Manual), before anything connects.
+    connect_presenter: ({ args }) => {
+      if (st.running && (st.following || 0) < 2) throw "Stop following first, then connect.";
+      return (st.presenter = { kind: args.kind, display_name: presenterOf(args.kind), connected: true,
+        capabilities: args.keystroke_profile === "worship_tools_presenter" ? { can_blank: false, can_goto_slide: false, can_query_state: false } : {} }) && { ...st.presenter };
+    },
     discover_presenters: async () => { await new Promise((r) => setTimeout(r, 300)); return st.found; },
     list_audio_devices: () => st.devices,
     select_audio_device: () => null,
