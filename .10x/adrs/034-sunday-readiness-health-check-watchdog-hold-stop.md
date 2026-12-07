@@ -127,3 +127,23 @@ visible line was "action goto", written before dispatch. This amendment closes t
 - **§ 11 Budget.** The watchdog thread was compacted (the `held` change-tracking replaced by the reason report), so `readiness/`
   stays within its 1,300 cap; the hold-reason and dispatch-trace plumbing sits in the wiring and session rows, the pass-time and
   presenter-sanity display in the GUI and health rows. No cap is raised. The exact rows are in the V21 record and the PR.
+
+## Amendment 3 (2026-12-07, T-03): a second automatic hold, the presenter probe's
+
+The founder's decision on G-0017 item 1 (2026-12-07, FA-102 "hold when unsure"): when T-03's presenter probe gets no
+answer from the slides app within its 750 ms, voxxa sends no conductor move until the probe's next clean ask decides. The
+watchdog's hold could not carry it, because every watchdog tick writes `follow(5)` or `follow(6)` and would clear it within
+500 ms (`readiness/watchdog.rs:233-237`).
+
+- **§ 3 A second automatic hold.** `Sent` keeps the probe's short hold in a flag of its own, `unsure`, beside the
+  watchdog's. Only the probe writes it (`Sent::hold_unsure`, in `position/`): on at a first timeout, off at the next clean
+  answer or at the probe's exit, so no session starts held. A second timeout, a refusal, a 401 or another status is a loss:
+  STOP (source 3), with the hold left on under it until an answer.
+- **What reads it.** `Sent::held()` is `following() > 0 || unsure`. `drive` refuses a conductor Goto or Blank under it with
+  `HELD_MSG` (`reason_code` 1), and `manual_step` sends the operator's Next or Back raw, as under every hold. `following()`,
+  `hold_reason()` and `get_status` do not read it, so the Run card never shows it as a person's HOLD (`src/run/logic.js`);
+  it shows nothing of its own and lasts at most one ask.
+- **After T-06.** A listening-loop send that times out sets the same hold and counts as one timeout; a refused send sets
+  nothing. The T-03 and T-06 specs hold the rule (T-03 § 3, The short automatic hold; What counts toward the loss rule).
+- **Budget.** The field is one wiring line (`dispatch.rs`); its writers and `held()` sit in the `position` row (ADR-036
+  amendment 1). No cap is raised.

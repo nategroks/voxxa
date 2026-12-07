@@ -54,9 +54,9 @@ One JSON Lines file per Start Songs (ADR-013). The app writes numbers only: no h
 | `v` | integer | `1` on every line | `src-tauri/src/session/mod.rs:24-33` |
 | `t` | integer, ms | since the session started | `session/mod.rs:28-30` |
 | `type` | string | `status`, `action`, `error`, `tick`, `speech`, `trace`; `hypothesis` and `window` exist in the format but the app does not write them | `session/mod.rs:36-70` |
-| `status.state` / `.info` | string / object | `start` carries mode, presenter, set fingerprint, set file, decoder, log name, version; `stop` carries `passes` and `reason` `stopped` or `device_lost`. Planned (US-76, FD-02, T-03): `presenter_lost` and `presenter_back`, each with a numeric `reason_code`; additive, the schema stays v1 | `session/mod.rs:38-45`, `src-tauri/src/commands/mod.rs:266-270`, `:329-333` |
+| `status.state` / `.info` | string / object | `start` carries mode, presenter, set fingerprint, set file, decoder, log name, version; `stop` carries `passes` and `reason` `stopped` or `device_lost`. T-03 (US-76, FD-02): `presenter_lost` with `{"reason_code": n}`, 1 closed, 2 password, 3 frozen, 4 moved, 5 unreachable, one per loss plus one per change of cause; `presenter_back` with no info; additive, the schema stays v1 (`session::status_into`) | `session/mod.rs:38-45`, `src-tauri/src/commands/mod.rs:266-270`, `:329-333` |
 | `action` | `goto {song, slide, global, title}`, `blank`, `unblank` | `title` is the song title, not slide text | `session/mod.rs:72-85` |
-| `trace` | object, numbers only | `operator {kind_code, source}`, `dispatch {result, reason_code}`, `watchdog {reason_code, value, action}` | `commands/mod.rs:421-426`, `session/mod.rs:339` |
+| `trace` | object, numbers only | `operator {kind_code, source}` (`source` 0 key, 1 HTTP, 2 screen, 3 the presenter probe's STOP, T-03), `dispatch {result, reason_code}`, `watchdog {reason_code, value, action}` | `commands/mod.rs:421-426`, `session/mod.rs:339` |
 | `console` (*new*; T-35) | `verb`, `args`, `outcome` | one line per console command (API-49): the matched verb or `unknown`, the validated argument, 0 ran / 1 refused / 2 failed. Never the typed text. While no session is open the same line goes to `console-YYYYMMDD.jsonl` in this folder, on the same 14-day sweep, and Call for help collects it | T-35 spec § 5 (caf3000) |
 
 - **Location:** `%APPDATA%\voxxa\sessions\session-YYYYMMDD-HHMM[-N].jsonl` (`session/mod.rs:243-246`, `:257-296`). The name is created with `create_new`, so a log is never overwritten (`session/mod.rs:279`).
@@ -287,7 +287,7 @@ The set folder grows by one file per refresh and nothing sweeps it. At about one
 | API-11 | `step_manual` | delta | none | driver error | FreeShow output | none: each call is one move by design (`commands/mod.rs:685-700`) |
 | API-12 | `blank_manual` | none | none | driver error | FreeShow output | not checked |
 | API-13 | `jump_to_song` | song index | none | "No setlist loaded" | FreeShow output | none (`commands/mod.rs:758-771`) |
-| API-14 | `connect_presenter` | `ConnectPresenterArgs` | `PresenterInfo` | driver error, e.g. the API needs a password | driver; **resets `Sent`** | none (`commands/mod.rs:807-833`) |
+| API-14 | `connect_presenter` | `ConnectPresenterArgs` | `PresenterInfo` | "Stop following first, then connect." while a session runs and voxxa follows (T-03, `Sent::may_reconnect`), before anything connects; driver error, e.g. the API needs a password | driver; resets the sent slide only (`Sent::reconnect`: `global`, `song`, `blank`); STOP, the automatic holds and the uncertain position stay | `ARMING` first, the refusal before the connect, the reset after the swap (T-03 § 3, the shared reconnect order) |
 | API-15 | `disconnect_presenter` | none | none | — | driver | idempotent |
 | API-16 | `get_presenter_info` | none | kind, name, connected, capabilities | — | no | — |
 | API-17 | `get_presenter_state` | none | slide index, presentation id | "no slide" when the output is clear | no | — (`freeshow.rs:438-447`) |
@@ -303,7 +303,7 @@ The set folder grows by one file per refresh and nothing sweeps it. At about one
 | API-34 | `help_bundle_preview`, `write_help_bundle`, `open_help_email`, `open_runbook` | include words / name | files / path / none | "Press Call for help again"; "No Desktop folder"; "No help file saved yet" | E-10 | each Save writes a new time-stamped zip (`help/mod.rs:202-226`) |
 | API-35 | `get_network_stats`, `generate_diagnostic_report` | — | stats / text | — | no | — |
 | API-36 | `check_for_update`, `install_update` | — | update info / none | updater error | installs a new build | not checked |
-| API-37 | event `voxxa://flag` (*new*; T-33) | backend → window: `{kind, cause?, text, detail?, action?}` | none | — | no | T-33 spec is the source of truth for the kinds, the dedupe and the payload (FD-26, FD-29, FD-42). The UI lane proposed API-48; that id is `POST /api/v1/listen/stop`, so the integrator assigned API-37 |
+| API-37 | event `voxxa://flag` (*new*; T-33) | backend → window: `{kind, cause?, text, detail?, action?}` | none | — | no | T-33 spec is the source of truth for the kinds, the dedupe and the payload (FD-26, FD-29, FD-42). The UI lane proposed API-48; that id is `POST /api/v1/listen/stop`, so the integrator assigned API-37. A session start's clear (every flag but a ready verdict) comes on the event `session-started`, which the presenter probe sends as each session begins, before its first ask (T-03 review); Simple mode's status poll no longer fires it |
 | API-49 | `log_console` (*new*; T-35) | `verb`, `args`, `outcome` (0 ran, 1 refused, 2 failed) | none | — | E-02 `console` line, or `console-YYYYMMDD.jsonl` while no session is open | one call per line entered; never logs the typed text as free text (FA-114). T-35 spec (v23/rich-page-first, caf3000) is the source of truth for the verbs and the line shape |
 
 ### Local HTTP API
@@ -356,7 +356,7 @@ T-03 (d087110), T-04 (279e7aa) and T-07 (caf3000) use the pack's ids as they sta
 |---|---|---|---|
 | Start (API-04, API-47) | two sessions, two loops sending moves | `ARMING` lock, then `Sessions.begin` refuses "Already running" and releases on a failed start (`commands/mod.rs:478-485`) | keep; the GUI disables Start while arming; new copy "I'm already following. Press Off first if you want to start again." |
 | Refresh (API-02) and the launch load (API-01) | a refresh mid-start swaps the set under the loop | `ARMING`; refused while running | keep; write E-01 atomically (temp name, then rename) |
-| Reconnect FreeShow (API-14) | **mid-session reconnect resets `Sent`, which clears HOLD, STOP and the watchdog hold** (`commands/mod.rs:825`) | none | refuse while a session runs: "I'm following right now. Press STOP, then connect." When not listening, keep Manual and the watchdog hold across the reconnect and reset only the sent slide. A lost connection raises the flag (API-37), puts voxxa in Manual, and is logged (FD-02, FD-27, FD-42, US-76, T-03) |
+| Reconnect FreeShow (API-14) | **mid-session reconnect resets `Sent`, which clears HOLD, STOP and the watchdog hold** (`commands/mod.rs:825`) | none | built (T-03): `ARMING` first; refused while a session runs and voxxa follows: "Stop following first, then connect.", before anything connects. In Manual or Off, keep STOP and the automatic holds across the reconnect and reset only the sent slide, after the swap. A lost connection raises the flag (API-37), puts voxxa in Manual, and is logged (FD-02, FD-27, FD-42, US-76, T-03) |
 | Next / Prev over HTTP (API-41, API-42) | a Stream Deck retry moves two slides | none | optional `Idempotency-Key` header, remembered for 10 s |
 | Save help bundle (API-34) | two zips | each Save makes a new time-stamped file | keep |
 
