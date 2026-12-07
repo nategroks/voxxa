@@ -57,9 +57,14 @@ impl crate::dispatch::Sent {
 
 /// The probe for one Songs session (T-03), until `run` is cleared. Each tick it reads the connected
 /// app's line under a `try_lock`, keeping the last one while a move holds the presenter lock, so it
-/// takes a reconnected app's line on its next tick and never waits behind a send.
+/// takes a reconnected app's line on its next tick and never waits behind a send. First (T-06
+/// review) the driver's record starts the session with no baseline and no latch: no probe watched
+/// the app while no session ran. That waits for the presenter lock as a send does, never cutting
+/// one in flight. The tokio lock serves waiters in order and the listening loop starts after this
+/// returns, so the reset comes before the loop's first send in practice; nothing enforces it.
 pub fn spawn(app: &tauri::AppHandle, run: Arc<AtomicBool>) {
     let presenter = app.state::<AppState>().presenter.clone();
+    let fresh = presenter.clone();
     let mut last = None;
     let target = move || {
         if let Ok(p) = presenter.try_lock() {
@@ -69,6 +74,7 @@ pub fn spawn(app: &tauri::AppHandle, run: Arc<AtomicBool>) {
     };
     let mut sink = AppSink { app: app.clone() };
     tauri::async_runtime::spawn(async move {
+        fresh.lock().await.new_session();
         probe::watch(target, process_paths, &mut sink, &run).await;
     });
 }

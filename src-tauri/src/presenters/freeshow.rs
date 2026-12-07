@@ -32,7 +32,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::{Baseline, HttpPinger, Pinger};
+use super::{Baseline, HttpPinger, Pinger, TIMEOUT_MSG};
 use super::{
     Capabilities, CtlError, PresentationController, PresenterConfig, PresenterKind, PresenterState,
 };
@@ -171,6 +171,17 @@ impl FreeShowDriver {
             .await
     }
 
+    /// A move request (`index_select_slide`, `clear_slide`). One with no reply in time leaves no
+    /// baseline (T-06 review): FreeShow answers 204 once it accepts a request, so a stalled one is
+    /// applied when the stall ends. A refused request moved nothing and changes nothing.
+    async fn send_move(&self, action: &str, fields: Value) -> Result<Value, CtlError> {
+        let sent = self.send_action(action, fields).await;
+        if matches!(&sent, Err(CtlError::Network(e)) if e == TIMEOUT_MSG) {
+            self.record.lock().unwrap().forget();
+        }
+        sent
+    }
+
     /// `get_output` through [`output`]: ids and the index only (Decision 6).
     async fn read_output(&self) -> Result<Option<Output>, CtlError> {
         Ok(output(&self.send_action("get_output", json!({})).await?))
@@ -236,7 +247,7 @@ impl FreeShowDriver {
         let _sending = Baseline::sending(&self.record);
         let t_sent = crate::commands::now_ms();
         let fields = json!({ "showId": target.0, "layoutId": target.1, "index": target.2 + 1 });
-        self.send_action("index_select_slide", fields).await?;
+        self.send_move("index_select_slide", fields).await?;
         self.verify(target, t_sent).await
     }
 
@@ -367,7 +378,7 @@ impl PresentationController for FreeShowDriver {
             let mut shown = self.shown.lock().unwrap();
             *shown = read.or(shown.take());
         }
-        self.send_action("clear_slide", json!({})).await?;
+        self.send_move("clear_slide", json!({})).await?;
         self.record.lock().unwrap().store(None);
         log::info!("[FREESHOW] blank");
         Ok(())
@@ -439,7 +450,7 @@ impl PresentationController for FreeShowDriver {
         };
         let _sending = Baseline::sending(&self.record);
         let fields = json!({ "showId": id, "index": 1 });
-        self.send_action("index_select_slide", fields).await?;
+        self.send_move("index_select_slide", fields).await?;
         let out = self.read_output().await.ok().flatten();
         let on = out.as_ref().is_some_and(|o| o.0 == id);
         *self.selected.lock().unwrap() = on.then(|| id.clone());
@@ -473,6 +484,11 @@ impl PresentationController for FreeShowDriver {
     /// T-06 round 4: the mark count the probe's clean read may lift.
     fn unread(&self, sent: &Sent) {
         self.record.lock().unwrap().mark(sent);
+    }
+
+    /// T-06 review: a move made in FreeShow while no session ran is not voxxa's to report.
+    fn new_session(&self) {
+        self.record.lock().unwrap().restart();
     }
 
     /// Decision 6: ids and the 0-based index only.

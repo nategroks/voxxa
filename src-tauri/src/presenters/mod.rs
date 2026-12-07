@@ -339,6 +339,19 @@ impl<T: PartialEq> Baseline<T> {
     pub fn unconfirmed(&mut self) {
         (self.out, self.cleared, self.unread, self.lost) = (None, false, None, true);
     }
+    /// A move request that got no reply in time (T-06 review): the app may apply it once its stall
+    /// ends, so no baseline is kept for it to differ from, and the probe's next clean reading is
+    /// stored without comparing. Unlike `unconfirmed`, no hold: that ask decides (G-0017 item 1).
+    /// The latch stays, for a move already seen.
+    pub fn forget(&mut self) {
+        (self.out, self.cleared) = (None, false);
+    }
+    /// A session starts (T-06 review): the probe watched nothing while none ran, so a reading from
+    /// before says nothing. No baseline and no latch. `unread` stays for the next clean read to
+    /// answer, and `lost` until a person's move or a re-arm adopts, as before.
+    pub fn restart(&mut self) {
+        (self.out, self.cleared, self.moved) = (None, false, 0);
+    }
     /// Store `Sent`'s mark count where the check's failed read set `unread` (round 4); a refusal
     /// while `lost` set none, so it stores nothing.
     pub fn mark(&mut self, sent: &Sent) {
@@ -498,6 +511,9 @@ pub trait PresentationController: Send + Sync {
     /// T-06 round 4: `Sent` as `after_send` left it after the check's refusal,
     /// so the record keeps the mark count the probe's clean read may lift.
     fn unread(&self, _sent: &Sent) {}
+    /// A session starts (T-06 review): the probe watched nothing while none ran, so the record
+    /// keeps no baseline and no latch from before (`position::spawn` calls this).
+    fn new_session(&self) {}
     async fn current_state(&self) -> Result<PresenterState, CtlError> {
         Err(CtlError::Unsupported("current_state"))
     }

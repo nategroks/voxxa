@@ -181,3 +181,48 @@ fn a_clean_read_lifts_the_checks_hold_only_while_no_mark_came_since() {
     };
     assert!(held_after_the_next_clean_read(later_mark), "a later one");
 }
+
+/// What the check says over `record` for a reading of slide `out`: `Ok`, or the refusal's text.
+fn checked(record: &mut Baseline<u32>, out: u32) -> Result<(), String> {
+    record.check(Ok(Some(out))).map_err(|e| e.to_string())
+}
+
+#[test]
+fn a_move_with_no_reply_in_time_leaves_no_baseline_and_sets_no_hold() {
+    // T-06 review (finding 1): after voxxa's own move request got no reply in time, `forget` keeps
+    // no baseline, so a reading of the slide FreeShow put up late is neither a hand move nor a
+    // refusal; it sets no `lost`, since the probe's next clean ask decides (G-0017 item 1). A latch
+    // already set still reports, for the ask that sees it and the next.
+    let mut record = Baseline::<u32>::default();
+    record.adopt(Some(1));
+    record.forget();
+    assert_eq!(checked(&mut record, 2), Ok(()));
+    let answer = record.seen(record.ticket(), Ok(Some(2))).unwrap();
+    assert!(!answer.moved);
+    record.adopt(Some(1));
+    assert!(record.catch(&Some(3)), "latched");
+    record.forget();
+    let asks: Vec<bool> = (0..3)
+        .map(|_| record.seen(record.ticket(), Ok(Some(4))).unwrap().moved)
+        .collect();
+    assert_eq!(asks, [true, true, false]);
+}
+
+#[test]
+fn a_new_session_drops_the_baseline_and_the_latch_and_keeps_the_holds() {
+    // T-06 review (finding 2): `restart` at a session's start drops the baseline and the latch, so
+    // the first clean reading is stored without comparing. The check's failed read (`unread`) is
+    // still answered by that reading, and a read-back that did not confirm (`lost`) still makes
+    // the check refuse until a person's move or a re-arm adopts.
+    let mut record = Baseline::<u32>::default();
+    record.adopt(Some(1));
+    assert!(record.catch(&Some(2)), "latched");
+    let failed = Err(CtlError::Other("no reply".into()));
+    assert!(record.check(failed).is_err());
+    record.restart();
+    let answer = record.seen(record.ticket(), Ok(Some(3))).unwrap();
+    assert_eq!((answer.moved, answer.reread), (false, Some(0)));
+    record.unconfirmed();
+    record.restart();
+    assert_eq!(checked(&mut record, 3), Err(UNREAD_MSG.to_string()));
+}

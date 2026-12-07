@@ -17,7 +17,7 @@ use voxxa_lib::{
 
 #[path = "common/freeshow_stub.rs"]
 mod stub;
-use stub::{State, Stub, LAYOUT_A, LAYOUT_B, SENTINEL, SHOW_A, SHOW_B, SHOW_C, SHOW_D};
+use stub::{State, Stub, LAYOUT_A, LAYOUT_B, LAYOUT_C, SENTINEL, SHOW_A, SHOW_B, SHOW_C, SHOW_D};
 
 const PASSWORD: &str = "stub-password-v8b";
 /// Decision 7's amber ask and Decision 9's red sentence, word for word.
@@ -1351,6 +1351,38 @@ async fn a_new_connect_starts_with_no_baseline() {
 }
 
 #[tokio::test]
+async fn a_move_made_in_freeshow_while_no_session_ran_is_no_hand_move_at_the_next_start() {
+    // T-06 review (finding 2): the probe watches only while a session runs, so the show the
+    // operator put up in FreeShow while voxxa was Off never reached the record, nor did a latch the
+    // last session left. A session's start (`new_session`, from `position::spawn`) forgets both:
+    // its first clean ask stores the output without comparing, and a conductor song change before
+    // that ask is not refused. From then on a move made in FreeShow counts again.
+    for (latched, ask_first) in [(false, true), (true, true), (false, false), (true, false)] {
+        let case = format!("latched {latched}, ask first {ask_first}");
+        let stub = Stub::start(State::with_password(PASSWORD));
+        let d = connected(&stub).await;
+        let mut sent = Sent::default();
+        auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+        if latched {
+            put(&stub, Some((SHOW_A, LAYOUT_A, 2)));
+            assert_eq!(moved(d.as_ref(), 1).await, [true], "{case}: reported");
+        }
+        // Off: the operator drives another show in FreeShow, and no probe asks.
+        put(&stub, Some((SHOW_C, LAYOUT_C, 0)));
+        d.new_session();
+        if ask_first {
+            assert_eq!(moved(d.as_ref(), 2).await, [false, false], "{case}");
+        } else {
+            auto(d.as_ref(), &mut sent, 1, 0).await.unwrap();
+            let selected = Some((SHOW_B.into(), LAYOUT_B.into(), 0));
+            assert_eq!(stub.out(), selected, "{case}");
+        }
+        put(&stub, Some((SHOW_A, LAYOUT_A, 0)));
+        assert_eq!(moved(d.as_ref(), 1).await, [true], "{case}: counts again");
+    }
+}
+
+#[tokio::test]
 async fn a_request_with_no_reply_in_time_says_so_and_a_refused_one_does_not() {
     // T-06 round 6 (G-0017 item 1): a request FreeShow gives no reply to in time carries
     // `TIMEOUT_MSG`, which marks one timeout; a refused one (FreeShow closed) keeps its own
@@ -1366,4 +1398,48 @@ async fn a_request_with_no_reply_in_time_says_so_and_a_refused_one_does_not() {
     let err = d.goto_slide(1).await.unwrap_err().to_string();
     let refusal = err.starts_with("network error") && !err.contains(TIMEOUT_MSG);
     assert!(refusal, "{err}");
+}
+
+/// One of voxxa's own moves while FreeShow's main process stalls past the 3 s send timeout: the
+/// stub changes its output at once and holds its reply (`held`), as a stalled FreeShow applies the
+/// request once the stall ends. The error the move ended with.
+async fn stalled(stub: &Stub, d: &dyn PresentationController, case: &str) -> String {
+    stub.state.lock().unwrap().held = true;
+    let sent = match case {
+        "jump" => d.goto_slide(2).await,
+        "select" => (d.select_presentation("Be Thou My Vision", true).await).map(|_| ()),
+        _ => d.blank().await,
+    };
+    stub.state.lock().unwrap().held = false;
+    sent.unwrap_err().to_string()
+}
+
+#[tokio::test]
+async fn voxxas_own_move_with_no_reply_in_time_that_lands_late_is_no_hand_move() {
+    // T-06 review (finding 1): voxxa's jump, conductor song selection or blank gets no reply in
+    // time (`TIMEOUT_MSG`: one mark and the short hold), and FreeShow applies it anyway. The record
+    // keeps no baseline for it to differ from, so the probe's next clean asks answer "not moved" and
+    // the answer lifts the hold (G-0017 item 1). A move the operator made in FreeShow before voxxa's
+    // own Blank stalled is still reported: the latch stays. The four cases run side by side.
+    let cases = ["jump", "select", "blank", "latched"].map(|case| {
+        tokio::spawn(async move {
+            let stub = Stub::start(State::with_password(PASSWORD));
+            let d = connected(&stub).await;
+            d.goto_slide(1).await.unwrap();
+            if case == "latched" {
+                put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+            }
+            let err = stalled(&stub, d.as_ref(), case).await;
+            assert!(err.contains(TIMEOUT_MSG), "{case}: {err}");
+            let before = Some((SHOW_A.into(), LAYOUT_A.into(), 1));
+            assert_ne!(stub.out(), before, "{case}: the move landed");
+            let want = [case == "latched", case == "latched", false];
+            assert_eq!(moved(d.as_ref(), 3).await, want, "{case}");
+        })
+    });
+    let mut failed = Vec::new();
+    for case in cases {
+        failed.extend(case.await.err());
+    }
+    assert!(failed.is_empty(), "{failed:?}");
 }
