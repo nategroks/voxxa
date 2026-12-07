@@ -8,7 +8,7 @@
 //! only: no song text.
 
 use std::time::{Duration, Instant};
-use voxxa_lib::{Action, Conductor, Setlist, SmartConfig};
+use voxxa_lib::{Action, Conductor, MachineState, Setlist, SmartConfig};
 
 /// Song 0: verse, chorus, verse, bridge, verse. Song 1: two slides.
 /// Every slide shares a few filler words, as lyrics do.
@@ -296,6 +296,8 @@ fn manual_move_reanchors_without_demote() {
 /// V22: Off then Songs inside a song keeps the slide. Listening off for a minute leaves the
 /// silence clock a minute old: without `resume` the first ticks blank (Singing, then
 /// InterVerseSilence, then BlankHold); with it no Blank comes for `silence_to_blank_secs`.
+/// T-06: the room is heard 1 s after the jump, so the clock runs; with no sound at all nothing
+/// blanks either way (option B), and the control arm would pin nothing.
 #[test]
 fn a_resume_inside_a_song_keeps_the_slide_for_the_silence_window() {
     let window = Duration::from_secs_f64(SmartConfig::default().silence_to_blank_secs);
@@ -309,6 +311,7 @@ fn a_resume_inside_a_song_keeps_the_slide_for_the_silence_window() {
         let t0 = Instant::now();
         let mut c = conductor();
         assert!(matches!(c.jump_to_song(0, t0), Action::Goto { .. }));
+        c.on_speech(t0 + Duration::from_secs(1));
         let back = t0 + Duration::from_secs(60);
         if resumed {
             c.resume(back);
@@ -320,6 +323,97 @@ fn a_resume_inside_a_song_keeps_the_slide_for_the_silence_window() {
         );
         assert_eq!(c.is_blank(), !resumed, "resumed {resumed}");
     }
+}
+
+/// Every action but `Noop` of `ticks` 200 ms ticks from `from`, with the ms after `from` it came at.
+fn ticks(c: &mut Conductor, from: Instant, ticks: u64) -> Vec<(u64, &'static str)> {
+    (1..=ticks)
+        .map(|i| (200 * i, c.tick(from + Duration::from_millis(200 * i))))
+        .filter_map(|(ms, a)| match a {
+            Action::Noop => None,
+            Action::Blank => Some((ms, "blank")),
+            Action::Unblank => Some((ms, "unblank")),
+            _ => Some((ms, "goto")),
+        })
+        .collect()
+}
+
+/// T-06 (option B): no sound yet is not silence. A jump before the room has made any sound, then
+/// a tick every 200 ms for 30 s: the slide stays, and the conductor never counts itself blank.
+#[test]
+fn a_jump_before_any_sound_never_blanks_off_the_missing_clock() {
+    let t0 = Instant::now();
+    let mut c = conductor();
+    assert!(matches!(c.jump_to_song(0, t0), Action::Goto { .. }));
+    assert_eq!(ticks(&mut c, t0, 150), [], "no Blank in 30 s");
+    assert!(!c.is_blank());
+}
+
+/// A jump at `t0`, then one line of its first slide sung 1 s later: returns when it was sung.
+fn sung_then_silent(c: &mut Conductor, t0: Instant) -> Instant {
+    assert!(matches!(c.jump_to_song(0, t0), Action::Goto { .. }));
+    let sung = t0 + Duration::from_millis(1000);
+    c.on_transcript(&slide_words(0, 0)[..5].join(" "), sung);
+    sung
+}
+
+/// T-06: after real singing, real silence still blanks as configured (`silence_to_blank_secs` 3.0,
+/// `unrecognized_speech_to_blank_secs` 5.0): `InterVerseSilence` at 3 s, one Blank at 5 s.
+#[test]
+fn a_line_sung_then_silence_still_blanks_as_configured() {
+    let t0 = Instant::now();
+    let mut c = conductor();
+    let sung = sung_then_silent(&mut c, t0);
+    let states: Vec<_> = (1..=40)
+        .map(|i| {
+            let action = c.tick(sung + Duration::from_millis(200 * i));
+            (200 * i, c.state(), matches!(action, Action::Blank))
+        })
+        .collect();
+    let pause = MachineState::InterVerseSilence;
+    let silent = states.iter().find(|(_, at, _)| *at == pause);
+    assert_eq!(silent.map(|(ms, ..)| *ms), Some(3000));
+    let blanks: Vec<u64> = (states.iter())
+        .filter(|(.., blank)| *blank)
+        .map(|(ms, ..)| *ms)
+        .collect();
+    assert_eq!(blanks, [5000], "one Blank, at 5 s");
+}
+
+/// A jump, one line sung, then silence up to the silence rule's Blank: returns when it came.
+fn blanked_by_silence(c: &mut Conductor, t0: Instant) -> Instant {
+    let sung = sung_then_silent(c, t0);
+    let blank = ticks(c, sung, 25);
+    assert_eq!(blank, [(5000, "blank")]);
+    sung + Duration::from_millis(5000)
+}
+
+/// T-06 round 5 (G-0017 item 4): a conductor Blank the check refused because it could not read
+/// the app is taken back. The conductor no longer counts itself blank, waits in
+/// `InterVerseSilence`, and blanks again only by its own silence rule: none on the next tick,
+/// one 5 s after the refusal.
+#[test]
+fn a_refused_blank_is_taken_back_and_comes_again_by_the_silence_rule() {
+    let t0 = Instant::now();
+    let mut c = conductor();
+    let refused = blanked_by_silence(&mut c, t0);
+    c.blank_refused(refused);
+    assert!(!c.is_blank(), "it believes no blank that never went");
+    assert_eq!(c.state(), MachineState::InterVerseSilence);
+    assert_eq!(ticks(&mut c, refused, 30), [(5000, "blank")]);
+}
+
+/// The same refusal, then a line of the current slide sung before the retry: nothing was blank, so
+/// it answers `Noop`, never an Unblank or a Goto as after a blank.
+#[test]
+fn after_a_refused_blank_a_matched_line_answers_as_if_nothing_was_blank() {
+    let t0 = Instant::now();
+    let mut c = conductor();
+    let refused = blanked_by_silence(&mut c, t0);
+    c.blank_refused(refused);
+    let line = slide_words(0, 0)[5..10].join(" ");
+    let heard = c.on_transcript(&line, refused + Duration::from_millis(2000));
+    assert!(matches!(heard, Action::Noop), "{heard:?}");
 }
 
 /// V22: a resume outside a song changes nothing: a fresh conductor stays where it is.

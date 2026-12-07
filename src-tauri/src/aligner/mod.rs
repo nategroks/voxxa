@@ -375,9 +375,11 @@ impl Conductor {
 
     /// Time-based transitions. Call regularly (~100 ms is fine).
     pub fn tick(&mut self, now: Instant) -> Action {
+        // Nothing heard yet is not silence (T-06, option B): no silence rule runs off a clock that
+        // never started, so a slide the operator put up before any sound stays.
         let since_speech = match self.last_speech {
             Some(t) => now.saturating_duration_since(t),
-            None => Duration::from_secs(86_400),
+            None => Duration::ZERO,
         };
         // Unmatched speech goes on after a second unmatched transcript: a
         // short prayer may give no transcript 5 s after its first one.
@@ -688,6 +690,16 @@ impl Conductor {
     /// until something else triggers a Goto.
     pub fn notify_external_blank(&mut self) {
         self.is_blank = true;
+    }
+
+    /// T-06 round 5 (G-0017 item 4), the opposite of [`Conductor::notify_external_blank`]: the
+    /// Blank this conductor emitted was refused because the app could not be read, so nothing
+    /// was cleared. It counts no blank, and waits in `InterVerseSilence` with the silence clock
+    /// restarted at `now`: the blank comes again only by its own rules, never on the next tick.
+    /// The buffer and `unmatched_since` stay cleared, as `blank_hold` left them.
+    pub fn blank_refused(&mut self, now: Instant) {
+        (self.is_blank, self.last_speech) = (false, Some(now));
+        self.transition(MachineState::InterVerseSilence, now);
     }
 
     /// Operator-initiated manual step within the current song. Bounded by the
