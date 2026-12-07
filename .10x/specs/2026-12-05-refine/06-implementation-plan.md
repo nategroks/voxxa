@@ -55,12 +55,13 @@ it; it ships off by default until shadow-Sunday data supports it. The page work 
 T-08 … T-12) follows Milestone 3. Phase A for the page work can still run while Milestones 1 and 3 build, because Phase A needs no
 cargo.
 
-The task specs are final at these commits: `t03/hold-through-reconnect` (T-03, d087110), `t06/no-speech-no-blank` (T-06,
+The task specs are final at these commits: `t03/hold-through-reconnect` (T-03, d087110; amended through 6b92a08, built
+and reviewed on the branch, 2026-12-07), `t06/no-speech-no-blank` (T-06,
 84b95ee), `t04/start-gate` (T-04, 279e7aa), `t05/ways-in-through-check` (T-05, cb31b5a), `v23/rich-page-first` (T-07, T-33,
 T-35, T-36; caf3000) and `refine/t34-one-song` (T-34, 9acc8b0). A spec there settles every "per T-xx spec" in this pack.
 
-The wiring row (cap 1,438) in Milestone 1's merge order, as the lanes reconciled it: main 1,428 → T-03 1,435 → T-06 1,435 → T-04
-1,423 → T-05 1,422. T-33 adds no wiring line. The row never passes the cap. Where a lane spec and this pack give an item different ids, the pack's id stands; 05 § Mapping
+The wiring row (cap 1,438) in Milestone 1's merge order, as the lanes reconciled it (Amendment 2 close-out, the four specs'
+shared table): main 1,428 → T-03 1,433 (measured) → T-06 1,437 → T-04 1,433 → T-05 1,432. T-33 adds no wiring line. The row never passes the cap. Where a lane spec and this pack give an item different ids, the pack's id stands; 05 § Mapping
 the lane specs' ids lists each one.
 
 ## Sequencing on one PC
@@ -160,9 +161,9 @@ down. A lane that cannot fit removes lines first or stops and reports.
 ### Milestone 1 · Nothing moves a stopped slide; one way in
 
 Run in this order: T-33 → T-03 → T-06 → T-04 → T-05 (see [Choosing Milestone 1](#choosing-milestone-1)). No rc ships until all
-five are in. Final specs: `t03/hold-through-reconnect` (d087110), `t06/no-speech-no-blank` (84b95ee), `t04/start-gate`
+five are in. Final specs: `t03/hold-through-reconnect` (d087110, amended through 6b92a08), `t06/no-speech-no-blank` (84b95ee), `t04/start-gate`
 (279e7aa), `t05/ways-in-through-check` (cb31b5a); T-33's spec is on `v23/rich-page-first` (caf3000). Wiring in merge order: 1,428 →
-T-03 1,435 → T-06 1,435 → T-04 1,423 → T-05 1,422 (cap 1,438).
+T-03 1,433 (measured) → T-06 1,437 → T-04 1,433 → T-05 1,432 (cap 1,438; the four specs' shared table).
 
 #### T-33 · Flags at the top right
 
@@ -185,8 +186,10 @@ T-03 1,435 → T-06 1,435 → T-04 1,423 → T-05 1,422 (cap 1,438).
 - **Traces:** US-70, US-71, US-76 · F-04, F-05 · S-01, S-03, S-04, S-05 (the strip), S-09 (Settings connect), S-06 (Set-up connect),
   S-11 (the flag) · E-02 (`presenter_lost`, `presenter_back`), E-11 · API-14, API-37 · FD-02 (answered: "yes with notification that
   connection was lost"), FD-27, FD-33, FD-42.
-- **Spec:** `t03/hold-through-reconnect`, final at d087110. Its probe asks FreeShow every 1 s with a 750 ms timeout, and T-06 uses
-  the same probe to catch a move made in FreeShow.
+- **Spec:** `t03/hold-through-reconnect`, final at d087110, amended through 6b92a08 (Amendment 2, rounds 1 to 6 and the
+  close-out, with the founder's decisions on G-0017 items 1, 2 and 6); built and reviewed on the same branch, 2026-12-07 (the
+  spec's § Phase B record). Its probe asks FreeShow every 1 s with a 750 ms timeout, and T-06 uses the same probe to catch a
+  move made in FreeShow.
 - **Files:** `src-tauri/src/commands/mod.rs` (`connect_presenter`, `:807-833`); `src-tauri/src/dispatch.rs` (`Sent`, `:14-39`);
   the session log writer (`src-tauri/src/session/`); `src/main.js` (`:1338-1356`, show the refusal; `:909`, today's `presenter-error`
   toast); `src/simple/simple.js` (`:124`); the stage strip (`src/stage*`); `src-tauri/tests/dispatch.rs`, `tests/gui/e2e.mjs`.
@@ -195,16 +198,27 @@ T-03 1,435 → T-06 1,435 → T-04 1,423 → T-05 1,422 (cap 1,438).
   (`stopped`) or the watchdog hold; a reconnect while listening is accepted; a lost FreeShow raises no flag for more than 2 s or leaves
   voxxa out of Manual; no `presenter_lost` line is written; a move is sent while FreeShow is lost; voxxa starts again by itself when
   FreeShow answers.
-- **Budget:** wiring 1,428 / 1,438 before, 1,435 after T-03 (`commands/` and `dispatch.rs` are both in it); session 329 / 570; GUI 2,803 / 3,000;
-  Simple 467 / 600. Estimate 8 Rust lines for the reconnect, plus the loss notice, which raises T-33's flag. Phase A measures the
-  notice: today's `presenter-error` event covers a failed move; saying the loss while nothing is sent needs the probe (04 F-05
-  step 2; every 1 s in T-03's spec). If wiring cannot hold it, the lane removes lines first or stops and reports.
-- **Done when:** a reconnect while listening is refused with "I'm following right now. Press STOP, then connect." (05; copy per T-03
-  spec); a reconnect while not listening keeps Manual and the watchdog hold and resets only the sent position; S-09's error state shows
-  the refusal; while listening, a lost FreeShow puts voxxa in Manual within 2 s and raises the flag "Lost connection to FreeShow" with
-  the likely cause, what voxxa did and what to do next (FD-42; copy per T-33 spec), the stage strip shows Manual, and the session log gets
-  one `presenter_lost` line and, when FreeShow answers, one `presenter_back` line (US-76); voxxa never starts again by itself (FD-42;
-  T-37 holds auto-recover); Ship Audit rows 3, 7, 9, 11.
+- **Budget:** measured after the review (2026-12-07; T-03 spec § Phase B record): wiring 1,428 → 1,433 / 1,438 (`commands/`
+  and `dispatch.rs` are both in it); position 0 → 188 / 900 (the probe and the `impl Sent` block, ADR-036 amendment 1);
+  presenters 1,609 → 1,679 / 1,942, of which `freeshow.rs` 324 → 334 / 400; session 329 → 339 / 570; GUI 2,803 → 2,804 / 3,000;
+  Simple 468 / 600 and flags 168 / 200, unchanged; everything else 903 → 904 / 904. No cap raised.
+- **Done when:** a reconnect while voxxa follows is refused with "Stop following first, then connect." before anything
+  connects; a reconnect in Manual or Off keeps STOP and the automatic holds and resets only the sent position, in the shared
+  order (`ARMING` first, the refusal before the connect, the reset after the swap); S-09's error state shows the refusal as it
+  is; while Songs runs, a lost presentation app puts voxxa in Manual within 2 s when it refuses or rejects the ask, and within
+  2.5 s when it stops answering with no voxxa send in flight, since a timeout is a loss only twice in a row (`frozen` on this
+  PC, `unreachable` on another computer); one timeout followed by an answer puts nothing in Manual and raises no flag; a first
+  timeout sets the short automatic hold, so no conductor move goes out until the probe's next clean ask decides, and an answer
+  or the probe's exit lifts it; the hold changes neither `following()` nor `get_status`; the `presenter_lost` flag, built by
+  `flags::presenter_lost` with a cause the probe can tell (`closed`, `frozen`, `password`, `moved` or `unreachable`; a FreeShow
+  closed and reopened reads `closed` until it answers), and its session line with the cause's `reason_code` go out at the
+  moment the probe decides, before STOP, and STOP lands when any voxxa send in flight returns, never cancelling it; when the
+  app answers, the `presenter_back` flag (built by `flags::presenter_back`, action "Start Listening") goes out first, then its
+  session line, then the hold's lift, and voxxa stays in Manual; the stage strip shows Manual; the session log gets one
+  `presenter_lost` line per loss plus one per change of cause, and one `presenter_back` line (US-76); a session start clears
+  `presenter_lost` before the new session's probe can raise it again; T-03's code holds no flag words; voxxa never reconnects
+  or resumes by itself (FD-42; T-37 owns automatic recovery); after T-06, a listening-loop send that times out counts as one
+  timeout and sets the short hold, and a refused send marks nothing; Ship Audit rows 3, 7, 9, 11.
 
 #### T-04 · One start rule for every way in
 
@@ -740,6 +754,17 @@ amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05, and the approval
 | 2026-12-05 | all; T-23, T-30, T-33, T-34, T-35, T-36 | 00 … 07 headers; 00 counts and change log; 01 non-goals, US-27, US-33, US-40, Q3, Q4; 02 trust boundary, credential rows, D2; 03 S-03, S-05, S-06, S-09; 04 F-12, F-13; 05 E-04, mapping; 06 Choosing Milestone 1, M3, M6, T-09, T-23, T-30, T-34, T-35, T-36, trace, open questions; 07 status, counts, conflicts, FD-10, FD-18, FD-46 … FD-49, new "Approving amendment 1" | amendment 1 waiting on the founder: FD-10, FD-18 (T-23 held), FD-46 … FD-49, the console's commands, the flag wording, the overridable calls | doc only: approved; T-23 re-scoped (the panel leaves the main interface, the pairing moves to Settings, the client stays for Set-up's import); T-30 in M3, off by default; Milestone 1's Phase B starts with T-33; FD-38's fade source stays not confirmed | the founder's "Yes to all", 2026-12-05 20:35 UTC |
 | 2026-12-05 | all | 00-orchestration cargo rule; 00 summary and counts; 01 constraints; 06 sequencing, open questions; 07 FD-08 | no cargo during a live service, pending the founder | doc only: settled, with no exception; for Sunday 2026-12-06, no cargo from 06:00 to 13:00 America/Chicago | the summary the founder approved at 20:35 UTC: "None run during a service." |
 | 2026-12-05 | T-33, T-07 | 00 milestone table and change log; 06 Choosing Milestone 1, the flowchart, M2 row, T-33, Milestone 2, T-07 | T-33 split: the event in M1, the page side in M2 | doc only: T-33 is wholly M1 (the event, its causes and the flag component on every page of the main window, in rc.11); in M2, T-07 places the flags on the new main interface | the approved summary ("Safety (M1), released as rc.11: 1. Flags"); T-33 spec; PR #226 (`t33/flags`) carries both halves |
+| 2026-12-07 | T-03 | 06 T-03 Done when | refused with "I'm following right now. Press STOP, then connect."; Manual within 2 s | built: the T-03 spec's § 8 check, consolidated: "Stop following first, then connect."; 2 s on a refusal, 2.5 s when the app stops answering; the short hold; flag and line before STOP; the `presenter_back` order; a reopened FreeShow reads `closed`; a session start clears `presenter_lost` before the new probe can raise it | Amendment 2 and its rounds; the founder's decisions on G-0017 items 1, 2, 6; the review's findings 1 and 2 |
+| 2026-12-07 | T-03 | 06 T-03 budget line and spec pointer; 06 Choosing Milestone 1 and Milestone 1, the wiring path | spec final at d087110; wiring 1,428 → 1,435 after T-03; path 1,435 → 1,435 → 1,423 → 1,422 | built: spec amended through 6b92a08; rows as measured (wiring 1,433, position 188, presenters 1,679, `freeshow.rs` 334, session 339, GUI 2,804); path 1,433 → 1,437 → 1,433 → 1,432, the four specs' shared table | T03-R4; T-03 spec § Phase B record, deviation 2 (the rows over § 6's estimates, every row under its cap) |
+| 2026-12-07 | T-03 | 01 US-76, US-19 | within 2 s when FreeShow stops answering; Connect while listening refused with "I'm following right now. Press STOP, then connect." | built: within 2 s when the app refuses or rejects the ask; within 2.5 s when it stops answering, with no voxxa send in flight (a timeout is a loss only twice in a row); Connect refused only while voxxa follows, with "Stop following first, then connect.", and allowed in Manual | Amendment 2 (the founder, 2026-12-06, "fix the specs"; 2.5 s accepted); 08's refusal copy |
+| 2026-12-07 | T-03 | 04 F-05 steps 1 to 4, failure paths | the first failed FreeShow call or the probe puts voxxa in Manual within 2 s; Start Listening runs the check and re-anchors | built: only the probe decides a loss (a refusal, 401 or other status at once; a timeout twice in a row, the first under a short automatic hold); Manual, no hold, no Resume card; at T-03's merge the way back is Off, then Songs; the refusal copy "Stop following first, then connect." | Amendment 2 A1; round 6 (FA-102); T03-R0 |
+| 2026-12-07 | T-03 | 05 API-14 and the Reconnect FreeShow row | refuse while a session runs: "I'm following right now. Press STOP, then connect." | built: refused while a session runs and voxxa follows, with "Stop following first, then connect."; allowed in Manual and Off, keeping STOP and the automatic holds; `ARMING` first, the refusal before the connect, the reset after the swap | the T-03 spec (08 and Amendment 2's shared reconnect order) |
+| 2026-12-07 | T-03 | 05 E-02 (`status`, `trace`); ADR-003 `operator` row | `presenter_lost` and `presenter_back`, each with a `reason_code`; `source` 0 key, 1 HTTP, 2 screen | built: `presenter_lost` with `reason_code` 1 closed, 2 password, 3 frozen, 4 moved, 5 unreachable; `presenter_back` with no info; `operator` `source` 3, the presenter probe's STOP (`commands/mod.rs:419` at 618f9d9 lists 0 to 2) | T-03 spec § 3 (L1, the cause table) |
+| 2026-12-07 | T-03 | ADR-036 Decision 10 (amendment 1) | the `position` row holds the position sources | built: the row also holds T-03's presenter probe and its `impl Sent` block (188 / 900) | T-03 spec, open point 2 |
+| 2026-12-07 | T-03 | ADR-034 § 3 (amendment 3) | the watchdog's hold is the one automatic hold | built: a second automatic hold, the probe's short hold (`Sent`'s `unsure`), outside `following()`, read through `Sent::held()` | round 6, the founder's decision on G-0017 item 1 (FA-102) |
+| 2026-12-07 | T-03 | T-03 spec § 3, Why its own HTTP client (deviation 1) | FreeShow's `pinger()` hands the probe its client, address and token | built: a prebuilt request on the probe's own client; on this PC a 250 ms connect cap and no kept connection (Windows' 2,010 ms closed-port refusal); on another computer a default client, the ask's 750 ms covering the connect | measured on the booth PC; review finding 3 |
+| 2026-12-07 | T-03 | T-03 spec § 3 (the cause table, the process check), § 4, booth line 3 | `moved` when a FreeShow process is running at a refusal | built: `moved` needs FreeShow at the loss's first refusal and still at the next (within 2 s); `closed` stays until an answer | review finding 1 |
+| 2026-12-07 | T-03, T-33 | 05 API-37; T-03 spec § 3 Flag events, § 4; T-33's session clear | the session clear fires when Simple mode's status poll sees the session start | built: the presenter probe sends a `session-started` event before its first ask, and the flags layer clears on it; the poll no longer clears | review finding 2 |
 
 ## Open questions
 

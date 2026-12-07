@@ -37,7 +37,7 @@ export function apply(list, event, now) {
   }
   if (event.type === "tick") return list.filter((e) => e.paused || e.until > now);
   if (event.type === "dismiss") return list.filter((e) => e.slot !== event.slot);
-  if (event.type === "session") return list.filter((e) => e.flag.kind === "presenter_lost" || isReady(e.flag));
+  if (event.type === "session") return list.filter((e) => isReady(e.flag)); // T-03: presenter_lost too (FD-44)
   if (event.type === "pause") {
     const until = (e) => (event.paused || !isReady(e.flag) ? e.until : now + READY_MS); // leaving restarts the 6 s
     return list.map((e) => (e.slot === event.slot ? { ...e, paused: event.paused, until: until(e) } : e));

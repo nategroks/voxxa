@@ -1307,6 +1307,9 @@ function useDiscovered(svc) {
   }
 }
 
+// connect_presenter's refusal while voxxa follows (T-03; Sent::may_reconnect), word for word.
+const FOLLOWING_REFUSAL = "Stop following first, then connect.";
+
 if (connectPresenterBtn) {
   connectPresenterBtn.addEventListener("click", async () => {
     const kind = selectPresenter.value;
@@ -1353,7 +1356,8 @@ if (connectPresenterBtn) {
       });
     } catch (err) {
       console.error("connect_presenter:", err);
-      presenterStatus.textContent = "Failed: " + err;
+      // T-03: the refusal while voxxa follows is a sentence of its own, shown as it is (S-09).
+      presenterStatus.textContent = err === FOLLOWING_REFUSAL ? err : "Failed: " + err;
       presenterStatus.classList.add("err");
       presenterStatus.classList.remove("ok");
     } finally {

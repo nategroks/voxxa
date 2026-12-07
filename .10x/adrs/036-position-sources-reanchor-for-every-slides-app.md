@@ -44,3 +44,18 @@
 
 ## Review trigger
 Task 0 finds no capture point; Source B's settled match rate on a dark Sunday < 99 % of frames; a song's min pair distance under the threshold after a walk-through; the `position` row at 95 %; a church with video backgrounds on followed songs.
+
+## Amendment 1 (2026-12-07, T-03): the `position` row holds the presenter probe
+
+Decision 10's row (`position (src-tauri/src/position/)`, cap 900) is the first code in `position/`, and it is T-03's, not
+a position source's (T-03 spec, open point 2: the probe asks whether the slides app answers, which is where the app is).
+
+- **What lives there.** `position/probe.rs`, the presenter probe: one ask a second on the app's own line
+  (`PresentationController::pinger()`, outside the presenter lock), the loss rule (a timeout only twice in a row), the
+  causes (`closed`, `password`, `frozen`, `moved`, `unreachable`) and the FreeShow process check. `position/mod.rs`: the
+  app's sink (the flag event, the session log's `status` line, STOP through `set_following` with source 3, the short hold,
+  the `session-started` event) and one `impl Sent` block (`may_reconnect`, `reconnect`, `held`, `hold_unsure`), kept out of
+  the wiring row. 188 / 900 after T-03.
+- **What comes next there.** T-06's failed-send mark and its Manual mirror, T-05's `reanchor` (open point 5 of the T-03
+  spec carries the shared table: about 310 after T-05). Decision 1's `PositionSource` still lands here when V8c builds.
+- **Status.** This ADR stays Proposed for its sources; the row itself is in use from T-03 on.

@@ -119,6 +119,11 @@ tempfile = "3"
 # mDNS auto-discovery of ProPresenter on the LAN
 mdns-sd = "0.13"
 
+[dev-dependencies]
+# The presenter probe's tests (T-03) run on a paused clock (`tokio::time::pause`): the same tokio,
+# one more feature, test builds only. No new crate.
+tokio = { version = "1", features = ["test-util"] }
+
 [features]
 default = []
 # Builds the developer tools voxxad and voxxa-eval (see the [[bin]] entries).

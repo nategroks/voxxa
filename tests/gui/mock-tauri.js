@@ -11,6 +11,7 @@
     presenter: { kind: "keystroke", display_name: "Keystroke (any app)", connected: true },
     devices: ["Desk USB input", "Laptop microphone"], found: [], startError: null,
     startDelay: 300, // ms start_listening takes, like loading the model and opening the device
+    clearLag: 0, // ms the probe's session-started (the flags' session clear) trails the start's return; 0: before it
     help: { words: "Words Voxxa heard in the last 2 minutes of session-20261119-1000.jsonl, in seconds from its start.\n\n60.0 s  alpha bravo charlie delta\n",
       previewDelay: 200, writeDelay: 200, writeError: null, openError: null, pending: null, written: [], opened: 0, storage: null },
     runbooks: [],
@@ -39,9 +40,13 @@
     }),
     get_presenter_info: () => ({ ...st.presenter, capabilities: st.presenter.capabilities || {} }),
     list_presenters: () => ["keystroke", "pro_presenter7_rest", "free_show", "open_lp_v2"].map((kind) => ({ kind, display_name: presenterOf(kind) })),
-    // The WorshipTools profile has no blank key (ADR-019 § 4), so it reports can_blank false.
-    connect_presenter: ({ args }) => (st.presenter = { kind: args.kind, display_name: presenterOf(args.kind), connected: true,
-      capabilities: args.keystroke_profile === "worship_tools_presenter" ? { can_blank: false, can_goto_slide: false, can_query_state: false } : {} }) && { ...st.presenter },
+    // The WorshipTools profile has no blank key (ADR-019 § 4), so it reports can_blank false. T-03 (Sent::may_reconnect):
+    // refused while a session runs and voxxa follows (not in Manual), before anything connects.
+    connect_presenter: ({ args }) => {
+      if (st.running && (st.following || 0) < 2) throw "Stop following first, then connect.";
+      return (st.presenter = { kind: args.kind, display_name: presenterOf(args.kind), connected: true,
+        capabilities: args.keystroke_profile === "worship_tools_presenter" ? { can_blank: false, can_goto_slide: false, can_query_state: false } : {} }) && { ...st.presenter };
+    },
     discover_presenters: async () => { await new Promise((r) => setTimeout(r, 300)); return st.found; },
     list_audio_devices: () => st.devices,
     select_audio_device: () => null,
@@ -72,6 +77,8 @@
       if (st.running) throw "Already running";
       st.running = true; st.machine = "listening"; st.isBlank = true;
       window.__mock.follow(4, 2); // Off then Songs re-arms (the operator trace 4), as start_listening_with_state does
+      // T-03: the new session's probe sends the flags' session clear before its first ask.
+      if (st.clearLag) setTimeout(() => emit("session-started"), st.clearLag); else emit("session-started");
     },
     stop_listening: () => { if (st.running) { st.running = false; setTimeout(() => emit("listening-stopped", { disconnected: false }), 20); } },
     get_smart_config: () => ({ silence_to_blank_secs: 3, unrecognized_speech_to_blank_secs: 5, song_confidence_floor: 0.6, min_song_dwell_secs: 8 }),

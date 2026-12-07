@@ -284,7 +284,7 @@ is off, listening, working on what it heard, or following a song, so that I can 
 right of the window, saying what happened and what voxxa did about it, so that I see it without hunting (FD-26: "there should be
 notification flags at the top right corner for things like this").
 
-- Given voxxa loses the presentation app, when it notices (within 2 s, US-76), then a flag names the app in use, for example "Lost
+- Given voxxa loses the presentation app, when it notices (within 2 s, or 2.5 s when the app stops answering, US-76), then a flag names the app in use, for example "Lost
   connection to FreeShow" (or Presenter, or ProPresenter), and explains why (FD-42).
 - Given the audio input changes, when voxxa notices, then a flag reads "Audio input source changed", and Ready is void until the next
   check (FD-29).
@@ -641,16 +641,18 @@ presentation app, say why as fully as it can, and hand the slides to me, so that
 send the top right notification that voxxa lost connection and explain why. be as verbose as possible while still being human
 readable").
 
-- Given listening runs, when FreeShow stops answering, then within 2 s voxxa sends nothing more, goes to Manual, and a top-right flag reads
+- Given listening runs, when FreeShow is lost, then voxxa sends nothing more, goes to Manual, and a top-right flag reads
   "Lost connection to FreeShow" with what happened, the likely cause (closed, frozen or not answering, password refused, port changed),
-  what voxxa did ("I stopped moving slides; you're driving."), and what to do next. Wording per T-33 spec. The session log records the
+  what voxxa did ("I stopped moving slides; you're driving."), and what to do next: within 2 s when FreeShow refuses or rejects
+  voxxa's check, and within 2.5 s when it stops answering with no voxxa send in flight, since one slow answer is not a loss
+  (two in a row are; T-03 spec, Amendment 2, accepted by the founder 2026-12-06). Wording per T-33 spec. The session log records the
   loss with a reason code (`presenter_lost`), and the stage strip shows Manual.
 - Given FreeShow answers again, when voxxa sees it, then the flag says so (`presenter_back` in the log) and offers Start Listening.
   voxxa never starts listening or moves a slide by itself (FD-42; automatic recovery is T-37).
 - Given listening is off and voxxa is in Manual, when I press Connect, then FreeShow reconnects and voxxa stays in Manual; only the sent
   position resets.
-- **Fails safe:** given listening runs, when I press Connect, then it is refused with "I'm following right now. Press STOP, then
-  connect." (copy per T-03 spec), and nothing else changes.
+- **Fails safe:** given listening runs and voxxa follows, when I press Connect, then it is refused with "Stop following first, then
+  connect." (T-03 spec), and nothing else changes. In Manual, Connect works and voxxa stays in Manual.
 
 **US-77 · In Manual, it is plain that I am driving.** As the operator, I want voxxa to hand me the slides whenever I move one by hand,
 press STOP, or it loses the presentation app, to say so unmistakably, and to keep Start Listening beside the slide controls, so that one

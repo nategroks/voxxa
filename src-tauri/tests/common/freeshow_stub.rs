@@ -273,6 +273,11 @@ pub struct State {
     /// FreeShow closed after connect: every request is recorded and dropped
     /// unanswered.
     pub down: bool,
+    /// Every request that passes the password check answers this status and
+    /// no body (T-03's probe line: a 204, a 500).
+    pub status: Option<u16>,
+    /// FreeShow quit: set by `Stub::close`, after which nothing listens.
+    pub closed: bool,
     pub requests: Vec<Request>,
 }
 
@@ -290,6 +295,8 @@ impl Default for State {
             extra_line: None,
             show: None,
             down: false,
+            status: None,
+            closed: false,
             requests: Vec::new(),
         }
     }
@@ -347,11 +354,24 @@ impl Stub {
         let shared = state.clone();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                if shared.lock().unwrap().closed {
+                    break; // the listener drops: the port is closed
+                }
                 let shared = shared.clone();
                 thread::spawn(move || serve(stream, &shared));
             }
         });
         Stub { addr, state }
+    }
+    /// FreeShow quits (T-03's probe line): the port stops listening, so a new
+    /// connection is refused. One connection wakes the accept loop to close it.
+    pub fn close(&self) {
+        self.state.lock().unwrap().closed = true;
+        let _ = TcpStream::connect(self.addr);
+        let wait = Duration::from_millis(100);
+        while TcpStream::connect_timeout(&self.addr, wait).is_ok() {
+            thread::sleep(Duration::from_millis(10));
+        }
     }
     pub fn host(&self) -> String {
         self.addr.ip().to_string()
@@ -417,6 +437,7 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) {
     let status = match status {
         200 => "200 OK",
         204 => "204 No Content",
+        500 => "500 Internal Server Error",
         _ => "401 Unauthorized",
     };
     let _ = write!(
@@ -441,6 +462,9 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
     if st.password.is_some() && bearer != st.password {
         let reply = serde_json::from_str(UNAUTHORIZED).unwrap();
         return (401, Some(reply), Duration::ZERO);
+    }
+    if let Some(status) = st.status {
+        return (status, None, Duration::ZERO);
     }
     let delay = if st.moves >= st.delay_from_move {
         st.delay
