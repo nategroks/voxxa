@@ -74,7 +74,8 @@ After this task, Set-up is a six-step wizard on a full-window topographic backgr
    which reads only what Set-up configures (§ 3.1).
 
 Yes moves on from steps 2 and 3; Next moves on from the others; Back goes back. The animated topographic progress bar
-shows where the user is. Set-up's steps open only while voxxa is off (§ 4). Simple mode gets its own "Set-up" button.
+shows where the user is. Set-up's steps open only while voxxa is off (§ 4). Its entry is the main interface's header
+link "Set-up" (T-07 item 2); T-07 never shows `#simple`, and T-07, T-35 and T-36 ship in the same rc (T-07 § 4).
 
 Backend pieces:
 
@@ -169,12 +170,11 @@ rounded rectangle with a glowing teal outline. The mp4 itself was not opened.
 - **Opening.** Set-up's steps open only while voxxa is off (§ 4). On a fresh profile, Set-up opens at launch in place of
   `maybeFirstRun()`, at step 1. A profile that wrote some keys resumes at the first unwritten one of `app`
   (`voxxa.presenterForm`), `input` (`voxxa.audioDevice`) and `ai` (`voxxa.ai`, only when the step is in the array),
-  else `check`. Two buttons open it: Advanced's header link, renamed "Set-up" (FD-40), and a new
-  `<button class="s-link" id="s-setup">Set-up</button>` in Simple mode next to "Advanced". Simple mode is the default
-  view (`simple.js:1-2`) and today's link lives only in Advanced (`simple.js:34-35`); this reads FD-40's "first menu"
-  as Simple mode (open point 15). The first open of a launch starts at step 1; within one launch, reopening resumes at
-  the step Set-up was closed on, so step 4's Open Settings comes back to step 4. `openSetup({ songs, firstRun })` takes
-  the loaded songs from Simple mode, as `openHealth(list)` does.
+  else `check`. One link opens it: the main interface's (`#app`) header link "Set-up", which T-07 renames from "Set-up
+  guide" (T-07 item 2, FD-40). T-07 opens `#app` at every launch and never shows `#simple`, so Set-up adds no button
+  to Simple mode (open point 15, settled by T-07). The first open of a launch starts at step 1; within one launch,
+  reopening resumes at the step Set-up was closed on, so step 4's Open Settings comes back to step 4.
+  `openSetup({ songs, firstRun })` takes the loaded songs from the main interface, as `openHealth(list)` does.
 - **Inert.** While a step shows, every child of `body` except `#setup` is inert: `#app`, `#simple`, the flags layer and
   the report modal (fixes V19B234-10).
 - **Keys.** One window capture handler both guards and dispatches. `firstrun.js:30`'s guard cannot move here unchanged:
@@ -190,8 +190,8 @@ rounded rectangle with a glowing teal outline. The mp4 itself was not opened.
 
   `setupKey` handles Esc (closes, except on a first run) and the arrow keys on `[role=radio]` (they move `aria-checked`
   and focus inside the group). Space, Enter and Tab keep their default actions on the focused control. On the
-  following screen (§ 4) the handler returns before `stopPropagation()` for every key but Esc, so Space stays HOLD
-  (`run.js:127-133`). About +6 lines.
+  following screen (§ 4) the handler returns before `stopPropagation()` for every key but Esc, so F20 (STOP) and the
+  move keys keep working. There is no HOLD: FD-33 removed it and T-05 makes Space do nothing. About +6 lines.
 - **Closing.** Close (the × button) keeps what each step saved and nothing else. On a first run the × reads "Skip
   set-up" and writes `voxxa.firstLaunchDone = 1`, as Skip does today. Every exit from step 6 writes it too: Launch
   voxxa, Close on the completion screen, and Finish anyway. Otherwise Set-up would open by itself at every launch and
@@ -220,7 +220,7 @@ rounded rectangle with a glowing teal outline. The mp4 itself was not opened.
   the red rows it reads, with Check again, Back and Finish anyway, and Finish anyway has its own end screen (§ 7 Copy).
   About +6 lines in the setup GUI row; "health check (src/health/)" (450) and "GUI (src/, index.html, stage.html)"
   (3,000) do not change for it.
-- **Launch voxxa** closes Set-up and shows the main page (Simple mode). It never starts listening: the start stays the
+- **Launch voxxa** closes Set-up and shows the main interface (`#app`, T-07). It never starts listening: the start stays the
   operator's own press (FD-44 is untouched, since "Launch" is not a start). **Close** returns to the page that opened
   Set-up.
 - **The voice model** moves into step 6: if `get_model_status` shows none loaded, step 6 offers the download first, with
@@ -445,18 +445,21 @@ Set-up in the same launch resumes at step 4 (§ 3.1). About +3 lines.
 ## 4. Edge cases and failure paths
 
 - **Set-up opened while a session runs.** The steps open only while voxxa is off. While `get_status().is_running`,
-  either Set-up button opens one screen on the `--scrim` look (the `.fr` default): "I'm following right now. Close
-  Set-up, then press Off to change anything." and a Close button, with no steps, no bar and no motion. This replaces a
+  the Set-up link opens one screen on the `--scrim` look (the `.fr` default): "I'm listening right now. To change
+  anything, close Set-up, open Advanced mode and press Off." and a Close button, with no steps, no bar and no motion.
+  The main interface has no Off (T-07 § 1); Off is Advanced mode's (T-35), which ships in the same rc. "■ STOP" on the
+  main interface ends following, not listening, so the copy does not name it as the way in. This replaces a
   "while following" variant on every step (Change, Import and Test disabled, a new input held for the next start, the
   check in its Run-card form, `motionOn` reading `get_status` and three events), which T-36 § 4 approved for a single
   check page and which here would cost about seven times as much while allowing nothing Settings does not. Under the
   opaque full-window steps, a `presenter_lost` alert (`flags.js:11`, `:28`) would be neither seen nor announced, the
   old copy pointed at controls Set-up hides and at labels that do not exist (the button reads "■ STOP FOLLOWING (rest
   of service)", `run.js:33`, and does not stop listening, `hotkeys.rs:3`; Simple's switch reads "Off", `simple.js:22`),
-  and the guard swallowed Space, which is HOLD while running (`run.js:127-133`). So the following screen makes only
-  `#app` and `#simple` inert, leaves the flags layer live, and lets every key but Esc through (§ 3.1). If the founder
-  wants read-only steps instead, the guard must pass Space through to `run.js` while running (open point 17).
-- **A start while the steps show.** The keyboard cannot start one: the guard stops Space. A Stream Deck or HTTP start
+  and the guard swallowed every key, F20 (STOP) included. So the following screen makes only `#app` and `#simple`
+  inert, leaves the flags layer live, and lets every key but Esc through, so F20 and the move keys keep working
+  (§ 3.1). If the founder wants read-only steps instead, every step needs the same pass-through while running (open
+  point 17).
+- **A start while the steps show.** The keyboard cannot start one (T-05: Space does nothing). A Stream Deck or HTTP start
   goes through the gate as usual, and one `machine-state` listener closes Set-up; each step keeps what it saved.
 - **No presentation app found.** "I found no presentation app on this computer or network." with Search again and Pick
   from the list (the `list_presenters` kinds, as Settings).
@@ -517,7 +520,7 @@ codes, calls and storage.
 | TS-W-10 the op's admission (`setup::assist::admit(running)`) | `test` refused while running. With the first job: hold the guard, set running, release, and the op is refused; a local ask ends with one `/api/generate` carrying `keep_alive: 0` (ADR-040 rules 3 and 5) | AI work during a service |
 | TS-W-11 the check verdict | deferred to the first AI job (ADR-040 rule 4): a non-loopback endpoint makes 0 requests; refused counts as 0; a timeout gives Not ready with the AI row; `ai_loaded` 1 gives a red row that `gate::allows` refuses | a start with a model loaded; a wedged Ollama that passes |
 | TS-W-12 the wizard logic (node, `tests/gui/setup_logic.test.mjs`) | `resumeAt(storage)`, with and without the `ai` step; Back hidden on step 1; `motionOn({reduced, visible, paused})` true only when all allow, false when paused; `barValue(step, phase)`: entering step i gives (i−1)/N, the timed check ends at (N−1)/N + 0.95/N, Ready at 1, Not ready back at (N−1)/N; `setupVerdict(state)` green with Songs red, Practice amber and HOLD grey, red with Sound or the Slides app red or no voice model; `aiStatement(mode)` returns the ids for that mode; the plural helper | motion that cannot be paused; a bar that says done too early, or goes back between the download and the check; a midweek first run that ends Not ready; the wrong statement |
-| TS-W-13 the wizard (e2e) | fresh profile: `#setup` at step 1; Space on Next makes 0 `start_listening` calls; both "Set-up" buttons reopen it; Esc closes except on a first run; ArrowDown in step 5's radiogroup moves `aria-checked` and focus; step 2 Yes connects and moves on, Change shows the picker; step 3 Yes saves and moves on, Change then Use makes one `select_audio_device`; step 4 with a pair makes the three `pco_*` calls and shows no pairing field, without one 0 calls, and Open Settings closes Set-up on the Planning Center panel and a reopen lands on step 4; a double press on Import makes exactly one `pco_import_plan` call and focus stays on the button; step 5 (PR-C): a refused Test makes 0 `setup_secret set` calls and the field keeps its value, a passing one makes 1 call and leaves it empty, and Model stays `aria-disabled` until a test passes; after each passing Test, Connect and Use, and after the migration, every `type=password` input in `#setup` and in Settings has `.value === ""` (the live property: `outerHTML` serialises only the `value` attribute, so it cannot fail); step 6 calls `check_ready` with the check page's arguments; a fresh profile with no songs and mock Sound green shows the completion; Launch voxxa makes 0 `start_listening` calls, and after a reload `#setup` is hidden; with the mock running, no step renders (the following screen shows); a mock `machine-state` closes the steps; the bar's pixel probe with `--sx-p` at 3/7: the left 43 % lit, the right `--bg`; at 210 × 300 `.sx-mid` has `clientHeight` ≥ 120 on every step; at 420 × 600 the top of Next or Yes is the same on every step; 0 CSP violations; at 420 × 600 and at 200 % no horizontal scroll and every button ≥ 44 px; 0 window-focus calls | the founder's rules, each |
+| TS-W-13 the wizard (e2e) | fresh profile: `#setup` at step 1; Space on Next makes 0 `start_listening` calls; the main interface's "Set-up" link reopens it; Esc closes except on a first run; ArrowDown in step 5's radiogroup moves `aria-checked` and focus; step 2 Yes connects and moves on, Change shows the picker; step 3 Yes saves and moves on, Change then Use makes one `select_audio_device`; step 4 with a pair makes the three `pco_*` calls and shows no pairing field, without one 0 calls, and Open Settings closes Set-up on the Planning Center panel and a reopen lands on step 4; a double press on Import makes exactly one `pco_import_plan` call and focus stays on the button; step 5 (PR-C): a refused Test makes 0 `setup_secret set` calls and the field keeps its value, a passing one makes 1 call and leaves it empty, and Model stays `aria-disabled` until a test passes; after each passing Test, Connect and Use, and after the migration, every `type=password` input in `#setup` and in Settings has `.value === ""` (the live property: `outerHTML` serialises only the `value` attribute, so it cannot fail); step 6 calls `check_ready` with the check page's arguments; a fresh profile with no songs and mock Sound green shows the completion; Launch voxxa makes 0 `start_listening` calls, and after a reload `#setup` is hidden; with the mock running, no step renders (the following screen shows); a mock `machine-state` closes the steps; the bar's pixel probe with `--sx-p` at 3/7: the left 43 % lit, the right `--bg`; at 210 × 300 `.sx-mid` has `clientHeight` ≥ 120 on every step; at 420 × 600 the top of Next or Yes is the same on every step; 0 CSP violations; at 420 × 600 and at 200 % no horizontal scroll and every button ≥ 44 px; 0 window-focus calls | the founder's rules, each |
 | TS-W-14 motion (e2e, plus `tests/gui/setup_tokens.test.mjs`) | with `prefers-reduced-motion` emulated, or the pause pressed, `#setup` has `data-motion="off"` and `#setup.getAnimations({subtree: true})` is empty after a step change and after a `--sx-p` change; the token test: every animation and every transition in `setup.css` sits under `#setup[data-motion="on"]`, animates only `transform` or `opacity` (the check mark's draw excepted), no `transition: width`, no font under 14 px, the texture flow ends by 5 s, the reduced-motion block sets `animation: none` | motion that cannot be stopped; layout-thrashing motion |
 
 **Listed survivors** (no test builds a Tauri `State`; the review reads them; booth lines check them): the
@@ -536,7 +539,7 @@ Rows are named by their `loc_budget.py` labels (`:212-238`).
 |---|---|---|---|---|
 | "GUI (src/, index.html, stage.html)" (3,000) | 2,845 | `main.js`: three `pco_*` calls drop their pair (−4), the panel stores through `setup_secret` (+1), its restore block (−1), Forget also forgets the stored pair (+1), FreeShow's saved-password line, now with its host and port (+2), the import export (+8, if it stays in `main.js`) | 2,852, or about 2,791 if the import moves to `src/setup/` | 2,850 is the 95 % stop line: open point 3 |
 | "setup GUI (src/setup/)" (new) | — | `setup.js` 125 (holder, open, close, the key handler, inert, the following screen, the motion toggle), `steps.js` 85 (steps 1-4 and 6), `ai.js` 60 (step 5, PR-C), `logic.js` 70 (copy, `resumeAt`, `setupVerdict`, `barValue`, `motionOn`, the plural and date helpers, `aiStatement`), `migrate.js` 20, `launch.js` 25 (moved), `setup.css` 95 | about 480 (about 420 before PR-C; +60 with the import) | new row: ADR-028 amendment 7 |
-| "Simple mode (src/simple/*)" (600) | 477 | `firstrun.js` retires (−204 by the review's count; this spec first had −190), `testVerdict` leaves `logic.js` (about −15), the Set-up button (+1) | about 260 | — |
+| "Simple mode (src/simple/*)" (600) | 477 | `firstrun.js` retires (−204 by the review's count; this spec first had −190), `testVerdict` leaves `logic.js` (about −15); no Set-up button (T-07 never shows `#simple`) | about 259 | — |
 | "health check (src/health/)" (450) | 248 | `checkNow` export +3 | 251 | — |
 | "wiring (dispatch.rs, listen.rs, http_api/, commands/)" (1,438) | 1,430 | the three `pco_*` commands read the pair from the store (−10); the FreeShow fill with its kind and host check (+3) | about 1,423 | — |
 | "readiness (src-tauri/src/readiness/)" (1,300) | 1,299 | 0: no argument, no probe, no move (§ 3.4) | 1,299 | — |
@@ -740,7 +743,7 @@ every bar value below.
 | Element | State | Behaviour |
 |---|---|---|
 | Set-up | opening (first run) | at launch on a fresh profile; focus to the title only if the window already has focus |
-| Set-up | opening (a Set-up button) | step 1, or within one launch the step it was closed on; focus to the title |
+| Set-up | opening (the main interface's Set-up link) | step 1, or within one launch the step it was closed on; focus to the title |
 | Set-up | while a session runs | the following screen only (§ 4): no steps, no bar, no motion |
 | Set-up | a start from the Stream Deck or HTTP | one `machine-state` listener closes it |
 | Progress bar | entering step i | `--sx-p` = (i − 1) / N; the fill reveals in 300 ms; step 6 opens at (N − 1) / N, so the bar never says done before the check has run |
@@ -758,7 +761,7 @@ every bar value below.
 | Model select | before a passing test | `aria-disabled`, with "Test the connection first to list the models." |
 | Open Settings (step 4) | press | closes Set-up and opens Settings on the Planning Center panel |
 | Motion toggle | press | flips `aria-pressed`, saves `voxxa.setupMotion`, sets `data-motion` |
-| Launch voxxa | press | writes `voxxa.firstLaunchDone = 1`, closes Set-up, shows Simple mode; starts nothing |
+| Launch voxxa | press | writes `voxxa.firstLaunchDone = 1`, closes Set-up, shows the main interface (`#app`, T-07); starts nothing |
 | Close on the completion, Finish anyway | press | writes `voxxa.firstLaunchDone = 1`; Finish anyway shows its end screen first |
 | Close / × / Esc | press | closes; on a first run the × is Skip set-up and writes `voxxa.firstLaunchDone = 1`; Esc does nothing on a first run |
 | Primary pill | hover | `--accent-hover` (instant) |
@@ -834,17 +837,17 @@ With one item per step, 03's "Partial" state (one of two items confirmed) has no
 | Finish anyway screen | Set-up saved. I'm not ready yet: <red row name>. I check again when you choose Songs. · Close |
 | Done headline | Set-up complete. |
 | Done sub | voxxa is ready. |
-| Done tagline | When the band begins, choose Songs, then Start Songs, and I'll follow. |
+| Done tagline | When the band begins, press Start Listening, and I'll follow. |
 | Done buttons | Launch voxxa · Close |
-| Following (the only screen while a session runs) | I'm following right now. Close Set-up, then press Off to change anything. · Close |
+| Following (the only screen while a session runs) | I'm listening right now. To change anything, close Set-up, open Advanced mode and press Off. · Close |
 | Store refused | I couldn't save it in Windows Credential Manager, so I saved nothing. |
 
 On macOS and Linux "Windows Credential Manager" reads "the Keychain" and "the system keyring". The check sentences come
 from `src/health/logic.js`; none is copied. 03 S-06 writes "Is that right?"; T-36 and the request wrote "Is this right?"
 (open point 10). No sentence carries a raw error (rule 15): each crate or IPC error maps to one sentence above, and its
 detail goes to `console.error`. Counts go through one plural helper and dates through `Intl.DateTimeFormat`. The done
-tagline names the controls the volunteer sees: Launch voxxa lands on Simple mode, where the start is Songs, then "Start
-Songs" (`health.js:24`); "Start Listening" exists only in Advanced (`index.html:153`). The step 3 sentence says what
+tagline names the control the volunteer sees: Launch voxxa lands on the main interface (`#app`, T-07), where the start
+is `#listen-btn` "Start Listening" (T-07 (A), `index.html:153`). The step 3 sentence says what
 voxxa is set to, not what it heard, since nothing has been heard yet. The 5 Fees line shows under Hosted only: no
 provider bills anything for Local.
 
@@ -915,7 +918,8 @@ value; during a timed wait the fill does not move at all, `aria-valuenow` is rem
   not a live region: the status line announces the check's start and its answer, never each percent.
 - **Keyboard:** Space and Enter press the focused button only; voxxa's shortcuts never fire while a step shows (the one
   capture handler guards and dispatches, § 3.1). Arrow keys move inside each radiogroup through that handler. Esc
-  closes, except on a first run. On the following screen every key but Esc passes through, so Space stays HOLD.
+  closes, except on a first run. On the following screen every key but Esc passes through, so F20 (STOP) and the
+  move keys keep working.
 - **Pending:** a busy button is `aria-disabled`, never `disabled`, so keyboard focus stays on it (`flags.js:39-41`).
 - **Targets:** every control 44 px or taller. **Colour:** no meaning by colour alone; the check rows keep their words.
 - **Focus from FreeShow:** Set-up never calls a window-focus API, and opens by itself only at launch on a first run.
@@ -1028,9 +1032,8 @@ the checker.
    the motion are Set-up's only. Recommended: yes, scoped to `#setup`, recorded as an ADR-037 amendment (Set-up gets an
    "occasional" motion tier with a pause button; Simple mode, the Run card and the stage stay constant).
 10. **Copy.** "Is that right?" (03 S-06) or "Is this right?" (T-36 and the request)? Recommended: "Is that right?", as
-    the Doc Pack has it. "Launch voxxa" shows Simple mode and starts nothing. Recommended: keep it; it is the founder's
-    own word, and the start stays the operator's press: Songs, then Start Songs in Simple mode, Start Listening in
-    Advanced (FD-44).
+    the Doc Pack has it. "Launch voxxa" shows the main interface (`#app`, T-07) and starts nothing. Recommended: keep
+    it; it is the founder's own word, and the start stays the operator's press of Start Listening (FD-44).
 11. **Old secrets on disk.** WebView2 can keep deleted `localStorage` bytes until LevelDB compacts. Recommended: change the
     FreeShow API password and the Planning Center secret once after rc.11 is installed (booth line 6).
 12. **Keys when the helper is turned Off.** Recommended: keep them until Forget key, so turning the helper off and on
@@ -1045,15 +1048,15 @@ the checker.
     different effect, and one more click on every first run. Recommended: fold it into step 1's second line (about −15
     lines). If the founder keeps the step, Songs is pre-selected so Next works without a pick, and the line says it
     starts nothing.
-15. **FD-40's "first menu".** Read here as Simple mode, the default view, which today has no way into the guide.
-    Recommended: a "Set-up" button in Simple mode next to "Advanced" (+1 line in "Simple mode (src/simple/*)"), and
-    keep Advanced's header link. Please confirm the reading.
+15. **FD-40's "first menu".** Settled by the approved T-07 (Grok Build, G-0023): the main interface (`#app`) opens at
+    every launch, `#simple` never shows, and Set-up's entry is `#app`'s header link "Set-up". No new button. T-07,
+    T-35 and T-36 ship in the same rc (T-07 § 4), so a wizard in rc.11 brings T-07 and T-35 into rc.11 too.
 16. **The caps of the two new rows.** Recommended: near the estimates plus a small margin, as T-33 and T-04 were:
     setup GUI 500 (560 with the import), setup Rust 145. FA-54's × 3 (1,440 and 405) only if the founder asks: it lets
     the wizard double before the cap stops it.
 17. **Set-up while voxxa follows.** Recommended: the one "I'm following right now" screen, no steps (§ 4). The other
-    choice, read-only steps, puts a second state on every step and needs the key guard to pass Space through to
-    `run.js` while running.
+    choice, read-only steps, puts a second state on every step and needs the key guard to pass every key but Esc
+    through on every step while running.
 18. **A live level meter on step 3.** Recommended: none in rc.11; step 6's Sound row is the proof (§ 3.5). If the
     founder wants one, a later ticket with its own budget line (it needs its own audio source, since `mic-level` runs
     only while listening).
@@ -1068,7 +1071,7 @@ the checker.
 1. Install rc.11 over rc.10 on the booth: open Windows Credential Manager, Generic Credentials. There are entries for
    voxxa's FreeShow password and Planning Center pair. In voxxa, Call for help's review screen shows no password and no
    secret anywhere. FreeShow reconnects at launch.
-2. Press Set-up in Simple mode: six steps (five before PR-C); the background lines drift, and the pause button stops
+2. Press Set-up in the main interface's header: six steps (five before PR-C); the background lines drift, and the pause button stops
    them; the bar fills at each Yes or Next, and step 6 opens with the last part still empty.
 3. Step 2 shows FreeShow, step 3 the desk's input by name. Press Change, pick another input, Use, then Yes: step 6's
    Sound row checks the new input.
@@ -1078,8 +1081,8 @@ the checker.
    Paste the right key: "Connected." The key field is empty afterwards. Switch to Off.
 6. Change the FreeShow API password in FreeShow and in voxxa's Settings, and the Planning Center secret, once.
 7. With Set-up open on step 1 for 60 s, read WebView2's CPU in Task Manager: motion on, then with the pause pressed,
-   then with Windows' "Show animations" off. Choose Songs and start, then press Set-up: only the "I'm following right
-   now" screen shows, and Space still toggles HOLD.
+   then with Windows' "Show animations" off. Press Start Listening, then press Set-up: only the "I'm listening right
+   now" screen shows, and F20 still stops following.
 8. Step 6, midweek with no songs loaded and music playing: Ready, then "Set-up complete." Press Launch voxxa: Simple
    mode shows, voxxa is not listening, and Set-up does not open by itself at the next launch.
 
