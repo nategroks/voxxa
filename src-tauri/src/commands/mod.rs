@@ -274,6 +274,8 @@ pub async fn start_listening_with_state(
     // The watchdog thread (ADR-034 § 3) reads the heartbeat the sink and recogniser wrappers below feed.
     let readiness = state.readiness.clone();
     let _watchdog = readiness.watch(state.sent.clone(), run.clone());
+    // The presenter probe (T-03): a lost app puts voxxa in Manual with a flag, for this session only.
+    crate::position::spawn(app, run.clone());
 
     let vad = state.vad.clone();
     let transcription = state.transcription.clone();

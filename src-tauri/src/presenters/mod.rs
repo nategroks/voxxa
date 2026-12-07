@@ -8,6 +8,7 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::fmt;
+use std::sync::Arc;
 
 use crate::dispatch::Sent;
 use crate::setsource::ShowSlides;
@@ -192,6 +193,82 @@ impl fmt::Display for CtlError {
 
 impl std::error::Error for CtlError {}
 
+/// Why one ask of the presenter probe (T-03) got no answer, as the probe tells causes apart (FD-42).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PingError {
+    /// Nothing listens there: the connection was refused.
+    Refused,
+    /// No reply within the ask's timeout (or the connection dropped unanswered).
+    Timeout,
+    /// A 401: the app refused the API password.
+    Auth,
+    /// A status other than 200, 204 or 401.
+    Status,
+}
+
+/// The presenter probe's own line to the app (T-03): it asks whether the app answers without the
+/// driver's lock, so a move in flight never delays the ask.
+#[async_trait]
+pub trait Pinger: Send + Sync {
+    /// One ask: `Ok` for an answer in time.
+    async fn ping(&self) -> Result<(), PingError>;
+    /// Is the app on this PC (a loopback host)? Only there can the process list tell a closed app
+    /// from a moved one.
+    fn local(&self) -> bool;
+}
+
+/// An HTTP driver's probe line: its prebuilt ask (URL, header, body, timeout), sent again on each
+/// ping on the probe's own client. Only the status is read; the reply body never is.
+pub struct HttpPinger {
+    pub ask: reqwest::Request,
+}
+
+/// A connect that takes longer than this finds no listener: on this PC a listening port accepts at
+/// once, even while the app hangs, but Windows reports a closed one only after its SYN retries,
+/// about 2 s, past the ask's whole timeout (2,010 ms measured on the booth PC, 2026-12-07).
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The probe's own client: a new connection for every ask, so each ask tests the port.
+fn probe_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        let client = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT);
+        let client = client.pool_max_idle_per_host(0);
+        client.build().expect("reqwest client build")
+    })
+}
+
+#[async_trait]
+impl Pinger for HttpPinger {
+    async fn ping(&self) -> Result<(), PingError> {
+        let ask = self.ask.try_clone().ok_or(PingError::Status)?;
+        crate::net_stats::record_request();
+        let answer = probe_client().execute(ask).await;
+        let status = answer.map_err(|e| unanswered(&e, self.local()))?.status();
+        match status.as_u16() {
+            200 | 204 => Ok(()),
+            401 => Err(PingError::Auth),
+            _ => Err(PingError::Status),
+        }
+    }
+    fn local(&self) -> bool {
+        let host = self.ask.url().host_str().unwrap_or_default();
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        host.parse::<std::net::IpAddr>()
+            .map_or(host == "localhost", |ip| ip.is_loopback())
+    }
+}
+
+/// An ask that got no status: refused (nothing listens there; on this PC also a connect that timed
+/// out, see [`CONNECT_TIMEOUT`]), else no reply in time.
+fn unanswered(e: &reqwest::Error, local: bool) -> PingError {
+    if e.is_connect() && (local || !e.is_timeout()) {
+        PingError::Refused
+    } else {
+        PingError::Timeout
+    }
+}
+
 #[async_trait]
 pub trait PresentationController: Send + Sync {
     fn kind(&self) -> PresenterKind;
@@ -239,6 +316,11 @@ pub trait PresentationController: Send + Sync {
     /// overrides this (FreeShow reads `get_output`, not the slide on it).
     async fn answers(&self) -> bool {
         self.current_state().await.is_ok()
+    }
+    /// The presenter probe's line (T-03): `None` for an app with nothing to ask (keys only) and
+    /// for an unconnected driver.
+    fn pinger(&self) -> Option<Arc<dyn Pinger>> {
+        None
     }
 }
 

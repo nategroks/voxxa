@@ -1,5 +1,17 @@
-//! Where the presentation app is and whether it answers (ADR-036's row). T-03: the reconnect rule
-//! and the short automatic hold on `Sent`.
+//! Where the presentation app is and whether it answers (ADR-036's row). T-03: the reconnect rule,
+//! the short automatic hold on `Sent`, and the presenter probe ([`probe`]) with its app wiring.
+
+pub mod probe;
+
+pub use crate::presenters::{PingError, Pinger};
+
+use crate::commands::{set_following, GuiEvent};
+use crate::flags::{self, Flag};
+use crate::presenters::keystroke::process_paths;
+use crate::{session, AppState};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::Arc;
+use tauri::{Emitter, Manager};
 
 // The `Sent` methods T-03 adds, here and not in `dispatch.rs` (the wiring row, T-03 § 6). Outside
 // `dispatch.rs` they reach STOP, the holds and the uncertain position only through their public
@@ -28,5 +40,64 @@ impl crate::dispatch::Sent {
     /// next clean answer or the probe's exit. `following()` does not read it.
     pub fn hold_unsure(&mut self, on: bool) {
         self.unsure = on;
+    }
+}
+
+/// The probe for one Songs session (T-03), until `run` is cleared. Each tick it reads the connected
+/// app's line under a `try_lock`, keeping the last one while a move holds the presenter lock, so it
+/// takes a reconnected app's line on its next tick and never waits behind a send.
+pub fn spawn(app: &tauri::AppHandle, run: Arc<AtomicBool>) {
+    let presenter = app.state::<AppState>().presenter.clone();
+    let mut last = None;
+    let target = move || {
+        if let Ok(p) = presenter.try_lock() {
+            last = p.pinger().map(|line| (line, p.kind().display_name()));
+        }
+        last.clone()
+    };
+    let mut sink = AppSink {
+        app: app.clone(),
+        wanted: Arc::default(),
+    };
+    tauri::async_runtime::spawn(async move {
+        probe::watch(target, process_paths, &mut sink, &run).await;
+    });
+}
+
+/// The app's side of the probe: the `flag` event, the session log's `status` line, STOP through
+/// `set_following` (source 3, the probe) and the short hold on `Sent`.
+struct AppSink {
+    app: tauri::AppHandle,
+    /// The hold the probe wants now: a write that waited for the `Sent` lock copies it.
+    wanted: Arc<AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl probe::Sink for AppSink {
+    async fn stop(&mut self) {
+        set_following(&self.app, 3, 3).await;
+    }
+    fn log(&mut self, state: &'static str, reason_code: Option<u8>) {
+        let info = reason_code.map(|code| serde_json::json!({ "reason_code": code }));
+        session::status_into(&self.app.state::<AppState>().sessions.log, state, info);
+    }
+    fn flag(&mut self, flag: Flag) {
+        if let GuiEvent::Emit(name, payload) = flags::flag_event(&flag) {
+            let _ = self.app.emit_str(name, payload);
+        }
+    }
+    /// In place when the `Sent` lock is free. Only when a move holds it, a spawned write copies the
+    /// latest wanted value under the lock, so a late write never undoes a later one and the probe
+    /// never waits. A send already waiting for the lock may still go out ahead of that write.
+    fn hold(&mut self, on: bool) {
+        self.wanted.store(on, SeqCst);
+        let sent = self.app.state::<AppState>().sent.clone();
+        if let Ok(mut s) = sent.try_lock() {
+            return s.hold_unsure(on);
+        }
+        let wanted = self.wanted.clone();
+        tauri::async_runtime::spawn(async move {
+            sent.lock().await.hold_unsure(wanted.load(SeqCst));
+        });
     }
 }
