@@ -248,8 +248,9 @@ fn freeshow_running() -> Vec<String> {
 #[tokio::test(start_paused = true)]
 async fn a_refusal_here_with_freeshow_running_reads_closed_then_moved_with_one_stop() {
     // FD-42, T03-R6: Manual and `closed` come first; the process list, read off the tick, finds
-    // FreeShow running, so the cause moves to `moved` (its port changed or its API was turned
-    // off): two flags, two lines, one STOP; further refusals say nothing new.
+    // FreeShow running at the first refusal and still at the next, so the cause moves to `moved`
+    // (its port changed or its API was turned off) within 2 s (booth line 4): two flags, two
+    // lines, one STOP; further refusals say nothing new.
     let p = start(true, App::Answers(0), freeshow_running);
     let t = p.after_three_answers(&[App::Refuses]).await;
     sleep(ms(5000)).await;
@@ -258,7 +259,57 @@ async fn a_refusal_here_with_freeshow_running_reads_closed_then_moved_with_one_s
         losses(&did),
         (vec!["closed", "moved"], 1, vec![Some(1), Some(4)])
     );
+    assert!(by(&did, t + ms(2000)), "{:?}", times(&did, t));
     within_limits(&did);
+}
+
+/// Set when the one test that reads it lets the operator reopen FreeShow.
+static REOPENED: AtomicBool = AtomicBool::new(false);
+
+fn freeshow_once_reopened() -> Vec<String> {
+    match REOPENED.load(SeqCst) {
+        true => freeshow_running(),
+        false => nothing_running(),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_closed_freeshow_starting_again_stays_closed_until_it_answers() {
+    // Booth line 3 (review): FreeShow closes mid-song, `closed`. The operator reopens it, and its
+    // process runs before its API listens, so the asks are still refused while FreeShow runs.
+    // That is no `moved`: one flag, one line with reason 1, then `presenter_back` when it answers.
+    let p = start(true, App::Answers(0), freeshow_once_reopened);
+    let t = p.after_three_answers(&[App::Refuses]).await;
+    sleep(ms(3000)).await;
+    REOPENED.store(true, SeqCst);
+    sleep(ms(4000)).await;
+    p.line.set(&[App::Answers(0)]);
+    sleep(ms(1500)).await;
+    let did = p.rec.since(t);
+    assert_eq!(losses(&did), (vec!["closed"], 1, vec![Some(1)]));
+    let back = Did::Log("presenter_back", None);
+    assert_eq!(did.iter().filter(|(_, d)| *d == back).count(), 1);
+}
+
+/// How many times the one test that reads it has read the process list.
+static LISTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// FreeShow quitting: its processes still listed at the first read, after its port has closed.
+fn freeshow_quitting() -> Vec<String> {
+    match LISTED.fetch_add(1, SeqCst) {
+        0 => freeshow_running(),
+        _ => nothing_running(),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_freeshow_whose_processes_outlive_its_port_on_quit_reads_closed_only() {
+    // Review: a quitting FreeShow can list its processes for a moment after its API port has
+    // closed. Seen at one refusal only, that is no `moved`: one flag, one line, reason 1, one STOP.
+    let p = start(true, App::Answers(0), freeshow_quitting);
+    let t = p.after_three_answers(&[App::Refuses]).await;
+    sleep(ms(5000)).await;
+    assert_eq!(losses(&p.rec.since(t)), (vec!["closed"], 1, vec![Some(1)]));
 }
 
 /// Set when the one test that reads it lets FreeShow quit.

@@ -44,6 +44,7 @@ pub async fn watch(
         lost: None,
         held: false,
         paths,
+        seen: false,
     };
     loop {
         tokio::time::sleep(TICK).await;
@@ -98,11 +99,12 @@ fn is_freeshow(path: &str) -> bool {
 }
 
 /// What the probe knows between asks: the cause while the app is lost, whether the short hold is
-/// on, and where it reads the running processes.
+/// on, where it reads the running processes, and whether FreeShow ran at this loss's first refusal.
 struct Probe {
     lost: Option<Lost>,
     held: bool,
     paths: fn() -> Vec<String>,
+    seen: bool,
 }
 
 impl Probe {
@@ -125,14 +127,18 @@ impl Probe {
         self.hold(sink, false);
     }
 
-    /// A failed ask. A refusal here says `closed` at once (or keeps a `moved` already said),
-    /// Manual included, and the process list then tells a closed FreeShow from one whose port
-    /// moved, so a slow list delays the cause, never Manual.
+    /// A failed ask. A loss's first refusal here says `closed` at once, Manual included; the
+    /// process list, read after it, tells a closed FreeShow from one whose port moved, so a slow
+    /// list delays the cause, never Manual. `moved` needs FreeShow running at that first refusal
+    /// and still at the next: a quitting FreeShow can list its processes past its port for a
+    /// moment, and a reopened one lists them before its API listens. Once `closed` stands it
+    /// stays until an answer; a `moved` FreeShow that quits reads `closed`.
     async fn failed(&mut self, sink: &mut impl Sink, app: &str, cause: Lost) {
-        let refused = cause == Lost::Closed;
-        let said = self.lost.filter(|&l| refused && l == Lost::Moved);
-        self.lose(sink, app, said.unwrap_or(cause)).await;
-        if refused {
+        let again = matches!(self.lost, Some(Lost::Closed | Lost::Moved));
+        if cause != Lost::Closed || !again {
+            self.lose(sink, app, cause).await;
+            self.seen = cause == Lost::Closed && freeshow_running(self.paths).await;
+        } else if self.lost == Some(Lost::Moved) || std::mem::take(&mut self.seen) {
             let running = freeshow_running(self.paths).await;
             let cause = if running { Lost::Moved } else { Lost::Closed };
             self.lose(sink, app, cause).await;
