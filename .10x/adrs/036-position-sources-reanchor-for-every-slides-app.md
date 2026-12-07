@@ -67,8 +67,9 @@ a position source's (T-03 spec, open point 2: the probe asks whether the slides 
   pure steps (`refused`, `rolls_back`, `timed_out`). `position/mod.rs` gains the probe sink's `moved`, `reread` and `marked`,
   the failed-send mark and the short hold's wanted value as statics, the `Sent::reread` method, and re-exports for the tests.
   `position/probe.rs` reads the probe line's `Answer` (a move made in the app, the check's hold offered back) and skips an ask
-  that failed during a voxxa send. 323 / 900 after T-06 (the T-03 record carried about 274; the difference is in the T-06
-  spec's § Phase B record).
+  that failed during a voxxa send. `position::spawn` starts each session's record with no baseline and no latch (the T-06
+  review; T-05 removes that call once its re-anchor adopts on every start). 325 / 900 after T-06 (the T-03 record carried
+  about 274; the difference is in the T-06 spec's § Phase B record).
 - **What stays elsewhere.** The record voxxa compares a reading with (`presenters::Baseline`) lives in the presenters row,
   generic over a driver's output type, so a source that reads an app's output later (Decision 1) reuses it; T-05's re-anchor
   adopts through it.

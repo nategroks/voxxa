@@ -72,7 +72,9 @@ them, for FreeShow first and for every driver that later gains a readable output
   conductor Goto whose read differs from it (another slide, another show, or a clear voxxa did not make) is refused before
   any request with `MOVED_MSG` (`reason_code` 4), and so is a conductor song change, blank or unblank, which now reads the
   output first (the check). The listening loop then puts voxxa in Manual (STOP, source 4). The flag is not set: the
-  operator's slide is where the app is.
+  operator's slide is where the app is. The record holds no baseline after a move request that got no reply in time (the
+  app may still apply it), and none at a session's start (no probe watched the app while no session ran), so neither
+  voxxa's own late move nor a move made while Off reads as a hand move (the T-06 review).
 - **A read that fails closes the check** (FA-102, hold when unsure). The conductor's song change, blank or unblank is refused
   with `UNREAD_MSG` (`reason_code` 5), and the listening loop calls the one setter. That hold ends at a person's move, as
   every hold does, and also at the presenter probe's next clean read: the probe's sink calls the one clearer, for the check's
@@ -84,6 +86,6 @@ them, for FreeShow first and for every driver that later gains a readable output
   failed, leaves the hold set; a raw step already worked this way. Next and Back keep their confirm before the send in
   `commands::manual_step` (T-06 open point 7).
 - **Tests:** `tests/dispatch.rs` (`a_song_chip_ends_the_hold_only_once_its_goto_lands`), `tests/manual.rs`
-  (`a_clean_read_lifts_the_checks_hold_only_while_no_mark_came_since`), `tests/freeshow.rs` (the backstop, the check and the
-  probe's record against the FreeShow stub). Wiring row 1,433 → 1,437 / 1,438 (the `marks` field and its bump are 2 of T-06's
+  (`a_clean_read_lifts_the_checks_hold_only_while_no_mark_came_since`, and the review's two pure record tests),
+  `tests/freeshow.rs` (the backstop, the check and the probe's record against the FreeShow stub). Wiring row 1,433 → 1,437 / 1,438 (the `marks` field and its bump are 2 of T-06's
   4 lines).
