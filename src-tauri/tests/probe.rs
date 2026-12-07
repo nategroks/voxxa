@@ -87,6 +87,8 @@ impl Pinger for Line {
 /// What the app's sink would have done, in order.
 #[derive(Clone, Debug, PartialEq)]
 enum Did {
+    /// The session's flag clear (T-33's), sent as the probe starts.
+    Begin,
     Flag(Flag),
     Log(&'static str, Option<u8>),
     Stop,
@@ -117,6 +119,9 @@ impl Rec {
 
 #[async_trait]
 impl Sink for Rec {
+    fn begin(&mut self) {
+        self.push(Did::Begin);
+    }
     async fn stop(&mut self) {
         self.sent.lock().await.follow(3);
         self.push(Did::Stop);
@@ -581,6 +586,22 @@ async fn the_flag_and_its_line_go_out_at_once_and_stop_waits_for_a_send_in_fligh
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_sessions_flag_clear_goes_out_before_the_probe_asks_and_only_then() {
+    // FD-44 (review): a session start clears `presenter_lost`. The probe sends that clear itself,
+    // once, before its first ask, so the clear can never drop a flag this session's probe raised
+    // (Simple mode's status poll could see the session only after the probe's first flag).
+    let p = start(true, App::Refuses, nothing_running);
+    sleep(ms(1500)).await;
+    let did = p.rec.done(p.start);
+    assert_eq!(did.first(), Some(&Did::Begin), "{did:?}");
+    assert_eq!(did.iter().filter(|d| **d == Did::Begin).count(), 1);
+    assert_eq!(
+        losses(&p.rec.since(p.start)),
+        (vec!["closed"], 1, vec![Some(1)])
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn off_ends_the_probe_and_it_says_nothing_more() {
     // § 4 "Off during a loss": the probe exits with the session's run flag and emits nothing
     // more; its exit only lifts the hold. Off here comes while it waits for its next ask.
@@ -621,7 +642,8 @@ async fn an_app_with_nothing_to_ask_is_skipped_and_a_reconnected_line_is_asked_n
         probe::watch(target, nothing_running, &mut sink, &AtomicBool::new(true)).await;
     });
     sleep(ms(5500)).await;
-    assert_eq!(rec.done(Instant::now() - ms(5500)), [], "nothing to ask");
+    let did = rec.done(Instant::now() - ms(5500));
+    assert_eq!(did, [Did::Begin], "nothing to ask, only the clear");
     connected.store(true, SeqCst);
     let t = Instant::now();
     sleep(ms(1000)).await;

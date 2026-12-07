@@ -64,8 +64,9 @@ pub fn spawn(app: &tauri::AppHandle, run: Arc<AtomicBool>) {
     });
 }
 
-/// The app's side of the probe: the `flag` event, the session log's `status` line, STOP through
-/// `set_following` (source 3, the probe) and the short hold on `Sent`.
+/// The app's side of the probe: the `session-started` event (the flags' session clear), the `flag`
+/// event, the session log's `status` line, STOP through `set_following` (source 3, the probe) and
+/// the short hold on `Sent`.
 struct AppSink {
     app: tauri::AppHandle,
     /// The hold the probe wants now: a write that waited for the `Sent` lock copies it.
@@ -74,6 +75,9 @@ struct AppSink {
 
 #[async_trait::async_trait]
 impl probe::Sink for AppSink {
+    fn begin(&mut self) {
+        let _ = self.app.emit("session-started", ());
+    }
     async fn stop(&mut self) {
         set_following(&self.app, 3, 3).await;
     }

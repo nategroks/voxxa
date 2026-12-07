@@ -2098,16 +2098,18 @@ try {
   await sleep(1000);
   check("flags (TS-33-6): the flag's Start Listening makes the same calls as the main button", (await ev(`return [...new Set(__mock.calls.slice(${mainAt}).map((c) => c.cmd))].join(",")`)) === flagCalls, flagCalls);
   // Founder review 3: the flag's Start Listening only ever starts. A start that succeeded re-enables it (the badge's class
-  // changes) before Simple mode's 1 s poll clears the flag; a second press in that gap leaves voxxa listening.
+  // changes) before the session's clear arrives (the probe's session-started, held back here by the mock's clearLag, as
+  // a slow task start could); a second press in that gap leaves voxxa listening.
   await countFocus();
   const twiceAt = await ev(`return __mock.calls.length`);
-  const pressedTwice = await ev(`__mock.st.startError = null; const b = document.querySelector("#flags .flag-manual .flag-act"); b.focus(); window.__fc.n = 0; b.click();
+  const pressedTwice = await ev(`__mock.st.startError = null; __mock.st.clearLag = 400; const b = document.querySelector("#flags .flag-manual .flag-act"); b.focus(); window.__fc.n = 0; b.click();
     for (let i = 0; i < 300 && !document.getElementById("listen-btn").classList.contains("active"); i++) await new Promise((r) => setTimeout(r, 10));
     await new Promise((r) => setTimeout(r, 20)); const again = document.querySelector("#flags .flag-manual:not(.leaving) .flag-act");
     if (!again || again.getAttribute("aria-disabled") === "true") return "no second press possible: " + (again ? "still aria-disabled" : "the flag gone");
     again.click(); return "pressed";`);
   check("flags (review 3): after a start that succeeded, the flag's Start Listening takes a second press before the flag clears", pressedTwice === "pressed", pressedTwice);
   check("flags: a session start clears presenter_back, manual, audio and the verdict that is not ready", await waitFor(`return !document.querySelector("#flags .flag:not(.leaving)")`, 4000), await order());
+  await ev(`__mock.st.clearLag = 0; return true`);
   await sleep(500);
   check("flags (review 3): and voxxa is still listening, no stop sent", await ev(`return __mock.st.running && !__mock.calls.slice(${twiceAt}).some((c) => c.cmd === "stop_listening")`),
     await ev(`return __mock.calls.slice(${twiceAt}).map((c) => c.cmd).join(",")`));
@@ -2115,7 +2117,8 @@ try {
   check("flags (review 2): a session-start clear of the focused flag calls no focus(), and focus drops to body", (await focusCalls()) === 0 && (await ev(`return document.activeElement === document.body`)),
     `${await focusCalls()} calls; ${await active()}`);
   // And with a flag the session keeps (a ready verdict; T-03 drops presenter_lost on a session start): focus leaves the
-  // cleared flag at once, and goes to no other flag.
+  // cleared flag at once, and goes to no other flag. The session starts as the backend's does: running, then the probe's
+  // session-started.
   await ev(`__mock.st.running = false; return true`);
   await sleep(1300);
   await raise(F.ready);
@@ -2123,7 +2126,7 @@ try {
   await waitFor(`return !!document.querySelector("#flags .flag-manual:not(.leaving)")?.checkVisibility() && !!document.querySelector("#flags .flag-gate-verdict:not(.leaving)")?.checkVisibility()`, 1000);
   await ev(`document.querySelector("#flags .flag-manual .flag-x").focus(); return true`);
   await countFocus();
-  const kept = await ev(`__mock.st.running = true;
+  const kept = await ev(`__mock.st.running = true; __mock.emit("session-started");
     for (let i = 0; i < 300 && !document.querySelector("#flags .flag-manual.leaving"); i++) await new Promise((r) => setTimeout(r, 10));
     if (!document.querySelector("#flags .flag-manual.leaving")) return "manual never cleared";
     const a = document.activeElement; return a === document.body ? "body" : a.tagName + "." + a.className;`);
@@ -2140,6 +2143,18 @@ try {
   await waitFor(`return !!document.querySelector("#flags .flag-presenter-lost:not(.leaving)")?.checkVisibility()`, 1000);
   await ev(`document.getElementById("listen-btn").click(); return true`);
   check("flags (T-03): a session start clears presenter_lost", await waitFor(`return __mock.st.running && !document.querySelector("#flags .flag-presenter-lost:not(.leaving)")`, 4000), await order());
+  // T-03 review: the new session's probe can flag an app still lost before Simple mode's status poll first sees the
+  // session (a slow get_status). The session's clear comes before the probe's flag, never after it: the flag stays up.
+  await off();
+  await waitFor(`return !__mock.st.running`, 3000);
+  await sleep(1300); // Simple mode's poll sees the session gone
+  await dismissAll();
+  const lateClear = await ev(`document.getElementById("listen-btn").click();
+    for (let i = 0; i < 1000 && !__mock.st.running; i++) await new Promise((r) => setTimeout(r, 2));
+    __mock.emit("flag", ${JSON.stringify(F.lost)}); await new Promise((r) => setTimeout(r, 2500));
+    return !!document.querySelector("#flags .flag-presenter-lost:not(.leaving)")?.checkVisibility() || "cleared: " + [...document.querySelectorAll("#flags .flag")].map((f) => f.className).join(" ")`);
+  check("flags (T-03 review): a presenter_lost the new session raises before the poll sees the session stays up", lateClear === true, String(lateClear));
+  await dismissAll();
   await raise(F.audio);
   await ev(`document.querySelector("#flags .flag-audio-input-changed .flag-act").click(); return true`);
   check("flags (TS-33-6): Open the check opens the check page", await waitFor(`return document.getElementById("health").checkVisibility()`, 3000));

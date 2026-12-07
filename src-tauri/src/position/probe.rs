@@ -13,11 +13,14 @@ use std::time::Duration;
 /// One ask a second (T-03 § 3 Timing).
 const TICK: Duration = Duration::from_secs(1);
 
-/// What the probe does on a transition. The app's sink emits the flag event, writes the session
-/// log's `status` line, enters STOP through `set_following` and writes the short hold on `Sent`;
-/// a test's sink records them.
+/// What the probe does as it starts and on a transition. The app's sink sends the flags' session
+/// clear, emits the flag event, writes the session log's `status` line, enters STOP through
+/// `set_following` and writes the short hold on `Sent`; a test's sink records them.
 #[async_trait]
 pub trait Sink: Send {
+    /// The session's flag clear (T-33's; FD-44: `presenter_lost` too), once, before the first ask,
+    /// so it can never drop a flag this session's probe raises.
+    fn begin(&mut self);
     /// STOP (source 3). It waits for the `Sent` lock, so a voxxa send in flight delays it and is
     /// never cancelled.
     async fn stop(&mut self);
@@ -46,6 +49,7 @@ pub async fn watch(
         paths,
         seen: false,
     };
+    sink.begin();
     loop {
         tokio::time::sleep(TICK).await;
         if !run.load(SeqCst) {

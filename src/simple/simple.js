@@ -7,7 +7,7 @@ import { openFirstRun, maybeFirstRun, applySavedDevice, reconnectPresenter, load
 import { openHelp } from "./help.js";
 import { openHealth, healthOpen, closeHealth } from "../health/health.js";
 import * as run from "../run/run.js";
-import { sessionStarted } from "../flags/flags.js"; // loads the top-right flags (T-33) on every page
+import "../flags/flags.js"; // loads the top-right flags (T-33) on every page
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -76,7 +76,7 @@ async function refresh() {
   polling = true;
   try {
     const [st, presenter] = await Promise.all([invoke("get_status"), invoke("get_presenter_info")]);
-    if (st.is_running && !s.running) { s.micLost = s.presenterError = false; sessionStarted(); } // a new session (and T-33's clear)
+    if (st.is_running && !s.running) s.micLost = s.presenterError = false; // a new session (the flags clear on session-started)
     const form = savedPresenter() || {}; // connected means: to the app last chosen
     Object.assign(s, { running: st.is_running, setlist: st.total_slides > 0, model: st.model_loaded, state: st.machine_state, isBlank: !!st.is_blank, presenter, chosen: form.kind || null, profile: form.keystroke_profile || null, heardVoice: st.heard_voice !== false });
     s.song = songPosition(songs, st.current_slide, st.song_title);
