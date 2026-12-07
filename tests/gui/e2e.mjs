@@ -354,10 +354,14 @@ try {
   await light("amber", "row 7 (talking)", /talking/);
   await shot("14-simple-amber-talking");
   await runbook("row 7 (amber)", null);
-  // V21 review: no voice heard this session (get_status.heard_voice false): the blank hold says so, with the mic runbook.
+  // V21 review, T-06 (FD-28): no voice heard this session (get_status.heard_voice false): the row says so, with the
+  // mic runbook, in the blank hold and while a slide is held up (singing) alike.
   await ev(`__mock.st.heardVoice = false; return true`);
-  await light("amber", "row 7 (V21: nothing heard yet)", /^Hearing nothing yet\. Check the mic feed and its volume\.$/);
-  await runbook("row 7 (V21: nothing heard yet)", "no-audio-device");
+  await light("amber", "row 7 (T-06: nothing heard yet)", /^No audio source detected yet\.$/);
+  await runbook("row 7 (T-06: nothing heard yet)", "no-audio-device");
+  await ev(`__mock.machine("singing", false); return true`);
+  await light("amber", "row 7 (T-06: nothing heard yet, a slide held up)", /^No audio source detected yet\.$/);
+  await ev(`__mock.machine("blank_hold", true); return true`);
   await ev(`__mock.st.heardVoice = true; return true`);
   await light("amber", "row 7 (V21: talking again once a voice is heard)", /^Hearing talking, not a song\./);
   await ev(`__mock.machine("singing", true); return true`);
@@ -853,17 +857,29 @@ try {
   await chip("blank_hold", true, "rgb(245, 158, 11)", "amber, with the BLANK pill");
   check("stage: the BLANK pill is static and high-contrast", (await style("#stage-blank-pill", "backgroundColor")) === "rgb(241, 246, 247)" && (await style("#stage-blank-pill", "color")) === "rgb(4, 6, 7)" && (await style("#stage-blank-pill", "animationName")) === "none");
   await shots("12-stage-blank-hold");
-  // V21 review: no voice heard this session (get_status.heard_voice false, read by the 1 s poll): the blank-hold chip
-  // says "Hearing nothing yet"; once a voice is heard it says "Hearing talking, not a song" again.
-  const stageHeard = async (heard, want) => {
+  // T-06 § 7 (FD-35), with V21's heard_voice (get_status, read by the 1 s poll): each conductor state's label, and
+  // with nothing heard yet every held state says "Holding (no signal)", singing included (round 4).
+  const stageHeard = async (heard, state, blank, want) => {
     await ev(`__mock.st.heardVoice = ${heard}; return true`);
     await sleep(1300);
-    await ev(`__mock.machine("blank_hold", true); return true`);
-    check(`stage (V21): heard_voice ${heard}: the blank-hold chip says ${want}`, await waitFor(`return document.getElementById("stage-state").textContent === ${JSON.stringify(want)}`, 2000), await ev(`return document.getElementById("stage-state").textContent`));
+    await ev(`__mock.machine(${JSON.stringify(state)}, ${blank}); return true`);
+    check(`stage (T-06): heard_voice ${heard}, ${state}: the chip says ${want}`, await waitFor(`return document.getElementById("stage-state").textContent === ${JSON.stringify(want)}`, 2000), await ev(`return document.getElementById("stage-state").textContent`));
   };
-  await stageHeard(false, "Hearing nothing yet");
+  await stageHeard(false, "blank_hold", true, "Holding (no signal)");
   await shots("12b-stage-nothing-heard");
-  await stageHeard(true, "Hearing talking, not a song");
+  await stageHeard(false, "singing", false, "Holding (no signal)");
+  await stageHeard(true, "singing", false, "Following");
+  await stageHeard(true, "inter_verse_silence", false, "Holding (no signal)");
+  await stageHeard(true, "listening", false, "Listening");
+  await stageHeard(true, "blank_hold", true, "Holding (interpreting signal)");
+  // T-06 § 7: at 200 % in the stage's own 520 × 480 the longest label wraps inside its chip, never clipped or past the edge.
+  await metrics(260, 240, 2);
+  await sleep(200);
+  const fits = await ev(`const e = document.getElementById("stage-state"), r = e.getBoundingClientRect(); return [e.scrollWidth <= e.clientWidth, r.right <= innerWidth, r.left >= 0]`);
+  check("stage (T-06): at 200 % the longest label fits its chip and the window", fits.every(Boolean), JSON.stringify(fits));
+  await shot("12c-stage-longest-label-200pct");
+  await metrics(420, 600, 1);
+  await sleep(200);
   await chip("listening", false, ACCENT, "the accent");
   check("stage: nothing moves (the constant tier)", (await movingIn("*")).length === 0, JSON.stringify(await movingIn("*")));
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });

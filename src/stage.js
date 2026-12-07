@@ -26,12 +26,14 @@ let totalSlides = 0, traced = 0;
 const f = { following: 0, watchdog: false, uncertain: false, running: false, heardVoice: true };
 
 function applyState(state, isBlank) {
+  // T-06 § 7 (FD-35): before any voice is heard (heardVoice false, from get_status, V21), every held state says
+  // so, singing included: the slide stays up and nothing is followed.
+  const held = "Holding (no signal)";
   const label = {
     listening: "Listening",
-    singing: "Singing",
-    inter_verse_silence: "Waiting for the next verse",
-    // V21: before any voice is heard (heardVoice false, from get_status), the blank-hold chip says so plainly.
-    blank_hold: f.heardVoice ? "Hearing talking, not a song" : "Hearing nothing yet",
+    singing: f.heardVoice ? "Following" : held,
+    inter_verse_silence: held,
+    blank_hold: f.heardVoice ? "Holding (interpreting signal)" : held,
   }[state] || "Listening";
   stateEl.textContent = label;
   stateEl.dataset.state = state || "listening";

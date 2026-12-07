@@ -12,7 +12,7 @@ const code = (s) => s.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, ""
 test("the stage source: no transcription listener, no heard-words element, the strip with its three words", () => {
   const js = read("../../src/stage.js"), html = read("../../stage.html"), css = read("../../src/styles/stage.css");
   // No transcription listener and no heard-WORDS element or text (V21: `heard_voice`, a VAD-presence flag with no
-  // words, is allowed — the stage says "Hearing nothing yet", never a word).
+  // words, is allowed — the stage says "Holding (no signal)", T-06, never a word).
   for (const [name, s] of [["stage.js", js], ["stage.html", html], ["stage.css", css]]) assert.ok(!/transcription|stage-heard|heard[\s_-]?words?/i.test(code(s)), name);
   assert.match(code(js), /listen\("slide-advanced"/);
   assert.match(code(js), /listen\("trace"/);

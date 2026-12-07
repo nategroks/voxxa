@@ -29,8 +29,9 @@ export function statusLight(s) {
   // Connected, and to the app last chosen: a failed reconnect leaves the keystroke default.
   const chosenOk = !s.chosen || (!!s.presenter && s.presenter.kind === s.chosen);
   if (!s.presenter || !s.presenter.connected || !chosenOk) return ["red", `${appName(chosenOk ? s.presenter : null)} not found. Voxxa can't change slides.`, RUNBOOKS.app];
-  // V21: before any voice is heard (heardVoice false, from get_status), say so plainly instead of "talking".
-  if (s.state === "blank_hold" && s.heardVoice === false) return ["amber", "Hearing nothing yet. Check the mic feed and its volume.", RUNBOOKS.mic];
+  // V21, T-06 (FD-28): before any voice is heard (heardVoice false, from get_status), every following state says so
+  // plainly, with the mic runbook: the slide is held, not "talking" or "following".
+  if ((following || s.state === "blank_hold") && s.heardVoice === false) return ["amber", "No audio source detected yet.", RUNBOOKS.mic];
   if (s.state === "blank_hold") return ["amber", `Hearing talking, not a song. ${canBlank ? "The screen stays blank." : noBlank(s)}`];
   if (following && s.isBlank) return ["amber", canBlank ? "The screen is blank. It comes back when the song does." : noBlank(s)];
   if (following && s.song && s.song.slides) return ["green", `Following ${s.song.title}, slide ${s.song.slide} of ${s.song.slides}.`];

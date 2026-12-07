@@ -24,8 +24,11 @@ test("ADR-017 table, one case per row", () => {
     // ProPresenter was chosen, the reconnect at start failed: the keystroke default is connected.
     [6, { chosen: "pro_presenter7_rest", presenter: { kind: "keystroke", display_name: "Keystroke (any app)", connected: true } }, "red", "Your presentation app not found. Voxxa can't change slides.", "presentation-app-not-reachable"],
     [7, { state: "blank_hold" }, "amber", "Hearing talking, not a song. The screen stays blank."],
-    // V21: get_status.heard_voice false (no VAD voice this session) says so plainly; true keeps the talking row.
-    [7, { state: "blank_hold", heardVoice: false }, "amber", "Hearing nothing yet. Check the mic feed and its volume.", "no-audio-device"],
+    // V21, T-06 (FD-28): get_status.heard_voice false (no VAD voice this session) says so plainly in every
+    // following state, with the mic runbook; true keeps each state's own row.
+    [7, { state: "blank_hold", heardVoice: false }, "amber", "No audio source detected yet.", "no-audio-device"],
+    [7, { state: "singing", heardVoice: false, isBlank: false, song }, "amber", "No audio source detected yet.", "no-audio-device"],
+    [7, { state: "inter_verse_silence", heardVoice: false, isBlank: false, song }, "amber", "No audio source detected yet.", "no-audio-device"],
     [7, { state: "blank_hold", heardVoice: true }, "amber", "Hearing talking, not a song. The screen stays blank."],
     [8, { state: "singing", isBlank: true, song }, "amber", "The screen is blank. It comes back when the song does."],
     [9, { state: "singing", isBlank: false, song }, "green", "Following Alpha Bravo, slide 2 of 6."],
