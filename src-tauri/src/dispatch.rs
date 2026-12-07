@@ -41,6 +41,10 @@ pub struct Sent {
     /// amendment 2): 0 none, 3 `audio_gap`, 4 `decoder_stall`, 5 `slow`,
     /// 6 `sound_no_words`. Private: written only by [`Sent::set_watchdog_reason`].
     watchdog_reason: u8,
+    /// The presenter probe's short automatic hold (T-03, FA-102): from a first timeout until the
+    /// probe's next clean ask decides. Written only by `Sent::hold_unsure`; `following()` does not
+    /// read it. That method, `held`, `may_reconnect` and `reconnect` live in `position/`.
+    pub(crate) unsure: bool,
 }
 
 impl Sent {
@@ -222,9 +226,10 @@ pub async fn drive(
     let (song, slide, target, title) = match action {
         Action::Noop => return Ok(()),
         // ADR-022 § 4, ADR-034 § 2: the fire-time re-check. A move the conductor
-        // fires under HOLD or STOP is cancelled here, a Blank included; the
-        // operator's own actions pass and neither flag moves.
-        _ if sent.following() > 0 && !operator => return Err(Other(HELD_MSG.into())),
+        // fires under HOLD, STOP or an automatic hold (the watchdog's, the probe's
+        // short one, T-03) is cancelled here, a Blank included; the operator's own
+        // actions pass and no flag moves.
+        _ if sent.held() && !operator => return Err(Other(HELD_MSG.into())),
         // A blank the driver cannot do: the conductor's is skipped, so a prayer
         // raises no red error; the operator's is refused (ADR-019 § 4).
         Blank | Unblank if !p.capabilities().can_blank && !operator => return Ok(()),

@@ -1,6 +1,6 @@
 use crate::aligner::{Action, MachineState, Setlist, SmartConfig, Song};
 use crate::discovery::{self, DiscoveredService};
-use crate::dispatch::{self, Sent};
+use crate::dispatch;
 use crate::hymnary::{HymnaryClient, HymnaryResult};
 use crate::importers::{self, ImportFormat};
 use crate::listen::{self, DetectionRow, Event, Input};
@@ -417,7 +417,8 @@ pub fn now_ms() -> u64 {
 /// One numbers-only `trace` line of `kind: operator` (ADR-003 amendment 1): the
 /// GUI keeps no session log, so it goes out as the `trace` event. `kind_code` 1–4
 /// are `Sent::follow`'s codes; V14 adds 7 Next, 8 Back one, 9 the Resume card's
-/// Yes, 10 its "behind", 11 its "ahead". `source` 0 a key, 1 the HTTP API, 2 the screen.
+/// Yes, 10 its "behind", 11 its "ahead". `source` 0 a key, 1 the HTTP API, 2 the screen,
+/// 3 the presenter probe (T-03: STOP on a lost app).
 fn operator_trace(app: &tauri::AppHandle, kind_code: u8, source: u8) {
     session::operator_into(&app.state::<AppState>().sessions.log, kind_code, source);
     let line =
@@ -426,8 +427,9 @@ fn operator_trace(app: &tauri::AppHandle, kind_code: u8, source: u8) {
 }
 
 /// HOLD, Resume, STOP FOLLOWING or the re-arm (`Sent::follow`'s codes; 0 toggles
-/// HOLD) from a key (`source` 0), the HTTP API (1) or the screen (2). Each change
-/// is one `operator` trace line. Listening is never touched.
+/// HOLD) from a key (`source` 0), the HTTP API (1), the screen (2) or the presenter
+/// probe (3, STOP only). Each change is one `operator` trace line. Listening is never
+/// touched.
 pub async fn set_following(app: &tauri::AppHandle, op: u8, source: u8) {
     let state = app.state::<AppState>();
     let op = state.sent.lock().await.follow(op);
@@ -701,10 +703,11 @@ pub async fn manual_step(
     // number (V14 review); a 0 reaches `dispatch::step`, which refuses it.
     let delta = delta.signum();
     refuse_keys_from_voxxa(state, app).await?;
-    // Under HOLD or STOP the follower keeps aligning ahead of the screen, so the
-    // operator's key is the raw step below, from the slide on screen: no slide
-    // or song the follower picked goes out (ADR-022 § 4, ADR-034 § 2).
-    let held = state.sent.lock().await.following() > 0;
+    // Under HOLD, STOP or an automatic hold (T-03: the probe's short one too) the
+    // follower keeps aligning ahead of the screen, so the operator's key is the raw
+    // step below, from the slide on screen: no slide or song the follower picked goes
+    // out (ADR-022 § 4, ADR-034 § 2).
+    let held = state.sent.lock().await.held();
     let (action, total) = {
         let mut c = state.conductor.lock().await;
         match c.as_mut() {
@@ -808,6 +811,11 @@ pub async fn connect_presenter(
     state: State<'_, AppState>,
     args: ConnectPresenterArgs,
 ) -> Result<PresenterInfo, String> {
+    // T-03's shared reconnect order: `ARMING` first, so no start or re-arm begins during the
+    // connect; the refusal while following before anything connects; the reset after the swap.
+    let _one = setsource::ARMING.lock().await;
+    let running = state.sessions.is_running();
+    state.sent.lock().await.may_reconnect(running)?;
     let mut new_driver = make_controller(args.kind);
     let cfg = PresenterConfig {
         host: args.host,
@@ -821,8 +829,8 @@ pub async fn connect_presenter(
     let mut active = state.presenter.lock().await;
     let _ = active.disconnect().await;
     *active = new_driver;
-    // Nothing has been sent to the new presenter yet.
-    *state.sent.lock().await = Sent::default();
+    // Nothing has been sent to the new presenter yet; STOP and the holds are kept (T-03).
+    state.sent.lock().await.reconnect();
     Ok(PresenterInfo {
         kind: active.kind(),
         display_name: active.kind().display_name(),
