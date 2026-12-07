@@ -127,6 +127,10 @@ and T-34 9acc8b0. 06's drift log has one row per change.
 
 - Stage 9: the 100 ms fade was set on 2026-12-04 between 16:37 and 22:54; round 2 credited it to founder decision 1 (21:31), not
   confirmed (the same sentence is in 07 FD-38). The 1 s goal counts to the slide command, and the 500 ms fade runs after it (FD-37).
+  Changed 2026-12-07 (the founder's decision on G-0017 item 6, "first two words, always"; T-06 Phase B, 06 drift): every latency
+  measure runs from the moment the singer begins the first two words of the new line to the slide showing on the output, and
+  reports the mean, the 95th percentile and the worst case: 0.8 s mean target; 1.0 s max is tracked, not a gate. No action line,
+  `dispatch`-line start or send duration is a start point, and no report gives the median alone.
 - Stage 6 says what T-34 skips. New door D7 records the three ADR amendments T-34's PR carries (ADR-016 Decision 10, ADR-022's
   song-start bullet, ADR-030 Decision 1).
 

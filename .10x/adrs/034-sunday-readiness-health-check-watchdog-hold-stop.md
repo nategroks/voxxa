@@ -147,3 +147,17 @@ watchdog's hold could not carry it, because every watchdog tick writes `follow(5
   nothing. The T-03 and T-06 specs hold the rule (T-03 § 3, The short automatic hold; What counts toward the loss rule).
 - **Budget.** The field is one wiring line (`dispatch.rs`); its writers and `held()` sit in the `position` row (ADR-036
   amendment 1). No cap is raised.
+
+## Amendment 4 (2026-12-07, T-06): two more reasons a move is refused, and the send that times out
+
+- **Amendment 2 § 3's `dispatch` line gains two `reason_code`s.** 4: moved in the presentation app (the backstop in the jump,
+  or the check before a conductor song change, blank or unblank, found a slide, a show or a clear voxxa did not put there);
+  the listening loop then puts voxxa in Manual. 5: the check could not read the app; the listening loop holds every
+  automatic Goto (ADR-025 amendment 1), and a refused conductor Blank is taken back so the conductor blanks again by its own
+  silence rule. Numbers only, as before (`session::refusal_code`, `listen.rs`'s `Trace::Dispatch`).
+- **Amendment 3's "after T-06" is built.** A listening-loop send whose request got no reply in time (a driver error carrying
+  `presenters::TIMEOUT_MSG`) marks one timeout for the probe, which takes it before its next ask, and sets the short hold in
+  the same short `Sent` lock (the probe's wanted value too, so a late write cannot undo it). A refused send, the check's failed
+  read and a read-back that does not confirm mark nothing. The mark is taken before the ask, so the ask that decides goes at
+  once (T03-N2's 3.75 s choice). Only while a session runs.
+- **Budget.** No readiness line (1,300 / 1,300); the mark, its statics and `after_send` sit in the `position` row.

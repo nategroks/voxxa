@@ -62,3 +62,28 @@ A church asks for a CLI integration; an app adds a read-back API; a key sent to 
 - **Tests:** `partial_key_sequence_updates_sent_per_key_and_flags_uncertain`, `operator_confirm_clears_position_uncertain_and_the_next_goto_is_sent`, `an_uncertain_position_holds_every_driver_until_the_operator_moves` (`src-tauri/tests/dispatch.rs:436`, `:480`, `:524`) and `a_lost_key_in_a_song_change_keeps_the_blank_count` (`src-tauri/tests/worshiptools.rs:390`). Wiring row 1,288 → 1,308 / 1,438 (the ≤ 20 of ADR-028 amendment 1 § 5 to the line; tokei 15.0.0). Replay byte-identical. No dependency; no presenters, voxxad, GUI or conductor line.
 - **Deferred with tickets** (FA-72, R17, after V8c proves re-anchor; drafted in `reviews/2026-11-28-v8-lite-tickets.md` as V8L-01 … V8L-03 for the FA-02 batch, not filed): § 1 (a target for every keystroke profile; `voxxad --target-exe`) and § 3 (elevated targets). § 4's validator refusal of `run` is V13's. § 6 and § 7 are V8b's and V13's; V8b's verify sets the flag through the one setter (ADR-032 Decision 7). § 5 stays deferred (FA-33 (a): no named program; the rules stay recorded here).
 - **Dependencies gain:** ADR-032 Decision 7 (V8b's verify calls the setter), ADR-034 §§ 1–2 (V13a's `/state` reads the flag; V13s's hold sits beside it with the same one-setter-one-clearer shape), V14 (shows it; the Resume card clears it).
+
+## Amendment 1 (2026-12-07, T-06): a hand move in the app, the check's own hold, and a confirm that landed
+
+§ 2 keeps its one setter and its one clearer. T-06 (spec final at e88549e; its § Phase B record) adds three things around
+them, for FreeShow first and for every driver that later gains a readable output (`presenters::Baseline`).
+
+- **A move made in the presentation app is a hand move.** voxxa keeps one record of what it last put on the output. A
+  conductor Goto whose read differs from it (another slide, another show, or a clear voxxa did not make) is refused before
+  any request with `MOVED_MSG` (`reason_code` 4), and so is a conductor song change, blank or unblank, which now reads the
+  output first (the check). The listening loop then puts voxxa in Manual (STOP, source 4). The flag is not set: the
+  operator's slide is where the app is.
+- **A read that fails closes the check** (FA-102, hold when unsure). The conductor's song change, blank or unblank is refused
+  with `UNREAD_MSG` (`reason_code` 5), and the listening loop calls the one setter. That hold ends at a person's move, as
+  every hold does, and also at the presenter probe's next clean read: the probe's sink calls the one clearer, for the check's
+  own hold only. `Sent` counts the setter's calls (`marks`), and the clean read lifts the hold only while the count still
+  equals the one stored at the check's refusal, so a hold a later move set waits for a person. This is the clearer's one new
+  caller (T-06 open point 8).
+- **An operator Goto is the confirm only once it landed** (G-0017 item 3). `drive` clears the flag after the move is
+  recorded, no longer before the first request, so a song chip the app never answered, or whose selection, read or jump
+  failed, leaves the hold set; a raw step already worked this way. Next and Back keep their confirm before the send in
+  `commands::manual_step` (T-06 open point 7).
+- **Tests:** `tests/dispatch.rs` (`a_song_chip_ends_the_hold_only_once_its_goto_lands`), `tests/manual.rs`
+  (`a_clean_read_lifts_the_checks_hold_only_while_no_mark_came_since`), `tests/freeshow.rs` (the backstop, the check and the
+  probe's record against the FreeShow stub). Wiring row 1,433 → 1,437 / 1,438 (the `marks` field and its bump are 2 of T-06's
+  4 lines).

@@ -57,11 +57,11 @@ cargo.
 
 The task specs are final at these commits: `t03/hold-through-reconnect` (T-03, d087110; amended through 6b92a08, built
 and reviewed on the branch, 2026-12-07), `t06/no-speech-no-blank` (T-06,
-84b95ee), `t04/start-gate` (T-04, 279e7aa), `t05/ways-in-through-check` (T-05, cb31b5a), `v23/rich-page-first` (T-07, T-33,
+84b95ee; amended through e88549e, built on the branch over T-03's build, 2026-12-07), `t04/start-gate` (T-04, 279e7aa), `t05/ways-in-through-check` (T-05, cb31b5a), `v23/rich-page-first` (T-07, T-33,
 T-35, T-36; caf3000) and `refine/t34-one-song` (T-34, 9acc8b0). A spec there settles every "per T-xx spec" in this pack.
 
 The wiring row (cap 1,438) in Milestone 1's merge order, as the lanes reconciled it (Amendment 2 close-out, the four specs'
-shared table): main 1,428 → T-03 1,433 (measured) → T-06 1,437 → T-04 1,433 → T-05 1,432. T-33 adds no wiring line. The row never passes the cap. Where a lane spec and this pack give an item different ids, the pack's id stands; 05 § Mapping
+shared table): main 1,428 → T-03 1,433 (measured) → T-06 1,437 (measured) → T-04 1,433 → T-05 1,432. T-33 adds no wiring line. The row never passes the cap. Where a lane spec and this pack give an item different ids, the pack's id stands; 05 § Mapping
 the lane specs' ids lists each one.
 
 ## Sequencing on one PC
@@ -161,9 +161,9 @@ down. A lane that cannot fit removes lines first or stops and reports.
 ### Milestone 1 · Nothing moves a stopped slide; one way in
 
 Run in this order: T-33 → T-03 → T-06 → T-04 → T-05 (see [Choosing Milestone 1](#choosing-milestone-1)). No rc ships until all
-five are in. Final specs: `t03/hold-through-reconnect` (d087110, amended through 6b92a08), `t06/no-speech-no-blank` (84b95ee), `t04/start-gate`
+five are in. Final specs: `t03/hold-through-reconnect` (d087110, amended through 6b92a08), `t06/no-speech-no-blank` (84b95ee, amended through e88549e), `t04/start-gate`
 (279e7aa), `t05/ways-in-through-check` (cb31b5a); T-33's spec is on `v23/rich-page-first` (caf3000). Wiring in merge order: 1,428 →
-T-03 1,433 (measured) → T-06 1,437 → T-04 1,433 → T-05 1,432 (cap 1,438; the four specs' shared table).
+T-03 1,433 (measured) → T-06 1,437 (measured) → T-04 1,433 → T-05 1,432 (cap 1,438; the four specs' shared table).
 
 #### T-33 · Flags at the top right
 
@@ -291,16 +291,24 @@ T-03 1,433 (measured) → T-06 1,437 → T-04 1,433 → T-05 1,432 (cap 1,438; t
 
 - **Traces:** US-73, US-77, US-78 · F-02, F-04 · S-01, S-04, S-11 · E-11 · API-11, API-13, API-41 … API-43 · FD-27, FD-28, FD-35,
   FD-44.
-- **Spec:** `t06/no-speech-no-blank`, final at 84b95ee.
-- **Files:** `src-tauri/src/aligner/mod.rs` (`last_speech`, `:209`, `:247`, `:378-381`); `src-tauri/src/dispatch.rs` (`Sent`); the
-  move commands and `src-tauri/src/http_api/mod.rs` (API-41 … API-43, the Stream Deck's buttons); `src/main.js` (the status word, the
-  no-audio line); `src-tauri/tests/conductor_scripted.rs`, `tests/gui/e2e.mjs`.
+- **Spec:** `t06/no-speech-no-blank`, final at 84b95ee, amended through e88549e (Amendment 2, rounds 1 to 6 and the close-out, with
+  the founder's decisions on G-0017 items 1, 2 and 6); built on the same branch over T-03's build (PR #228), 2026-12-07 (the spec's
+  § Phase B record).
+- **Files (as built):** `src-tauri/src/aligner/mod.rs` (`tick`'s missing clock, `Conductor::blank_refused`);
+  `src-tauri/src/dispatch.rs` (`Sent::follow`'s `MANUAL` store, the `marks` count, `drive`'s check and its confirm after the move);
+  `src-tauri/src/commands/mod.rs` (`set_following`, `manual_step`, `jump_to_song`, the listening loop's `after_send`); the new
+  `src-tauri/src/position/manual.rs` and `position/{mod,probe}.rs`; `src-tauri/src/presenters/{mod,freeshow}.rs` (`Baseline`, the
+  check, the backstop, the probe line's `Answer`, `TIMEOUT_MSG`); `src-tauri/src/session/mod.rs` (`reason_code` 4 and 5);
+  `src/simple/logic.js` (the no-audio row), `src/stage.js` (the state label); tests in `src-tauri/tests/` (`conductor_scripted`,
+  `manual`, `manual_flag`, `dispatch`, `freeshow`, `probe`, `session_log`) and `tests/gui/`.
 - **Seams:** the `Conductor` public API with scripted time; a hand move through each way in (◀, ▶, Blank, F13, F14, a song chip,
   API-41 … API-43) followed by a decision the follower would act on. Breaks: an automatic move after a hand move; the status not
   reading "Manual"; a manual Next or a song jump before any speech leads to `BlankHold`; the fix suppresses a real blank after real
   silence.
-- **Budget:** conductor 1,186 / 1,200 (14 left); wiring 1,435 → 1,435 (net 0). Estimate 6 lines for the silence clock; Phase A measures
-  Manual. If it does not fit, the lane removes lines first or stops and reports.
+- **Budget:** measured at the build (2026-12-07; T-06 spec § Phase B record): conductor 1,186 → 1,190 / 1,200; wiring 1,433 →
+  1,437 / 1,438 (1 line of room, as the shared table planned); position 188 → 323 / 900; presenters 1,679 → 1,815 / 1,942 (under the
+  95 % mark, 1,845), of which `freeshow.rs` 334 → 356 / 400; session 339 → 345 / 570; GUI 2,804 → 2,805 / 3,000; Simple 468 / 600,
+  everything else 904 / 904 and readiness 1,300 / 1,300, unchanged. No cap raised.
 - **Settled (2026-12-05):** in Manual voxxa keeps listening, aligning and logging; the mic and the session log stay open, so Start
   Listening hands back within the 1 s goal. T-04 spec § 3.7 relies on it for that return. The no-audio text change on the main
   interface is T-07's (b252f1f).
@@ -310,11 +318,29 @@ T-03 1,433 (measured) → T-06 1,437 → T-04 1,433 → T-05 1,432 (cap 1,438; t
   `get_output` reading with `Baseline`, and `goto_slide` refuses to jump on a mismatch. Known risk of today's
   build (a90d1dc): voxxa does not notice such a move; its next move in the same song puts its own slide back, and after a move to
   another song every later move fails with `OTHER_SONG`. Added breaks: a FreeShow-side move leaves voxxa following for more than
-  ~1 s; a move sent after FreeShow's slide changed under voxxa.
-- **Done when:** any hand move puts voxxa in Manual within 100 ms (02 attribute 3) and the status reads "Manual" (FD-35, FD-44); no
-  automatic move follows until Start Listening and a Ready check; in Manual the mic, the aligner and the session log keep running; a
-  hand move before any speech never leads to a blank (the silence
-  clock starts at the move, as `resume` does, `:366-374`); replay and golden tests unchanged; Ship Audit row 15.
+  ~1 s; a move sent after FreeShow's slide changed under voxxa. Built on the branch (2026-12-07): the probe's record, the backstop
+  and the check before a conductor song change, blank or unblank; the known risk ends when rc.11 ships.
+- **Done when** (the T-06 spec's § 8 checks, consolidated; amended by 08, 09, the team lead's decision under FD-27 and Amendment
+  2's rounds): a hand move while following (Next, Back one or a song jump, from the screen, the keys or the HTTP API) puts voxxa
+  in Manual and emits the `manual` flag with cause `moved`, and a STOP press emits it with cause `stop`, both built by
+  `flags::manual`, both with the action "Start Listening"; the flag goes out at the moment voxxa decides, before the wait for a
+  send in flight, and Manual follows when that send returns, with nothing cancelled; `Sent::follow` stores Manual in the
+  lock-free `MANUAL` mirror on every code, so after any re-arm the next STOP or hand move raises the flag at the decision too;
+  the probe's STOP, the re-arm and a move while Off raise none, and a hand move while Off changes no follow flag; T-06's code
+  holds no flag words; while a session runs, a different slide, a different show or a clear made in FreeShow itself puts voxxa in
+  Manual (source 4) within about 1 s, and no conductor move lands on the operator's slide meanwhile: a conductor Goto, song
+  change, blank or unblank after such a move sends nothing (`reason_code` 4), also when it takes the `Sent` lock before the
+  probe's report; voxxa's own jumps, selections and blanks never count; the operator's own Blank still clears; a probe ask that
+  fails during a voxxa send raises neither a loss nor a hand move; when the read before a conductor song change, blank or
+  unblank fails, voxxa sends nothing, holds (`position_uncertain`) and logs `reason_code` 5, and a person's move or the
+  probe's next clean read (while no later mark came) ends that hold; a song chip ends it only once its Goto lands; a conductor
+  Blank refused with 5 is taken back and comes again by the conductor's own silence rule, never on the next tick, and one
+  refused with 4 is not retried; a listening-loop send that times out counts as one timeout and sets the short hold, and a
+  refused send marks nothing; a conductor that has heard nothing never blanks off the missing clock, the page reads "No audio
+  source detected yet" (FD-28) and the stage "Holding (no signal)" (FD-35); after real singing and silence voxxa blanks as
+  configured; replay and golden tests unchanged; the wiring row is 1,437 / 1,438; booth line 3 times each conductor slide
+  change from the singer's first two words to the slide on the output (mean, 95th percentile, worst case; 0.8 s mean target,
+  1.0 s max tracked, not a gate); Ship Audit row 15.
 
 ### Milestone 2 · Simple opens first with a two-answer check
 
@@ -765,6 +791,14 @@ amendment 1 (the founder's answers FD-26 … FD-45, 2026-12-05, and the approval
 | 2026-12-07 | T-03 | T-03 spec § 3, Why its own HTTP client (deviation 1) | FreeShow's `pinger()` hands the probe its client, address and token | built: a prebuilt request on the probe's own client; on this PC a 250 ms connect cap and no kept connection (Windows' 2,010 ms closed-port refusal); on another computer a default client, the ask's 750 ms covering the connect | measured on the booth PC; review finding 3 |
 | 2026-12-07 | T-03 | T-03 spec § 3 (the cause table, the process check), § 4, booth line 3 | `moved` when a FreeShow process is running at a refusal | built: `moved` needs FreeShow at the loss's first refusal and still at the next (within 2 s); `closed` stays until an answer | review finding 1 |
 | 2026-12-07 | T-03, T-33 | 05 API-37; T-03 spec § 3 Flag events, § 4; T-33's session clear | the session clear fires when Simple mode's status poll sees the session start | built: the presenter probe sends a `session-started` event before its first ask, and the flags layer clears on it; the poll no longer clears | review finding 2 |
+| 2026-12-07 | T-06 | 06 T-06 Done when | a manual move before any speech starts the silence clock at the move (as `resume` does); Manual within 100 ms | built: the T-06 spec's § 8 checks, consolidated: option B (no sound yet is not silence; no clock is started); Manual and the `manual` flag (`moved`, `stop`) at the decision; a move made in FreeShow is a hand move within about 1 s; the check before a conductor song change, blank or unblank fails closed; a song chip confirms once it lands; a refused conductor Blank is taken back; a timed-out send counts as one timeout | 08 (FD-27, FD-28, FD-35), 09 (FD-39, FD-43, FD-44), the team lead's decision under FD-27, Amendment 2 and its rounds, the founder's decisions on G-0017 items 1, 2, 6 |
+| 2026-12-07 | T-06 | 06 T-06 spec pointer and budget line; 06 Choosing Milestone 1 and Milestone 1, the wiring path | spec final at 84b95ee; wiring 1,435 → 1,435 (net 0); conductor +6 | built: spec amended through e88549e; rows as measured (wiring 1,437, conductor 1,190, position 323, presenters 1,815, `freeshow.rs` 356, session 345, GUI 2,805); path 1,433 → 1,437 (measured) → 1,433 → 1,432 | T-06 spec § Phase B record (the rows against § 6's estimates, every row under its cap) |
+| 2026-12-07 | T-06 | 01 US-73; FA-61 | no audio named, never blanks; FA-61: "tracking resumes from the operator's slide" | built: a conductor that has heard nothing never blanks (option B); the one-column page's row in every following state while nothing is heard; a hand move, also one made in FreeShow, puts voxxa in Manual, so tracking resumes from the operator's slide only through Start Listening (T-05's re-anchor) | FD-27, FD-28; the team lead's decision under FD-27 |
+| 2026-12-07 | T-06 | 03 S-03 (the one-column page's row), S-05 (the state label) | S-05 shows "Holding" for both automatic holds; the stage label reads Singing, "Waiting for the next verse", "Hearing talking, not a song", "Hearing nothing yet" | built: the label shows FD-35's full words as T-06 § 7 maps them ("Following", "Listening", "Holding (no signal)", "Holding (interpreting signal)"; `singing` with nothing heard reads "Holding (no signal)"); it wraps inside its chip at 200 % (e2e); the strip keeps "Holding" | FD-35; T-06 § 7, round 4 |
+| 2026-12-07 | T-06 | ADR-025 § 2 (amendment 1) | the operator's move is the one clearer's only caller; an operator Goto confirms before it sends | built: the probe's clean read also calls the clearer, for the check's own hold only and only while `Sent`'s mark count matches; an operator Goto confirms only once it landed (Next and Back keep their confirm before the send) | Amendment 2 round 2 (open point 8), round 4, round 5 (G-0017 item 3) |
+| 2026-12-07 | T-06 | ADR-003 `operator` row; ADR-034 amendment 2 § 3 (amendment 4); ADR-036 (amendment 2) | `source` 0 to 3; `reason_code` 0 to 3; the `position` row holds the probe | built: `source` 4, the presentation app; `reason_code` 4 moved in the app and 5 the check could not read it; the `position` row also holds Manual (`position/manual.rs`) | T-06 spec § 3 Trace rows, § 6 |
+| 2026-12-07 | T-06 | 07 FD-37; 00-README (02-trd stage 9 note) | the 1 s goal counts to the slide command | built (doc): every latency measure runs from the singer's first two words of the new line to the slide on the output, with the mean, the 95th percentile and the worst case; 0.8 s mean target, 1.0 s max tracked, not a gate | the founder's decision on G-0017 item 6, "first two words, always" |
+| 2026-12-07 | T-06 | T-06 spec § 3 (the probe line, the timed-out send), § 5 (the closed-port row) | the probe line is T-03's `HttpPinger`; a request with no reply in time reads `TIMEOUT_MSG` through `post`'s `map_err` | built: `HttpPinger<T>` carries the driver's record and parser and answers `Answer { moved, reread }`, with `PingError::Skipped` for an ask a voxxa send overlapped; the FreeShow driver's own client caps its connect at 250 ms when its host is a loopback address, so a closed port on this PC reads as a refusal (a name such as "localhost" keeps the default client); `after_send` hands the mark count to the record through `PresentationController::unread` | T-06 spec § Phase B record, deviations |
 
 ## Open questions
 

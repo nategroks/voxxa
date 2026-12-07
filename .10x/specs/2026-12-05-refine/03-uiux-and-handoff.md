@@ -378,7 +378,9 @@ different audio source, etc.").
 
 **Layout.** S-01 from top to bottom, with the header link reading "Simple mode" in place of "Advanced mode", plus two
 blocks whose place is per T-35 spec: the key list and the console. Today's one-column page (`#simple`,
-simple.js:16-30) retires (FD-41 reading); what still serves from it, such as the key list, moves here.
+simple.js:16-30) retires (FD-41 reading); what still serves from it, such as the key list, moves here. Until it retires, its
+status row reads "No audio source detected yet." (amber, with the mic runbook) in every following state while no voice has been
+heard this session: singing, between verses and the blank hold (T-06, FD-28; built 2026-12-07, `src/simple/logic.js`).
 
 **Key list** (US-11, US-12; keys from `presenters/hotkeys.rs`; exact text per T-35 spec):
 
@@ -478,6 +480,12 @@ is the largest live control (Fitts). Start Listening beside ◀ and ▶ (proximi
 | Offline (FreeShow lost while following) | Manual (US-76, FD-42), replacing the earlier "‖ holding: offline"; when listening is off the strip shows Manual too |
 | Partial (a hold) | "Holding", with no parenthetical, for both automatic holds (FD-35 shortened to keep V21-08's limit; orchestrator call, which stands, 2026-12-05 20:35 UTC). No strip for a pressed HOLD: HOLD is gone (FD-33) |
 | Success | "▶ voxxa following" |
+
+**The state label** (the chip beside the song; T-06 § 7, FD-35; built 2026-12-07) shows FD-35's full words, apart from the
+strip: "Listening"; "Following" while singing with a voice heard; "Holding (no signal)" while singing with nothing heard yet,
+between verses, and in the blank hold with nothing heard; "Holding (interpreting signal)" in the blank hold after talking. It
+replaces "Singing", "Waiting for the next verse", "Hearing talking, not a song" and "Hearing nothing yet". At 200 % in the stage's
+520 × 480 the longest label wraps inside its chip (e2e).
 
 **Sizes.** The stage window opens at 520 × 480 (its own size); at 200 % the words must fit the `nowrap` strip.
 V21-08's constraint is 6–10 characters a word; "Holding (interpreting signal)" is 29, so the strip shows "Holding" while
