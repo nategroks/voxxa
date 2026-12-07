@@ -1083,8 +1083,8 @@ the checker.
 7. With Set-up open on step 1 for 60 s, read WebView2's CPU in Task Manager: motion on, then with the pause pressed,
    then with Windows' "Show animations" off. Press Start Listening, then press Set-up: only the "I'm listening right
    now" screen shows, and F20 still stops following.
-8. Step 6, midweek with no songs loaded and music playing: Ready, then "Set-up complete." Press Launch voxxa: Simple
-   mode shows, voxxa is not listening, and Set-up does not open by itself at the next launch.
+8. Step 6, midweek with no songs loaded and music playing: Ready, then "Set-up complete." Press Launch voxxa: the main
+   interface shows, voxxa is not listening, and Set-up does not open by itself at the next launch.
 
 ## Records
 
