@@ -223,15 +223,21 @@ pub struct HttpPinger {
     pub ask: reqwest::Request,
 }
 
-/// A connect that takes longer than this finds no listener: on this PC a listening port accepts at
+/// On this PC a connect that takes longer than this finds no listener: a listening port accepts at
 /// once, even while the app hangs, but Windows reports a closed one only after its SYN retries,
 /// about 2 s, past the ask's whole timeout (2,010 ms measured on the booth PC, 2026-12-07).
 const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
 
-/// The probe's own client: a new connection for every ask, so each ask tests the port.
-fn probe_client() -> &'static reqwest::Client {
-    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    CLIENT.get_or_init(|| {
+/// The probe's own clients. On this PC: a new connection for every ask, so each ask tests the
+/// port, with the connect capped at [`CONNECT_TIMEOUT`]. On another computer a handshake can take
+/// longer, so the ask's own 750 ms covers the connect, and a kept connection spares each ask one.
+fn probe_client(local: bool) -> &'static reqwest::Client {
+    static HERE: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    static THERE: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if !local {
+        return THERE.get_or_init(reqwest::Client::new);
+    }
+    HERE.get_or_init(|| {
         let client = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT);
         let client = client.pool_max_idle_per_host(0);
         client.build().expect("reqwest client build")
@@ -243,8 +249,9 @@ impl Pinger for HttpPinger {
     async fn ping(&self) -> Result<(), PingError> {
         let ask = self.ask.try_clone().ok_or(PingError::Status)?;
         crate::net_stats::record_request();
-        let answer = probe_client().execute(ask).await;
-        let status = answer.map_err(|e| unanswered(&e, self.local()))?.status();
+        let local = self.local();
+        let answer = probe_client(local).execute(ask).await;
+        let status = answer.map_err(|e| unanswered(&e, local))?.status();
         match status.as_u16() {
             200 | 204 => Ok(()),
             401 => Err(PingError::Auth),
@@ -260,7 +267,7 @@ impl Pinger for HttpPinger {
 }
 
 /// An ask that got no status: refused (nothing listens there; on this PC also a connect that timed
-/// out, see [`CONNECT_TIMEOUT`]), else no reply in time.
+/// out, see [`CONNECT_TIMEOUT`]), else no reply in time (on another computer, a connect too).
 fn unanswered(e: &reqwest::Error, local: bool) -> PingError {
     if e.is_connect() && (local || !e.is_timeout()) {
         PingError::Refused
