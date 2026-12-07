@@ -537,6 +537,15 @@ safety first. A refusal at send (T-16, § 6.3) is a different case and needs a t
   `voxxad` writes no `hypothesis` line for them, so replay never sees them.
 - The two-word lead (R11-2) passes the same gate.
 - With T-16 (sends off the loop): a second check at send, with a take-back in the conductor (§ 6.3).
+- **The take-back on any refusal that leaves voxxa following (Grok Build, G-0025; in R11-3, so it does not wait for T-16).**
+  When `drive` refuses a conductor move and voxxa is still following, the move is taken back in the conductor as § 6.3
+  describes: the position `Sent` holds is restored, the tracker is reset to that slide, and the refused target is not marked
+  `left`. The refusals this covers: T-03's short automatic hold (the first missed FreeShow check), the watchdog's hold (today's
+  behaviour has the same gap: a refused move leaves the conductor one slide ahead, the screen keeps the old slide for the whole
+  target slide, and the next move skips it), an uncertain position, and from T-16 a stale send. STOP, Manual and a hand move
+  need none: voxxa leaves following and the re-arm anchors. Test (`tests/pace.rs`): a Goto refused under the short hold, the
+  hold lifts, the next fresh hypothesis on the same slide sends that slide (no skip); a Goto refused while stopped is not
+  taken back.
 - T-15's live pass time and US-23's amber line show the cause, so a run of drops reads as a slow PC, not a silent one.
 
 **Files:** `pace/`, `listen.rs` (`Trace::Stale(pace::Stale)`), with T-16 `dispatch.rs` (the reason code); tests `tests/pace.rs`,
@@ -652,7 +661,8 @@ no longer costs decodes (§ 7.1 row 14). These are T-16 invariants, set here; T-
   goes" (the T-03 and T-06 close-outs), then holds for queued moves by rule, not only by tokio's FIFO lock order.
 - **One way out.** The sender's only call is `commands::dispatch`, which goes through `dispatch::drive`. Nothing in `pace/` talks
   to a presenter.
-- **The stale check at send, with a take-back.** A move older than X at send is refused with a new reason code (the next free one
+- **The stale check at send, with a take-back** (the same take-back R11-3 already applies to every refusal that leaves voxxa
+  following, § 5.4). A move older than X at send is refused with a new reason code (the next free one
   after M1's 4 and 5), and nothing is sent. A refusal alone would leave the conductor ahead of the screen: `follow` has already set
   `current_slide_in_song`, and the tracker its `at`, before the dispatch (`aligner/mod.rs:618-627`, `evidence/mod.rs:181-184`).
   The target then holds the stay prior, the conductor never sends it again, the screen keeps the previous slide for the whole of
