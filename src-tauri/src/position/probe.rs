@@ -4,7 +4,7 @@
 //! again it offers Start Listening, and voxxa never restarts by itself (T-37 owns recovery).
 
 use crate::flags::{self, Flag, Lost};
-use crate::presenters::{PingError, Pinger};
+use crate::presenters::{Answer, PingError, Pinger};
 use async_trait::async_trait;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
@@ -30,6 +30,15 @@ pub trait Sink: Send {
     fn flag(&mut self, flag: Flag);
     /// The short automatic hold on `Sent` (FA-102): on at a first timeout, off at an answer.
     fn hold(&mut self, on: bool);
+    /// A move made in the app (T-06): Manual through the hand move, source 4. It waits for the
+    /// `Sent` lock as STOP does, and the probe awaits it before its next ask.
+    async fn moved(&mut self);
+    /// The check's failed read answered by a clean one (T-06 round 2), with the mark count it
+    /// held: the check's own hold is lifted if no mark came since.
+    async fn reread(&mut self, count: u32);
+    /// Takes the mark of a listening-loop send that got no reply in time (T-06 round 6), if any:
+    /// it counts as one timeout.
+    fn marked(&mut self) -> bool;
 }
 
 /// The connected app as the probe asks it: its line and its `display_name()`.
@@ -58,19 +67,14 @@ pub async fn watch(
         let Some((line, app)) = target() else {
             continue;
         };
-        let mut asked = line.ping().await;
-        // One slow answer is not a loss (Amendment 2): a first timeout holds every conductor move
-        // (FA-102) and the second ask goes at once; that ask decides.
-        if asked == Err(PingError::Timeout) {
-            probe.hold(sink, true);
-            asked = line.ping().await;
-        }
+        let asked = probe.ask(&*line, sink).await;
         // Off while it asked: the session is over, and so is what the probe has to say.
         if !run.load(SeqCst) {
             break;
         }
         match asked {
-            Ok(()) => probe.answered(sink, app),
+            Ok(answer) => probe.answered(sink, app, answer).await,
+            Err(PingError::Skipped) => {}
             Err(e) => probe.failed(sink, app, cause(e, line.local())).await,
         }
     }
@@ -85,7 +89,7 @@ fn cause(e: PingError, local: bool) -> Lost {
         PingError::Status => Lost::Frozen,
         _ if !local => Lost::Unreachable,
         PingError::Refused => Lost::Closed,
-        PingError::Timeout => Lost::Frozen,
+        PingError::Timeout | PingError::Skipped => Lost::Frozen,
     }
 }
 
@@ -120,15 +124,46 @@ impl Probe {
         }
     }
 
+    /// One ask as the loss rule counts it. One slow answer is not a loss (Amendment 2): a first
+    /// timeout holds every conductor move (FA-102) and the next ask goes at once; that ask decides,
+    /// and a second timeout is the loss. A listening-loop send with no reply in time counts as one
+    /// timeout (T-06 round 6), taken here before each ask. An ask that failed during a voxxa send
+    /// (`Skipped`, T-06) says nothing: asked again at once while a timeout waits for its answer,
+    /// else no ask at all.
+    async fn ask(&mut self, line: &dyn Pinger, sink: &mut impl Sink) -> Result<Answer, PingError> {
+        let mut pending = false;
+        loop {
+            let asked = match sink.marked() {
+                true => Err(PingError::Timeout),
+                false => line.ping().await,
+            };
+            match asked {
+                Err(PingError::Skipped) if pending => {}
+                Err(PingError::Timeout) if !pending => {
+                    pending = true;
+                    self.hold(sink, true);
+                }
+                asked => return asked,
+            }
+        }
+    }
+
     /// An answer. After a loss: the `presenter_back` flag with Start Listening, then its line, then
     /// the hold's lift (the flag first, decision 2); voxxa stays in Manual. After one slow answer:
-    /// the lift only.
-    fn answered(&mut self, sink: &mut impl Sink, app: &str) {
+    /// the lift only. Then what it saw (T-06): a move made in the app puts voxxa in Manual, and a
+    /// clean read after the check's failed one offers that hold back.
+    async fn answered(&mut self, sink: &mut impl Sink, app: &str, answer: Answer) {
         if self.lost.take().is_some() {
             sink.flag(flags::presenter_back(app));
             sink.log("presenter_back", None);
         }
         self.hold(sink, false);
+        if answer.moved {
+            sink.moved().await;
+        }
+        if let Some(count) = answer.reread {
+            sink.reread(count).await;
+        }
     }
 
     /// A failed ask. A loss's first refusal here says `closed` at once, Manual included; the

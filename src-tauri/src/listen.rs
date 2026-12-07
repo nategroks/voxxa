@@ -59,7 +59,8 @@ pub enum Trace {
     /// The operator's HOLD, STOP FOLLOWING, move or confirm (V14; the app's session log).
     Operator(crate::session::Operator),
     /// The fate of one conductor move after dispatch (V21; numbers only): `result` 1 sent,
-    /// 0 refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other.
+    /// 0 refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other, 4 moved in the
+    /// app, 5 the check could not read the app (T-06).
     Dispatch {
         result: u8,
         reason_code: u8,

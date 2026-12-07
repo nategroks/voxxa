@@ -296,6 +296,7 @@ pub async fn start_listening_with_state(
         let mut send = |action: Action, total, operator| {
             let r = rt_handle.block_on(dispatch(&app, action.clone(), total, operator));
             session::trace_dispatch(&sessions.log, &action, &r);
+            rt_handle.block_on(crate::position::manual::after_send(&app, &action, &r));
             r
         };
         // The log's lines are held through the event's dispatch and written after
@@ -420,8 +421,9 @@ pub fn now_ms() -> u64 {
 /// GUI keeps no session log, so it goes out as the `trace` event. `kind_code` 1–4
 /// are `Sent::follow`'s codes; V14 adds 7 Next, 8 Back one, 9 the Resume card's
 /// Yes, 10 its "behind", 11 its "ahead". `source` 0 a key, 1 the HTTP API, 2 the screen,
-/// 3 the presenter probe (T-03: STOP on a lost app).
-fn operator_trace(app: &tauri::AppHandle, kind_code: u8, source: u8) {
+/// 3 the presenter probe (T-03: STOP on a lost app), 4 the presentation app (T-06: a
+/// move made in it).
+pub(crate) fn operator_trace(app: &tauri::AppHandle, kind_code: u8, source: u8) {
     session::operator_into(&app.state::<AppState>().sessions.log, kind_code, source);
     let line =
         json!({ "kind": "operator", "t": now_ms(), "kind_code": kind_code, "source": source });
@@ -431,12 +433,10 @@ fn operator_trace(app: &tauri::AppHandle, kind_code: u8, source: u8) {
 /// HOLD, Resume, STOP FOLLOWING or the re-arm (`Sent::follow`'s codes; 0 toggles
 /// HOLD) from a key (`source` 0), the HTTP API (1), the screen (2) or the presenter
 /// probe (3, STOP only). Each change is one `operator` trace line. Listening is never
-/// touched.
+/// touched. A STOP press while a session runs raises the `manual` flag, cause `stop`
+/// (T-06, `position::manual::follow`).
 pub async fn set_following(app: &tauri::AppHandle, op: u8, source: u8) {
-    let state = app.state::<AppState>();
-    let op = state.sent.lock().await.follow(op);
-    state.readiness.operator(op);
-    operator_trace(app, op, source);
+    crate::position::manual::follow(app, op, source, crate::flags::ManualBy::Stop).await;
 }
 
 /// The screen's HOLD (a toggle, code 0) and STOP FOLLOWING (`stop`, code 3): the
@@ -736,6 +736,8 @@ pub async fn manual_step(
         state.sent.lock().await.confirm_position();
         dispatch(app, action, total, false).await
     };
+    // A hand move puts voxxa in Manual (T-06, FD-27), whether or not the step went.
+    crate::position::manual::hand_move(app, source).await;
     // The operator's own move as one trace line (7 Next, 8 Back one): the Run
     // card's reason line and the stage strip read it. A refused step writes none.
     if moved.is_ok() {
@@ -776,7 +778,10 @@ pub async fn jump_to_song(
             None => return Err("No setlist loaded".into()),
         }
     };
-    dispatch(&app, action, total, true).await
+    let r = dispatch(&app, action, total, true).await;
+    // A hand move puts voxxa in Manual (T-06, FD-27), whether or not the jump went.
+    crate::position::manual::hand_move(&app, 2).await;
+    r
 }
 
 #[tauri::command]

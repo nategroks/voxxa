@@ -526,7 +526,10 @@ async fn the_order_is_freeshows_ref_and_each_index_lands_on_its_slide() {
     let again = d.show_slides("Be Thou My Vision").await.unwrap().unwrap();
     assert_eq!(again.fingerprint, got.fingerprint);
     // The wire: every slot, in order, through the driver's jump.
-    assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
+    assert!(d
+        .select_presentation("Be Thou My Vision", false)
+        .await
+        .unwrap());
     for k in 0..order.len() as u32 {
         d.goto_slide(k).await.unwrap();
     }

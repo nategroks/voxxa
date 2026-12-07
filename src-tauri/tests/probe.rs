@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use tokio::time::{sleep, Duration, Instant};
 use voxxa_lib::flags::{Flag, MAX_DETAIL, MAX_TEXT};
 use voxxa_lib::position::probe::{self, Sink};
-use voxxa_lib::position::{PingError, Pinger};
+use voxxa_lib::position::{Answer, PingError, Pinger};
 use voxxa_lib::{
     drive, Action, Capabilities, CtlError, PresentationController, PresenterConfig, PresenterKind,
     PresenterState, Sent,
@@ -30,6 +30,12 @@ enum App {
     Refuses,
     Auth,
     Status,
+    /// T-06: answers at once, and its record saw a move made in the app.
+    Moved,
+    /// T-06 round 2: answers at once, the check's failed read answered (with this mark count).
+    Reread(u32),
+    /// T-06: an ask that failed during a voxxa send: it gives up at its 750 ms and says nothing.
+    Skipped,
 }
 
 /// The stub line: each ask takes the next scripted answer, the last one repeating.
@@ -55,7 +61,7 @@ impl Line {
 
 #[async_trait]
 impl Pinger for Line {
-    async fn ping(&self) -> Result<(), PingError> {
+    async fn ping(&self) -> Result<Answer, PingError> {
         *self.asks.lock().unwrap() += 1;
         let app = {
             let mut script = self.script.lock().unwrap();
@@ -68,7 +74,7 @@ impl Pinger for Line {
         match app {
             App::Answers(n) => {
                 sleep(ms(n)).await;
-                Ok(())
+                Ok(Answer::default())
             }
             App::Hangs => {
                 sleep(ms(750)).await;
@@ -77,6 +83,18 @@ impl Pinger for Line {
             App::Refuses => Err(PingError::Refused),
             App::Auth => Err(PingError::Auth),
             App::Status => Err(PingError::Status),
+            App::Moved => Ok(Answer {
+                moved: true,
+                reread: None,
+            }),
+            App::Reread(count) => Ok(Answer {
+                moved: false,
+                reread: Some(count),
+            }),
+            App::Skipped => {
+                sleep(ms(750)).await;
+                Err(PingError::Skipped)
+            }
         }
     }
     fn local(&self) -> bool {
@@ -93,6 +111,10 @@ enum Did {
     Log(&'static str, Option<u8>),
     Stop,
     Hold(bool),
+    /// T-06: a move made in the app, sent to Manual.
+    Moved,
+    /// T-06 round 2: the check's hold offered back, with its mark count.
+    Reread(u32),
 }
 
 /// The stub sink: each call recorded with its time; STOP and the hold written into `sent`.
@@ -100,6 +122,8 @@ enum Did {
 struct Rec {
     did: Arc<Mutex<Vec<(Instant, Did)>>>,
     sent: Arc<tokio::sync::Mutex<Sent>>,
+    /// T-06 round 6: listening-loop sends that got no reply in time, not yet taken by the probe.
+    marks: Arc<Mutex<usize>>,
 }
 
 impl Rec {
@@ -136,6 +160,19 @@ impl Sink for Rec {
         self.sent.try_lock().unwrap().hold_unsure(on);
         self.push(Did::Hold(on));
     }
+    async fn moved(&mut self) {
+        self.sent.lock().await.follow(3);
+        self.push(Did::Moved);
+    }
+    async fn reread(&mut self, count: u32) {
+        self.push(Did::Reread(count));
+    }
+    fn marked(&mut self) -> bool {
+        let mut marks = self.marks.lock().unwrap();
+        let marked = *marks > 0;
+        *marks = marks.saturating_sub(1);
+        marked
+    }
 }
 
 /// No FreeShow among the running processes.
@@ -157,6 +194,7 @@ fn start(local: bool, first: App, paths: fn() -> Vec<String>) -> Probe {
     let rec = Rec {
         did: Arc::default(),
         sent: Arc::default(),
+        marks: Arc::default(),
     };
     let run = Arc::new(AtomicBool::new(true));
     let (asked, mut sink, running) = (line.clone(), rec.clone(), run.clone());
@@ -632,6 +670,7 @@ async fn an_app_with_nothing_to_ask_is_skipped_and_a_reconnected_line_is_asked_n
     let rec = Rec {
         did: Arc::default(),
         sent: Arc::default(),
+        marks: Arc::default(),
     };
     let (asked, now, mut sink) = (line.clone(), connected.clone(), rec.clone());
     tokio::spawn(async move {
@@ -671,4 +710,122 @@ async fn a_loss_keeps_the_short_hold_until_an_answer_and_the_probes_exit_lifts_i
     let mut sent = p.rec.sent.lock().await;
     sent.follow(4);
     assert!(!sent.held(), "the next session starts with no hold");
+}
+
+/// T-06: the hand moves sent to Manual, and the mark counts of the check's holds offered back.
+fn t06(did: &[(Instant, Did)]) -> (usize, Vec<u32>) {
+    let moved = did.iter().filter(|(_, d)| *d == Did::Moved).count();
+    let rereads = (did.iter())
+        .filter_map(|(_, d)| match d {
+            Did::Reread(count) => Some(*count),
+            _ => None,
+        })
+        .collect();
+    (moved, rereads)
+}
+
+/// Listening-loop sends that got no reply in time, marked for the probe (T-06 round 6).
+fn mark(p: &Probe, sends: usize) {
+    *p.rec.marks.lock().unwrap() += sends;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_made_in_the_app_puts_voxxa_in_manual_and_is_no_loss() {
+    // T-06 (b): one ask reports a move made in the app: one hand move (Manual), no loss.
+    let p = start(true, App::Answers(0), nothing_running);
+    let t = p.after_three_answers(&[App::Moved, App::Answers(0)]).await;
+    sleep(ms(3000)).await;
+    let did = p.rec.since(t);
+    assert_eq!(t06(&did), (1, vec![]));
+    assert_eq!(losses(&did), (vec![], 0, vec![]));
+    assert_eq!(p.rec.sent.lock().await.following(), 2, "Manual");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refusal_is_a_loss_and_never_a_hand_move() {
+    let p = start(true, App::Answers(0), nothing_running);
+    let t = p.after_three_answers(&[App::Refuses]).await;
+    sleep(ms(3000)).await;
+    let did = p.rec.since(t);
+    assert_eq!(losses(&did).1, 1, "STOP");
+    assert_eq!(t06(&did), (0, vec![]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_ask_that_failed_during_a_voxxa_send_says_nothing() {
+    // T-06 Amendment 2: a timeout during voxxa's own send is skipped: no loss, no hold, no hand
+    // move, and no count toward the two-timeouts rule.
+    let p = start(true, App::Answers(0), nothing_running);
+    let t = p
+        .after_three_answers(&[App::Skipped, App::Answers(0)])
+        .await;
+    sleep(ms(5000)).await;
+    let did = p.rec.since(t);
+    assert_eq!(did, [], "nothing: {:?}", times(&did, t));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_skipped_ask_between_two_timeouts_is_asked_again_at_once_and_the_loss_comes_by_3_25_s() {
+    // T-06 Amendment 2 with T-03's rule: a first timeout, a skipped ask (asked again at once), then
+    // a second timeout: one loss, by t + 3.25 s (1 s + 3 x 750 ms).
+    let p = start(true, App::Answers(0), freeshow_running);
+    let t = p
+        .after_three_answers(&[App::Hangs, App::Skipped, App::Hangs])
+        .await;
+    sleep(ms(5000)).await;
+    let did = p.rec.since(t);
+    assert_eq!(losses(&did), (vec!["frozen"], 1, vec![Some(3)]));
+    assert!(by(&did, t + ms(3250)), "{:?}", times(&did, t));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timed_out_send_counts_as_one_timeout_and_a_clean_timeout_after_it_is_the_loss() {
+    // T-06 round 6 (G-0017 item 1): a listening-loop send with no reply in time is one timeout,
+    // under the short hold; the next clean ask decides, and its timeout is the second: the loss.
+    let p = start(true, App::Answers(0), freeshow_running);
+    let t = p.after_three_answers(&[App::Hangs, App::Answers(0)]).await;
+    mark(&p, 1);
+    sleep(ms(3000)).await;
+    let did = p.rec.since(t);
+    assert_eq!(losses(&did), (vec!["frozen"], 1, vec![Some(3)]));
+    assert!(holds(&did)[0], "the hold first");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timed_out_send_then_an_answer_is_no_loss_and_lifts_the_hold() {
+    let p = start(true, App::Answers(0), freeshow_running);
+    let t = p.after_three_answers(&[App::Answers(0)]).await;
+    mark(&p, 1);
+    sleep(ms(3000)).await;
+    let did = p.rec.since(t);
+    assert_eq!(losses(&did), (vec![], 0, vec![]));
+    assert_eq!(holds(&did), [true, false]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_timed_out_sends_with_only_skipped_asks_between_are_the_loss() {
+    // T-06 round 6: a mark while a timeout waits for its answer is the second timeout; skipped
+    // asks in between decide nothing.
+    let p = start(true, App::Answers(0), freeshow_running);
+    let t = p
+        .after_three_answers(&[App::Skipped, App::Answers(0)])
+        .await;
+    mark(&p, 2);
+    sleep(ms(3000)).await;
+    let did = p.rec.since(t);
+    assert_eq!(losses(&did), (vec!["frozen"], 1, vec![Some(3)]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clean_read_after_the_checks_failed_one_offers_its_hold_back_once() {
+    // T-06 round 2: the line answers `reread` once: one `reread` with its mark count, no loss, no
+    // hand move.
+    let p = start(true, App::Answers(0), freeshow_running);
+    let t = p
+        .after_three_answers(&[App::Reread(7), App::Answers(0)])
+        .await;
+    sleep(ms(3000)).await;
+    let did = p.rec.since(t);
+    assert_eq!(t06(&did), (0, vec![7]));
+    assert_eq!(losses(&did), (vec![], 0, vec![]));
 }

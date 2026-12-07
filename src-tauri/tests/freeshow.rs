@@ -6,7 +6,10 @@
 
 use serde_json::{json, Value};
 use std::time::Duration;
-use voxxa_lib::position::PingError;
+use voxxa_lib::position::manual::refused;
+use voxxa_lib::position::{Answer, PingError, TIMEOUT_MSG};
+use voxxa_lib::session::refusal_code;
+use voxxa_lib::Action::{Blank, Unblank};
 use voxxa_lib::{
     drive, init_logger, make_controller, recent_log, Action, PresentationController,
     PresenterConfig, PresenterKind, Sent,
@@ -114,7 +117,7 @@ async fn session(p: &dyn PresentationController) {
     p.blank().await.unwrap();
     p.unblank().await.unwrap();
     p.current_state().await.unwrap();
-    assert!(!p.select_presentation("No Such Song").await.unwrap());
+    assert!(!p.select_presentation("No Such Song", false).await.unwrap());
     drive(p, &mut sent, &goto(0, 2), false, true, None)
         .await
         .unwrap();
@@ -259,7 +262,10 @@ async fn freeshow_show_list_body_never_written() {
     init_logger();
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
-    assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
+    assert!(d
+        .select_presentation("Be Thou My Vision", false)
+        .await
+        .unwrap());
     // ADR-038: `get_show` goes through the same door. The show's words (the
     // hymn lines the stub serves), its notes and its meta (the sentinel) stay
     // out of the log; only a count is written.
@@ -326,7 +332,10 @@ async fn freeshow_show_slides_flattens_children_after_their_parent() {
     assert!(b.fingerprint.chars().all(|c| c.is_ascii_hexdigit()));
     // The count bounds the jump (FA-102): slide 5 of a 4-entry show is refused
     // with no `get_show_layout`, the array is the one `get_show` gave.
-    assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
+    assert!(d
+        .select_presentation("Be Thou My Vision", false)
+        .await
+        .unwrap());
     let err = d.goto_slide(4).await.unwrap_err();
     assert_eq!(err.to_string(), "FreeShow's show has no such slide.");
     let count = |a: &str| stub.actions().iter().filter(|x| *x == a).count();
@@ -505,7 +514,9 @@ async fn freeshow_refused_actions_never_sent() {
 async fn freeshow_operator_song_change_is_asked_not_pulled_back() {
     // V3e review, ticket 2: after the operator put another show on the
     // output, a jump names the show on the output, so it would pull the
-    // output back; the driver asks instead, and the chip re-selects.
+    // output back; the driver refuses instead, and the chip re-selects.
+    // T-06: with voxxa's record that refusal is a hand move (`Moved`), not
+    // the `OTHER_SONG` ask repeated on every later move.
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
     let mut sent = Sent::default();
@@ -514,7 +525,7 @@ async fn freeshow_operator_song_change_is_asked_not_pulled_back() {
     stub.state.lock().unwrap().out = Some((SHOW_B.into(), LAYOUT_B.into(), 0));
     let before = stub.selects().len();
     let err = auto(d.as_ref(), &mut sent, 0, 3).await.unwrap_err();
-    assert!(err.starts_with("FreeShow shows another song"), "{err}");
+    assert_eq!(refusal_code(&err), 4, "{err}");
     assert_eq!(stub.selects().len(), before, "no jump sent");
     assert!(!sent.position_uncertain(), "nothing was fired");
     assert_eq!(
@@ -651,23 +662,29 @@ async fn freeshow_select_refuses_a_title_without_a_show() {
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
     let before = stub.requests().len();
-    assert!(!d.select_presentation("Not In The Order").await.unwrap());
-    assert!(!d.select_presentation("").await.unwrap());
+    assert!(!d
+        .select_presentation("Not In The Order", false)
+        .await
+        .unwrap());
+    assert!(!d.select_presentation("", false).await.unwrap());
     assert_eq!(stub.requests().len(), before, "nothing sent");
-    assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
+    assert!(d
+        .select_presentation("Be Thou My Vision", false)
+        .await
+        .unwrap());
     assert_eq!(stub.selects().len(), 1);
     assert_eq!(stub.selects()[0]["showId"], SHOW_B);
     // Two shows carry the title's words (a near-namesake): the show named as
     // the title wins; with no exact name nothing is sent, never a guess.
-    assert!(d.select_presentation("Amazing Grace").await.unwrap());
+    assert!(d.select_presentation("Amazing Grace", false).await.unwrap());
     assert_eq!(stub.selects().last().unwrap()["showId"], SHOW_A);
     assert!(d
-        .select_presentation("Amazing Grace (My Chains Are Gone)")
+        .select_presentation("Amazing Grace (My Chains Are Gone)", false)
         .await
         .unwrap());
     assert_eq!(stub.selects().last().unwrap()["showId"], SHOW_D);
     let before = stub.requests().len();
-    assert!(!d.select_presentation("It Is Well").await.unwrap());
+    assert!(!d.select_presentation("It Is Well", false).await.unwrap());
     assert_eq!(
         stub.requests().len(),
         before,
@@ -731,8 +748,14 @@ async fn freeshow_unblank_puts_back_the_slide_blank_hid() {
     assert!(sent.position_uncertain());
 }
 
-/// T-03's probe line: one ask through the driver's `pinger()`, outside the presenter lock.
+/// T-03's probe line: one ask through the driver's `pinger()`, outside the presenter lock: does
+/// the app answer? (What the answer saw on the output is T-06's, `ask` below.)
 async fn ping(d: &dyn PresentationController) -> Result<(), PingError> {
+    ask(d).await.map(|_| ())
+}
+
+/// One probe ask with what it saw (T-06).
+async fn ask(d: &dyn PresentationController) -> Result<Answer, PingError> {
     let line = d.pinger();
     assert!(line.is_some(), "a connected FreeShow has a probe line");
     line.unwrap().ping().await
@@ -799,4 +822,548 @@ async fn freeshow_probe_line_reads_a_500_as_another_status() {
     let d = connected(&stub).await;
     stub.state.lock().unwrap().status = Some(500);
     assert_eq!(ping(d.as_ref()).await, Err(PingError::Status));
+}
+
+/// T-06: `n` probe asks in a row, each as "moved" or not; any other answer fails the test.
+async fn moved(d: &dyn PresentationController, n: usize) -> Vec<bool> {
+    let mut seen = Vec::new();
+    for _ in 0..n {
+        seen.push(ask(d).await.unwrap().moved);
+    }
+    seen
+}
+
+/// The stub's output: `index` of `show`'s active layout, or cleared (`None`).
+fn put(stub: &Stub, out: Option<(&str, &str, u32)>) {
+    let out = out.map(|(show, layout, index)| (show.into(), layout.into(), index));
+    stub.state.lock().unwrap().out = out;
+}
+
+#[tokio::test]
+async fn a_slide_moved_in_freeshow_is_reported_by_two_asks_then_no_more() {
+    // T-06 (b): voxxa's verified jump is the baseline; another slide on the output is a hand move,
+    // reported by the ask that sees it and the next (the latch), then no more.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    d.goto_slide(2).await.unwrap();
+    put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+    assert_eq!(moved(d.as_ref(), 3).await, [true, true, false]);
+}
+
+#[tokio::test]
+async fn another_show_put_up_in_freeshow_is_a_hand_move() {
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    d.goto_slide(2).await.unwrap();
+    put(&stub, Some((SHOW_B, LAYOUT_B, 2)));
+    assert_eq!(moved(d.as_ref(), 1).await, [true], "another show id");
+}
+
+#[tokio::test]
+async fn a_clear_made_in_freeshow_is_a_hand_move_and_voxxas_own_blank_is_not() {
+    // T-06 (b), round 3: the output cleared with no voxxa blank is a hand move. The record takes
+    // the clear as its cleared state, so once the latch runs out a slide put up over it is one too.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    d.goto_slide(2).await.unwrap();
+    put(&stub, None);
+    assert_eq!(moved(d.as_ref(), 3).await, [true, true, false]);
+    put(&stub, Some((SHOW_A, LAYOUT_A, 1)));
+    assert_eq!(moved(d.as_ref(), 1).await, [true], "a slide over the clear");
+    // A fresh run: voxxa's own blank is no hand move.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    d.goto_slide(2).await.unwrap();
+    d.blank().await.unwrap();
+    assert_eq!(moved(d.as_ref(), 2).await, [false, false], "own blank");
+}
+
+/// A connected driver the test and a spawned send can share.
+async fn shared(stub: &Stub) -> std::sync::Arc<dyn PresentationController> {
+    std::sync::Arc::from(connected(stub).await)
+}
+
+/// Wait until the stub's output is `out` (a held send has moved it), at most 5 s.
+async fn until_out(stub: &Stub, out: (&str, &str, u32)) {
+    let want = Some((out.0.to_string(), out.1.to_string(), out.2));
+    until(stub, |now| *now == want).await;
+}
+
+/// Wait until `done` holds for the stub's output, at most 5 s, so a send that never went fails
+/// the test instead of hanging it.
+async fn until(stub: &Stub, done: impl Fn(&Option<(String, String, u32)>) -> bool) {
+    for _ in 0..1000 {
+        if done(&stub.out()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    panic!("the stub's output stayed {:?}", stub.out());
+}
+
+#[tokio::test]
+async fn voxxas_own_jump_during_a_probe_ask_is_no_hand_move() {
+    // T-06 (b): the stub moves its output at once but holds its reply to voxxa's jump. An ask in
+    // that window sees the new slide during a voxxa send: discarded, "not moved". After the reply
+    // and the read-back, the next ask is "not moved" too: the jump was adopted.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = shared(&stub).await;
+    d.goto_slide(1).await.unwrap();
+    stub.state.lock().unwrap().held = true;
+    let jumping = d.clone();
+    let jump = tokio::spawn(async move { jumping.goto_slide(2).await });
+    until_out(&stub, (SHOW_A, LAYOUT_A, 2)).await;
+    assert_eq!(moved(d.as_ref(), 1).await, [false], "during the send");
+    stub.state.lock().unwrap().held = false;
+    jump.await.unwrap().unwrap();
+    assert_eq!(moved(d.as_ref(), 1).await, [false], "once confirmed");
+}
+
+#[tokio::test]
+async fn voxxas_own_selection_or_blank_during_a_probe_ask_is_no_hand_move() {
+    // T-06 (b): the same for voxxa's song selection (another show on the output) and its blank (the
+    // output cleared): each holds the record for its whole send, so an ask that overlaps it is
+    // discarded, and what it confirmed is the baseline after.
+    for selecting in [true, false] {
+        let stub = Stub::start(State::with_password(PASSWORD));
+        let d = shared(&stub).await;
+        d.goto_slide(1).await.unwrap();
+        stub.state.lock().unwrap().held = true;
+        let (sending, title) = (d.clone(), "Be Thou My Vision");
+        let send = tokio::spawn(async move {
+            match selecting {
+                true => sending.select_presentation(title, false).await,
+                false => sending.blank().await.map(|()| true),
+            }
+        });
+        // The stub changed its output and holds its reply: the send is in flight.
+        until(&stub, |now| now.as_ref().is_none_or(|o| o.0 != SHOW_A)).await;
+        assert_eq!(moved(d.as_ref(), 1).await, [false], "selecting {selecting}");
+        stub.state.lock().unwrap().held = false;
+        assert!(send.await.unwrap().unwrap(), "selecting {selecting}");
+        assert_eq!(moved(d.as_ref(), 1).await, [false], "after: {selecting}");
+    }
+}
+
+#[tokio::test]
+async fn an_ask_during_the_checks_or_the_jumps_own_read_is_skipped() {
+    // T-06: the check (c) and the jump each hold the record for their read before any request,
+    // so an ask that fails while one is in flight says nothing (`Skipped`), as during a send.
+    for checking in [true, false] {
+        let stub = Stub::start(State::with_password(PASSWORD));
+        let d = shared(&stub).await;
+        let mut sent = Sent::default();
+        auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+        silent(&stub, true);
+        let reading = d.clone();
+        let read = tokio::spawn(async move {
+            match checking {
+                true => reading.refuse_if_moved(true).await.is_err(),
+                false => reading.goto_slide(2).await.is_err(),
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let asked = ask(d.as_ref()).await;
+        assert_eq!(asked, Err(PingError::Skipped), "checking {checking}");
+        assert!(read.await.unwrap(), "the read failed: nothing sent");
+    }
+}
+
+#[tokio::test]
+async fn an_ask_that_fails_during_voxxas_own_send_is_skipped_and_one_without_is_the_failure() {
+    // T-06 Amendment 2: FreeShow gives no `get_output` reply in time while voxxa's jump is in
+    // flight: that ask says nothing (`Skipped`), no loss and no count. The same silence with no
+    // send in flight is the probe's timeout.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = shared(&stub).await;
+    d.goto_slide(1).await.unwrap();
+    stub.state.lock().unwrap().held = true;
+    let jumping = d.clone();
+    let jump = tokio::spawn(async move { jumping.goto_slide(2).await });
+    until_out(&stub, (SHOW_A, LAYOUT_A, 2)).await;
+    silent(&stub, true);
+    assert_eq!(ask(d.as_ref()).await, Err(PingError::Skipped));
+    stub.state.lock().unwrap().held = false;
+    let _ = jump.await.unwrap();
+    assert_eq!(ask(d.as_ref()).await, Err(PingError::Timeout));
+}
+
+#[tokio::test]
+async fn the_jump_refuses_a_conductor_goto_over_a_move_made_in_freeshow() {
+    // T-06 (a), the backstop in `goto_slide`: the output it reads before the jump differs from
+    // voxxa's baseline (another slide, another show, or cleared), so it sends no jump and says
+    // `Moved` (`reason_code` 4), never the `OTHER_SONG` loop.
+    for out in [
+        Some((SHOW_A, LAYOUT_A, 3)),
+        Some((SHOW_B, LAYOUT_B, 0)),
+        None,
+    ] {
+        let stub = Stub::start(State::with_password(PASSWORD));
+        let d = connected(&stub).await;
+        let mut sent = Sent::default();
+        auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+        put(&stub, out);
+        let before = stub.selects().len();
+        let err = auto(d.as_ref(), &mut sent, 0, 2).await.unwrap_err();
+        assert_eq!(refusal_code(&err), 4, "{out:?}: {err}");
+        assert_eq!(stub.selects().len(), before, "{out:?}: no jump");
+    }
+}
+
+#[tokio::test]
+async fn the_operators_own_goto_after_a_move_in_freeshow_goes_and_is_recorded() {
+    // T-06 (a): the backstop refuses the conductor, never the operator's own voxxa button: its
+    // confirmed selection adopts the slide it put up, so the jump finds no mismatch.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+    drive(d.as_ref(), &mut sent, &goto(0, 2), false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(stub.out(), Some((SHOW_A.into(), LAYOUT_A.into(), 2)));
+    assert_eq!((sent.global, sent.song), (Some(2), Some(0)), "recorded");
+    let last = stub.selects().pop().unwrap();
+    assert_eq!(last["showId"], SHOW_A);
+    assert_eq!(last["index"], 3, "slide 2, 1-based on the wire");
+}
+
+/// What the stub received after the first `from` requests, by action.
+fn actions_since(stub: &Stub, from: usize) -> Vec<String> {
+    stub.actions().split_off(from)
+}
+
+#[tokio::test]
+async fn a_conductor_song_change_right_after_a_move_in_freeshow_sends_nothing() {
+    // T-06 Amendment 2, the check (c), open point 5: a move made in FreeShow, then a conductor
+    // song change before any probe ask. The check reads the output first and refuses: no select,
+    // `reason_code` 4, the code `after_send` turns into Manual.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+    let before = stub.selects().len();
+    let err = auto(d.as_ref(), &mut sent, 1, 0).await.unwrap_err();
+    assert_eq!(refusal_code(&err), 4, "{err}");
+    assert_eq!(stub.selects().len(), before, "no select");
+    // With no hand move the same song change goes: one read, then the select and its read-back.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    let from = stub.requests().len();
+    auto(d.as_ref(), &mut sent, 1, 0).await.unwrap();
+    let now = actions_since(&stub, from);
+    assert_eq!(now[..2], ["get_output", "index_select_slide"], "{now:?}");
+    assert_eq!(stub.out(), Some((SHOW_B.into(), LAYOUT_B.into(), 0)));
+}
+
+/// A blank or unblank as the conductor (`operator` false) or the operator sends it: `Ok`, or the
+/// refusal's `reason_code`.
+async fn blank(
+    d: &dyn PresentationController,
+    sent: &mut Sent,
+    action: Action,
+    operator: bool,
+) -> Result<(), u8> {
+    let r = drive(d, sent, &action, false, operator, None).await;
+    r.map_err(|e| refusal_code(&e.to_string()))
+}
+
+/// How many requests of `action` the stub has received.
+fn count(stub: &Stub, action: &str) -> usize {
+    stub.actions().iter().filter(|a| *a == action).count()
+}
+
+#[tokio::test]
+async fn a_conductor_blank_or_unblank_over_a_move_in_freeshow_sends_nothing() {
+    // T-06 Amendment 2, the check (c): a conductor Blank after a move made in FreeShow clears
+    // nothing, and a conductor Unblank after a clear made there puts nothing back: `Moved`, 4.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+    assert_eq!(blank(d.as_ref(), &mut sent, Blank, false).await, Err(4));
+    assert_eq!(count(&stub, "clear_slide"), 0, "the operator's slide stays");
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    put(&stub, None);
+    let before = stub.selects().len();
+    assert_eq!(blank(d.as_ref(), &mut sent, Unblank, false).await, Err(4));
+    assert_eq!(stub.selects().len(), before, "the operator's clear stays");
+}
+
+#[tokio::test]
+async fn the_operators_blank_after_a_move_in_freeshow_clears_and_latches_the_move() {
+    // T-06: the operator's own Blank skips the check and still clears (the operator's action
+    // wins); its read latches the move, so the next ask reports it and a conductor song change is
+    // refused on the latch alone.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+    assert_eq!(blank(d.as_ref(), &mut sent, Blank, true).await, Ok(()));
+    assert_eq!((count(&stub, "clear_slide"), stub.out()), (1, None));
+    assert_eq!(moved(d.as_ref(), 1).await, [true], "the latch");
+    let before = stub.selects().len();
+    let err = auto(d.as_ref(), &mut sent, 1, 0).await.unwrap_err();
+    assert_eq!(refusal_code(&err), 4, "{err}");
+    assert_eq!(stub.selects().len(), before);
+}
+
+/// FreeShow stops answering `get_output` in time (every other request still answers), or starts
+/// again.
+fn silent(stub: &Stub, on: bool) {
+    stub.state.lock().unwrap().silent = if on { usize::MAX } else { 0 };
+}
+
+#[tokio::test]
+async fn a_failed_read_before_a_conductor_song_change_sends_nothing_and_holds() {
+    // T-06 round 2 (FA-102, hold when unsure): the check's read gets no reply in time, so the song
+    // change is refused with `reason_code` 5 and nothing goes, with no latch and with one set.
+    // `refused(.., 5)` then holds: once FreeShow answers again, the next conductor Goto is refused
+    // before any request (ADR-025 § 2).
+    for latched in [false, true] {
+        let stub = Stub::start(State::with_password(PASSWORD));
+        let d = connected(&stub).await;
+        let mut sent = Sent::default();
+        auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+        if latched {
+            put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+            assert_eq!(moved(d.as_ref(), 1).await, [true]);
+        }
+        silent(&stub, true);
+        let before = stub.selects().len();
+        let err = auto(d.as_ref(), &mut sent, 1, 0).await.unwrap_err();
+        assert_eq!(refusal_code(&err), 5, "latched {latched}: {err}");
+        assert_eq!(stub.selects().len(), before, "latched {latched}: no select");
+        assert!(!refused(&mut sent, 5));
+        assert!(sent.position_uncertain());
+        silent(&stub, false);
+        let from = stub.requests().len();
+        let err = auto(d.as_ref(), &mut sent, 1, 0).await.unwrap_err();
+        assert_eq!(refusal_code(&err), 2, "{err}");
+        assert!(actions_since(&stub, from).is_empty(), "no request");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_read_before_a_conductor_blank_sends_nothing_and_the_operators_blank_clears() {
+    // T-06 round 2: with `get_output` silent, a conductor Blank clears nothing (5, and `refused`
+    // holds), and a conductor Unblank over a cleared output puts nothing back. The operator's own
+    // Blank skips the check and still clears: its own read is best effort.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    silent(&stub, true);
+    assert_eq!(blank(d.as_ref(), &mut sent, Blank, false).await, Err(5));
+    assert_eq!(count(&stub, "clear_slide"), 0);
+    refused(&mut sent, 5);
+    assert!(sent.position_uncertain());
+    assert_eq!(blank(d.as_ref(), &mut sent, Blank, true).await, Ok(()));
+    assert_eq!((count(&stub, "clear_slide"), stub.out()), (1, None));
+    let before = stub.selects().len();
+    assert_eq!(blank(d.as_ref(), &mut sent, Unblank, false).await, Err(5));
+    assert_eq!((stub.selects().len(), stub.out()), (before, None));
+}
+
+#[tokio::test]
+async fn the_next_clean_read_after_a_failed_check_answers_reread_once() {
+    // T-06 round 2: the check's failed read is answered by the probe's next clean read
+    // (`reread`), once. An operator Goto (1) or a verified jump of voxxa's own (2) that lands in
+    // between adopts, so no `reread` follows: a hold set after it is not the check's.
+    for between in [0, 1, 2] {
+        let stub = Stub::start(State::with_password(PASSWORD));
+        let d = connected(&stub).await;
+        let mut sent = Sent::default();
+        auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+        silent(&stub, true);
+        let err = auto(d.as_ref(), &mut sent, 1, 0).await.unwrap_err();
+        assert_eq!(refusal_code(&err), 5, "{err}");
+        silent(&stub, false);
+        match between {
+            1 => drive(d.as_ref(), &mut sent, &goto(1, 1), false, true, None)
+                .await
+                .unwrap(),
+            2 => d.goto_slide(2).await.unwrap(),
+            _ => {}
+        }
+        let first = ask(d.as_ref()).await.unwrap();
+        assert!(!first.moved, "between {between}");
+        let reread = first.reread.is_some();
+        assert_eq!(reread, between == 0, "between {between}");
+        assert_eq!(ask(d.as_ref()).await.unwrap().reread, None, "once");
+    }
+}
+
+#[tokio::test]
+async fn after_an_unconfirmed_read_back_no_conductor_blank_lands_until_a_person_moves() {
+    // T-06 round 4 (FA-102): voxxa's jump whose read-back never came leaves no baseline, so a hand
+    // move after it could not be told; the record is `lost`, and the check refuses every conductor
+    // blank and unblank (5) until a person's move adopts. No clean read lifts that hold.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = shared(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    stub.state.lock().unwrap().held = true;
+    let jumping = d.clone();
+    let jump = tokio::spawn(async move { jumping.goto_slide(2).await });
+    until_out(&stub, (SHOW_A, LAYOUT_A, 2)).await;
+    silent(&stub, true);
+    stub.state.lock().unwrap().held = false;
+    let unverified = jump.await.unwrap().unwrap_err().to_string();
+    assert_eq!(unverified, DIFFERENT_SLIDE);
+    silent(&stub, false);
+    put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+    assert_eq!(blank(d.as_ref(), &mut sent, Blank, false).await, Err(5));
+    assert_eq!(count(&stub, "clear_slide"), 0, "the operator's slide stays");
+    let before = stub.selects().len();
+    assert_eq!(blank(d.as_ref(), &mut sent, Unblank, false).await, Err(5));
+    assert_eq!(stub.selects().len(), before);
+    let reread = ask(d.as_ref()).await.unwrap().reread;
+    assert_eq!(reread, None, "no clean read lifts it");
+    drive(d.as_ref(), &mut sent, &goto(0, 0), false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(blank(d.as_ref(), &mut sent, Blank, false).await, Ok(()));
+    assert_eq!(count(&stub, "clear_slide"), 1, "a person's move ended it");
+}
+
+#[tokio::test]
+async fn voxxas_own_selection_whose_read_back_failed_is_no_hand_move() {
+    // T-06 round 4: a conductor song change whose selection read-back gets no reply in time
+    // (`Ok(false)`) while the output already shows the new show. `drive` blanks and asks as today;
+    // with no baseline left, nothing latches, so the next ask is "not moved" (no false Manual right
+    // after voxxa's own song change), and a later conductor Unblank is refused (5): lost.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = shared(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    stub.state.lock().unwrap().held = true;
+    let changing = d.clone();
+    let change = tokio::spawn(async move {
+        let mut sent = sent;
+        let r = auto(changing.as_ref(), &mut sent, 1, 0).await;
+        (r, sent)
+    });
+    until_out(&stub, (SHOW_B, LAYOUT_B, 0)).await;
+    {
+        let mut st = stub.state.lock().unwrap();
+        (st.silent, st.held) = (1, false);
+    }
+    let (r, mut sent) = change.await.unwrap();
+    assert!(r.unwrap_err().starts_with("select"), "blanked and asked");
+    assert_eq!(count(&stub, "clear_slide"), 1);
+    assert_eq!(moved(d.as_ref(), 1).await, [false], "voxxa's own selection");
+    let before = stub.selects().len();
+    assert_eq!(blank(d.as_ref(), &mut sent, Unblank, false).await, Err(5));
+    assert_eq!(stub.selects().len(), before);
+}
+
+#[tokio::test]
+async fn a_conductor_send_before_manual_meets_the_latch_and_the_operators_pick_clears_it() {
+    // T-06 Amendment 2: the ask that reports a move leaves the latch set, so a conductor send that
+    // takes the `Sent` lock before `hand_move` is refused (a Goto in the same song and a song
+    // change). The operator's own pick through voxxa goes, and its `adopt` clears the latch.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+    assert_eq!(moved(d.as_ref(), 1).await, [true], "reported");
+    let before = stub.selects().len();
+    for (song, slide) in [(0, 2), (1, 0)] {
+        let err = auto(d.as_ref(), &mut sent, song, slide).await.unwrap_err();
+        assert_eq!(refusal_code(&err), 4, "{song}/{slide}: {err}");
+    }
+    assert_eq!(stub.selects().len(), before, "over the operator's slide");
+    drive(d.as_ref(), &mut sent, &goto(1, 1), false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(stub.out(), Some((SHOW_B.into(), LAYOUT_B.into(), 1)));
+    assert_eq!((sent.global, sent.song), (Some(5), Some(1)), "recorded");
+    assert_eq!(moved(d.as_ref(), 1).await, [false], "the latch is cleared");
+}
+
+#[tokio::test]
+async fn a_song_chip_freeshow_never_answered_leaves_the_checks_hold_set() {
+    // T-06 round 5 (G-0017 item 3): the check's read fails before a conductor song change and
+    // `refused` holds. The chip pressed while FreeShow answers nothing lands nothing, so the hold
+    // stays; when FreeShow answers again, the probe's next clean ask says `reread` (the failed
+    // press marked nothing). The same chip with FreeShow answering lands and clears the hold.
+    for answering in [false, true] {
+        let stub = Stub::start(State::with_password(PASSWORD));
+        let d = connected(&stub).await;
+        let mut sent = Sent::default();
+        auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+        silent(&stub, true);
+        let err = auto(d.as_ref(), &mut sent, 1, 0).await.unwrap_err();
+        assert_eq!(refusal_code(&err), 5, "{err}");
+        refused(&mut sent, 5);
+        silent(&stub, false);
+        stub.state.lock().unwrap().down = !answering;
+        let chip = drive(d.as_ref(), &mut sent, &goto(2, 0), false, true, None).await;
+        assert_eq!(chip.is_ok(), answering, "answering {answering}");
+        let held = sent.position_uncertain();
+        assert_eq!(held, !answering, "answering {answering}");
+        stub.state.lock().unwrap().down = false;
+        let reread = ask(d.as_ref()).await.unwrap().reread.is_some();
+        assert_eq!(reread, !answering, "answering {answering}");
+    }
+}
+
+#[tokio::test]
+async fn the_record_keeps_the_mark_count_after_send_gives_it() {
+    // T-06 round 4: after the check's refusal, `after_send` hands the driver `Sent` as `refused`
+    // left it; the probe's clean read then carries that mark count to the app sink's `reread`.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    sent.mark_position_uncertain();
+    sent.confirm_position();
+    silent(&stub, true);
+    auto(d.as_ref(), &mut sent, 1, 0).await.unwrap_err();
+    refused(&mut sent, 5);
+    d.unread(&sent);
+    silent(&stub, false);
+    let reread = ask(d.as_ref()).await.unwrap().reread;
+    assert_eq!(reread, Some(2), "two marks so far");
+}
+
+#[tokio::test]
+async fn a_new_connect_starts_with_no_baseline() {
+    // T-06: `connect` resets the record: what voxxa put on the output before says nothing now.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let mut d = connected(&stub).await;
+    d.goto_slide(2).await.unwrap();
+    put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
+    let again = config(&stub, Some(PASSWORD), None);
+    d.connect(again).await.unwrap();
+    assert_eq!(moved(d.as_ref(), 1).await, [false], "no baseline");
+}
+
+#[tokio::test]
+async fn a_request_with_no_reply_in_time_says_so_and_a_refused_one_does_not() {
+    // T-06 round 6 (G-0017 item 1): a request FreeShow gives no reply to in time carries
+    // `TIMEOUT_MSG`, which marks one timeout; a refused one (FreeShow closed) keeps its own
+    // network error, which marks nothing.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    silent(&stub, true);
+    let err = d.goto_slide(1).await.unwrap_err().to_string();
+    assert!(err.contains(TIMEOUT_MSG), "{err}");
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    stub.close();
+    let err = d.goto_slide(1).await.unwrap_err().to_string();
+    let refusal = err.starts_with("network error") && !err.contains(TIMEOUT_MSG);
+    assert!(refusal, "{err}");
 }

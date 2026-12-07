@@ -36,6 +36,8 @@ struct Fake {
     presentation_id: Option<String>,
     /// The next goto's read-back disagrees (ADR-032 Decision 7).
     unverified: Mutex<bool>,
+    /// The next goto gets no answer at all: a network error, nothing moved (T-06).
+    unanswered: Mutex<bool>,
 }
 
 impl Fake {
@@ -50,6 +52,7 @@ impl Fake {
             select: None,
             presentation_id: None,
             unverified: Mutex::new(false),
+            unanswered: Mutex::new(false),
         }
     }
     /// FreeShow (ADR-032): goto, select by id, ids-only state.
@@ -130,13 +133,16 @@ impl PresentationController for Fake {
         self.log("unblank".into())
     }
     async fn goto_slide(&self, index: u32) -> Result<(), CtlError> {
+        if std::mem::take(&mut *self.unanswered.lock().unwrap()) {
+            return Err(CtlError::Network("no answer".into()));
+        }
         self.log(format!("goto {index}"))?;
         match std::mem::take(&mut *self.unverified.lock().unwrap()) {
             true => Err(CtlError::Unverified("the app shows a different slide")),
             false => Ok(()),
         }
     }
-    async fn select_presentation(&self, _: &str) -> Result<bool, CtlError> {
+    async fn select_presentation(&self, _: &str, _: bool) -> Result<bool, CtlError> {
         match self.select {
             Some(on) => self.log("select".into()).map(|()| on),
             None => Ok(false),
@@ -1063,4 +1069,51 @@ async fn under_the_short_hold_a_conductor_move_is_refused_and_the_operators_goes
     sent.hold_unsure(false);
     auto(&p, &mut sent, goto(0, 2)).await.unwrap();
     assert_eq!(p.take(), ["goto 2"], "the hold lifted: it goes");
+}
+
+#[tokio::test]
+async fn after_a_hand_move_no_conductor_blank_or_goto_goes_and_the_operators_move_does() {
+    // T-06 (FD-27, US-73): a hand move puts voxxa in Manual through the step, so the conductor's
+    // Blank and Goto are refused before any request: the operator's slide stays. The operator's
+    // own move still goes.
+    let p = Fake::freeshow(true);
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    p.take();
+    let by = voxxa_lib::flags::ManualBy::Moved;
+    voxxa_lib::position::manual::enter_manual(&mut sent, 3, 2, true, by);
+    assert!(auto(&p, &mut sent, Action::Blank).await.is_err());
+    assert!(auto(&p, &mut sent, goto(0, 2)).await.is_err());
+    assert_eq!(p.take(), Vec::<String>::new(), "nothing reaches the app");
+    drive(&p, &mut sent, &goto(0, 3), false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["select", "goto 3"], "the operator's move goes");
+}
+
+#[tokio::test]
+async fn a_song_chip_ends_the_hold_only_once_its_goto_lands() {
+    // T-06 round 5 (G-0017 item 3, FA-102): an operator Goto is the confirm only once it lands.
+    // One the app never answered leaves the hold set; the same Goto answered clears it.
+    let p = Fake::freeshow(true);
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    sent.mark_position_uncertain();
+    *p.unanswered.lock().unwrap() = true;
+    let chip = drive(&p, &mut sent, &goto(1, 0), false, true, None).await;
+    assert!(chip.is_err());
+    assert!(sent.position_uncertain(), "a press that never landed");
+    drive(&p, &mut sent, &goto(1, 0), false, true, None)
+        .await
+        .unwrap();
+    assert!(!sent.position_uncertain(), "it landed: cleared");
+    // A stepping driver whose first key fails under an operator Goto sent nothing: still held.
+    let p = Fake::toggle();
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 0)).await.unwrap();
+    sent.mark_position_uncertain();
+    p.fail_key(1);
+    let step = drive(&p, &mut sent, &goto(0, 2), false, true, None).await;
+    assert!(step.is_err());
+    assert!(sent.position_uncertain(), "the first key failed");
 }

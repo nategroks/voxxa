@@ -8,6 +8,7 @@
 
 use crate::dispatch::{HELD_MSG, UNCERTAIN_MSG};
 use crate::listen::{Event, Input, Trace};
+use crate::presenters::{MOVED_MSG, UNREAD_MSG};
 use crate::transcription::recognizer::PassTimes;
 use crate::{Action, MachineState, Song};
 use serde::{Deserialize, Serialize};
@@ -151,7 +152,8 @@ pub fn fingerprint(songs: &[Song]) -> Value {
 /// line of kind `operator` (ADR-003 amendment 1): `kind_code` as
 /// `commands::operator_trace` sends it (1 HOLD on, 2 HOLD off, 3 STOP
 /// FOLLOWING, 4 re-arm, 7 Next, 8 Back one, 9 the Resume card's Yes, 10 its
-/// "behind", 11 its "ahead"), `source` 0 a key, 1 the HTTP API, 2 the screen.
+/// "behind", 11 its "ahead"), `source` 0 a key, 1 the HTTP API, 2 the screen, 3 the
+/// presenter probe (T-03), 4 the presentation app (T-06: a move made in it).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Operator {
     pub kind_code: u8,
@@ -340,7 +342,8 @@ impl Session {
 
     /// One conductor move's fate after dispatch (V21; numbers only), after any
     /// held line so it sits right after the `action` line: `result` 1 sent, 0
-    /// refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other. An
+    /// refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other, 4 moved in the app,
+    /// 5 the check could not read the app (T-06). An
     /// action with no `action` line (`Noop`, the loop's 200 ms tick) has no fate
     /// line either (the V21 review).
     pub fn dispatch(&mut self, action: &Action, result: u8, reason_code: u8) {
@@ -442,12 +445,18 @@ pub fn status_into(slot: &Slot, state: &str, info: Option<Value>) {
 }
 
 /// The `dispatch` trace's `reason_code` for a refused move (V21): 1 held, 2 position
-/// uncertain, 3 other; matched by substring so a wrapped `presenter: {e}` still classifies.
+/// uncertain, 3 other, 4 moved in the app, 5 the check could not read the app (T-06); matched by
+/// substring so a wrapped `presenter: {e}` still classifies.
 pub fn refusal_code(err: &str) -> u8 {
-    [(HELD_MSG, 1u8), (UNCERTAIN_MSG, 2)]
-        .into_iter()
-        .find(|(m, _)| err.contains(m))
-        .map_or(3, |(_, c)| c)
+    [
+        (HELD_MSG, 1u8),
+        (UNCERTAIN_MSG, 2),
+        (MOVED_MSG, 4),
+        (UNREAD_MSG, 5),
+    ]
+    .into_iter()
+    .find(|(m, _)| err.contains(m))
+    .map_or(3, |(_, c)| c)
 }
 
 /// One move's fate into the open log, if any (V21): after the held `action` line.

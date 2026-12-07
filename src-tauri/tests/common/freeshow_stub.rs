@@ -278,6 +278,12 @@ pub struct State {
     pub status: Option<u16>,
     /// FreeShow quit: set by `Stub::close`, after which nothing listens.
     pub closed: bool,
+    /// T-06: a select (`index_select_slide`) or a clear (`clear_slide`) changes the output at once
+    /// and its reply waits until this is cleared: voxxa's own send in flight.
+    pub held: bool,
+    /// T-06: how many more `get_output` requests answer only after 1.5 s, past the 750 ms read
+    /// (`usize::MAX`: every one); every other request answers as usual.
+    pub silent: usize,
     pub requests: Vec<Request>,
 }
 
@@ -297,6 +303,8 @@ impl Default for State {
             down: false,
             status: None,
             closed: false,
+            held: false,
+            silent: 0,
             requests: Vec::new(),
         }
     }
@@ -428,9 +436,14 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) {
         body: json,
         raw: format!("{head}{text}"),
     };
+    let action = request.action();
+    let send = action == "index_select_slide" || action == "clear_slide";
     let (status, reply, delay) = respond(state, request);
     if status == 0 {
         return;
+    }
+    while send && state.lock().unwrap().held {
+        thread::sleep(Duration::from_millis(5));
     }
     thread::sleep(delay);
     let text = reply.map(|v| v.to_string()).unwrap_or_default();
@@ -485,6 +498,11 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
                 }
                 None => Value::Null,
             };
+            let late = Duration::from_millis(1500);
+            let delay = if st.silent > 0 { late } else { delay };
+            if st.silent != usize::MAX {
+                st.silent = st.silent.saturating_sub(1);
+            }
             (200, Some(reply), delay)
         }
         "get_shows" => (200, Some(serde_json::from_str(GET_SHOWS).unwrap()), delay),

@@ -1,9 +1,13 @@
 //! Where the presentation app is and whether it answers (ADR-036's row). T-03: the reconnect rule,
 //! the short automatic hold on `Sent`, and the presenter probe ([`probe`]) with its app wiring.
 
+pub mod manual;
 pub mod probe;
 
-pub use crate::presenters::{PingError, Pinger};
+pub use crate::dispatch::{HELD_MSG, UNCERTAIN_MSG};
+pub use crate::presenters::{
+    Answer, Baseline, PingError, Pinger, MOVED_MSG, TIMEOUT_MSG, UNREAD_MSG,
+};
 
 use crate::commands::{set_following, GuiEvent};
 use crate::flags::{self, Flag};
@@ -41,6 +45,14 @@ impl crate::dispatch::Sent {
     pub fn hold_unsure(&mut self, on: bool) {
         self.unsure = on;
     }
+    /// The probe's clean read after the check's failed one (T-06 rounds 2 and 4): it lifts the
+    /// check's own hold, through the one clearer, only while no mark has come since (`count` is the
+    /// mark count `after_send` stored); a later hold waits for a person (FA-102, ADR-025 § 2).
+    pub fn reread(&mut self, count: u32) {
+        if self.marks == count {
+            self.confirm_position();
+        }
+    }
 }
 
 /// The probe for one Songs session (T-03), until `run` is cleared. Each tick it reads the connected
@@ -55,22 +67,32 @@ pub fn spawn(app: &tauri::AppHandle, run: Arc<AtomicBool>) {
         }
         last.clone()
     };
-    let mut sink = AppSink {
-        app: app.clone(),
-        wanted: Arc::default(),
-    };
+    let mut sink = AppSink { app: app.clone() };
     tauri::async_runtime::spawn(async move {
         probe::watch(target, process_paths, &mut sink, &run).await;
     });
 }
 
+/// The short hold the probe wants now: a write that waited for the `Sent` lock copies it, and a
+/// listening-loop send with no reply in time sets it too (T-06 round 6). One app per process.
+static WANTED: AtomicBool = AtomicBool::new(false);
+/// A listening-loop send got no reply in time (T-06 round 6): one timeout, taken at the probe's
+/// next ask.
+static MARKED: AtomicBool = AtomicBool::new(false);
+
+/// One `flag` event to the GUI.
+fn emit(app: &tauri::AppHandle, flag: &Flag) {
+    if let GuiEvent::Emit(name, payload) = flags::flag_event(flag) {
+        let _ = app.emit_str(name, payload);
+    }
+}
+
 /// The app's side of the probe: the `session-started` event (the flags' session clear), the `flag`
-/// event, the session log's `status` line, STOP through `set_following` (source 3, the probe) and
-/// the short hold on `Sent`.
+/// event, the session log's `status` line, STOP through `set_following` (source 3, the probe), the
+/// short hold on `Sent`, and T-06's hand move from the app (source 4), the check's hold lifted and
+/// the timed-out send's mark.
 struct AppSink {
     app: tauri::AppHandle,
-    /// The hold the probe wants now: a write that waited for the `Sent` lock copies it.
-    wanted: Arc<AtomicBool>,
 }
 
 #[async_trait::async_trait]
@@ -86,22 +108,28 @@ impl probe::Sink for AppSink {
         session::status_into(&self.app.state::<AppState>().sessions.log, state, info);
     }
     fn flag(&mut self, flag: Flag) {
-        if let GuiEvent::Emit(name, payload) = flags::flag_event(&flag) {
-            let _ = self.app.emit_str(name, payload);
-        }
+        emit(&self.app, &flag);
     }
     /// In place when the `Sent` lock is free. Only when a move holds it, a spawned write copies the
     /// latest wanted value under the lock, so a late write never undoes a later one and the probe
     /// never waits. A send already waiting for the lock may still go out ahead of that write.
     fn hold(&mut self, on: bool) {
-        self.wanted.store(on, SeqCst);
+        WANTED.store(on, SeqCst);
         let sent = self.app.state::<AppState>().sent.clone();
         if let Ok(mut s) = sent.try_lock() {
             return s.hold_unsure(on);
         }
-        let wanted = self.wanted.clone();
         tauri::async_runtime::spawn(async move {
-            sent.lock().await.hold_unsure(wanted.load(SeqCst));
+            sent.lock().await.hold_unsure(WANTED.load(SeqCst));
         });
+    }
+    async fn moved(&mut self) {
+        manual::hand_move(&self.app, 4).await;
+    }
+    async fn reread(&mut self, count: u32) {
+        self.app.state::<AppState>().sent.lock().await.reread(count);
+    }
+    fn marked(&mut self) -> bool {
+        MARKED.swap(false, SeqCst)
     }
 }

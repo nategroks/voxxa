@@ -339,3 +339,12 @@ fn the_probes_presenter_lost_line_is_one_numbers_only_status_line() {
     status_into(&std::sync::Mutex::new(None), "presenter_lost", None);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_refusal_over_a_move_in_the_app_is_4_and_one_for_a_failed_read_is_5() {
+    // T-06: the `dispatch` line's `reason_code` gains 4, moved in the app (the backstop and the
+    // check), and 5, the check could not read the app (round 2), also inside a wrapped error.
+    use voxxa_lib::position::{MOVED_MSG, UNREAD_MSG};
+    assert_eq!(refusal_code(&format!("presenter: {MOVED_MSG}")), 4);
+    assert_eq!(refusal_code(&format!("presenter: {UNREAD_MSG}")), 5);
+}

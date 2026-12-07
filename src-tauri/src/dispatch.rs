@@ -45,6 +45,9 @@ pub struct Sent {
     /// probe's next clean ask decides. Written only by `Sent::hold_unsure`; `following()` does not
     /// read it. That method, `held`, `may_reconnect` and `reconnect` live in `position/`.
     pub(crate) unsure: bool,
+    /// How many times [`Sent::mark_position_uncertain`] has run (T-06 round 4): the probe's clean
+    /// read lifts the check's own hold only while no mark has come since (`position/`).
+    pub(crate) marks: u32,
 }
 
 impl Sent {
@@ -57,6 +60,8 @@ impl Sent {
         let op = op + u8::from(op == 0) * (2 - u8::from(!self.holding));
         self.holding = op == 1 || (self.holding && op != 2);
         self.stopped = op == 3 || (self.stopped && op != 4);
+        // T-06: the lock-free mirror the `manual` flag is decided from, before the `Sent` lock.
+        crate::position::manual::MANUAL.store(self.stopped, std::sync::atomic::Ordering::Relaxed);
         self.watchdog = op == 5 || (self.watchdog && !matches!(op, 2 | 6));
         // The reason follows the flag (V21): cleared with it, so `hold_reason` never names a
         // stale watchdog hold after a Resume.
@@ -83,6 +88,7 @@ impl Sent {
     /// conductor move.
     pub fn mark_position_uncertain(&mut self) {
         self.position_uncertain = true;
+        self.marks = self.marks.wrapping_add(1);
     }
     /// The one clearer: the operator moved (Next, Back, a song chip), so the
     /// app is where they see it.
@@ -234,9 +240,10 @@ pub async fn drive(
         // raises no red error; the operator's is refused (ADR-019 § 4).
         Blank | Unblank if !p.capabilities().can_blank && !operator => return Ok(()),
         Blank | Unblank if !p.capabilities().can_blank => return Err(Unsupported("blank")),
+        // T-06 Amendment 2: a conductor blank or unblank reads the output first (the check).
         Blank | Unblank => {
-            let want = matches!(action, Blank);
-            return set_blank(p, sent, want, voxxa_focused).await;
+            p.refuse_if_moved(!operator).await?;
+            return set_blank(p, sent, matches!(action, Blank), voxxa_focused).await;
         }
         // ADR-025 § 2: after a move that did not land, nothing automatic moves
         // until the operator does. A Blank or Unblank (above) moves no slide.
@@ -262,12 +269,6 @@ pub async fn drive(
         let why = format!("slide {} is past the song's {n} slides", slide + 1);
         return Err(Other(why));
     }
-    // The operator's own move is the confirm (a Blank is not); a key that
-    // fails part-way below sets the flag again. The manual step's Next and
-    // Back come in as conductor Gotos and confirm in `commands::manual_step`.
-    if operator {
-        sent.confirm_position();
-    }
     // Focus is checked only where a key is really pressed: a Goto that sends
     // nothing must still record where the screen is.
     // A toggle driver unblanks before it steps: in PowerPoint and Keynote any
@@ -280,7 +281,7 @@ pub async fn drive(
         // song change, and the song chip, select it first (ADR-032 Decision
         // 5); a driver that cannot (`Ok(false)`) is asked by name as before.
         let new_song = sent.song != Some(song);
-        let selected = (new_song || operator) && p.select_presentation(title).await?;
+        let selected = (new_song || operator) && p.select_presentation(title, !operator).await?;
         if new_song && !selected && !presentation_is(p, title, operator).await {
             let _ = set_blank(p, sent, true, voxxa_focused).await;
             return Err(CtlError::Other(format!(
@@ -327,6 +328,12 @@ pub async fn drive(
     }
     // Every driver records the song, the stepping ones too (ADR-019 § 3).
     (sent.global, sent.song) = (Some(target), Some(song));
+    // The operator's own move is the confirm (a Blank is not), once it landed (T-06 round 5,
+    // FA-102): one that returned early above confirms nothing. The manual step's Next and Back
+    // come in as conductor Gotos and confirm in `commands::manual_step`.
+    if operator {
+        sent.confirm_position();
+    }
     if sent.blank {
         set_blank(p, sent, false, voxxa_focused).await?;
     }
