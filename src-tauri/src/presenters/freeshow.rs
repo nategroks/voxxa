@@ -29,12 +29,13 @@ use async_trait::async_trait;
 use reqwest::Client;
 use serde_json::{json, Value};
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::{
     Capabilities, CtlError, PresentationController, PresenterConfig, PresenterKind, PresenterState,
 };
+use super::{HttpPinger, Pinger};
 use crate::dispatch::{norm_name, title_key};
 use crate::setsource::{parse, ShowSlides};
 
@@ -465,5 +466,17 @@ impl PresentationController for FreeShowDriver {
     /// The health check's probe: `get_output` answered, cleared or not.
     async fn answers(&self) -> bool {
         self.read_output().await.is_ok()
+    }
+
+    /// T-03's probe line: `get_output` with the read-back timeout (Decision 7's 750 ms), the
+    /// password in the header only, asked outside the presenter lock.
+    fn pinger(&self) -> Option<Arc<dyn Pinger>> {
+        let mut ask = self.client.post(self.base_url.as_deref()?);
+        if let Some(t) = &self.token {
+            ask = ask.bearer_auth(t);
+        }
+        let body = json!({ "action": "get_output" });
+        let ask = ask.timeout(VERIFY_TIMEOUT).json(&body).build().ok()?;
+        Some(Arc::new(HttpPinger { ask }))
     }
 }

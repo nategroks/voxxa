@@ -331,6 +331,13 @@ impl Session {
         self.write(&Line::new(t, Kind::Trace(trace)));
     }
 
+    /// A `status` line at the session's clock now, after any held line (T-03's probe).
+    fn status(&mut self, state: &str, info: Option<Value>) {
+        self.flush();
+        let t = self.recorder.elapsed(Instant::now());
+        self.write(&Line::new(t, status(state, info)));
+    }
+
     /// One conductor move's fate after dispatch (V21; numbers only), after any
     /// held line so it sits right after the `action` line: `result` 1 sent, 0
     /// refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other. An
@@ -423,6 +430,14 @@ pub fn flush_into(slot: &Slot) {
 pub fn operator_into(slot: &Slot, kind_code: u8, source: u8) {
     if let Some(s) = lock(slot).as_mut() {
         s.operator(kind_code, source);
+    }
+}
+
+/// One `status` line into the open log, if any (T-03's probe: `presenter_lost` with its
+/// `reason_code`, `presenter_back`), numbers only.
+pub fn status_into(slot: &Slot, state: &str, info: Option<Value>) {
+    if let Some(s) = lock(slot).as_mut() {
+        s.status(state, info);
     }
 }
 

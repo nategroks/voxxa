@@ -887,12 +887,12 @@ fn a_held_operator_step_moves_from_the_screen_not_the_follower() {
     rt.block_on(step(&p, &mut sent, -1, false)).unwrap();
     assert_eq!(p.take(), ["prev"]);
     assert_eq!((sent.global, sent.following()), (Some(screen - 1), 1));
-    // `manual_step` reads the flag before it asks the follower, and its
-    // conductor path is never sent as the operator's.
+    // `manual_step` reads the flags before it asks the follower (`held()`, every
+    // hold, T-03), and its conductor path is never sent as the operator's.
     let src = include_str!("../src/commands/mod.rs");
     let body = &src[src.find("pub async fn manual_step(").unwrap()..];
     let body = &body[..body.find("\n}").unwrap()];
-    let read = body.find("following() > 0").unwrap();
+    let read = body.find(".held()").unwrap();
     assert!(read < body.find("cd.manual_step(").unwrap());
     assert!(body.contains("Some(cd) if !held"));
     assert!(body.contains("dispatch(app, action, total, false)"));
@@ -951,4 +951,116 @@ async fn a_raw_step_is_one_key_and_one_slide_whatever_its_delta() {
     assert_eq!((p.take(), sent.global), (vec!["prev".to_string()], Some(1)));
     assert!(step(&p, &mut sent, 0, false).await.is_err());
     assert_eq!((p.take(), sent.global), (Vec::<String>::new(), Some(1)));
+}
+
+#[test]
+fn a_reconnect_is_refused_while_voxxa_follows_and_changes_nothing() {
+    // T-03 § 3 R2: while a session runs and voxxa follows (a watchdog hold is short and automatic,
+    // so it still counts as following), Connect is refused before anything connects, and the
+    // check, a read of `Sent`, moves no flag.
+    let mut sent = Sent::default();
+    sent.global = Some(3);
+    let refusal = Err("Stop following first, then connect.".to_string());
+    assert_eq!(sent.may_reconnect(true), refusal, "following");
+    sent.follow(5);
+    sent.set_watchdog_reason(4);
+    let before = sent;
+    assert_eq!(sent.may_reconnect(true), refusal, "a watchdog hold");
+    assert_eq!(sent, before, "the check changes nothing");
+}
+
+#[tokio::test]
+async fn a_reconnect_in_manual_or_off_keeps_stop_and_the_holds_and_forgets_only_the_sent_slide() {
+    // T-03 § 3 R2, § 4: in Manual a reconnect is allowed and keeps STOP, the watchdog's hold, its
+    // reason and the uncertain position; only the slide voxxa sent (`global`, `song`, `blank`) is
+    // forgotten. Off (no session) allows it in every state.
+    let p = Fake::goto("Amazing Grace");
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    auto(&p, &mut sent, Action::Blank).await.unwrap();
+    for op in [0, 3, 5] {
+        let mut off = sent;
+        off.follow(op);
+        assert_eq!(off.may_reconnect(false), Ok(()), "Off, after code {op}");
+    }
+    sent.follow(5);
+    sent.set_watchdog_reason(5);
+    sent.mark_position_uncertain();
+    sent.follow(3);
+    assert_eq!(sent.may_reconnect(true), Ok(()), "Manual allows it");
+    assert_eq!(
+        (sent.global, sent.song, sent.blank),
+        (Some(1), Some(0), true)
+    );
+    sent.reconnect();
+    assert_eq!((sent.global, sent.song, sent.blank), (None, None, false));
+    assert_eq!(sent.following(), 2, "STOP kept");
+    assert_eq!(sent.hold_reason(), 2);
+    sent.follow(4);
+    assert_eq!(
+        (sent.following(), sent.hold_reason()),
+        (1, 5),
+        "the watchdog's hold and its reason kept"
+    );
+    assert!(sent.position_uncertain(), "the uncertain position kept");
+}
+
+#[tokio::test]
+async fn after_the_probes_stop_no_conductor_move_or_blank_reaches_the_lost_app() {
+    // T-03 § 3 L1: a lost app puts voxxa in Manual through STOP (`follow(3)`), so `drive` sends no
+    // conductor move and no blank to it; the operator's own move still goes.
+    let p = Fake::freeshow(true);
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    p.take();
+    sent.follow(3);
+    assert!(auto(&p, &mut sent, goto(0, 2)).await.is_err());
+    assert!(auto(&p, &mut sent, Action::Blank).await.is_err());
+    assert_eq!(p.take(), Vec::<String>::new(), "nothing reaches it");
+    drive(&p, &mut sent, &goto(0, 2), false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["select", "goto 2"], "the operator's move goes");
+}
+
+#[test]
+fn the_short_hold_holds_without_showing_as_a_persons_hold() {
+    // T-03 § 3, the short automatic hold (FA-102): `held()` reads it, but `following()` and
+    // `hold_reason()` (what `get_status` and the Run card read) do not, so it never shows as a
+    // person's HOLD; it lifts when the probe says so, and a STOP holds either way.
+    let mut sent = Sent::default();
+    sent.hold_unsure(true);
+    assert!(sent.held());
+    assert_eq!((sent.following(), sent.hold_reason()), (0, 0));
+    sent.hold_unsure(false);
+    assert!(!sent.held(), "the hold lifts");
+    sent.follow(3);
+    assert!(sent.held());
+    sent.hold_unsure(true);
+    sent.hold_unsure(false);
+    assert!(sent.held(), "STOP holds either way");
+}
+
+#[tokio::test]
+async fn under_the_short_hold_a_conductor_move_is_refused_and_the_operators_goes() {
+    // T-03 § 3 (FA-102): while the probe is unsure, `drive` refuses a conductor Goto and Blank
+    // before any request, with the held refusal (`reason_code` 1); the operator's own move passes.
+    // Once the hold lifts, the same conductor Goto goes.
+    let p = Fake::freeshow(true);
+    let mut sent = Sent::default();
+    auto(&p, &mut sent, goto(0, 1)).await.unwrap();
+    p.take();
+    sent.hold_unsure(true);
+    for action in [goto(0, 2), Action::Blank] {
+        let err = auto(&p, &mut sent, action).await.unwrap_err().to_string();
+        assert_eq!(voxxa_lib::session::refusal_code(&err), 1, "{err}");
+    }
+    assert_eq!(p.take(), Vec::<String>::new(), "no request under the hold");
+    drive(&p, &mut sent, &goto(0, 3), false, true, None)
+        .await
+        .unwrap();
+    assert_eq!(p.take(), ["select", "goto 3"], "the operator's move goes");
+    sent.hold_unsure(false);
+    auto(&p, &mut sent, goto(0, 2)).await.unwrap();
+    assert_eq!(p.take(), ["goto 2"], "the hold lifted: it goes");
 }

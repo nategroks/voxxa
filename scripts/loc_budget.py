@@ -180,6 +180,13 @@ service_report = total(["cli/voxxa-eval/report.rs"])
 # setsource/, capped at 660 = 220 x 3. "Everything else" never counted the path. The review
 # trigger fires when the row passes its 220 estimate.
 setsource = total(["setsource/"])
+# Recorded deviation from ADR-010 Decision 3 (ADR-028 amendment 6, T-33, founder approval
+# 2026-12-05 "Yes to all"): the top-right flags get two rows. flags.rs (the payload, its limits
+# and the one constructor per kind that holds the words) is subtracted from "everything else";
+# src/flags/ (the pure list logic, the layer, its CSS) is subtracted from the GUI row the way
+# src/simple/, src/health/ and src/run/ are. Caps 130 and 200 as the approved spec set them.
+flags_rust = total(["flags.rs"])
+flags_gui = sum(n for f, n in gui.items() if f.startswith("src/flags/"))
 rest = (
     sum(rust.values())
     - conductor
@@ -199,6 +206,7 @@ rest = (
     - readiness
     - session
     - setsource
+    - flags_rust
 )
 
 checks = [
@@ -218,13 +226,15 @@ checks = [
     ("readiness (src-tauri/src/readiness/)", readiness, 1300),
     ("session log (src-tauri/src/session/)", session, 570),
     ("set source (src-tauri/src/setsource/)", setsource, 660),
+    ("flags (src-tauri/src/flags.rs)", flags_rust, 130),
     ("onset (src-tauri/src/aligner/onset/)", onset, 750),
     ("input chain (src-tauri/src/input/)", input_chain, 600),
     ("position (src-tauri/src/position/)", position, 900),
-    ("GUI (src/, index.html, stage.html)", sum(gui.values()) - simple - health - run, 3000),
+    ("GUI (src/, index.html, stage.html)", sum(gui.values()) - simple - health - run - flags_gui, 3000),
     ("Simple mode (src/simple/*)", simple, 600),
     ("health check (src/health/)", health, 450),
     ("Run card (src/run/)", run, 350),
+    ("flags (src/flags/)", flags_gui, 200),
 ]
 for f, n in sorted(rust.items()):
     if f.startswith(RUST + "presenters/") and not f.endswith(("/mod.rs", "/hotkeys.rs")):

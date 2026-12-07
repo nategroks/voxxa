@@ -13,7 +13,7 @@ use time::macros::format_description;
 use time::{Date, Month, OffsetDateTime, UtcOffset};
 use voxxa_lib::listen::{Event, Input, Trace};
 use voxxa_lib::session::{
-    close, dispatch_into, expired, flush_into, hold_into, operator_into, refusal_code,
+    close, dispatch_into, expired, flush_into, hold_into, operator_into, refusal_code, status_into,
     trace_dispatch, Kind, Line, Operator, Session, Slot,
 };
 use voxxa_lib::transcription::recognizer::PassTimes;
@@ -313,5 +313,29 @@ fn the_app_stamps_in_its_offset_and_t_never_goes_back() {
         t[1] >= t[0] + 20,
         "one clock for events and operator lines: {t:?}"
     );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_probes_presenter_lost_line_is_one_numbers_only_status_line() {
+    // T-03 (US-76, FD-42): a loss writes one `status` line `presenter_lost` carrying its cause's
+    // number, nothing else; with no log open nothing is written and nothing fails.
+    let (dir, slot, path, base) = open_log("presenter-lost");
+    // A loop event's line is held while its move is sent; the probe's line lands meanwhile and
+    // writes it first, so `t` never goes back.
+    hold_into(&slot, base, &Event::Input(Input::Tick));
+    status_into(&slot, "presenter_lost", Some(json!({ "reason_code": 4 })));
+    let text = fs::read_to_string(&path).unwrap();
+    let lost: Vec<&str> = (text.lines())
+        .filter(|l| l.contains("presenter_lost"))
+        .collect();
+    assert_eq!(lost.len(), 1, "one presenter_lost line: {text}");
+    let line: serde_json::Value = serde_json::from_str(lost[0]).unwrap();
+    assert_eq!(line["type"], "status");
+    assert_eq!(line["state"], "presenter_lost");
+    assert_eq!(line["info"], json!({ "reason_code": 4 }), "numbers only");
+    let (tick, status) = (text.find("\"type\":\"tick\""), text.find("presenter_lost"));
+    assert!(tick.is_some_and(|t| Some(t) < status), "held first");
+    status_into(&std::sync::Mutex::new(None), "presenter_lost", None);
     let _ = fs::remove_dir_all(&dir);
 }

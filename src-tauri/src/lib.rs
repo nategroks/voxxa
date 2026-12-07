@@ -4,6 +4,7 @@ mod commands;
 mod diagnostics;
 pub mod discovery;
 mod dispatch;
+pub mod flags;
 pub mod help;
 mod http_api;
 mod hymnary;
@@ -12,6 +13,7 @@ pub mod input;
 pub mod listen;
 mod net_stats;
 mod planning_center;
+pub mod position;
 mod presenters;
 pub mod readiness;
 pub mod session;
@@ -40,13 +42,11 @@ pub use vad::VadEngine;
 // Test-friendly importer re-exports. The integration tests in tests/
 // exercise these against the example files in examples/; production code
 // should keep going through commands::parse_song_text / parse_song_bytes.
-pub use importers::chordpro::parse as chordpro_parse;
-pub use importers::openlyrics::parse as openlyrics_parse;
-pub use importers::opensong::parse as opensong_parse;
-pub use importers::pdf::parse as pdf_parse;
-pub use importers::pptx::parse as pptx_parse;
-pub use importers::pro7::parse as pro7_parse;
-pub use importers::txt::parse as txt_parse;
+pub use importers::{
+    chordpro::parse as chordpro_parse, openlyrics::parse as openlyrics_parse,
+    opensong::parse as opensong_parse, pdf::parse as pdf_parse, pptx::parse as pptx_parse,
+    pro7::parse as pro7_parse, txt::parse as txt_parse,
+};
 
 /// Shared application state.
 pub struct AppState {

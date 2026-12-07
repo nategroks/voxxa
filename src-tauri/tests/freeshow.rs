@@ -6,6 +6,7 @@
 
 use serde_json::{json, Value};
 use std::time::Duration;
+use voxxa_lib::position::PingError;
 use voxxa_lib::{
     drive, init_logger, make_controller, recent_log, Action, PresentationController,
     PresenterConfig, PresenterKind, Sent,
@@ -728,4 +729,74 @@ async fn freeshow_unblank_puts_back_the_slide_blank_hid() {
         .unwrap_err();
     assert_eq!(err.to_string(), DIFFERENT_SLIDE);
     assert!(sent.position_uncertain());
+}
+
+/// T-03's probe line: one ask through the driver's `pinger()`, outside the presenter lock.
+async fn ping(d: &dyn PresentationController) -> Result<(), PingError> {
+    let line = d.pinger();
+    assert!(line.is_some(), "a connected FreeShow has a probe line");
+    line.unwrap().ping().await
+}
+
+#[tokio::test]
+async fn freeshow_probe_line_reads_an_answer_as_answering() {
+    // T-03 § 3: the probe asks `get_output` with the password in the header only; any answer in
+    // time (FreeShow's 200, or a 204) is "answering", and the stub here is on this PC.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    assert_eq!(ping(d.as_ref()).await, Ok(()));
+    let ask = stub.requests().pop().unwrap();
+    assert_eq!(ask.action(), "get_output");
+    let bearer = format!("Bearer {PASSWORD}");
+    assert_eq!(ask.header("authorization"), Some(bearer.as_str()));
+    assert!(d.pinger().unwrap().local(), "a loopback host is this PC");
+    stub.state.lock().unwrap().status = Some(204);
+    assert_eq!(ping(d.as_ref()).await, Ok(()));
+}
+
+#[tokio::test]
+async fn freeshow_probe_line_reads_a_401_as_the_password_refused() {
+    // FD-42: a 401 is `password`, never "back".
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    // The password changed in FreeShow after voxxa connected.
+    let changed = "stub-other-v8b".to_string();
+    stub.state.lock().unwrap().password.replace(changed);
+    assert_eq!(ping(d.as_ref()).await, Err(PingError::Auth));
+}
+
+#[tokio::test]
+async fn freeshow_probe_line_reads_a_closed_port_as_refused() {
+    // A closed FreeShow: nothing listens on its port any more, so the ask is refused at once,
+    // well inside the 750 ms, and is not read as a hang.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    stub.close();
+    let asked = std::time::Instant::now();
+    assert_eq!(ping(d.as_ref()).await, Err(PingError::Refused));
+    let took = asked.elapsed();
+    assert!(took < Duration::from_millis(750), "{took:?}");
+}
+
+#[tokio::test]
+async fn freeshow_probe_line_reads_a_reply_slower_than_750_ms_as_a_timeout() {
+    // A hung FreeShow still accepts the connection; its reply never comes in time: a timeout,
+    // not a refusal, and the ask gives up at its 750 ms.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    stub.state.lock().unwrap().delay = Duration::from_millis(1500);
+    stub.state.lock().unwrap().delay_from_move = 0;
+    let asked = std::time::Instant::now();
+    assert_eq!(ping(d.as_ref()).await, Err(PingError::Timeout));
+    let took = asked.elapsed();
+    assert!(took < Duration::from_millis(1200), "{took:?}");
+}
+
+#[tokio::test]
+async fn freeshow_probe_line_reads_a_500_as_another_status() {
+    // FD-42: a status other than 200, 204 or 401 is no answer, and none of the other causes.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    stub.state.lock().unwrap().status = Some(500);
+    assert_eq!(ping(d.as_ref()).await, Err(PingError::Status));
 }
