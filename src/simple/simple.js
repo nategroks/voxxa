@@ -16,13 +16,24 @@ const advanced = $("app");
 
 const root = document.createElement("main");
 root.id = "simple";
-// The page (2026-12-16 refresh): the mock-up's header row, the lockup beside the Run and Now cards, the pill switch,
-// the readiness strip. Still three controls and one light (ADR-017): Call for help and Advanced are the header circles.
-// The flags' anchor (T-33) is the rule under the header, so they start high on the page; the switch is a floor they never cover.
+// The page (2026-12-16 refresh): the header row, the hero, the Run card, the Now card, the pill switch, the readiness strip.
+// Still three controls and one light (ADR-017): Call for help and Advanced are the header circles. The flags' anchor (T-33)
+// is the rule under the header, so they start high on the page; the switch is a floor they never cover.
 const MIC = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>';
 const RING = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M9.2 9.2 5.6 5.6M14.8 9.2l3.6-3.6M9.2 14.8l-3.6 3.6M14.8 14.8l3.6 3.6"/></svg>';
 const DIALS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/></svg>';
-root.innerHTML = `
+// The hero (2026-12-16, founder's second mock-up): a hand-drawn ring around a paper-cut disc, drawn inline so the page's
+// reduced-motion rule reaches its layers. Each paper layer is placed on the page at load, then bobs on its string (day.css).
+const F = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+const HERO = `<svg class="s-mark" viewBox="0 0 400 400" aria-hidden="true" focusable="false"><defs><clipPath id="s-disc"><circle cx="200" cy="200" r="150"/></clipPath><filter id="s-cut" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="1.5" flood-color="#1b2426" flood-opacity=".28"/></filter></defs>
+  <g class="s-ring s-ring-1" fill="none" stroke="#127a72" stroke-width="2.2" stroke-linecap="round"><circle cx="200" cy="200" r="166" stroke-dasharray="430 70 310 40 120 90"/><circle cx="203" cy="197" r="171" stroke-dasharray="90 300 260 120" opacity=".6"/></g>
+  <g class="s-ring s-ring-2" fill="none" stroke="#127a72" stroke-width="1.6" stroke-linecap="round"><circle cx="197" cy="203" r="176" stroke-dasharray="520 160 200 80" opacity=".7"/><circle cx="200" cy="200" r="160" stroke-dasharray="60 240 380 110" opacity=".5"/></g>
+  <g class="s-in s-in-1"><g class="s-paper"><circle cx="200" cy="200" r="150" fill="#8fd5cc" filter="url(#s-cut)"/></g></g>
+  <g class="s-in s-in-2" clip-path="url(#s-disc)"><g class="s-paper s-p2"><path d="M40 300c40-70 75-95 110-70s55 20 80-25 55-55 95-20l40 40v140H40z" fill="#4fb3a7" filter="url(#s-cut)"/></g></g>
+  <g class="s-in s-in-3" clip-path="url(#s-disc)"><g class="s-paper s-p3"><path d="M30 350c50-45 90-60 130-40s70 10 100-20 60-30 110 0v90H30z" fill="#2d8a80" filter="url(#s-cut)"/><path d="M60 305c30-16 60-16 90 0s60 16 90 0 60-16 90 0M80 330c30-16 60-16 90 0s60 16 90 0" fill="none" stroke="#8fd5cc" stroke-width="2.5" stroke-linecap="round" opacity=".8"/></g></g>
+  <g class="s-in s-in-4"><g class="s-paper s-p4"><text x="200" y="232" text-anchor="middle" font-family="${F}" font-size="96" font-weight="800" letter-spacing="-5" fill="#1b2426">voxxa</text></g></g></svg>`;
+const GRAIN = '<svg class="s-grain" aria-hidden="true" focusable="false"><filter id="s-paper"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .1 0 0 0 0 .14 0 0 0 0 .15 0 0 0 .045 0"/></filter><rect width="100%" height="100%" filter="url(#s-paper)"/></svg>';
+root.innerHTML = `${GRAIN}
   <header class="s-head">
     <h1 class="logo"><img src="/voxxa-logo.png" alt="" height="28" /> voxxa</h1>
     <div class="s-tools">
@@ -31,15 +42,10 @@ root.innerHTML = `
     </div>
   </header>
   <hr class="s-rule" data-flag-anchor />
-  <section class="s-hero">
-    <img class="s-mark" src="/voxxa-lockup.png" alt="" width="480" height="480" />
-    <div class="s-side">
-      <div class="s-label">Today</div>
-      <div class="s-status" role="status" aria-live="polite"><span class="s-mic">${MIC}</span><div class="s-status-text"><div class="s-title">Run</div><span id="s-sentence"></span></div><span class="s-light" id="s-light"></span></div>
-      <button class="s-link s-what" id="s-runbook" data-flag-floor hidden>What to do</button>
-      <div class="s-now"><div id="s-song"></div><div id="s-slide"></div><div class="s-bar"><div class="s-fill" id="s-fill-song"></div></div><div class="s-bar s-bar-slide"><div class="s-fill" id="s-fill-slide"></div></div></div>
-    </div>
-  </section>
+  ${HERO}
+  <div class="s-status" role="status" aria-live="polite"><span class="s-mic">${MIC}</span><div class="s-status-text"><div class="s-title">Run</div><span id="s-sentence"></span><div class="s-bar s-bar-audio"><div class="s-fill" id="s-fill-audio"></div></div></div><span class="s-light" id="s-light"></span></div>
+  <button class="s-link s-what" id="s-runbook" data-flag-floor hidden>What to do</button>
+  <div class="s-now"><div id="s-song"></div><div id="s-slide"></div><div class="s-bar s-bar-slide"><div class="s-fill" id="s-fill-slide"></div></div></div>
   <div class="s-switch" role="radiogroup" aria-label="Mode" data-flag-floor>
     <button role="radio" data-mode="off">Off</button>
     <button role="radio" data-mode="songs">Songs</button>
@@ -85,8 +91,8 @@ function render() {
   const p = s.song;
   put($("s-song"), !p ? "No song on screen yet" : p.songs ? `Song ${p.song} of ${p.songs} · ${p.title}` : p.title);
   put($("s-slide"), p && p.slides ? `Slide ${p.slide} of ${p.slides}` : "");
-  $("s-fill-song").style.width = p && p.songs ? `${(100 * p.song) / p.songs}%` : "0"; // the two bars: song of songs, slide of slides
-  $("s-fill-slide").style.width = p && p.slides ? `${(100 * p.slide) / p.slides}%` : "0";
+  $("s-fill-slide").style.width = p && p.slides ? `${(100 * p.slide) / p.slides}%` : "0"; // the thin line: slide of slides
+  if (!s.running) $("s-fill-audio").style.width = "0"; // the audio line rests while Off
   // The readiness strip: words and counts only (the app's name is the one Settings shows).
   put($("s-k-mic"), s.micLost ? "Lost" : s.running ? "On" : "Off");
   put($("s-k-model"), s.model ? "Ready" : "Missing");
@@ -146,6 +152,7 @@ root.querySelector(".s-switch").addEventListener("click", (e) => {
   if ((mode === "songs") !== s.running) toggle(mode === "songs");
 });
 
+listen("mic-level", (e) => { if (s.running) $("s-fill-audio").style.width = `${Math.min((e.payload.rms || 0) / 0.3, 1) * 100}%`; }); // the audio line: the Advanced meter's scale (0-0.3 rms is speech), a level, never a word
 listen("machine-state", (e) => { s.state = e.payload.state; s.isBlank = e.payload.is_blank; render(); });
 listen("listening-stopped", (e) => { if (e.payload && e.payload.disconnected) s.micLost = true; refresh(); });
 listen("presenter-error", (e) => { s.presenterError = e.payload ? String(e.payload) : true; render(); }); // the reason names titles only

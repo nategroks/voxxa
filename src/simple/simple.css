@@ -3,10 +3,13 @@
    which beats the browser's own [hidden] rule; make the attribute win everywhere. */
 [hidden] { display: none !important; }
 
-/* The page (the 2026-12-16 refresh, after the founder's mock-up): the name and the two tool buttons in a header row, the
-   lockup beside a column with the Run card (the light and its sentence) and the Now card (the song and its two bars), the
-   mode switch as a pill row, then the readiness strip. One column under 640 px (the 420 px window), two above it. */
-#simple { display: flex; flex-direction: column; gap: 16px; height: 100vh; padding: 16px; overflow-y: auto; }
+/* The page (the 2026-12-16 refresh, after the founder's two mock-ups): the name and the two tool buttons in a header row, the
+   hand-drawn hero (an inline SVG: ink rings round a paper-cut disc), the Run card (the light and its sentence), the Now card
+   (the song, the audio line, the slide line), the mode switch as a pill row, the readiness strip. One column in DOM order
+   under 640 px (the 420 × 600 window); from 640 px a grid: the hero beside the strip, then a tray of Run, Now and the switch. */
+#simple { position: relative; display: flex; flex-direction: column; gap: 16px; height: 100vh; padding: 16px; overflow-y: auto; }
+#simple > * { position: relative; }
+#simple > .s-grain { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; } /* paper grain, drawn once; its strength is the filter's alpha */
 .s-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; } /* at 200 % the tools wrap under the name */
 .s-rule { flex: none; height: 1px; margin: -4px 0 0; border: none; background: var(--border); } /* the line under the header; the flags' anchor */
 .s-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; margin-left: auto; }
@@ -14,11 +17,8 @@
 .s-circle { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); }
 .s-circle svg { width: 22px; height: 22px; }
 .s-help { padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: var(--r-surface); background: var(--surface); } /* the one that must be found first: a bordered card, not a bare circle */
-.s-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: center; }
-.s-mark { justify-self: center; width: min(100%, 110px); height: auto; mix-blend-mode: multiply; } /* one column: small, so the switch stays in view at 420 × 600 */
-#simple.running .s-mark { display: none; } /* while Songs is on, the Run card has the room */
-.s-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.s-label { font-size: var(--fs-small); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-dim); }
+.s-mark { align-self: center; width: min(100%, 150px); height: auto; overflow: visible; } /* one column: small, so the switch stays in view at 420 × 600 */
+#simple.running .s-mark { display: none; } /* while Songs is on, the Run card has the room (narrow and wide) */
 .s-switch { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: var(--inset); padding: var(--inset); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-surface); }
 .s-switch button { padding: 14px 4px; border: none; border-radius: calc(var(--r-surface) - var(--inset) - 1px); background: none; color: var(--text-dim); font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
 .s-switch button:active, .s-help:active { background: var(--surface-3); }
@@ -37,13 +37,22 @@
 #s-song { font-size: var(--fs-status); font-weight: 600; }
 #s-slide { color: var(--text-dim); }
 #s-slide:empty { display: none; }
-.s-bar { height: 10px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.s-bar { height: 6px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.s-bar-audio { height: 14px; margin-top: 10px; } /* the audio line under the Run sentence: the mic's level while Songs is on, the Advanced meter's two stops (C-08) */
 .s-fill { width: 0; height: 100%; border-radius: var(--r-pill); background: var(--accent); }
+.s-bar-audio .s-fill { background: linear-gradient(to right, var(--ok), var(--warn)); }
 .s-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; margin: 0; padding: 12px 4px 0; font-size: var(--fs-small); }
 .s-strip dt { font-weight: 700; }
 .s-strip dd { margin: 2px 0 0; color: var(--text-dim); overflow-wrap: anywhere; }
-@media (min-width: 640px) { .s-hero { grid-template-columns: minmax(180px, 2fr) minmax(0, 3fr); } .s-mark { width: min(100%, 320px); } #simple.running .s-mark { display: block; width: 180px; } }
-@media (max-width: 360px) { .s-strip { grid-template-columns: 1fr 1fr; } .s-tool { font-size: var(--fs-small); } }
+@media (min-width: 640px) {
+  #simple { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 240px; grid-template-rows: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "head head head" "rule rule rule" "mark mark side" "status now side" "what what side"; align-items: start; }
+  .s-head { grid-area: head; } .s-rule { grid-area: rule; }
+  .s-mark { grid-area: mark; justify-self: center; align-self: center; min-height: 0; width: auto; max-width: 100%; height: min(100%, 360px); } /* the hero takes the room the tray leaves */
+  .s-strip { grid-area: side; align-self: start; grid-template-columns: 1fr; align-content: start; padding: 8px 0 0 12px; }
+  .s-status { grid-area: status; align-self: start; } .s-what { grid-area: what; justify-self: start; margin: -8px 0 0; } /* the red rows' runbook link, under the tray */ .s-now, #run-card { grid-area: now; }
+  .s-switch { grid-area: side; align-self: end; grid-template-columns: 1fr; } /* under the strip, in the same column */
+}
+@media (max-width: 360px) { .s-strip { grid-template-columns: 1fr 1fr; } }
 .s-link { align-self: center; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; background: none; border: none; color: var(--text-dim); font-size: var(--fs-small); text-decoration: underline; cursor: pointer; }
 .s-what { align-self: flex-start; margin: -8px 0; }
 @media (hover: hover) { .s-link:hover { color: var(--text); } .s-tool:hover .s-circle { border-color: var(--accent); } }

@@ -743,7 +743,9 @@ try {
     return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.outlineColor].includes(${JSON.stringify(DANGER)}); }).map(name);`);
   // Every element in the scope whose transition or animation runs (a duration above 0), by name.
   const movingIn = (scope) => ev(`${NAME} const runs = (v) => v.split(",").some((d) => parseFloat(d) > 0);
-    return [...document.querySelectorAll(${JSON.stringify(scope)})].filter((e) => { const cs = getComputedStyle(e); return runs(cs.transitionDuration) || (cs.animationName !== "none" && runs(cs.animationDuration)); }).map(name);`);
+    return [...document.querySelectorAll(${JSON.stringify(scope)})].filter((e) => !e.closest(".s-mark")).filter((e) => { const cs = getComputedStyle(e); return runs(cs.transitionDuration) || (cs.animationName !== "none" && runs(cs.animationDuration)); }).map(name);`);
+  // The one exception to the constant tier (the founder, 2026-12-16): the Day theme's paper hero (.s-mark) drifts; decorative <g> only, never a control, stopped by reduced motion.
+  const heroMovers = () => ev(`${NAME} return [...document.querySelectorAll(".s-mark *")].filter((e) => getComputedStyle(e).animationName !== "none").map((e) => e.tagName + "." + e.getAttribute("class"));`);
   const style = (sel, prop) => ev(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).${prop}`);
   // STOP FOLLOWING is the one red control (FA-102, T-05): it paints --danger whenever the Run card shows (V14).
   const noRed = async (when) => { const r = (await reds()).filter((n) => !/\.toast-error|^button#run-stop\b/.test(n)); check(`V19b ${when}: no red outside the red rows`, r.length === 0, JSON.stringify(r)); };
@@ -761,6 +763,7 @@ try {
   const corners = { outer: parseFloat(await style(".s-switch", "borderTopLeftRadius")), inner: parseFloat(await style('[data-mode="off"]', "borderTopLeftRadius")) }; // inner = outer - the 4 px inset - the 1 px border (12 → 7 on the dark set, 999 → 994 on the Day pill)
   check("V19b: the switch's corners are concentric (T-13)", corners.outer - corners.inner === 5, JSON.stringify(corners));
   check("V19b: nothing in Simple mode moves (the constant tier)", (await movingIn("#simple, #simple *")).length === 0, JSON.stringify(await movingIn("#simple, #simple *")));
+  check("V19b: the hero's paper is the one mover, and only its <g> layers (the founder's exception, 2026-12-16)", (await heroMovers()).every((n) => /^g\.s-(in|paper|ring)/.test(n)) && (await heroMovers()).length > 0, JSON.stringify(await heroMovers()));
   await shots("01-simple-grey-ready");
   // T-11: a keyboard focus stop shows the 2 px ring in the accent, 2 px out.
   await ev(`if (document.activeElement) document.activeElement.blur(); return true`);

@@ -16,16 +16,33 @@
   --card-run: #6fcabe; --card-now: #f6c98b; --circle: #d9dbd6; --r-card: 20px; /* the mock-up's two cards, its grey circles, their corners */
 }
 [data-theme="day"] .fr-lockup { background: var(--surface-3); } /* the lockup is drawn on white */
-[data-theme="day"] .s-circle { background: var(--circle); color: var(--text); }
+/* The hand-drawn skin: pen corners (no two alike), cut-paper shadows, a slight tilt on the two cards, ink on the switch. */
+[data-theme="day"] .s-status, [data-theme="day"] .s-now, [data-theme="day"] #run-card { border: 1.5px solid var(--text); border-radius: 26px 20px 24px 22px / 20px 26px 22px 24px; box-shadow: 3px 4px 0 rgba(27, 36, 38, 0.18); }
+[data-theme="day"] .s-status { background: var(--card-run); color: var(--text); transform: rotate(-0.6deg); }
+[data-theme="day"] .s-now, [data-theme="day"] #run-card { padding: 16px 18px; background: var(--card-now); }
+[data-theme="day"] .s-now { transform: rotate(0.5deg); }
+[data-theme="day"] .s-circle { background: var(--circle); color: var(--text); border: 1.5px solid var(--text); border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; }
+[data-theme="day"] .s-help { border: 1.5px solid var(--border-strong); border-radius: 14px 10px 12px 11px / 11px 13px 10px 14px; box-shadow: 2px 3px 0 rgba(27, 36, 38, 0.18); }
 [data-theme="day"] .s-help .s-circle { background: var(--card-run); }
-[data-theme="day"] .s-status { background: var(--card-run); border-color: transparent; color: var(--text); }
-[data-theme="day"] .s-mic { background: var(--surface-3); color: var(--text); }
+[data-theme="day"] .s-mic { background: var(--surface-3); color: var(--text); border: 1.5px solid var(--text); }
 [data-theme="day"] .s-light { border: 3px solid var(--surface-3); box-shadow: 0 1px 2px rgba(27, 36, 38, 0.2); }
-[data-theme="day"] .s-now, [data-theme="day"] #run-card { padding: 16px 18px; background: var(--card-now); border-radius: var(--r-card); }
 [data-theme="day"] #s-slide { color: var(--text); }
 [data-theme="day"] .s-bar { background: rgba(27, 36, 38, 0.14); }
-[data-theme="day"] .s-fill { background: var(--accent); }
-[data-theme="day"] .s-bar-slide .s-fill { background: var(--text); } /* the second bar, slide by slide: dark, never red (T-05: red is stop and problems) */
-[data-theme="day"] .s-switch { border-radius: var(--r-pill); background: var(--surface-3); border-color: var(--border-strong); }
+[data-theme="day"] .s-bar-audio { border: 1.5px solid var(--text); background: var(--surface-3); }
+[data-theme="day"] .s-bar-slide .s-fill { background: var(--text); } /* the thin line, slide by slide: dark, never red (T-05) */
+[data-theme="day"] .s-switch { border: 1.5px solid var(--text); border-radius: var(--r-pill); background: var(--surface-3); box-shadow: 2px 3px 0 rgba(27, 36, 38, 0.18); }
 [data-theme="day"] .s-switch button { border-radius: calc(var(--r-pill) - var(--inset) - 1px); font-size: var(--fs-small); text-transform: uppercase; letter-spacing: 0.06em; }
+@media (min-width: 640px) { [data-theme="day"] .s-switch { border-radius: var(--r-card); } [data-theme="day"] .s-switch button { border-radius: calc(var(--r-card) - var(--inset) - 1px); } } /* stacked in the tray: a card, not a capsule */
 [data-theme="day"] .s-strip { border-top: 1px solid var(--border); }
+[data-theme="day"] .s-strip dt::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 45% 55% 50% 50%; background: var(--accent); vertical-align: 1px; }
+/* The paper (the founder's Yoshi's Story note): each cut-out is placed on the page at load, then bobs on its string; the
+   ink rings drift round. Transforms only, on the hero only; main.css's reduced-motion rule stops all of it (T-02). */
+@keyframes s-place { from { transform: translateY(26px) rotate(-3deg); opacity: 0; } }
+@keyframes s-bob { to { transform: translateY(-6px) rotate(0.6deg); } }
+@keyframes s-drift { to { transform: rotate(360deg); } }
+[data-theme="day"] .s-in { animation: s-place 500ms var(--ease-out) backwards; }
+[data-theme="day"] .s-in-2 { animation-delay: 140ms; } [data-theme="day"] .s-in-3 { animation-delay: 280ms; } [data-theme="day"] .s-in-4 { animation-delay: 420ms; }
+[data-theme="day"] .s-paper { transform-box: fill-box; transform-origin: center; animation: s-bob 6s ease-in-out infinite alternate; }
+[data-theme="day"] .s-p2 { animation-delay: -2s; } [data-theme="day"] .s-p3 { animation-delay: -4s; animation-duration: 7s; } [data-theme="day"] .s-p4 { animation-duration: 9s; }
+[data-theme="day"] .s-ring { transform-origin: 200px 200px; animation: s-drift 160s linear infinite; }
+[data-theme="day"] .s-ring-2 { animation-direction: reverse; animation-duration: 230s; }
