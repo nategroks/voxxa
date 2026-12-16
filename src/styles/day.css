@@ -1,0 +1,31 @@
+/* The Day theme (2026-12-16, the interface refresh): one attribute on <html>, data-theme="day", turns the whole main
+   window to the cream-and-teal look of the founder's mock-up. It only re-points the tokens v2 names (main.css :root
+   keeps the dark set, which the pinned tests read), adds four names of its own, and gives Simple mode's new pieces their
+   colours. Every pair meets WCAG 2.2 AA (tests/gui/day_tokens.test.mjs): text and secondary text 4.5:1 on every surface,
+   the accent, the status colours and the strong border 3:1 on every surface, white on the accent 4.5:1. The stage
+   window keeps stage.css. Take the attribute off and the dark set returns; nothing here animates. */
+:root[data-theme="day"] {
+  --bg: #f4f2ec; --surface: #fbfaf7; --surface-2: #ebe8df; --surface-3: #ffffff;
+  --text: #1b2426; --text-dim: #55605f;
+  --border: rgba(27, 36, 38, 0.14); --border-strong: rgba(27, 36, 38, 0.5);
+  --scrim: rgba(244, 242, 236, 0.9);
+  --ok: #1b7a47; --warn: #a8560a; --danger: #c42b2b; --idle: #6b7577;
+  --on-status: #ffffff; --on-danger: #ffffff;
+  --accent: #127a72; --accent-hover: #0f6f68; --on-accent: #ffffff; --focus: var(--accent);
+  --shadow-overlay: 0 8px 24px rgba(27, 36, 38, 0.16), 0 2px 6px rgba(27, 36, 38, 0.1);
+  --card-run: #6fcabe; --card-now: #f6c98b; --circle: #d9dbd6; --r-card: 20px; /* the mock-up's two cards, its grey circles, their corners */
+}
+[data-theme="day"] .fr-lockup { background: var(--surface-3); } /* the lockup is drawn on white */
+[data-theme="day"] .s-circle { background: var(--circle); color: var(--text); }
+[data-theme="day"] .s-help .s-circle { background: var(--card-run); }
+[data-theme="day"] .s-status { background: var(--card-run); border-color: transparent; color: var(--text); }
+[data-theme="day"] .s-mic { background: var(--surface-3); color: var(--text); }
+[data-theme="day"] .s-light { border: 3px solid var(--surface-3); box-shadow: 0 1px 2px rgba(27, 36, 38, 0.2); }
+[data-theme="day"] .s-now, [data-theme="day"] #run-card { padding: 16px 18px; background: var(--card-now); border-radius: var(--r-card); }
+[data-theme="day"] #s-slide { color: var(--text); }
+[data-theme="day"] .s-bar { background: rgba(27, 36, 38, 0.14); }
+[data-theme="day"] .s-fill { background: var(--accent); }
+[data-theme="day"] .s-bar-slide .s-fill { background: var(--text); } /* the second bar, slide by slide: dark, never red (T-05: red is stop and problems) */
+[data-theme="day"] .s-switch { border-radius: var(--r-pill); background: var(--surface-3); border-color: var(--border-strong); }
+[data-theme="day"] .s-switch button { border-radius: calc(var(--r-pill) - var(--inset) - 1px); font-size: var(--fs-small); text-transform: uppercase; letter-spacing: 0.06em; }
+[data-theme="day"] .s-strip { border-top: 1px solid var(--border); }

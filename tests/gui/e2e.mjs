@@ -113,6 +113,7 @@ try {
   };
   await new Promise((r) => (ws.onopen = r));
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const T = {}; // the theme's resolved tokens, filled after the first load
   const ev = async (expr) => {
     const r = await send("Runtime.evaluate", { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true });
     if (r.result && r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || "evaluate failed");
@@ -126,10 +127,10 @@ try {
   };
   const load = async () => { await send("Page.navigate", { url: APP }); await waitFor(`return !!document.getElementById("simple") && !!window.__mock`); await sleep(300); };
   const sentence = () => ev(`return document.querySelector("#s-light").className.split(" ")[1] + " | " + document.getElementById("s-sentence").textContent`);
-  // The colour a volunteer sees, not only the class: grey and amber are fixed, green and red
-  // are main.css's --ok and --danger as the browser resolves them; all four differ.
-  const COLOURS = `(() => { const probe = (c) => { const e = document.createElement("i"); e.style.color = c; document.body.appendChild(e); const v = getComputedStyle(e).color; e.remove(); return v; };
-    return { grey: "rgb(107, 114, 128)", amber: "rgb(245, 158, 11)", green: probe("var(--ok)"), red: probe("var(--danger)") }; })()`;
+  // The colour a volunteer sees, not only the class: the four lights are the theme's --idle, --warn, --ok and --danger as the
+  // browser resolves them (the Day theme since 2026-12-16, or the dark set with the attribute off); all four differ.
+  const PROBE = `const probe = (c) => { const e = document.createElement("i"); e.style.color = c; document.body.appendChild(e); const v = getComputedStyle(e).color; e.remove(); return v; };`;
+  const COLOURS = `(() => { ${PROBE} return { grey: probe("var(--idle)"), amber: probe("var(--warn)"), green: probe("var(--ok)"), red: probe("var(--danger)") }; })()`;
   const light = async (want, name, re) => {
     const ok = await waitFor(`const c = ${COLOURS}; return new Set(Object.values(c)).size === 4 && document.querySelector("#s-light").classList.contains(${JSON.stringify(want)})
       && getComputedStyle(document.getElementById("s-light")).backgroundColor === c[${JSON.stringify(want)}] && ${re}.test(document.getElementById("s-sentence").textContent)`, 3000);
@@ -193,6 +194,10 @@ try {
 
   // 1. Fresh profile: the first-run flow opens over Simple mode.
   await load();
+  // The theme's tokens as the browser resolves them: every colour check below reads these, never a literal, so the test holds
+  // under the Day theme (2026-12-16) and under the dark set alike. T.shadow is --shadow-overlay's first layer.
+  for (const [k, n] of Object.entries({ idle: "--idle", warn: "--warn", ok: "--ok", danger: "--danger", accent: "--accent", accentHover: "--accent-hover", onAccent: "--on-accent", onStatus: "--on-status", text: "--text", surface: "--surface", surface2: "--surface-2", surface3: "--surface-3", scrim: "--scrim", borderStrong: "--border-strong" })) T[k] = await ev(`${PROBE} return probe("var(${n})")`);
+  T.shadow = await ev(`const e = document.createElement("i"); e.style.boxShadow = "var(--shadow-overlay)"; document.body.appendChild(e); const v = getComputedStyle(e).boxShadow.match(/rgba\\([^)]*\\)/)[0]; e.remove(); return v`); // through an element: the raw property serialises .16, the computed shadow 0.16
   check("first run opens on a fresh profile", await visible("#firstrun"));
   check("first run step 1 is the microphone", (await ev(`return document.getElementById("fr-title").textContent`)) === "Which microphone?");
   check("Skip is visible on step 1", await visible("#fr-skip"));
@@ -210,7 +215,7 @@ try {
   const controls = await ev(`${SEEN} return [...document.querySelectorAll("#simple button, #simple a, #simple input, #simple select")]
     .filter(seen).map((e) => e.closest(".s-switch") ? "mode switch" : e.textContent.trim())
     .filter((v, i, a) => a.indexOf(v) === i)`);
-  check("default view shows exactly three controls", JSON.stringify(controls) === JSON.stringify(["mode switch", "Call for help", "Advanced"]), JSON.stringify(controls));
+  check("default view shows exactly three controls", JSON.stringify(controls) === JSON.stringify(["Call for help", "Advanced", "mode switch"]), JSON.stringify(controls));
   check("mode switch has Off, Songs, Songs + Scripture", (await ev(`return [...document.querySelectorAll(".s-switch button")].map((b) => b.textContent + (b.disabled ? " (disabled)" : "")).join(", ")`)) === "Off, Songs, Songs + Scripture (disabled)");
   check("old panels are hidden", !(await visible("#app")) && !(await visible("#diag-overlay")));
   await onlySimple("first view");
@@ -430,8 +435,8 @@ try {
   // One Tab press; a stop's name (its id, data attribute, summary text or label) and whether the 2 px accent ring shows on it (T-11);
   // a walk of n presses, "body" being the browser's own stop between the page's last element and its first (V19b slice 2).
   const tabKey = async () => { await send("Input.dispatchKeyEvent", { type: "keyDown", ...tab }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...tab }); };
-  const STOP = `const stopName = (e) => !e || e === document.body ? "body" : e.id || e.dataset.mode || e.dataset.tab || (e.tagName === "SUMMARY" ? "summary " + e.textContent.split(" (")[0].trim() : e.textContent.trim());
-    const ringOk = (e) => { const cs = getComputedStyle(e); return cs.outlineWidth === "2px" && cs.outlineStyle === "solid" && cs.outlineColor === "rgb(9, 194, 199)" && cs.outlineOffset === "2px"; };`;
+  const STOP = `${PROBE} const stopName = (e) => !e || e === document.body ? "body" : e.id || e.dataset.mode || e.dataset.tab || (e.tagName === "SUMMARY" ? "summary " + e.textContent.split(" (")[0].trim() : e.textContent.trim());
+    const ringOk = (e) => { const cs = getComputedStyle(e); return cs.outlineWidth === "2px" && cs.outlineStyle === "solid" && cs.outlineColor === probe("var(--focus)") && cs.outlineOffset === "2px"; };`;
   const walk = async (n) => { const stops = []; for (let i = 0; i < n; i++) { await tabKey(); stops.push(await ev(`${STOP} const e = document.activeElement; return stopName(e) + (e === document.body || ringOk(e) ? "" : " (no ring)")`)); } return stops; };
   const walkIs = async (screen, want, n = want.length) => { const got = (await walk(n)).filter((s) => s !== "body"); check(`Tab order, ${screen} (T-11)`, JSON.stringify(got.slice(0, want.length)) === JSON.stringify(want), got.join(" > ")); };
   // A walk from the top of the page: a blur alone leaves Chrome's Tab starting point at the last focused element (hidden or not),
@@ -731,7 +736,7 @@ try {
   // 12. V19b slice 1 (ADR-037; spec § 3.3 items 1-7; tickets T-01, T-02, T-05, T-06, T-11, T-13, T-14): the shipped look on
   // tokens v2 with the ring teal (FA-81), read from computed styles on a fresh load. Screenshots per state at 420 px and
   // at 200 % (210 CSS px at scale 2), titles only (ADR-011): the stage gets no slide text.
-  const ACCENT = "rgb(9, 194, 199)", ON_ACCENT = "rgb(8, 13, 14)", DANGER = "rgb(239, 68, 68)";
+  const ACCENT = T.accent, ON_ACCENT = T.onAccent, DANGER = T.danger;
   const NAME = `const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\\s+/).join(".") : "");`;
   // Every visible element painting --danger as text, fill, border or ring, by name: red is only for stop and problems.
   const reds = () => ev(`${NAME} return [...document.querySelectorAll("*")].filter((e) => e.checkVisibility()).filter((e) => { const cs = getComputedStyle(e);
@@ -752,8 +757,9 @@ try {
   await light("grey", "V19b: ready, grey (the four light colours unchanged)", /Choose Songs/);
   await noRed("grey");
   check("V19b: the selected mode is the accent with dark text (T-01)", (await style('[data-mode="off"]', "backgroundColor")) === ACCENT && (await style('[data-mode="off"]', "color")) === ON_ACCENT, `${await style('[data-mode="off"]', "backgroundColor")} ${await style('[data-mode="off"]', "color")}`);
-  check("V19b: Call for help is secondary, not red (T-05)", (await style("#s-help", "borderTopColor")) === "rgba(255, 255, 255, 0.4)", await style("#s-help", "borderTopColor"));
-  check("V19b: the switch's corners are concentric (T-13)", (await style(".s-switch", "borderTopLeftRadius")) === "12px" && (await style('[data-mode="off"]', "borderTopLeftRadius")) === "7px", `${await style(".s-switch", "borderTopLeftRadius")} ${await style('[data-mode="off"]', "borderTopLeftRadius")}`);
+  check("V19b: Call for help is secondary, not red (T-05)", (await style("#s-help", "borderTopColor")) === T.borderStrong, await style("#s-help", "borderTopColor"));
+  const corners = { outer: parseFloat(await style(".s-switch", "borderTopLeftRadius")), inner: parseFloat(await style('[data-mode="off"]', "borderTopLeftRadius")) }; // inner = outer - the 4 px inset - the 1 px border (12 → 7 on the dark set, 999 → 994 on the Day pill)
+  check("V19b: the switch's corners are concentric (T-13)", corners.outer - corners.inner === 5, JSON.stringify(corners));
   check("V19b: nothing in Simple mode moves (the constant tier)", (await movingIn("#simple, #simple *")).length === 0, JSON.stringify(await movingIn("#simple, #simple *")));
   await shots("01-simple-grey-ready");
   // T-11: a keyboard focus stop shows the 2 px ring in the accent, 2 px out.
@@ -784,7 +790,7 @@ try {
   for (const [state, blank] of [["inter_verse_silence", false], ["blank_hold", true]]) {
     await ev(`__mock.machine(${JSON.stringify(state)}, ${blank}); return true`);
     const b = { fill: await style("#status-badge", "backgroundColor"), ink: await style("#status-badge", "color"), word: await ev(`return document.getElementById("status-badge").textContent`) };
-    check(`V19b: the Advanced badge in ${state} is amber with dark text`, b.fill === "rgb(245, 158, 11)" && b.ink === "rgb(8, 13, 14)", JSON.stringify(b));
+    check(`V19b: the Advanced badge in ${state} is amber with dark text`, b.fill === T.warn && b.ink === T.onStatus, JSON.stringify(b));
   }
   await ev(`__mock.machine("singing", false); return true`);
   check("V19b: following again, the badge is the accent again", (await style("#status-badge", "backgroundColor")) === ACCENT);
@@ -800,7 +806,7 @@ try {
   await ev(`__mock.machine("blank_hold", true); return true`); // the microphone goes during a hold
   await ev(`__mock.micLost(); return true`);
   await light("red", "V19b: mic lost, red", /Can't hear the mic/);
-  check("V19b: a stop during a hold leaves the badge Ready on ok, not amber", (await ev(`return document.getElementById("status-badge").className`)) === "status-badge ready" && (await style("#status-badge", "backgroundColor")) === "rgb(34, 197, 94)", await ev(`return document.getElementById("status-badge").className`));
+  check("V19b: a stop during a hold leaves the badge Ready on ok, not amber", (await ev(`return document.getElementById("status-badge").className`)) === "status-badge ready" && (await style("#status-badge", "backgroundColor")) === T.ok, await ev(`return document.getElementById("status-badge").className`));
   // The lost microphone is a problem: the light and main.js's error toast are the only reds.
   const redRow = await reds();
   check("V19b red row: the light (and the problem's toast) are the only reds", redRow.includes("span#s-light.s-light.red") && redRow.every((n) => /^span#s-light\.|\.toast-error/.test(n)), JSON.stringify(redRow));
@@ -813,7 +819,7 @@ try {
   await ev(`__mock.st.help.words = null; return true`);
   await click("#s-help");
   await helpReady(2);
-  check("V19b: the review is an overlay card on the scrim", (await style("#help", "backgroundColor")) === "rgba(8, 13, 14, 0.92)" && (await style("#help .fr-card", "backgroundColor")) === "rgb(29, 39, 40)", `${await style("#help", "backgroundColor")} ${await style("#help .fr-card", "backgroundColor")}`);
+  check("V19b: the review is an overlay card on the scrim", (await style("#help", "backgroundColor")) === T.scrim && (await style("#help .fr-card", "backgroundColor")) === T.surface3, `${await style("#help", "backgroundColor")} ${await style("#help .fr-card", "backgroundColor")}`);
   await shots("07-help-review");
   await click("#help-cancel");
   await click("#s-advanced");
@@ -856,7 +862,7 @@ try {
   await stageHeard(false, "Hearing nothing yet");
   await shots("12b-stage-nothing-heard");
   await stageHeard(true, "Hearing talking, not a song");
-  await chip("listening", false, ACCENT, "the accent");
+  await chip("listening", false, "rgb(9, 194, 199)", "the accent"); // the stage's own --stage-accent
   check("stage: nothing moves (the constant tier)", (await movingIn("*")).length === 0, JSON.stringify(await movingIn("*")));
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   check("stage: under reduced motion nothing moves (T-02)", (await movingIn("*")).length === 0);
@@ -970,14 +976,14 @@ try {
   check("health: Songs opens the page before listening, nothing started", (await checkOpen()) && !(await ev(`return __mock.st.running`)) && (await calls("check_ready")) >= 1 && (await ev(`return document.querySelector('[data-mode="songs"]').getAttribute("aria-checked")`)) === "true");
   check("health: no default focus on a button (S-14)", await ev(`return !document.activeElement || document.activeElement.tagName !== "BUTTON"`));
   check("health: the grey HOLD row is a note", (await ev(`return document.getElementById("h-top-line").textContent`)) === "Good to go, with a note" && (await hRows()).includes("grey | HOLD test | Press HOLD once now."), (await hRows()).join(" || "));
-  check("health: the amber band is dark text on --warn (a hold is amber)", (await hStyle("#h-top", "backgroundColor")) === "rgb(245, 158, 11)" && (await hStyle("#h-top", "color")) === ON_ACCENT, `${await hStyle("#h-top", "backgroundColor")} ${await hStyle("#h-top", "color")}`);
+  check("health: the amber band is dark text on --warn (a hold is amber)", (await hStyle("#h-top", "backgroundColor")) === T.warn && (await hStyle("#h-top", "color")) === ON_ACCENT, `${await hStyle("#h-top", "backgroundColor")} ${await hStyle("#h-top", "color")}`);
   await hShots("01-amber-hold-not-yet");
   // A real F15 (or /pause): the operator trace 1 then 2 turns the row green, and with it the page.
   await ev(`__mock.hold(1); return true`);
   check("health: one HOLD press alone is not the test", (await hRows()).includes("grey | HOLD test | Press HOLD once now."));
   await ev(`__mock.hold(2); return true`);
   check("health: HOLD then Resume: green", await waitFor(`return document.getElementById("h-top-line").textContent === "Good to go" && [...document.querySelectorAll("#h-rows .h-text")].some((e) => e.textContent === "HOLD works.")`, 2000), (await hRows()).join(" || "));
-  check("health: the green band is dark text on --ok", (await hStyle("#h-top", "backgroundColor")) === "rgb(34, 197, 94)" && (await hStyle("#h-top", "color")) === ON_ACCENT);
+  check("health: the green band is dark text on --ok", (await hStyle("#h-top", "backgroundColor")) === T.ok && (await hStyle("#h-top", "color")) === ON_ACCENT);
   check("health: the six rows, the words of the list", JSON.stringify(await hRows()) === JSON.stringify(["green | Sound | Hearing the singers' mic loud and clear.", "green | Slides app | FreeShow is open and answering.", "green | Songs | 5 songs loaded for today.", "green | Practice | Learned yesterday.", "green | HOLD test | HOLD works.", "green | Log | I can save my log."]), (await hRows()).join(" || "));
   check("health: the today line", (await ev(`return document.getElementById("h-today").textContent`)) === "Today I'll move all 5 songs.");
   // V21 (ADR-034 amendment 2): the last session's pass p95: no line before a session this run, green within the slow
@@ -1130,7 +1136,7 @@ try {
   await light("green", "run: a move by the words", /^Following Bravo Hymn, slide 1 of 3\.$/);
   await cardIs("following", { song: "Song 2 of 3 · Bravo Hymn", badge: "voxxa moves it", now: "V1 · slide 1 of 3", next: "?", nowLine: "foxtrot golf", nextLine: "hotel india" });
   check("run: the reason line, heard the words, seconds ago", /^Last move: heard the words, \d\.\d s ago\.$/.test(await rText("run-reason")), await rText("run-reason"));
-  check("run: the green chip is dark text on --ok", (await style("#run-badge", "backgroundColor")) === "rgb(34, 197, 94)" && (await style("#run-badge", "color")) === ON_ACCENT, `${await style("#run-badge", "backgroundColor")} ${await style("#run-badge", "color")}`);
+  check("run: the green chip is dark text on --ok", (await style("#run-badge", "backgroundColor")) === T.ok && (await style("#run-badge", "color")) === ON_ACCENT, `${await style("#run-badge", "backgroundColor")} ${await style("#run-badge", "color")}`);
   check("run: STOP FOLLOWING is white 20 px bold on --danger", (await style("#run-stop", "backgroundColor")) === DANGER && (await style("#run-stop", "color")) === "rgb(255, 255, 255)" && (await style("#run-stop", "fontSize")) === "20px" && Number(await style("#run-stop", "fontWeight")) >= 700);
   // V14 review: `font: … inherit` named `inherit` as a family, so the whole rule fell away and the hints took the
   // button's size; the longhands hold the record's 14 px.
@@ -1142,7 +1148,7 @@ try {
   // Tab order in DOM order with the ring at every stop (task 2; V19b slice 2 adds the stops before and after the card on the
   // merged DOM): Off → Songs → NOW → HOLD → Back → Next → STOP → Check → Call for help → Advanced.
   await reset();
-  await walkIs("Simple mode, Songs on: Off → Songs → NOW → HOLD → Back → Next → STOP → Check → Call for help → Advanced", ["off", "songs", "run-now", "run-hold", "run-back", "run-next-btn", "run-stop", "run-check", "s-help", "s-advanced"]);
+  await walkIs("Simple mode, Songs on: Call for help → Advanced → NOW → HOLD → Back → Next → STOP → Check → Off → Songs (the page's order since the 2026-12-16 refresh)", ["s-help", "s-advanced", "run-now", "run-hold", "run-back", "run-next-btn", "run-stop", "run-check", "off", "songs"]);
   await ev(`document.activeElement.blur(); return true`);
   // The Check link's box (left, top, width, height at 420 × 600): V19b slice 3's .s-link change reaches it (V19B234-02), so the
   // number is recorded here, before and after.
@@ -1152,7 +1158,7 @@ try {
   const follows = await calls("follow");
   await click("#run-hold");
   await light("amber", "run: HOLD", /^Holding slide 1 of 3\. Press HOLD again when you want me to move\.$/);
-  check("run: HOLD shows pressed, the badge keeps its word on the amber chip, NEXT is ?", (await pressed()) === "true" && (await rText("run-badge-word")) === "voxxa moves it" && (await style("#run-badge", "backgroundColor")) === "rgb(245, 158, 11)" && (await style("#run-badge", "color")) === ON_ACCENT && (await rText("run-next-pos")) === "?");
+  check("run: HOLD shows pressed, the badge keeps its word on the amber chip, NEXT is ?", (await pressed()) === "true" && (await rText("run-badge-word")) === "voxxa moves it" && (await style("#run-badge", "backgroundColor")) === T.warn && (await style("#run-badge", "color")) === ON_ACCENT && (await rText("run-next-pos")) === "?");
   await runbook("run: HOLD", null);
   await rShots("03-holding");
   await click("#run-hold");
@@ -1190,7 +1196,7 @@ try {
   // (3 slow is the row above); the Simple sentence and the Run card carry the same words; the chip stays amber, not the person's HOLD.
   await ev(`__mock.watchdog(1, 2); return true`);
   await light("amber", "run (V21): the watchdog names decoder_stall", /^I can't make out the singing\. Holding slide 1 of 3 until I hear it clearly\.$/);
-  check("run (V21): a named watchdog hold is not the person's HOLD, amber chip", (await pressed()) === "false" && (await style("#run-badge", "backgroundColor")) === "rgb(245, 158, 11)");
+  check("run (V21): a named watchdog hold is not the person's HOLD, amber chip", (await pressed()) === "false" && (await style("#run-badge", "backgroundColor")) === T.warn);
   await ev(`__mock.watchdog(1, 1); return true`);
   await light("amber", "run (V21): the watchdog names audio_gap", /^I've lost the sound feed\. Holding slide 1 of 3 until it's back\.$/);
   await ev(`__mock.watchdog(1, 4); return true`);
@@ -1210,7 +1216,7 @@ try {
   await light("green", "run: one not-sure window changes nothing (hysteresis)", /^Following Bravo Hymn/);
   await follow(1, 1);
   await light("amber", "run: two not-sure windows: the hold", /^Not sure where we are\. Holding slide 1 of 3\. Press Next if the band moved on\.$/);
-  check("run: not sure keeps the badge's word on the amber chip", (await rText("run-badge-word")) === "voxxa moves it" && (await style("#run-badge", "backgroundColor")) === "rgb(245, 158, 11)");
+  check("run: not sure keeps the badge's word on the amber chip", (await rText("run-badge-word")) === "voxxa moves it" && (await style("#run-badge", "backgroundColor")) === T.warn);
   await rShots("06-not-sure");
   await follow(1, 0);
   await follow(1, 0);
@@ -1227,7 +1233,7 @@ try {
   // STOP FOLLOWING: no confirm; red; You move it; STOP disabled; listening goes on.
   await click("#run-stop");
   await light("red", "run: STOP FOLLOWING", /^Stopped\. You're driving for the rest of the service\. I'll keep listening and logging\.$/);
-  check("run: stopped: You move it on the grey chip, NEXT ?, STOP disabled, still listening", (await rText("run-badge-word")) === "You move it" && (await style("#run-badge", "backgroundColor")) === "rgb(21, 29, 30)" && (await rText("run-next-pos")) === "?" && (await ev(`return document.getElementById("run-stop").disabled`)) && (await ev(`return __mock.st.running`)));
+  check("run: stopped: You move it on the grey chip, NEXT ?, STOP disabled, still listening", (await rText("run-badge-word")) === "You move it" && (await style("#run-badge", "backgroundColor")) === T.surface2 && (await rText("run-next-pos")) === "?" && (await ev(`return document.getElementById("run-stop").disabled`)) && (await ev(`return __mock.st.running`)));
   await runbook("run: stopped", "panic-pressed");
   check("run: red is the light and STOP only", JSON.stringify((await reds()).filter((n) => !/\.toast-error/.test(n)).sort()) === JSON.stringify(["button#run-stop.run-stop", "span#s-light.s-light.red"]), JSON.stringify(await reds()));
   await rShots("09-stopped");
@@ -1339,7 +1345,7 @@ try {
   await light("grey", "slice 2: ready, grey", /Choose Songs/);
   await named("Simple mode, Off");
   await reset();
-  await walkIs("Simple mode, Off: Off → Songs → Call for help → Advanced (Songs + Scripture is disabled; the status is not a stop)", ["off", "songs", "s-help", "s-advanced"]);
+  await walkIs("Simple mode, Off: Call for help → Advanced → Off → Songs (Songs + Scripture is disabled; the status is not a stop)", ["s-help", "s-advanced", "off", "songs"]);
   await shots2("01-simple-off");
   await songs();
   await light("amber", "slice 2: listening", /Waiting for a song/);
@@ -1350,7 +1356,7 @@ try {
   await ev(`__mock.micLost(); return true`);
   await light("red", "slice 2: mic lost, the red row with What to do", /Can't hear the mic/);
   await reset();
-  await walkIs("Simple mode, a red row: Off → Songs → What to do → Call for help → Advanced", ["off", "songs", "s-runbook", "s-help", "s-advanced"]);
+  await walkIs("Simple mode, a red row: Call for help → Advanced → What to do → Off → Songs", ["s-help", "s-advanced", "s-runbook", "off", "songs"]);
   // The first run on a fresh profile (no key of the three steps either, since T-17 resumes at the first unfinished step): Simple
   // mode behind it is inert (2e), so Tab goes round the card: device → Skip → Next → device.
   const freshProfile = () => ev(`for (const k of ["voxxa.firstLaunchDone", "voxxa.audioDevice", "voxxa.presenterForm", "voxxa.lastModel"]) localStorage.removeItem(k); return true`);
@@ -1416,7 +1422,7 @@ try {
   await walkIs("Advanced, the loader: … → Choose files (a button since V19b 4, V19B234-01) → the first summary → its field", ["s-guide", "s-simple", "home", "models", "settings", "file-btn", "summary Or search Hymnary.org for a public-domain hymn", "hymnary-q", "hymnary-search-btn", "summary Or import from Planning Center"]);
   await click("#s-simple");
   // The health page opened by Songs: its focus starts on the page; a red row's What to do, the tech lead's summary, Start Songs,
-  // Check again, Not now; the Tab after Not now wraps to the switch under the page (V19B234-07); Escape closes it.
+  // Check again, Not now; the Tab after Not now wraps to the page's first stop under it, Call for help (V19B234-07; the switch before the 2026-12-16 refresh); Escape closes it.
   await load();
   await ev(`__mock.st.songs = ${JSON.stringify(setlist.setlist)}; __mock.models[0].downloaded = __mock.models[0].loaded = true; __mock.st.health.result.rows = [[3, -70, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]]; return true`);
   await click('[data-mode="songs"]');
@@ -1425,7 +1431,7 @@ try {
   await walkIs("the health page: What to do → For the tech lead → Start Songs → Check again → Not now", ["What to do", "summary For the tech lead", "h-start", "h-again", "h-close"]);
   await shots2("06-health");
   const past = (await walk(2)).filter((s) => s !== "body");
-  check("the health page: the Tab after Not now wraps to the switch under the page (V19B234-07)", past[0] === "off", past.join(" > "));
+  check("the health page: the Tab after Not now wraps to the page's first stop under it (V19B234-07)", past[0] === "s-help", past.join(" > "));
   await ev(`document.getElementById("h-close").focus(); return true`); // Escape reaches the page's own listener only from a stop inside it (V19B234-07)
   await escape();
   check("the health page: Escape closes it (V19b slice 2)", await waitFor(`return !document.getElementById("health").checkVisibility()`, 2000));
@@ -1481,10 +1487,10 @@ try {
   await shot("v19b3-200pct-S-01-toast-off");
   await clearToasts();
   await metrics(420, 600, 1);
-  await held("#s-help", "Call for help", "rgb(29, 39, 40)"); // --surface-3
+  await held("#s-help", "Call for help", T.surface3); // --surface-3
   await shot("v19b3-420-S-01-pressed-help");
   await release();
-  await held("#s-advanced", "the Advanced link", "rgb(229, 237, 238)"); // --text
+  await held("#s-advanced", "the Advanced link", T.text); // --text
   await shot("v19b3-420-S-01-pressed-link");
   await release();
   await songs();
@@ -1514,7 +1520,7 @@ try {
   await waitFor(`return document.querySelectorAll("#fr-device option").length === 3`);
   await tall("the first run, step 1");
   // 3f (V19B1-05): the lockup on a light tile above the heading, the first open's device step only; no sentence (override 10).
-  check("3f: the lockup tile shows on the first open's device step, on the light tile", (await visible("#fr-lockup")) && (await style("#fr-lockup", "backgroundColor")) === "rgb(229, 237, 238)" && (await ev(`return document.getElementById("fr-lockup").naturalWidth`)) === 480, `${await style("#fr-lockup", "backgroundColor")} ${await ev(`return document.getElementById("fr-lockup").naturalWidth`)}`);
+  check("3f: the lockup tile shows on the first open's device step, on the light tile", (await visible("#fr-lockup")) && [T.text, T.surface3].includes(await style("#fr-lockup", "backgroundColor")) && (await ev(`return document.getElementById("fr-lockup").naturalWidth`)) === 480, `${await style("#fr-lockup", "backgroundColor")} ${await ev(`return document.getElementById("fr-lockup").naturalWidth`)}`);
   check("3f: the tile sits above the step line and the heading", await ev(`const t = document.getElementById("fr-lockup").getBoundingClientRect(), s = document.getElementById("fr-step").getBoundingClientRect(); return t.bottom <= s.top`));
   await frShots("S-02-step-1");
   await metrics(210, 300, 2);
@@ -1637,10 +1643,10 @@ try {
   await shots4("S-04-slides");
   // 4a / 4b on the Slides tab: Listen rests as the outline pill, hovers to surface-2, presses to surface-3; the song chips and
   // Export are 44 px boxes in the same rows as before.
-  check("4a: Listen rests as the outline pill (accent border and text on the surface)", (await style("#listen-btn", "borderTopColor")) === ACCENT && (await style("#listen-btn", "color")) === ACCENT && (await style("#listen-btn", "backgroundColor")) === "rgb(15, 21, 22)" && (await style("#listen-btn", "minHeight")) === "44px", `${await style("#listen-btn", "borderTopColor")} ${await style("#listen-btn", "backgroundColor")}`);
+  check("4a: Listen rests as the outline pill (accent border and text on the surface)", (await style("#listen-btn", "borderTopColor")) === ACCENT && (await style("#listen-btn", "color")) === ACCENT && (await style("#listen-btn", "backgroundColor")) === T.surface && (await style("#listen-btn", "minHeight")) === "44px", `${await style("#listen-btn", "borderTopColor")} ${await style("#listen-btn", "backgroundColor")}`);
   await hoverAt("#listen-btn");
-  check("4b: the Listen hover lifts to surface-2 and never paints the accent (hover: hover)", (await style("#listen-btn", "backgroundColor")) === "rgb(21, 29, 30)" && (await style("#listen-btn", "color")) === ACCENT, await style("#listen-btn", "backgroundColor"));
-  await held("#listen-btn", "Listen (the outline pill)", "rgb(29, 39, 40)");
+  check("4b: the Listen hover lifts to surface-2 and never paints the accent (hover: hover)", (await style("#listen-btn", "backgroundColor")) === T.surface2 && (await style("#listen-btn", "color")) === ACCENT, await style("#listen-btn", "backgroundColor"));
+  await held("#listen-btn", "Listen (the outline pill)", T.surface3);
   await shot("v19b4-420-states-pressed-listen");
   await release();
   check("4d: Export and the song chips are 44 px boxes", await ev(`return document.getElementById("export-setlist-btn").getBoundingClientRect().height >= 44 && [...document.querySelectorAll("#song-strip .song-chip")].every((c) => c.getBoundingClientRect().height >= 44)`));
@@ -1648,8 +1654,8 @@ try {
   // one line; the width of the longest state is reported (V19B1-02 stays open with the founder's cell).
   await click("#listen-btn");
   check("slice 4: listening from Advanced", await waitFor(`return __mock.st.running`, 3000));
-  await held("#listen-btn", "Listen while listening", "rgb(29, 39, 40)");
-  check("review: the pressed Listen keeps a readable label while listening (--text on surface-3)", (await style("#listen-btn", "color")) === "rgb(229, 237, 238)", await style("#listen-btn", "color"));
+  await held("#listen-btn", "Listen while listening", T.surface3);
+  check("review: the pressed Listen keeps a readable label while listening (--text on surface-3)", (await style("#listen-btn", "color")) === T.text, await style("#listen-btn", "color"));
   await release();
   await ev(`__mock.machine("blank_hold", true); return true`);
   check("4c: the badge's longest state", await waitFor(`return document.getElementById("status-badge").textContent === "Blank (no match) · BLANK"`, 2000), await ev(`return document.getElementById("status-badge").textContent`));
@@ -1678,9 +1684,9 @@ try {
   // Models (S-06): the download button idle, downloading with its bar, and the downloaded model's In use at full opacity.
   await click('.tab[data-tab="models"]');
   await advTall("Advanced, Models");
-  check("4a: the In use button keeps its green outline at full opacity (no shared :disabled)", (await style(".download-btn.downloaded", "opacity")) === "1" && (await style(".download-btn.downloaded", "borderTopColor")) === "rgb(34, 197, 94)" && (await ev(`return document.querySelector(".download-btn.downloaded").disabled`)));
-  await held("#model-list .download-btn:not(.downloaded)", "a model's Download button", "rgb(29, 39, 40)");
-  check("review: a pressed Download keeps a readable label under the pointer (--text on surface-3, never the hover's dark ink)", (await style("#model-list .download-btn:not(.downloaded)", "color")) === "rgb(229, 237, 238)", await style("#model-list .download-btn:not(.downloaded)", "color"));
+  check("4a: the In use button keeps its green outline at full opacity (no shared :disabled)", (await style(".download-btn.downloaded", "opacity")) === "1" && (await style(".download-btn.downloaded", "borderTopColor")) === T.ok && (await ev(`return document.querySelector(".download-btn.downloaded").disabled`)));
+  await held("#model-list .download-btn:not(.downloaded)", "a model's Download button", T.surface3);
+  check("review: a pressed Download keeps a readable label under the pointer (--text on surface-3, never the hover's dark ink)", (await style("#model-list .download-btn:not(.downloaded)", "color")) === T.text, await style("#model-list .download-btn:not(.downloaded)", "color"));
   await shot("v19b4-420-states-pressed-download");
   await release();
   await shots4("S-06-models-idle");
@@ -1698,14 +1704,14 @@ try {
   check("4f (T-15): nothing on the Settings tab is under 14 px", smallSettings.length === 0, JSON.stringify(smallSettings));
   check("4d: the sliders and the checkbox rows are 44 px targets", await ev(`const h = (id) => document.getElementById(id).getBoundingClientRect().height; return h("input-threshold") >= 44 && h("smart-silence") >= 44 && document.getElementById("toggle-vad").closest("label").getBoundingClientRect().height >= 44 && document.getElementById("http-api-toggle").closest("label").getBoundingClientRect().height >= 44`));
   await shots4("S-05-settings");
-  check("4a: the primary and secondary looks (Connect, Auto-detect)", (await style("#connect-presenter-btn", "backgroundColor")) === ACCENT && (await style("#connect-presenter-btn", "color")) === ON_ACCENT && (await style("#discover-btn", "backgroundColor")) === "rgb(21, 29, 30)" && (await style("#discover-btn", "borderTopColor")) === "rgba(255, 255, 255, 0.4)" && (await style("#connect-presenter-btn", "minHeight")) === "44px");
+  check("4a: the primary and secondary looks (Connect, Auto-detect)", (await style("#connect-presenter-btn", "backgroundColor")) === ACCENT && (await style("#connect-presenter-btn", "color")) === ON_ACCENT && (await style("#discover-btn", "backgroundColor")) === T.surface2 && (await style("#discover-btn", "borderTopColor")) === T.borderStrong && (await style("#connect-presenter-btn", "minHeight")) === "44px");
   await hoverAt("#discover-btn");
-  check("4b: the secondary hover is one surface up (hover: hover)", (await style("#discover-btn", "backgroundColor")) === "rgb(29, 39, 40)", await style("#discover-btn", "backgroundColor"));
+  check("4b: the secondary hover is one surface up (hover: hover)", (await style("#discover-btn", "backgroundColor")) === T.surface3, await style("#discover-btn", "backgroundColor"));
   await shot("v19b4-420-states-hover-secondary");
-  await held("#connect-presenter-btn", "Connect (primary)", "rgb(6, 173, 178)"); // --accent-hover
+  await held("#connect-presenter-btn", "Connect (primary)", T.accentHover); // --accent-hover
   await shot("v19b4-420-states-pressed-primary");
   await release();
-  await held("#discover-btn", "Auto-detect (secondary)", "rgb(29, 39, 40)");
+  await held("#discover-btn", "Auto-detect (secondary)", T.surface3);
   await shot("v19b4-420-states-pressed-secondary");
   await release();
   await ev(`document.getElementById("discover-btn").disabled = true; document.getElementById("connect-presenter-btn").disabled = true; return true`);
@@ -1719,7 +1725,7 @@ try {
   await advTall("the diagnostic modal");
   const smallModal = (await smallText()).filter((n) => !/^textarea#diag-text/.test(n));
   check("4f (T-15): in the modal only the diagnostic report is under 14 px (11 px, kept on purpose)", smallModal.length === 0 && (await style("#diag-text", "fontSize")) === "11px", JSON.stringify(smallModal));
-  check("4i: the modal card carries --shadow-overlay; 4d: Close is 44 × 44", (await style(".modal-card", "boxShadow")).includes("rgba(8, 13, 14, 0.5)") && (await ev(`const r = document.getElementById("diag-close").getBoundingClientRect(); return r.width >= 44 && r.height >= 44`)), await style(".modal-card", "boxShadow"));
+  check("4i: the modal card carries --shadow-overlay; 4d: Close is 44 × 44", (await style(".modal-card", "boxShadow")).includes(T.shadow) && (await ev(`const r = document.getElementById("diag-close").getBoundingClientRect(); return r.width >= 44 && r.height >= 44`)), await style(".modal-card", "boxShadow"));
   await shots4("S-07-diag-modal");
   await click("#diag-close");
   // The loader (S-07): the file picker is a button with a name and a Tab stop (4h, V19B234-01), Hymnary and Planning Center open.
@@ -1729,14 +1735,14 @@ try {
   check("4h: Choose files is a button (not a label) with a name, and the file input sits beside it, hidden", await ev(`const b = document.getElementById("file-btn"); return !!b && b.tagName === "BUTTON" && b.textContent.trim() === "Choose files" && b.nextElementSibling === document.getElementById("file-input") && document.getElementById("file-input").hidden`));
   check("4h: the file picker's button opens the native picker through the input (click counted, never pressed here)", await ev(`let n = 0; const i = document.getElementById("file-input"); const orig = i.click; i.click = () => { n += 1; }; document.getElementById("file-btn").click(); i.click = orig; return n === 1`));
   await advTall("Advanced, the loader with both details open");
-  await held("#file-btn", "Choose files (the file look)", "rgb(6, 173, 178)");
+  await held("#file-btn", "Choose files (the file look)", T.accentHover);
   await shot("v19b4-420-states-pressed-file");
   await release();
   await shots4("S-07-loader");
   check("4k: the Models heading reads Voice models (FA-83 S7)", (await ev(`return document.querySelector("#section-models h2").textContent`)) === "Voice models");
   // The toast (4i, 4f): --shadow-overlay in place of the raw black shadow, body size; 44 px tall (it takes a click).
   await ev(`__mock.st.stepError = "Bring WorshipTools Presenter to the front."; document.getElementById("next-btn").click(); return true`);
-  check("4i: the toast carries --shadow-overlay at body size and 44 px", await waitFor(`const t = document.querySelector(".toast"); return !!t && getComputedStyle(t).boxShadow.includes("rgba(8, 13, 14, 0.5)") && getComputedStyle(t).fontSize === "16px" && t.getBoundingClientRect().height >= 44`, 2000));
+  check("4i: the toast carries --shadow-overlay at body size and 44 px", await waitFor(`const t = document.querySelector(".toast"); return !!t && getComputedStyle(t).boxShadow.includes(${JSON.stringify(T.shadow)}) && getComputedStyle(t).fontSize === "16px" && t.getBoundingClientRect().height >= 44`, 2000));
   await ev(`__mock.st.stepError = null; return true`);
   await clearToasts();
   await click("#s-simple");
@@ -2051,7 +2057,9 @@ try {
   const flagUnder44 = await ev(`return [...document.querySelectorAll("#flags button")].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44 ? b.textContent + " " + Math.round(r.width) + "×" + Math.round(r.height) : ""; }).filter(Boolean).join("; ")`);
   check("flags: every button on a flag, Less included, and the stack's × are at least 44 × 44", flagUnder44 === "", flagUnder44);
   await pressEsc();
-  check("flags (review 2): Esc closes the stack opened from an anchor's control, and focus goes to body, never the anchor", await isShut("document.body"), await active());
+  // The switch is a floor since the 2026-12-16 refresh (the anchor is the header's rule, which holds no control), so Esc
+  // hands focus back to the switch's button; "never the anchor" has no control left to exercise on this page.
+  check("flags (review 2): Esc closes the stack opened from the switch's button, and focus goes back to it", await isShut('document.querySelector(".s-switch button")'), await active());
   // Opened from Call for help, closed from the newest flag (which stays in view) after Call for help has gone from view.
   await ev(`document.getElementById("s-help").focus({ preventScroll: true }); const m = document.querySelector("#flags .flag-more"); m.focus(); m.click(); return true`);
   check("flags: +N more opens the stack again", await isOpen(4));

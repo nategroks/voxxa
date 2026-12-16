@@ -2,7 +2,7 @@
 // "Advanced"). It reads existing commands and events only and starts or stops
 // listening through the existing Listen button, so main.js stays in step.
 import "./simple.css";
-import { statusLight, songPosition } from "./logic.js";
+import { statusLight, songPosition, appName } from "./logic.js";
 import { openFirstRun, maybeFirstRun, applySavedDevice, reconnectPresenter, loadTodaysSet, savedPresenter } from "./firstrun.js";
 import { openHelp } from "./help.js";
 import { openHealth, healthOpen, closeHealth } from "../health/health.js";
@@ -16,18 +16,36 @@ const advanced = $("app");
 
 const root = document.createElement("main");
 root.id = "simple";
+// The page (2026-12-16 refresh): the mock-up's header row, the lockup beside the Run and Now cards, the pill switch,
+// the readiness strip. Still three controls and one light (ADR-017): Call for help and Advanced are the header circles.
+// The flags' anchor (T-33) is the rule under the header, so they start high on the page; the switch is a floor they never cover.
+const MIC = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>';
+const RING = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M9.2 9.2 5.6 5.6M14.8 9.2l3.6-3.6M9.2 14.8l-3.6 3.6M14.8 14.8l3.6 3.6"/></svg>';
+const DIALS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/></svg>';
 root.innerHTML = `
-  <h1 class="logo"><img src="/voxxa-logo.png" alt="" height="28" /> voxxa</h1>
-  <div class="s-switch" role="radiogroup" aria-label="Mode" data-flag-anchor>
+  <header class="s-head">
+    <h1 class="logo"><img src="/voxxa-logo.png" alt="" height="28" /> voxxa</h1>
+    <div class="s-tools">
+      <button class="s-tool s-help" id="s-help" data-flag-floor><span class="s-circle">${RING}</span>Call for help</button>
+      <button class="s-tool" id="s-advanced" data-flag-floor><span class="s-circle">${DIALS}</span>Advanced</button>
+    </div>
+  </header>
+  <hr class="s-rule" data-flag-anchor />
+  <section class="s-hero">
+    <img class="s-mark" src="/voxxa-lockup.png" alt="" width="480" height="480" />
+    <div class="s-side">
+      <div class="s-label">Today</div>
+      <div class="s-status" role="status" aria-live="polite"><span class="s-mic">${MIC}</span><div class="s-status-text"><div class="s-title">Run</div><span id="s-sentence"></span></div><span class="s-light" id="s-light"></span></div>
+      <button class="s-link s-what" id="s-runbook" data-flag-floor hidden>What to do</button>
+      <div class="s-now"><div id="s-song"></div><div id="s-slide"></div><div class="s-bar"><div class="s-fill" id="s-fill-song"></div></div><div class="s-bar s-bar-slide"><div class="s-fill" id="s-fill-slide"></div></div></div>
+    </div>
+  </section>
+  <div class="s-switch" role="radiogroup" aria-label="Mode" data-flag-floor>
     <button role="radio" data-mode="off">Off</button>
     <button role="radio" data-mode="songs">Songs</button>
     <button role="radio" data-mode="scripture" disabled title="Scripture comes in a later update">Songs + Scripture</button>
   </div>
-  <div class="s-status" role="status" aria-live="polite"><span class="s-light" id="s-light"></span><span id="s-sentence"></span></div>
-  <button class="s-link s-what" id="s-runbook" data-flag-floor hidden>What to do</button>
-  <div class="s-now"><div id="s-song"></div><div id="s-slide"></div></div>
-  <button class="s-help" id="s-help" data-flag-floor>Call for help</button>
-  <button class="s-link" id="s-advanced" data-flag-floor>Advanced</button>`;
+  <dl class="s-strip"><div><dt>Mic</dt><dd id="s-k-mic"></dd></div><div><dt>Voice model</dt><dd id="s-k-model"></dd></div><div><dt>Slides app</dt><dd id="s-k-app"></dd></div><div><dt>Songs loaded</dt><dd id="s-k-songs"></dd></div></dl>`;
 document.body.insertBefore(root, advanced);
 run.mount(root.querySelector(".s-now")); // the Run card takes the "Now showing" lines' place while Songs is on (V14)
 advanced.querySelector(".header").insertAdjacentHTML("beforeend",
@@ -60,12 +78,20 @@ function render() {
   $("s-runbook").dataset.runbook = runbook || "";
   $("s-light").className = `s-light ${light}`;
   root.dataset.light = light;
+  root.classList.toggle("running", s.running); // the lockup makes room for the Run card
   put($("s-sentence"), sentence);
   const on = want ?? pending ?? (s.running || healthOpen()); // the user's choice shows until the backend settles
   for (const b of root.querySelectorAll("[data-mode]")) b.setAttribute("aria-checked", String(b.dataset.mode === (on ? "songs" : "off")));
   const p = s.song;
   put($("s-song"), !p ? "No song on screen yet" : p.songs ? `Song ${p.song} of ${p.songs} · ${p.title}` : p.title);
   put($("s-slide"), p && p.slides ? `Slide ${p.slide} of ${p.slides}` : "");
+  $("s-fill-song").style.width = p && p.songs ? `${(100 * p.song) / p.songs}%` : "0"; // the two bars: song of songs, slide of slides
+  $("s-fill-slide").style.width = p && p.slides ? `${(100 * p.slide) / p.slides}%` : "0";
+  // The readiness strip: words and counts only (the app's name is the one Settings shows).
+  put($("s-k-mic"), s.micLost ? "Lost" : s.running ? "On" : "Off");
+  put($("s-k-model"), s.model ? "Ready" : "Missing");
+  put($("s-k-app"), s.presenter && s.presenter.connected ? appName(s.presenter) : "Not connected");
+  put($("s-k-songs"), String(songs.length));
   root.querySelector(".s-now").hidden = s.running;
   run.render();
 }
