@@ -2,14 +2,13 @@
 //!
 //! Hymnary doesn't publish a formal REST API — they expose JSON exports on
 //! their normal page URLs via `?export=json` (and `?format=json` for newer
-//! routes). This is the documented public mechanism described in §3.4 of
-//! the plan: "JSON API for public-domain hymn metadata and partial lyrics.
-//! No auth, generous rate limits."
+//! routes): metadata and partial lyrics of public-domain hymns, with no
+//! sign-in.
 //!
 //! Lyric *availability* is per-hymn — Hymnary surfaces full text only for
 //! hymns whose copyright has expired. Modern worship lyrics generally are
-//! NOT here; this is a backstop for liturgical churches singing hymns
-//! whose authors died before 1929 (the U.S. public-domain cutoff).
+//! NOT here; this is a backstop for churches that sing old hymns. In the
+//! U.S. a hymn is in the public domain 95 years after it was published.
 
 use crate::aligner::{Slide, Song};
 use anyhow::{anyhow, Result};
@@ -27,10 +26,8 @@ impl HymnaryClient {
     pub fn new() -> Result<Self> {
         let client = Client::builder()
             .timeout(Duration::from_secs(10))
-            // Hymnary's CDN sometimes gates anonymous traffic by user-agent;
-            // a real-looking UA string keeps the responses identical to what
-            // a browser sees.
-            .user_agent("Voxxa/0.1 (+https://github.com/nategroks/voxxa)")
+            // Says who is asking, with a link, so that Hymnary can reach the project.
+            .user_agent("voxxa/0.1 (+https://github.com/nategroks/voxxa)")
             .build()?;
         Ok(Self { client })
     }
@@ -123,7 +120,7 @@ fn song_from_text(title: &str, text: &str) -> Result<Song> {
     })
 }
 
-/// "1. Amazing grace" → "Amazing grace". Leaves anything that isn't a
+/// "1. First line" → "First line". Leaves anything that isn't a
 /// stanza marker untouched.
 fn strip_stanza_prefix(line: &str) -> &str {
     let bytes = line.as_bytes();
@@ -205,28 +202,28 @@ mod tests {
 
     #[test]
     fn strips_numbered_stanzas() {
-        assert_eq!(strip_stanza_prefix("1. Amazing grace"), "Amazing grace");
+        assert_eq!(strip_stanza_prefix("1. Iguronu"), "Iguronu");
         assert_eq!(strip_stanza_prefix("12) verse twelve"), "verse twelve");
         assert_eq!(strip_stanza_prefix("Verse 1"), "Verse 1");
         assert_eq!(
-            strip_stanza_prefix("Amazing grace, how"),
-            "Amazing grace, how"
+            strip_stanza_prefix("Iguronu ovivareko fivase"),
+            "Iguronu ovivareko fivase"
         );
     }
 
     #[test]
     fn url_encodes_basics() {
-        assert_eq!(urlencoding("amazing grace"), "amazing+grace");
-        assert_eq!(urlencoding("how great"), "how+great");
+        assert_eq!(urlencoding("iguronu ovivareko"), "iguronu+ovivareko");
+        assert_eq!(urlencoding("ziz jax"), "ziz+jax");
         assert_eq!(urlencoding("café"), "caf%C3%A9");
     }
 
     #[test]
     fn song_from_text_splits_on_blank_lines() {
-        let body = "1. Amazing grace, how sweet the sound\nThat saved a wretch like me\n\n2. I once was lost, but now am found\nWas blind, but now I see";
-        let song = song_from_text("Amazing Grace", body).unwrap();
+        let body = "1. Iguronu ovivareko fivase jax mimeguyu eseku gefebite\nUlukodu mifatot omojopog yoyuti nidedole apodu ixe\n\n2. Akoyi belileno ketez uza, bidir ugayavise ove jave\nMavivez ziz jax ove duzisulan uza, tigaf odapobub";
+        let song = song_from_text("Song A", body).unwrap();
         assert_eq!(song.slides.len(), 2);
-        assert!(song.slides[0].text.starts_with("Amazing grace"));
-        assert!(song.slides[1].text.starts_with("I once was lost"));
+        assert!(song.slides[0].text.starts_with("Iguronu ovivareko"));
+        assert!(song.slides[1].text.starts_with("Akoyi belileno ketez uza"));
     }
 }

@@ -1,4 +1,4 @@
-//! Q7: replay determinism, on every OS CI runs (ubuntu, windows, macos).
+//! Replay determinism, on every OS CI runs (ubuntu, windows, macos).
 //!
 //! For every committed session log (each folder of `fixtures/recordings`,
 //! plus the `voxxad_events` test log) the `voxxad` binary's `--replay`
@@ -8,8 +8,9 @@
 //! 2. give the same stdout, byte for byte, when run twice.
 //!
 //! (1) fails when a log holds actions from an older conductor. Then the log
-//! is re-recorded (`voxxa-eval --full --record fixtures/recordings/<name>`)
-//! and the commit says why; its recogniser lines stay the same.
+//! is re-recorded and the commit says why; its recogniser lines stay the
+//! same. The recordings are not in this repository, so only the
+//! maintainers can do that (docs/runbooks/eval-regression.md, 3c).
 
 mod common;
 
@@ -48,7 +49,7 @@ fn action_lines(text: &str) -> Vec<&str> {
 #[test]
 fn every_committed_log_replays_to_its_own_actions_and_twice_the_same() {
     let logs = logs();
-    // The six Q6 fixtures and the test log; a new fixture is checked too.
+    // The six recorded fixtures and the test log; a new fixture is checked too.
     assert!(logs.len() >= 7, "{logs:?}");
     // Two replays of every log, all at once.
     let runs: Vec<_> = (logs.iter())

@@ -1,7 +1,8 @@
 //! Whisper model downloads against a local HTTP server: a broken download is
-//! never saved as a model (Q2-12, audit 12), and a download does not hold the
-//! transcription lock (Q2-08, audit 6).
+//! never saved as a model, nor is another file than the one the
+//! source names, and a download does not hold the transcription lock.
 
+use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,6 +40,10 @@ async fn serve(status: &'static str, length: usize, body: Vec<u8>, gap: Duration
     format!("http://{addr}/ggml-tiny.bin")
 }
 
+fn sha256(body: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(body))
+}
+
 fn files_in(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
@@ -53,17 +58,28 @@ async fn a_failed_download_leaves_no_model_file() {
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("ggml-tiny.bin");
 
+    let sum = sha256(&[7u8; 1000]);
+
     let url = serve("404 Not Found", 9, b"not found".to_vec(), Duration::ZERO).await;
-    assert!(download_file(&url, &dest, |_, _| {}).await.is_err());
+    assert!(download_file(&url, &dest, &sum, |_, _| {}).await.is_err());
     assert_eq!(files_in(dir.path()), Vec::<String>::new());
 
     // The connection drops after half of the promised bytes.
     let url = serve("200 OK", 1000, vec![7u8; 500], Duration::ZERO).await;
-    assert!(download_file(&url, &dest, |_, _| {}).await.is_err());
+    assert!(download_file(&url, &dest, &sum, |_, _| {}).await.is_err());
+    assert_eq!(files_in(dir.path()), Vec::<String>::new());
+
+    // As long as the model, and one byte is another one.
+    let mut other = vec![7u8; 1000];
+    other[999] = 8;
+    let url = serve("200 OK", 1000, other, Duration::ZERO).await;
+    let said = download_file(&url, &dest, &sum, |_, _| {}).await;
+    let said = said.unwrap_err().to_string();
+    assert!(said.contains("not the whole voice model"), "{said}");
     assert_eq!(files_in(dir.path()), Vec::<String>::new());
 
     let url = serve("200 OK", 1000, vec![7u8; 1000], Duration::ZERO).await;
-    download_file(&url, &dest, |_, _| {}).await.unwrap();
+    download_file(&url, &dest, &sum, |_, _| {}).await.unwrap();
     assert_eq!(files_in(dir.path()), ["ggml-tiny.bin"]);
     assert_eq!(std::fs::read(&dest).unwrap().len(), 1000);
 }
@@ -78,7 +94,8 @@ async fn an_unreadable_model_is_moved_aside_so_it_can_be_downloaded_again() {
     .unwrap();
     let mut engine = TranscriptionEngine::with_model_dir(dir.path().to_path_buf());
     assert!(engine.is_model_downloaded(&WhisperModel::Tiny));
-    assert!(engine.load_model(&WhisperModel::Tiny).is_err());
+    let loaded = engine.load_model(&WhisperModel::Tiny, |_, _| None);
+    assert!(loaded.is_err());
     assert!(!engine.is_model_downloaded(&WhisperModel::Tiny));
     assert_eq!(files_in(dir.path()), ["ggml-tiny.bin.unreadable"]);
 }
@@ -102,7 +119,9 @@ async fn a_download_does_not_hold_the_transcription_lock() {
     let locked = tokio::time::timeout(Duration::from_millis(100), engine.lock()).await;
     assert!(locked.is_ok(), "the listening loop would be blocked here");
     drop(locked);
-    task.await.unwrap().unwrap();
+    // A hundred bytes are not Tiny: nothing is kept, and nothing is loaded.
+    assert!(task.await.unwrap().is_err());
+    assert_eq!(files_in(dir.path()), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -114,15 +133,38 @@ async fn two_downloads_of_one_model_never_mix_their_bytes() {
     let body: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
     let slow = serve("200 OK", 1000, body.clone(), Duration::from_millis(100)).await;
     let fast = serve("200 OK", 1000, body.clone(), Duration::ZERO).await;
+    let sum = sha256(&body);
     let first = {
-        let dest = dest.clone();
-        tokio::spawn(async move { download_file(&slow, &dest, |_, _| {}).await })
+        let (dest, sum) = (dest.clone(), sum.clone());
+        tokio::spawn(async move { download_file(&slow, &dest, &sum, |_, _| {}).await })
     };
     tokio::time::sleep(Duration::from_millis(250)).await;
-    let second = download_file(&fast, &dest, |_, _| {}).await;
+    let second = download_file(&fast, &dest, &sum, |_, _| {}).await;
     let first = first.await.unwrap();
     assert!(first.is_ok(), "first download: {first:?}");
     assert!(second.is_ok(), "second download: {second:?}");
     assert_eq!(std::fs::read(&dest).unwrap(), body);
     assert_eq!(files_in(dir.path()), ["ggml-tiny.bin"]);
+}
+
+/// The address names one state of the model store, so the file behind it cannot change, and the
+/// source holds the checksum of each file there.
+#[test]
+fn every_model_has_an_address_that_stays_and_a_checksum() {
+    let mut sums = Vec::new();
+    for model in WhisperModel::ALL {
+        let url = model.download_url();
+        let at = url.split("/resolve/").nth(1).unwrap();
+        let (state, file) = at.split_once('/').unwrap();
+        assert!(state.len() == 40 && state.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_eq!(file, model.filename());
+        assert!(model.sha256().len() == 64);
+        assert!(model.sha256().chars().all(|c| c.is_ascii_hexdigit()));
+        sums.push(model.sha256());
+    }
+    sums.sort();
+    sums.dedup();
+    assert_eq!(sums.len(), WhisperModel::ALL.len());
+    // The store has no file for a sixth model.
+    assert_eq!(WhisperModel::ALL.len(), 5);
 }

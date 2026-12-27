@@ -5,7 +5,7 @@
 
 .EXAMPLE
   .\record-session.ps1 -List
-  .\record-session.ps1 -Device "Line In (Behringer UMC204HD)" -Name amazing-grace -Song "Amazing Grace"
+  .\record-session.ps1 -Device "Line In (USB audio)" -Name song-a -Song "Song A"
 
   Press Enter at every slide change, type n + Enter to move to the next song,
   q + Enter to stop. Writes <OutDir>\<Name>\audio.wav and truth.jsonl.
@@ -108,5 +108,5 @@ finally {
     }
     $mb = [math]::Round((Get-Item $wav).Length / 1MB, 1)
     Write-Host "Saved $wav ($mb MB) and $truth"
-    if ($mb -gt 25) { Write-Warning "Over 25 MB: upload to Drive Voxxa/fixtures/, do not commit." }
+    if ($mb -gt 25) { Write-Warning "Over 25 MB. Keep it on this PC: never commit it and never upload it." }
 }

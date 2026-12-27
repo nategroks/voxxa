@@ -3,14 +3,8 @@
 Every church keeps one private folder on its booth PC: `<church_root>`. It holds everything that belongs to
 that church. It never leaves the booth PC. This page describes its **layout only**; it contains no church data.
 
-| Who | `<church_root>` |
-|---|---|
-| A new church (default; one church per PC) | `%LOCALAPPDATA%\voxxa-church\` |
-| The voxxa founder's development booth (the pilot church) | `C:\dev\voxxa-church-private\pilot\` |
-| The fake second church for the kit acceptance test | `C:\dev\voxxa-church-private\fake-church-2\` |
-
-On the founder's development booth the shared private tools (the lab) live in `C:\dev\voxxa-church-private\lab\`,
-beside the church folders, not inside one. A church PC keeps its optional lab in `<church_root>\lab\`.
+`<church_root>` is `%LOCALAPPDATA%\voxxa-church\`, one church per PC. The optional lab lives in it, in
+`<church_root>\lab\`.
 
 Never put `<church_root>` inside a code repository, OneDrive, Dropbox, Google Drive, a network share, the
 roaming `%APPDATA%` folder (a domain profile may copy it to a server), voxxa's install folder
@@ -18,11 +12,18 @@ roaming `%APPDATA%` folder (a domain profile may copy it to a server), voxxa's i
 app-data folder `%LOCALAPPDATA%\com.voxxa.app\`. The default `%LOCALAPPDATA%\voxxa-church\` sits beside those two
 folders, never inside them: installing, updating, uninstalling or renaming voxxa never touches it.
 
-voxxa's own files stay outside `<church_root>`: its session logs in `%LOCALAPPDATA%\com.voxxa.app\sessions\`
-(app data, kept 14 days, may be removed with the app; what the uninstaller's "delete app data" option removes is
-**[UNVERIFIED]**) and its trust store in `%LOCALAPPDATA%\com.voxxa.app\trust\`.
-Only the logs `voxxad` writes with `--log-dir` (a rehearsal captured for `voxxad --learn`, a shadow-Sunday run or
-replay) go into `<church_root>\sessions\`.
+The voxxa app keeps its own files outside `<church_root>`, in `%APPDATA%\voxxa\`: its session logs in `sessions\` (kept 14
+days; the app's own log holds no heard words) and the voice models in `models\`. With any app it also keeps
+every set you loaded there, words included, in `sets\`: nothing deletes them. `%APPDATA%` is the roaming folder: a domain
+profile may copy it to a server. The sets under **Recent setlists**, words included, are in voxxa's window storage under
+`%LOCALAPPDATA%\com.voxxa.app\`. The uninstaller's box "Delete the application data" removes that last folder and none of
+the others: leave it empty on a PC that stays. For a PC that leaves the church see `docs/signing-policy.md`, "Uninstalling".
+
+`voxxad`, the program without a window for a [shadow Sunday](../docs/playbooks/shadow-sunday.md), writes into `<church_root>`: a
+practice file in `practice\` for each session in which it heard a song from a sound input (a recording that is played to
+it adds none), and with `--log-dir` its logs in `sessions\`.
+
+Some rows below are for jobs that are coming (`kit/README.md` "What is there today"): nothing fills them yet.
 
 ## Layout
 
@@ -40,9 +41,9 @@ replay) go into `<church_root>\sessions\`.
   layout.json                   the master layout (from templates/layout.template.json)
   services\
     <yyyy-mm-dd>-<slot>.service.json      weekly service plans, e.g. 2026-12-06-am.service.json
-    <yyyy-mm-dd>-<slot>.setlist.json      compiled from the plan; the setlist voxxa loads  LYRICS
+    <yyyy-mm-dd>-<slot>.setlist.json      coming: compiled from the plan                   LYRICS
   practice\
-    <song_fp>.json              practice memory, one file per song (file name is a fingerprint, not a title)
+    sung-<yyyy-mm-dd>-<number>.jsonl      what voxxa learned in one session, words of the songs included  LYRICS, PRIVATE
   sessions\
     session-*.jsonl             voxxad --log-dir logs: every word heard, prayers included  PRIVATE, 14-day rotation
   inbox\
@@ -87,8 +88,9 @@ replay) go into `<church_root>\sessions\`.
      every dated copy too.
 3. **BitLocker** on the booth PC if the folder holds any recording.
 4. **Retention:** recordings carry a retention date in `source.md`; delete the audio once it is reduced to
-   numbers-only fixtures or the date passes. Session logs rotate after 14 days. Practice files live until the
-   song is deleted or its words change.
+   numbers-only fixtures or the date passes. Session logs rotate after 14 days. Practice files stay: what voxxa
+   learned about a song is never deleted, also when somebody withdraws consent (section 6 of the consent form says so).
+   What is in them: `docs/framework-files.md`.
 5. **Talk is private:** any recording kept as a fixture has its talk and prayer spans replaced with silence at
    intake; only the span times are kept. Everyone whose voice is recorded has signed consent on the kit's form,
    `templates/recording-consent.template.md` (a parent or guardian signs for a minor), filed as
@@ -97,7 +99,9 @@ replay) go into `<church_root>\sessions\`.
 6. **Agents** may read only the files a prompt names, and never `songs\*.txt`, `*.setlist.json`, `setlist.json`,
    `truth.jsonl`, `actions.jsonl`, `sessions\*`, `practice\*`, `consent\*`, `reports\*` or `licences\*` contents,
    or any audio. They may list file names, write a new file a prompt names, and run tools that print counts.
-7. **Nothing from here is ever committed** to the voxxa repository. The repository's `.gitignore` refuses these
-   file names; its media guard and `kit_check.py` (step V5b) refuse them too, and the lyric scanner checks any
-   file before it moves to a public path.
+7. **Nothing from here is ever committed** to the voxxa repository. The repository helps, but does not know every
+   file: its `.gitignore` refuses the songs register, layout, plans, sets, practice files, logs, truth files and the
+   usual recording types; its two guards (`src-tauri/tests/media_guard.rs`, `scripts/ci/check_no_lyrics.py`) refuse
+   media, songs, sets, logs and practice files by name and by shape. The rota, consent forms, licence notes and
+   `songs\*.txt` are refused by nobody. Keep the folder outside the repository.
 8. **Secrets** (presentation-app passwords, API tokens) are never stored in this folder.

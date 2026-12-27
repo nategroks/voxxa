@@ -6,7 +6,7 @@
 //!   - mDNS browsing for ProPresenter's `_pro7stagedsply._tcp.local.` service
 //!     announcement, which gives us host candidates for REST probing on 1025
 //!   - on Windows, the running processes, for WorshipTools Presenter, which has
-//!     no API and is driven by keys (ADR-019 § 1)
+//!     no API and is driven by keys
 //!
 //! Total wall-time is bounded by `timeout`; localhost probes finish in
 //! milliseconds, mDNS browse runs to the budget.
@@ -116,12 +116,8 @@ async fn probe_opensong(host: &str, port: u16) -> Option<DiscoveredService> {
     let url = format!("http://{host}:{port}/presentation/status");
     crate::net_stats::record_request();
     let res = client.get(&url).send().await.ok()?;
-    let status = res.status();
-    // OpenSong returns XML on /status; 401 means we found it but auth is set.
-    if !status.is_success()
-        && status != reqwest::StatusCode::UNAUTHORIZED
-        && status != reqwest::StatusCode::NOT_FOUND
-    {
+    // Any web server may have the port: only OpenSong's own XML is an OpenSong. It asks no key for a GET.
+    if !res.status().is_success() || !res.text().await.ok()?.contains("<response") {
         return None;
     }
     Some(DiscoveredService {
@@ -173,7 +169,8 @@ async fn probe_freeshow(host: &str, port: u16) -> Option<DiscoveredService> {
         .send()
         .await
         .ok()?;
-    if !res.status().is_success() {
+    // 401 is a FreeShow with a password, the only kind voxxa connects to.
+    if !res.status().is_success() && res.status() != reqwest::StatusCode::UNAUTHORIZED {
         return None;
     }
     Some(DiscoveredService {
@@ -246,8 +243,7 @@ fn browse_mdns_blocking(timeout: Duration) -> Vec<DiscoveredService> {
         match receiver.recv_timeout(remaining) {
             Ok(mdns_sd::ServiceEvent::ServiceResolved(info)) => {
                 let hostname = info.get_hostname().trim_end_matches('.').to_string();
-                for addr in info.get_addresses() {
-                    let host = addr.to_string();
+                for host in hosts(&info) {
                     // ProPresenter announces the stage-display port via mDNS; the REST
                     // API runs on a separate user-configurable port. The default is
                     // 1025, which we surface here. If the user has changed it, the
@@ -272,4 +268,42 @@ fn browse_mdns_blocking(timeout: Duration) -> Vec<DiscoveredService> {
     }
     let _ = mdns.shutdown();
     out
+}
+
+/// The addresses of a ProPresenter that announced itself. IPv4 only: an IPv6 one needs brackets in a URL, and many hold on one link alone.
+pub fn hosts(info: &mdns_sd::ServiceInfo) -> Vec<String> {
+    let addresses = info.get_addresses_v4();
+    addresses.iter().map(|a| a.to_string()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// OpenSong is known by its own XML alone. A FreeShow with a password answers 401 to a request without it,
+    /// and counts as found.
+    #[tokio::test]
+    async fn an_answer_says_whether_opensong_or_freeshow_is_there() {
+        for (reply, opensong, freeshow) in [
+            ("200 x\r\n\r\n<response/>", true, true),
+            ("200 x\r\n\r\n<html></html>", false, true),
+            ("401 x\r\n\r\n", false, true),
+            ("404 x\r\n\r\n", false, false),
+            ("500 x\r\n\r\n", false, false),
+        ] {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = l.local_addr().unwrap().port();
+            std::thread::spawn(move || {
+                for mut s in l.incoming().flatten() {
+                    let _ = s.read(&mut [0; 1024]);
+                    let _ = write!(s, "HTTP/1.1 {reply}");
+                }
+            });
+            let found = probe_opensong("127.0.0.1", port).await.is_some();
+            assert_eq!(found, opensong, "OpenSong: {reply}");
+            let found = probe_freeshow("127.0.0.1", port).await.is_some();
+            assert_eq!(found, freeshow, "FreeShow: {reply}");
+        }
+    }
 }

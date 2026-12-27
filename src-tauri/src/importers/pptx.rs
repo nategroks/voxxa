@@ -2,7 +2,7 @@
 //!
 //! A .pptx is a zip archive; slide text lives in `ppt/slides/slide{N}.xml` as
 //! `<a:t>` elements inside `<a:p>` paragraphs inside `<a:r>` runs. One PPTX slide
-//! becomes one Voxxa slide. Slide ordering follows the natural sort of the
+//! becomes one voxxa slide. Slide ordering follows the natural sort of the
 //! file names, which matches PowerPoint's authoring order.
 
 use crate::aligner::{Slide, Song};
@@ -132,25 +132,25 @@ mod tests {
         let bytes = pptx(&[
             (
                 "ppt/slides/slide2.xml",
-                slide_xml(&["Through many dangers, toils &amp; snares"]),
+                slide_xml(&["Zamibiyo umuliru, uliga &amp; voqa"]),
             ),
             (
                 "ppt/slides/slide1.xml",
                 slide_xml(&[
-                    "Amazing grace, how sweet the sound",
-                    "That saved a wretch like me",
+                    "Iguronu ovivareko fivase jax mimeguyu eseku gefebite",
+                    "Ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
                 ]),
             ),
             ("ppt/presentation.xml", "<p:presentation/>".to_string()),
         ]);
-        let song = parse(&bytes, "Amazing Grace").unwrap();
-        assert_eq!(song.title, "Amazing Grace");
+        let song = parse(&bytes, "Song A").unwrap();
+        assert_eq!(song.title, "Song A");
         assert_eq!(song.slides.len(), 2);
         assert_eq!(
             song.slides[0].text,
-            "Amazing grace, how sweet the sound\nThat saved a wretch like me"
+            "Iguronu ovivareko fivase jax mimeguyu eseku gefebite\nUlukodu mifatot omojopog yoyuti nidedole apodu ixe"
         );
-        assert_eq!(song.slides[1].text, "Through many dangers, toils & snares");
+        assert_eq!(song.slides[1].text, "Zamibiyo umuliru, uliga & voqa");
         assert_eq!((song.slides[0].id, song.slides[1].id), (0, 1));
 
         // slide10 sorts after slide9 (numeric, not lexical).

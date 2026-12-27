@@ -1,5 +1,5 @@
-//! The service manifest (ADR-034 § 5): what the last rehearsal ran, frozen, and diffed at the
-//! check. Hashes and indices only, never titles or words. V12's `--learn` writes it at its stop;
+//! The service manifest: what the last rehearsal ran, frozen, and diffed at the
+//! check. Hashes and indices only, never titles or words. `--learn`, which is not built yet, writes it at its stop;
 //! until then `voxxad --check-ready --write-manifest` does.
 
 use crate::{SmartConfig, Song};
@@ -17,7 +17,7 @@ pub struct SongEntry {
     pub fp: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub practice_fp: Option<String>,
-    /// `promoted` lets voxxa move the song; anything else (or none) is suggest-only.
+    /// `promoted` once the rehearsal's order was confirmed; anything else (or none): the song is still new.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
 }
@@ -41,9 +41,9 @@ pub struct Manifest {
     pub written_at: u64,
 }
 
-/// The diff of a manifest against what runs now (ADR-034 § 5): `red` when the build, model,
+/// The diff of a manifest against what runs now: `red` when the build, model,
 /// backend or FreeShow version differs; per song 0 same and promoted, 1 differs, 2 same but not
-/// promoted (both suggest-only).
+/// promoted (both new to voxxa, which moves them all the same).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Diff {
     pub red: bool,
@@ -147,11 +147,5 @@ impl Manifest {
             freeshow,
             songs,
         }
-    }
-
-    /// How many of `diff`'s songs voxxa moves (0) and how many it only suggests on.
-    pub fn today(diff: &Diff) -> (usize, usize) {
-        let moves = diff.songs.iter().filter(|&&s| s == 0).count();
-        (moves, diff.songs.len() - moves)
     }
 }

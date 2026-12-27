@@ -1,5 +1,5 @@
-//! A fixture's `audio.json` recipe: committed WAVs and silences joined into
-//! the fixture's `audio.wav`, so `fixtures/` commits no audio (ADR-015).
+//! A fixture's `audio.json` recipe: WAVs and silences joined into
+//! the fixture's `audio.wav`, so `fixtures/` commits no audio.
 
 use serde_json::Value;
 use std::fs;
@@ -40,7 +40,7 @@ pub fn build(dir: &Path, recipe: &str) -> Result<Vec<u8>, String> {
 
 /// The data chunk of a 16 kHz mono 16-bit PCM WAV.
 pub fn pcm16(path: &Path) -> Result<Vec<u8>, String> {
-    let b = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let b = fs::read(path).map_err(|e| format!("{}: {e} (fixtures/README.md)", path.display()))?;
     let riff = b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WAVE");
     let (mut at, mut format_ok) = (12, false);
     while riff && at + 8 <= b.len() {

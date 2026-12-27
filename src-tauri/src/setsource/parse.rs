@@ -1,4 +1,4 @@
-//! The `get_show` parser (ADR-032 Decision 11 as extended by ADR-038): FreeShow's
+//! The `get_show` parser: FreeShow's
 //! reply becomes ids, indices, groups and text in the order `index_select_slide`
 //! counts them, and the reply is dropped. The order is `ref()`'s flattening of the
 //! active layout (`shows.ts:393-459`, tag `v1.6.7`): each layout entry whose slide
@@ -31,8 +31,15 @@ pub struct ShowSlides {
     pub slides: Vec<ShowSlide>,
     /// SHA-256 (hex) over `app_index`, group and text per slide, in order.
     pub fingerprint: String,
-    /// The formatter's stamp (`meta.voxxaFormat.hash` with `v == 1`): what W7 wrote.
+    /// The stamp of a show whose slides a formatter laid out for voxxa (`meta.voxxaFormat.hash` with `v == 1`). voxxa only reads it.
     pub formatted: Option<String>,
+}
+
+impl ShowSlides {
+    /// A show with no slide, or with nothing written on any, has no words to follow.
+    pub fn has_words(&self) -> bool {
+        self.slides.iter().any(|s| !s.text.trim().is_empty())
+    }
 }
 
 /// The reply of `get_show {id}` (`apiGet.ts:16-19`) as [`ShowSlides`]. An `Err`

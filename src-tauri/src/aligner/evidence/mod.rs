@@ -1,20 +1,23 @@
-//! ADR-009's minimum (ADR-016): follow the position inside the current song
+//! Follow the position inside the current song
 //! with repeat-aware priors, word-token scores on the last 12 recognised
 //! words, and an evidence accumulator with decay. The conductor asks
 //! [`Tracker::decide`] once per accepted transcript; everything else
 //! (song detection, blanking, `manual_step`) stays in the conductor.
 
+pub(crate) mod ratio;
+pub mod reader;
 mod sections;
 
 pub use sections::{check_sections, Section, SectionKind};
 
-use super::{lcs_length, Song};
+use super::{lyrics, Song};
+use ratio::{lcs_length, partial_ratio};
 use serde::{Deserialize, Serialize};
 
-/// Recognised words the scores look at (ADR-016 Decision 3).
+/// Recognised words the scores look at.
 pub const WINDOW_WORDS: usize = 12;
 
-/// Priors, accumulator and dwell (ADR-016 Decisions 2, 4 and 5). Stored in
+/// Priors, accumulator and dwell. Stored in
 /// `SmartConfig.evidence`, so every session log records the values it ran
 /// with; a log or a GUI setting without them gets these defaults.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -38,8 +41,13 @@ pub struct EvidenceConfig {
     /// How far the best slide must lead the current one.
     pub margin: f64,
     /// Least time between two moves, counted from any move (the
-    /// conductor's, a song start or the operator's).
+    /// conductor's, a song start or the operator's), not from a return
+    /// after a blank.
     pub min_dwell_ms: u64,
+    /// What [`line_match`] must reach to keep the lyrics up or to re-show
+    /// them. Talk rarely reaches it with 8 words and did not with
+    /// 20; about half of the singing does. Over 100 turns the rule off.
+    pub line_match: f64,
 }
 
 impl Default for EvidenceConfig {
@@ -54,6 +62,7 @@ impl Default for EvidenceConfig {
             threshold: 0.35,
             margin: 0.05,
             min_dwell_ms: 1500,
+            line_match: 60.0,
         }
     }
 }
@@ -66,6 +75,20 @@ pub fn tokens(text: &str) -> Vec<String> {
         .map(String::from_iter)
         .filter(|w| !w.is_empty())
         .collect()
+}
+
+/// Newest words that keep the lyrics up: about one sung line. More tell singing
+/// from talk better, but hold the lyrics longer once a song has ended.
+pub const KEEP_WORDS: usize = 8;
+/// Newest words that re-show them: more than a lyric quoted in a prayer.
+pub const SHOW_WORDS: usize = 20;
+
+/// How well the newest `words` of `heard` read as part of `song`: their
+/// partial_ratio (0-100), whatever texts they came in; 0 before there are
+/// that many.
+pub fn line_match(heard: &[String], words: usize, song: &Song) -> f64 {
+    let from = heard.len().checked_sub(words);
+    from.map_or(0.0, |i| partial_ratio(&heard[i..].join(" "), &lyrics(song)))
 }
 
 /// Slide words past the newest words' count that still count as the
@@ -99,7 +122,7 @@ pub struct Tracker {
     /// How many of them the latest transcript added.
     fresh: usize,
     /// The (song, slide) the evidence belongs to.
-    at: Option<(usize, usize)>,
+    pub(super) at: Option<(usize, usize)>,
     /// One value per slide of that song.
     evidence: Vec<f64>,
     /// After a chorus: the slide after the verse that led into it.
@@ -198,6 +221,27 @@ impl Tracker {
             *e = 1.0;
         }
         self.at = Some((song_index, current));
+    }
+
+    /// The conductor brought the lyrics back on slide `to`. On another
+    /// slide the evidence starts again there, but the slide from before the
+    /// blank stays a candidate: no operator left it.
+    pub fn brought_back(&mut self, song: &Song, to: usize) {
+        if let Some((song_index, from)) = self.at.filter(|&(_, from)| from != to) {
+            let resume = self.resume;
+            self.moved_by_other(song_index, song, to);
+            (self.left, self.resume) = (None, resume);
+            self.entered(song, from, to);
+        }
+    }
+
+    /// The reader moved inside the song: the evidence starts again there, and no operator left the
+    /// slide before it.
+    fn read_on(&mut self, song: &Song, (s, from): (usize, usize), to: usize) {
+        self.entered(song, from, to);
+        self.evidence = vec![0.0; song.slides.len()];
+        self.evidence[to] = 1.0;
+        (self.at, self.left) = (Some((s, to)), None);
     }
 
     /// Remember where to go after a chorus entered from a verse.

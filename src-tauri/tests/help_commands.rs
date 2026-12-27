@@ -1,4 +1,4 @@
-//! Q9 / ADR-018, verifier survivors M2b and M5b: the Call for help steps the
+//! The steps of “Make a help file” the
 //! GUI calls, run for real: the preview writes nothing, and Save with the
 //! box unchecked leaves the words file out of the zip on disk. A process of
 //! its own, because it sets the QA override (`VOXXA_HELP_DIR`) to a temp
@@ -48,7 +48,7 @@ fn the_preview_writes_nothing_and_unchecked_means_no_words_file() {
     std::fs::write(logs.join(log), format!("{line}\n")).unwrap();
     let mut st = Storage::new();
     st.insert("voxxa.language".into(), "\"en\"".into());
-    assert_eq!(save(true).unwrap_err(), "Press Call for help again");
+    assert_eq!(save(true).unwrap_err(), "Press “Make a help file” again");
     assert_eq!(
         entries(dir.path()),
         ["sessions"],
@@ -79,7 +79,7 @@ fn the_preview_writes_nothing_and_unchecked_means_no_words_file() {
     assert_eq!(zipped, files[..2], "unchecked, yet the words were written");
     assert!(zipped.iter().all(|(_, c)| !c.contains("alpha bravo")));
     // One Save per review: a second one writes nothing.
-    assert_eq!(save(true).unwrap_err(), "Press Call for help again");
+    assert_eq!(save(true).unwrap_err(), "Press “Make a help file” again");
     assert_eq!(entries(dir.path()).len(), 2);
 
     // A new review with the box checked: the words file is in the zip.

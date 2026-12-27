@@ -1,0 +1,583 @@
+{"v":1,"t":0,"type":"status","state":"start","info":{"bias":false,"config":{"advance_margin":10.0,"evidence":{"decay":0.3,"margin":0.05,"min_dwell_ms":1500,"prior_chorus":0.8,"prior_next":0.9,"prior_other":0.4,"prior_section":0.6,"prior_stay":1.0,"threshold":0.35},"max_buffer_words":40,"min_advance_match":70.0,"min_song_dwell_secs":8.0,"min_song_match":40.0,"min_start_match":85.0,"silence_to_blank_secs":3.0,"slide_advance_debounce_ms":1500,"softmax_temperature":12.0,"song_confidence_floor":0.6,"song_second_max":0.4,"unrecognized_speech_to_blank_secs":5.0},"log":".\\session-20261119-0216.jsonl","mode":"file","model":"ggml-tiny.bin","presenter":null,"setlist":{"fnv1a":"3f10545a2d30b964","slides":11,"songs":3},"shadow":true,"version":"0.1.0"}}
+{"v":1,"t":200,"type":"tick"}
+{"v":1,"t":400,"type":"tick"}
+{"v":1,"t":600,"type":"tick"}
+{"v":1,"t":800,"type":"tick"}
+{"v":1,"t":1000,"type":"tick"}
+{"v":1,"t":1200,"type":"tick"}
+{"v":1,"t":1400,"type":"tick"}
+{"v":1,"t":1600,"type":"tick"}
+{"v":1,"t":1800,"type":"tick"}
+{"v":1,"t":2000,"type":"tick"}
+{"v":1,"t":2200,"type":"tick"}
+{"v":1,"t":2300,"type":"speech"}
+{"v":1,"t":2400,"type":"tick"}
+{"v":1,"t":2500,"type":"speech"}
+{"v":1,"t":2600,"type":"tick"}
+{"v":1,"t":2700,"type":"speech"}
+{"v":1,"t":2800,"type":"tick"}
+{"v":1,"t":2900,"type":"speech"}
+{"v":1,"t":3000,"type":"window","text":"Ixe ajasa ove, fobezi."}
+{"v":1,"t":3000,"type":"hypothesis","text":"Ixe ajasa ove, fobezi."}
+{"v":1,"t":3000,"type":"action","action":"goto","song":0,"slide":0,"global":0,"title":"Song A"}
+{"v":1,"t":3000,"type":"tick"}
+{"v":1,"t":3000,"type":"status","state":"singing","blank":false}
+{"v":1,"t":3100,"type":"speech"}
+{"v":1,"t":3200,"type":"tick"}
+{"v":1,"t":3300,"type":"speech"}
+{"v":1,"t":3400,"type":"tick"}
+{"v":1,"t":3600,"type":"tick"}
+{"v":1,"t":3800,"type":"tick"}
+{"v":1,"t":3900,"type":"speech"}
+{"v":1,"t":4000,"type":"window","text":"Ixe ajasa ove, fobezi besom ideday agodej"}
+{"v":1,"t":4000,"type":"tick"}
+{"v":1,"t":4100,"type":"speech"}
+{"v":1,"t":4200,"type":"tick"}
+{"v":1,"t":4300,"type":"speech"}
+{"v":1,"t":4400,"type":"tick"}
+{"v":1,"t":4500,"type":"speech"}
+{"v":1,"t":4600,"type":"tick"}
+{"v":1,"t":4700,"type":"speech"}
+{"v":1,"t":4800,"type":"tick"}
+{"v":1,"t":5000,"type":"window","text":"Ixe ajasa ove, fobezi alobe ideday agodej ziz Ove gobopol."}
+{"v":1,"t":5000,"type":"hypothesis","text":"besom ideday agodej ziz Ove gobopol."}
+{"v":1,"t":5000,"type":"tick"}
+{"v":1,"t":5200,"type":"tick"}
+{"v":1,"t":5300,"type":"speech"}
+{"v":1,"t":5400,"type":"tick"}
+{"v":1,"t":5500,"type":"speech"}
+{"v":1,"t":5600,"type":"tick"}
+{"v":1,"t":5700,"type":"speech"}
+{"v":1,"t":5800,"type":"tick"}
+{"v":1,"t":5900,"type":"speech"}
+{"v":1,"t":6000,"type":"window","text":"Ixe ajasa ove, fobezi alobe ideday agodej ziz Ove ukozunik aqi ovosayo uladopa natiku edajimi iqa."}
+{"v":1,"t":6000,"type":"hypothesis","text":"aqi ovosayo uladopa natiku edajimi iqa."}
+{"v":1,"t":6000,"type":"tick"}
+{"v":1,"t":6100,"type":"speech"}
+{"v":1,"t":6200,"type":"tick"}
+{"v":1,"t":6300,"type":"speech"}
+{"v":1,"t":6400,"type":"tick"}
+{"v":1,"t":6400,"type":"speech"}
+{"v":1,"t":6600,"type":"tick"}
+{"v":1,"t":6800,"type":"tick"}
+{"v":1,"t":6900,"type":"speech"}
+{"v":1,"t":7000,"type":"window","text":"Ixe ajasa ove, fobezi alobe ideday agodej ziz Ove ukozunik aqi ovosayo uladopa natiku edajimi iqa xuj begelo"}
+{"v":1,"t":7000,"type":"tick"}
+{"v":1,"t":7100,"type":"speech"}
+{"v":1,"t":7200,"type":"tick"}
+{"v":1,"t":7300,"type":"speech"}
+{"v":1,"t":7400,"type":"tick"}
+{"v":1,"t":7500,"type":"speech"}
+{"v":1,"t":7600,"type":"tick"}
+{"v":1,"t":7700,"type":"speech"}
+{"v":1,"t":7800,"type":"tick"}
+{"v":1,"t":7800,"type":"speech"}
+{"v":1,"t":8000,"type":"window","text":"alobe ideday agodej ziz Ove ukozunik aqi ovosayo uladopa natiku edajimi iqa xuj evu fabevukuf Aqi."}
+{"v":1,"t":8000,"type":"hypothesis","text":"xuj enaga fabevukuf Aqi."}
+{"v":1,"t":8000,"type":"tick"}
+{"v":1,"t":8200,"type":"tick"}
+{"v":1,"t":8300,"type":"speech"}
+{"v":1,"t":8400,"type":"tick"}
+{"v":1,"t":8500,"type":"speech"}
+{"v":1,"t":8600,"type":"tick"}
+{"v":1,"t":8700,"type":"speech"}
+{"v":1,"t":8800,"type":"tick"}
+{"v":1,"t":8900,"type":"speech"}
+{"v":1,"t":9000,"type":"window","text":"ziz Ove ukozunik aqi ovosayo uladopa natiku edajimi iqa xuj evu fabevukuf Aqi iji, xuj uza ove."}
+{"v":1,"t":9000,"type":"hypothesis","text":"iji, xuj uza ove."}
+{"v":1,"t":9000,"type":"tick"}
+{"v":1,"t":9100,"type":"speech"}
+{"v":1,"t":9200,"type":"tick"}
+{"v":1,"t":9300,"type":"speech"}
+{"v":1,"t":9400,"type":"tick"}
+{"v":1,"t":9500,"type":"speech"}
+{"v":1,"t":9600,"type":"tick"}
+{"v":1,"t":9700,"type":"speech"}
+{"v":1,"t":9800,"type":"tick"}
+{"v":1,"t":9900,"type":"speech"}
+{"v":1,"t":10000,"type":"window","text":"aqi ovosayo uladopa natiku edajimi iqa xuj evu fabevukuf Aqi iji, xuj uza ove zurema lakoves amepej nudodo ziz."}
+{"v":1,"t":10000,"type":"hypothesis","text":"zurema lakoves amepej nudodo ziz."}
+{"v":1,"t":10000,"type":"tick"}
+{"v":1,"t":10100,"type":"speech"}
+{"v":1,"t":10200,"type":"tick"}
+{"v":1,"t":10300,"type":"speech"}
+{"v":1,"t":10400,"type":"tick"}
+{"v":1,"t":10500,"type":"speech"}
+{"v":1,"t":10600,"type":"tick"}
+{"v":1,"t":10700,"type":"speech"}
+{"v":1,"t":10800,"type":"tick"}
+{"v":1,"t":11000,"type":"window","text":"vuraf xuj evu fabevukuf Aqi iji, xuj uza ove zurema lakoves amepej nudodo ziz dakakama ivozup."}
+{"v":1,"t":11000,"type":"tick"}
+{"v":1,"t":11100,"type":"speech"}
+{"v":1,"t":11200,"type":"tick"}
+{"v":1,"t":11300,"type":"speech"}
+{"v":1,"t":11400,"type":"tick"}
+{"v":1,"t":11500,"type":"speech"}
+{"v":1,"t":11600,"type":"tick"}
+{"v":1,"t":11700,"type":"speech"}
+{"v":1,"t":11800,"type":"tick"}
+{"v":1,"t":11900,"type":"speech"}
+{"v":1,"t":12000,"type":"window","text":"agido fabevukuf Aqi iji, xuj uza ove zurema lakoves amepej nudodo ziz dakakama Ojo fuboguj domabib."}
+{"v":1,"t":12000,"type":"hypothesis","text":"dakakama gukeg fuboguj domabib."}
+{"v":1,"t":12000,"type":"tick"}
+{"v":1,"t":12100,"type":"speech"}
+{"v":1,"t":12200,"type":"tick"}
+{"v":1,"t":12400,"type":"tick"}
+{"v":1,"t":12600,"type":"tick"}
+{"v":1,"t":12700,"type":"speech"}
+{"v":1,"t":12800,"type":"tick"}
+{"v":1,"t":12900,"type":"speech"}
+{"v":1,"t":13000,"type":"window","text":"isama, xuj uza ove zurema lakoves amepej nudodo ziz dakakama Ojo fuboguj domabib aqi xuvu usu oremem"}
+{"v":1,"t":13000,"type":"tick"}
+{"v":1,"t":13100,"type":"speech"}
+{"v":1,"t":13200,"type":"tick"}
+{"v":1,"t":13300,"type":"speech"}
+{"v":1,"t":13400,"type":"tick"}
+{"v":1,"t":13500,"type":"speech"}
+{"v":1,"t":13600,"type":"tick"}
+{"v":1,"t":13700,"type":"speech"}
+{"v":1,"t":13800,"type":"tick"}
+{"v":1,"t":14000,"type":"window","text":"zurema lakoves amepej nudodo ziz dakakama Ojo fuboguj domabib ukaki xupu zurema uqu orezem."}
+{"v":1,"t":14000,"type":"hypothesis","text":"aqi xuvu imavog uqu orezem."}
+{"v":1,"t":14000,"type":"tick"}
+{"v":1,"t":14200,"type":"tick"}
+{"v":1,"t":14400,"type":"tick"}
+{"v":1,"t":14600,"type":"tick"}
+{"v":1,"t":14800,"type":"tick"}
+{"v":1,"t":15000,"type":"tick"}
+{"v":1,"t":15200,"type":"tick"}
+{"v":1,"t":15400,"type":"tick"}
+{"v":1,"t":15600,"type":"tick"}
+{"v":1,"t":15800,"type":"tick"}
+{"v":1,"t":16000,"type":"tick"}
+{"v":1,"t":16100,"type":"speech"}
+{"v":1,"t":16200,"type":"tick"}
+{"v":1,"t":16300,"type":"speech"}
+{"v":1,"t":16400,"type":"tick"}
+{"v":1,"t":16500,"type":"speech"}
+{"v":1,"t":16600,"type":"tick"}
+{"v":1,"t":16700,"type":"speech"}
+{"v":1,"t":16800,"type":"tick"}
+{"v":1,"t":16900,"type":"speech"}
+{"v":1,"t":17000,"type":"window","text":"ukaki xuvu zurema uqu orezem Subifina vatig forubedut momabuka atagozip."}
+{"v":1,"t":17000,"type":"hypothesis","text":"Subifina vatig forubedut momabuka atagozip."}
+{"v":1,"t":17000,"type":"action","action":"goto","song":0,"slide":2,"global":2,"title":"Song A"}
+{"v":1,"t":17000,"type":"tick"}
+{"v":1,"t":17000,"type":"speech"}
+{"v":1,"t":17200,"type":"tick"}
+{"v":1,"t":17400,"type":"tick"}
+{"v":1,"t":17600,"type":"tick"}
+{"v":1,"t":17700,"type":"speech"}
+{"v":1,"t":17800,"type":"tick"}
+{"v":1,"t":17900,"type":"speech"}
+{"v":1,"t":18000,"type":"window","text":"kuruz ayoloz subirina vatig forubedut momabuka atagozip ziz jepekot axaj jifey."}
+{"v":1,"t":18000,"type":"tick"}
+{"v":1,"t":18100,"type":"speech"}
+{"v":1,"t":18200,"type":"tick"}
+{"v":1,"t":18300,"type":"speech"}
+{"v":1,"t":18400,"type":"tick"}
+{"v":1,"t":18500,"type":"speech"}
+{"v":1,"t":18600,"type":"tick"}
+{"v":1,"t":18700,"type":"speech"}
+{"v":1,"t":18800,"type":"tick"}
+{"v":1,"t":18900,"type":"speech"}
+{"v":1,"t":19000,"type":"window","text":"Subifina vatig forubedut momabuka atagozip ziz jepekot axij jiley jax."}
+{"v":1,"t":19000,"type":"hypothesis","text":"ziz jepekot axaj jifey jax."}
+{"v":1,"t":19000,"type":"tick"}
+{"v":1,"t":19100,"type":"speech"}
+{"v":1,"t":19200,"type":"tick"}
+{"v":1,"t":19300,"type":"speech"}
+{"v":1,"t":19400,"type":"tick"}
+{"v":1,"t":19500,"type":"speech"}
+{"v":1,"t":19600,"type":"tick"}
+{"v":1,"t":19700,"type":"speech"}
+{"v":1,"t":19800,"type":"tick"}
+{"v":1,"t":19900,"type":"speech"}
+{"v":1,"t":20000,"type":"window","text":"Subifina ubosa forubedut momabuka atagozip ziz jepekot axij jiley jax ugikuli alipu ejix ofuyakum."}
+{"v":1,"t":20000,"type":"tick"}
+{"v":1,"t":20100,"type":"speech"}
+{"v":1,"t":20200,"type":"tick"}
+{"v":1,"t":20300,"type":"speech"}
+{"v":1,"t":20400,"type":"tick"}
+{"v":1,"t":20400,"type":"speech"}
+{"v":1,"t":20600,"type":"tick"}
+{"v":1,"t":20800,"type":"tick"}
+{"v":1,"t":20900,"type":"speech"}
+{"v":1,"t":21000,"type":"window","text":"urijizuk romob forubedut momabuka atagozip ziz jepekot axij jiley jax iqa Yefisut xuj ejux iji, ojenezi"}
+{"v":1,"t":21000,"type":"hypothesis","text":"esuye ezodaz lujek amiruf urijizuk romob forubedut momabuka atagozip ziz jepekot axij jiley jax iqa Yefisut xuj ejux iji, ojenezi"}
+{"v":1,"t":21000,"type":"tick"}
+{"v":1,"t":21100,"type":"speech"}
+{"v":1,"t":21200,"type":"tick"}
+{"v":1,"t":21300,"type":"speech"}
+{"v":1,"t":21400,"type":"tick"}
+{"v":1,"t":21500,"type":"speech"}
+{"v":1,"t":21600,"type":"tick"}
+{"v":1,"t":21700,"type":"speech"}
+{"v":1,"t":21800,"type":"tick"}
+{"v":1,"t":21900,"type":"speech"}
+{"v":1,"t":22000,"type":"window","text":"jepukot axij jiley jax ugikuli alipu ejux iji, ojenezi odapav udujiye abopofey"}
+{"v":1,"t":22000,"type":"hypothesis","text":"jepukot axij jiley jax ugikuli alipu ejux iji, ojenezi odapav udujiye abopofey"}
+{"v":1,"t":22000,"type":"tick"}
+{"v":1,"t":22100,"type":"speech"}
+{"v":1,"t":22200,"type":"tick"}
+{"v":1,"t":22300,"type":"speech"}
+{"v":1,"t":22400,"type":"tick"}
+{"v":1,"t":22500,"type":"speech"}
+{"v":1,"t":22600,"type":"tick"}
+{"v":1,"t":22700,"type":"speech"}
+{"v":1,"t":22800,"type":"tick"}
+{"v":1,"t":22900,"type":"speech"}
+{"v":1,"t":23000,"type":"window","text":"jux siboy Yefisut xuj ejux iji, ojenezi odapav udujiye vobem tatipebo ejolikom onodu unalufa."}
+{"v":1,"t":23000,"type":"tick"}
+{"v":1,"t":23100,"type":"speech"}
+{"v":1,"t":23200,"type":"tick"}
+{"v":1,"t":23200,"type":"speech"}
+{"v":1,"t":23400,"type":"tick"}
+{"v":1,"t":23600,"type":"tick"}
+{"v":1,"t":23700,"type":"speech"}
+{"v":1,"t":23800,"type":"tick"}
+{"v":1,"t":23900,"type":"speech"}
+{"v":1,"t":24000,"type":"window","text":"unole obudi yefasut xaj jux iji, ojenezi odapav udujiye ajiyavik kojay unalufa orezem ejaj ziz iqa lifon."}
+{"v":1,"t":24000,"type":"hypothesis","text":"mibun kamivor daneb kudad unole obudi yefasut xaj jux iji, ojenezi odapav udujiye ajiyavik kojay unalufa orezem ejaj ziz iqa lifon."}
+{"v":1,"t":24000,"type":"tick"}
+{"v":1,"t":24100,"type":"speech"}
+{"v":1,"t":24200,"type":"tick"}
+{"v":1,"t":24300,"type":"speech"}
+{"v":1,"t":24400,"type":"tick"}
+{"v":1,"t":24500,"type":"speech"}
+{"v":1,"t":24600,"type":"tick"}
+{"v":1,"t":24800,"type":"tick"}
+{"v":1,"t":24900,"type":"speech"}
+{"v":1,"t":25000,"type":"window","text":"iji, ojenezi odapav udujiye mayil tatipebo jiburazi gobir unalufa orezem ejaj ziz iqa onudader upubet adumala."}
+{"v":1,"t":25000,"type":"hypothesis","text":"iji, ojenezi odapav udujiye mayil tatipebo jiburazi gobir unalufa orezem ejaj ziz iqa onudader upubet adumala."}
+{"v":1,"t":25000,"type":"tick"}
+{"v":1,"t":25100,"type":"speech"}
+{"v":1,"t":25200,"type":"tick"}
+{"v":1,"t":25300,"type":"speech"}
+{"v":1,"t":25400,"type":"tick"}
+{"v":1,"t":25500,"type":"speech"}
+{"v":1,"t":25600,"type":"tick"}
+{"v":1,"t":25700,"type":"speech"}
+{"v":1,"t":25800,"type":"tick"}
+{"v":1,"t":25800,"type":"speech"}
+{"v":1,"t":26000,"type":"window","text":"odapav udujiye iji tatipebo Dakakama qaju unalufa orezem ejaj ziz iqa onudader azi oquj uza zurema."}
+{"v":1,"t":26000,"type":"tick"}
+{"v":1,"t":26200,"type":"tick"}
+{"v":1,"t":26300,"type":"speech"}
+{"v":1,"t":26400,"type":"tick"}
+{"v":1,"t":26500,"type":"speech"}
+{"v":1,"t":26600,"type":"tick"}
+{"v":1,"t":26700,"type":"speech"}
+{"v":1,"t":26800,"type":"tick"}
+{"v":1,"t":26900,"type":"speech"}
+{"v":1,"t":27000,"type":"window","text":"tatipebo Dakakama qaju unalufa orezem ejaj ziz iqa onudader azi oquj uza zurema dekuko ojo ipatujir nenalisuv orekem dakavama"}
+{"v":1,"t":27000,"type":"hypothesis","text":"zurema dekuko ojo ipatujir nenalisuv orekem dakavama"}
+{"v":1,"t":27000,"type":"tick"}
+{"v":1,"t":27100,"type":"speech"}
+{"v":1,"t":27200,"type":"tick"}
+{"v":1,"t":27300,"type":"speech"}
+{"v":1,"t":27400,"type":"tick"}
+{"v":1,"t":27400,"type":"speech"}
+{"v":1,"t":27600,"type":"tick"}
+{"v":1,"t":27800,"type":"tick"}
+{"v":1,"t":28000,"type":"window","text":"orezem ejaj ziz iqa onudader azi oquj uza zurema dekuko ojo ipatujir nenalisuv orezem dakakama."}
+{"v":1,"t":28000,"type":"tick"}
+{"v":1,"t":28200,"type":"tick"}
+{"v":1,"t":28400,"type":"tick"}
+{"v":1,"t":28600,"type":"tick"}
+{"v":1,"t":28800,"type":"tick"}
+{"v":1,"t":29000,"type":"tick"}
+{"v":1,"t":29200,"type":"tick"}
+{"v":1,"t":29400,"type":"tick"}
+{"v":1,"t":29600,"type":"tick"}
+{"v":1,"t":29800,"type":"tick"}
+{"v":1,"t":29900,"type":"speech"}
+{"v":1,"t":30000,"type":"window","text":"uza zurema dekuko ojo ipatujir nenalisuv orezem dakakama."}
+{"v":1,"t":30000,"type":"tick"}
+{"v":1,"t":30100,"type":"speech"}
+{"v":1,"t":30200,"type":"tick"}
+{"v":1,"t":30300,"type":"speech"}
+{"v":1,"t":30400,"type":"tick"}
+{"v":1,"t":30500,"type":"speech"}
+{"v":1,"t":30600,"type":"tick"}
+{"v":1,"t":30700,"type":"speech"}
+{"v":1,"t":30800,"type":"tick"}
+{"v":1,"t":30800,"type":"speech"}
+{"v":1,"t":31000,"type":"window","text":"dekuko ojo ipatujir nenalisuv orezem dakakama."}
+{"v":1,"t":31000,"type":"tick"}
+{"v":1,"t":31200,"type":"tick"}
+{"v":1,"t":31300,"type":"speech"}
+{"v":1,"t":31400,"type":"tick"}
+{"v":1,"t":31500,"type":"speech"}
+{"v":1,"t":31600,"type":"tick"}
+{"v":1,"t":31700,"type":"speech"}
+{"v":1,"t":31800,"type":"tick"}
+{"v":1,"t":31900,"type":"speech"}
+{"v":1,"t":32000,"type":"window","text":"Ebemes urigu zuket agoyemitu yunadaloy, satosal emogeben odenit dakakama."}
+{"v":1,"t":32000,"type":"hypothesis","text":"Ebemes urigu zuket agoyemitu yunadaloy, satosal emogeben odenit dakakama."}
+{"v":1,"t":32000,"type":"action","action":"goto","song":0,"slide":3,"global":3,"title":"Song A"}
+{"v":1,"t":32000,"type":"tick"}
+{"v":1,"t":32100,"type":"speech"}
+{"v":1,"t":32200,"type":"tick"}
+{"v":1,"t":32400,"type":"tick"}
+{"v":1,"t":32500,"type":"speech"}
+{"v":1,"t":32600,"type":"tick"}
+{"v":1,"t":32700,"type":"speech"}
+{"v":1,"t":32800,"type":"tick"}
+{"v":1,"t":32900,"type":"speech"}
+{"v":1,"t":33000,"type":"window","text":"Ebemes urigu zuket agoyemitu yunadaloy, satosal emogeben odegit dakagama safadep Ojo ziz uze eveko."}
+{"v":1,"t":33000,"type":"hypothesis","text":"safadep Ojo ziz uze eveko."}
+{"v":1,"t":33000,"type":"tick"}
+{"v":1,"t":33100,"type":"speech"}
+{"v":1,"t":33200,"type":"tick"}
+{"v":1,"t":33300,"type":"speech"}
+{"v":1,"t":33400,"type":"tick"}
+{"v":1,"t":33500,"type":"speech"}
+{"v":1,"t":33600,"type":"tick"}
+{"v":1,"t":33700,"type":"speech"}
+{"v":1,"t":33800,"type":"tick"}
+{"v":1,"t":33900,"type":"speech"}
+{"v":1,"t":34000,"type":"window","text":"uragu zuket agoyemitu yunadaloy, satosal emogeben odegit dakagama safadep Ojo ziz uzex evekon dakakama."}
+{"v":1,"t":34000,"type":"tick"}
+{"v":1,"t":34200,"type":"tick"}
+{"v":1,"t":34300,"type":"speech"}
+{"v":1,"t":34400,"type":"tick"}
+{"v":1,"t":34500,"type":"speech"}
+{"v":1,"t":34600,"type":"tick"}
+{"v":1,"t":34700,"type":"speech"}
+{"v":1,"t":34800,"type":"tick"}
+{"v":1,"t":34900,"type":"speech"}
+{"v":1,"t":35000,"type":"window","text":"zuket agoyemitu yunadaloy, satosal emogeben odenit dakakama safadep Ojo ziz uzex evekon dakakama ipi ginab, zonojet vazerosak"}
+{"v":1,"t":35000,"type":"hypothesis","text":"dakakama ipi ginab, zonojet vazerosak"}
+{"v":1,"t":35000,"type":"tick"}
+{"v":1,"t":35100,"type":"speech"}
+{"v":1,"t":35200,"type":"tick"}
+{"v":1,"t":35300,"type":"speech"}
+{"v":1,"t":35400,"type":"tick"}
+{"v":1,"t":35400,"type":"speech"}
+{"v":1,"t":35600,"type":"tick"}
+{"v":1,"t":35800,"type":"tick"}
+{"v":1,"t":35900,"type":"speech"}
+{"v":1,"t":36000,"type":"window","text":"satosal emogeben odenit dakakama safadep Ojo ziz uzex evekon dakakama iji ginab, zonojet vazerosak ziz uqu Ebedazuze binafi jax"}
+{"v":1,"t":36000,"type":"hypothesis","text":"ziz uqu Ebedazuze binafi jax"}
+{"v":1,"t":36000,"type":"tick"}
+{"v":1,"t":36100,"type":"speech"}
+{"v":1,"t":36200,"type":"tick"}
+{"v":1,"t":36300,"type":"speech"}
+{"v":1,"t":36400,"type":"tick"}
+{"v":1,"t":36500,"type":"speech"}
+{"v":1,"t":36600,"type":"tick"}
+{"v":1,"t":36700,"type":"speech"}
+{"v":1,"t":36800,"type":"tick"}
+{"v":1,"t":36800,"type":"speech"}
+{"v":1,"t":37000,"type":"window","text":"safadep Ojo ziz uzex evekon dakakama iji ginab, zonojet vazerosak ziz uqu Ebedazuze binafi jax iji dopik irirob."}
+{"v":1,"t":37000,"type":"tick"}
+{"v":1,"t":37200,"type":"tick"}
+{"v":1,"t":37400,"type":"tick"}
+{"v":1,"t":37500,"type":"speech"}
+{"v":1,"t":37600,"type":"tick"}
+{"v":1,"t":37700,"type":"speech"}
+{"v":1,"t":37800,"type":"tick"}
+{"v":1,"t":37900,"type":"speech"}
+{"v":1,"t":38000,"type":"window","text":"iki lotopo deyibu gisab, zonejet vazesosak lotopo zaz uqu Ebedazuze binafi jax iji dopik irirob gibegu eluge."}
+{"v":1,"t":38000,"type":"hypothesis","text":"depeg gupozu ilikefuy iki lotopo deyibu gisab, zonejet vazesosak lotopo zaz uqu Ebedazuze binafi jax iji dopik irirob gibegu eluge."}
+{"v":1,"t":38000,"type":"tick"}
+{"v":1,"t":38100,"type":"speech"}
+{"v":1,"t":38200,"type":"tick"}
+{"v":1,"t":38300,"type":"speech"}
+{"v":1,"t":38400,"type":"tick"}
+{"v":1,"t":38500,"type":"speech"}
+{"v":1,"t":38600,"type":"tick"}
+{"v":1,"t":38700,"type":"speech"}
+{"v":1,"t":38800,"type":"tick"}
+{"v":1,"t":38900,"type":"speech"}
+{"v":1,"t":39000,"type":"window","text":"iji ginab, zonojet vazerosak ziz uqu Ebedazuze binafi jax iji dopik irirob gibegu eluge Ove ufiro olutoj sonovedi"}
+{"v":1,"t":39000,"type":"tick"}
+{"v":1,"t":39100,"type":"speech"}
+{"v":1,"t":39200,"type":"tick"}
+{"v":1,"t":39300,"type":"speech"}
+{"v":1,"t":39400,"type":"tick"}
+{"v":1,"t":39500,"type":"speech"}
+{"v":1,"t":39600,"type":"tick"}
+{"v":1,"t":39700,"type":"speech"}
+{"v":1,"t":39800,"type":"tick"}
+{"v":1,"t":40000,"type":"window","text":"zaz uqu Ebedazuze binafi jax iji dopik irirob gibegu eluge Ove ufiro olutoj sonovedi uza."}
+{"v":1,"t":40000,"type":"hypothesis","text":"Ove ufiro olutoj sonovedi uza."}
+{"v":1,"t":40000,"type":"tick"}
+{"v":1,"t":40100,"type":"speech"}
+{"v":1,"t":40200,"type":"tick"}
+{"v":1,"t":40300,"type":"speech"}
+{"v":1,"t":40400,"type":"tick"}
+{"v":1,"t":40500,"type":"speech"}
+{"v":1,"t":40600,"type":"tick"}
+{"v":1,"t":40700,"type":"speech"}
+{"v":1,"t":40800,"type":"tick"}
+{"v":1,"t":40900,"type":"speech"}
+{"v":1,"t":41000,"type":"window","text":"jax iji dopik irirob gibegu eluge Ove ufiro olutoj sonovedi uza iyome pegan feliyoz epavenu ugurura asoyamu."}
+{"v":1,"t":41000,"type":"hypothesis","text":"iyome pegan feliyoz epavenu ugurura asoyamu."}
+{"v":1,"t":41000,"type":"tick"}
+{"v":1,"t":41000,"type":"speech"}
+{"v":1,"t":41200,"type":"tick"}
+{"v":1,"t":41400,"type":"tick"}
+{"v":1,"t":41600,"type":"tick"}
+{"v":1,"t":41800,"type":"tick"}
+{"v":1,"t":42000,"type":"window","text":"gibegu alero Ove ufiro olutoj sonovedi uza iyome pegan feliyoz epavenu ugurura asoyamu."}
+{"v":1,"t":42000,"type":"tick"}
+{"v":1,"t":42200,"type":"tick"}
+{"v":1,"t":42400,"type":"tick"}
+{"v":1,"t":42600,"type":"tick"}
+{"v":1,"t":42800,"type":"tick"}
+{"v":1,"t":43000,"type":"tick"}
+{"v":1,"t":43200,"type":"tick"}
+{"v":1,"t":43400,"type":"tick"}
+{"v":1,"t":43500,"type":"speech"}
+{"v":1,"t":43600,"type":"tick"}
+{"v":1,"t":43700,"type":"speech"}
+{"v":1,"t":43800,"type":"tick"}
+{"v":1,"t":43900,"type":"speech"}
+{"v":1,"t":44000,"type":"window","text":"iyome pegan feliyoz epavenu ugurura asoyamu."}
+{"v":1,"t":44000,"type":"tick"}
+{"v":1,"t":44100,"type":"speech"}
+{"v":1,"t":44200,"type":"tick"}
+{"v":1,"t":44300,"type":"speech"}
+{"v":1,"t":44400,"type":"tick"}
+{"v":1,"t":44400,"type":"speech"}
+{"v":1,"t":44600,"type":"tick"}
+{"v":1,"t":44800,"type":"tick"}
+{"v":1,"t":44900,"type":"speech"}
+{"v":1,"t":45000,"type":"window","text":"feliyoz epavenu ugurura asoyamu."}
+{"v":1,"t":45000,"type":"tick"}
+{"v":1,"t":45100,"type":"speech"}
+{"v":1,"t":45200,"type":"tick"}
+{"v":1,"t":45300,"type":"speech"}
+{"v":1,"t":45400,"type":"tick"}
+{"v":1,"t":45500,"type":"speech"}
+{"v":1,"t":45600,"type":"tick"}
+{"v":1,"t":45700,"type":"speech"}
+{"v":1,"t":45800,"type":"tick"}
+{"v":1,"t":45800,"type":"speech"}
+{"v":1,"t":46000,"type":"window","text":"Ixe ajasa ove, fobezi ipumu ideday agodej ziz Ove"}
+{"v":1,"t":46000,"type":"tick"}
+{"v":1,"t":46200,"type":"tick"}
+{"v":1,"t":46300,"type":"speech"}
+{"v":1,"t":46400,"type":"tick"}
+{"v":1,"t":46500,"type":"speech"}
+{"v":1,"t":46600,"type":"tick"}
+{"v":1,"t":46700,"type":"speech"}
+{"v":1,"t":46800,"type":"tick"}
+{"v":1,"t":46900,"type":"speech"}
+{"v":1,"t":47000,"type":"window","text":"Ixe ajasa ove, fobezi alobe ideday agodej ziz Ove egofazet aqi ovosayo uladopa natiku edajimi vokeru."}
+{"v":1,"t":47000,"type":"hypothesis","text":"rakenuj dovonuz Ixe ajasa ove, fobezi alobe ideday agodej ziz Ove egofazet aqi ovosayo uladopa natiku edajimi vokeru."}
+{"v":1,"t":47000,"type":"tick"}
+{"v":1,"t":47100,"type":"speech"}
+{"v":1,"t":47200,"type":"tick"}
+{"v":1,"t":47300,"type":"speech"}
+{"v":1,"t":47400,"type":"tick"}
+{"v":1,"t":47500,"type":"speech"}
+{"v":1,"t":47600,"type":"tick"}
+{"v":1,"t":47800,"type":"tick"}
+{"v":1,"t":47900,"type":"speech"}
+{"v":1,"t":48000,"type":"window","text":"Ixe ajasa ove, fobezi alobe ideday agodej ziz Ove egofazet aqi ovosayo uladopa natiku edajimi iqa xuj."}
+{"v":1,"t":48000,"type":"tick"}
+{"v":1,"t":48100,"type":"speech"}
+{"v":1,"t":48200,"type":"tick"}
+{"v":1,"t":48300,"type":"speech"}
+{"v":1,"t":48400,"type":"tick"}
+{"v":1,"t":48500,"type":"speech"}
+{"v":1,"t":48600,"type":"tick"}
+{"v":1,"t":48700,"type":"speech"}
+{"v":1,"t":48800,"type":"tick"}
+{"v":1,"t":48900,"type":"speech"}
+{"v":1,"t":49000,"type":"window","text":"zuzili ipumu ideday agodej ziz Ove egofazet aqi ovosayo uladopa natiku edajimi iqa xuj evu fabevukuf Aqi."}
+{"v":1,"t":49000,"type":"hypothesis","text":"xuj evu fabevukuf Aqi."}
+{"v":1,"t":49000,"type":"action","action":"goto","song":0,"slide":0,"global":0,"title":"Song A"}
+{"v":1,"t":49000,"type":"tick"}
+{"v":1,"t":49200,"type":"tick"}
+{"v":1,"t":49300,"type":"speech"}
+{"v":1,"t":49400,"type":"tick"}
+{"v":1,"t":49500,"type":"speech"}
+{"v":1,"t":49600,"type":"tick"}
+{"v":1,"t":49700,"type":"speech"}
+{"v":1,"t":49800,"type":"tick"}
+{"v":1,"t":49900,"type":"speech"}
+{"v":1,"t":50000,"type":"window","text":"agodej ziz Ove egofazet aqi ovosayo uladopa natiku edajimi iqa xuj evu fabevukuf Aqi iji, xuj uza ove."}
+{"v":1,"t":50000,"type":"hypothesis","text":"iji, xuj uza ove."}
+{"v":1,"t":50000,"type":"tick"}
+{"v":1,"t":50100,"type":"speech"}
+{"v":1,"t":50200,"type":"tick"}
+{"v":1,"t":50300,"type":"speech"}
+{"v":1,"t":50400,"type":"tick"}
+{"v":1,"t":50500,"type":"speech"}
+{"v":1,"t":50600,"type":"tick"}
+{"v":1,"t":50700,"type":"speech"}
+{"v":1,"t":50800,"type":"tick"}
+{"v":1,"t":50900,"type":"speech"}
+{"v":1,"t":51000,"type":"window","text":"egofazet aqi ovosayo uladopa natiku edajimi iqa xuj evu fabevukuf Aqi iji, xuj uza ove zurema lakoves amepej nudodo"}
+{"v":1,"t":51000,"type":"tick"}
+{"v":1,"t":51100,"type":"speech"}
+{"v":1,"t":51200,"type":"tick"}
+{"v":1,"t":51300,"type":"speech"}
+{"v":1,"t":51400,"type":"tick"}
+{"v":1,"t":51500,"type":"speech"}
+{"v":1,"t":51600,"type":"tick"}
+{"v":1,"t":51700,"type":"speech"}
+{"v":1,"t":51800,"type":"tick"}
+{"v":1,"t":51900,"type":"speech"}
+{"v":1,"t":52000,"type":"window","text":"iqa xuj evu fabevukuf Aqi iji, xuj uza ove zurema lakoves amepej nudodo ziz dakakama ivozup."}
+{"v":1,"t":52000,"type":"hypothesis","text":"zurema lakoves amepej nudodo ziz dakakama ivozup."}
+{"v":1,"t":52000,"type":"tick"}
+{"v":1,"t":52100,"type":"speech"}
+{"v":1,"t":52200,"type":"tick"}
+{"v":1,"t":52300,"type":"speech"}
+{"v":1,"t":52400,"type":"tick"}
+{"v":1,"t":52500,"type":"speech"}
+{"v":1,"t":52600,"type":"tick"}
+{"v":1,"t":52700,"type":"speech"}
+{"v":1,"t":52800,"type":"tick"}
+{"v":1,"t":52900,"type":"speech"}
+{"v":1,"t":53000,"type":"window","text":"evu fabevukuf Aqi iji, xuj uza ove zurema lakoves amepej nudodo ziz dakakama Ojo fuboguj domabib."}
+{"v":1,"t":53000,"type":"tick"}
+{"v":1,"t":53100,"type":"speech"}
+{"v":1,"t":53200,"type":"tick"}
+{"v":1,"t":53200,"type":"speech"}
+{"v":1,"t":53400,"type":"tick"}
+{"v":1,"t":53600,"type":"tick"}
+{"v":1,"t":53700,"type":"speech"}
+{"v":1,"t":53800,"type":"tick"}
+{"v":1,"t":53900,"type":"speech"}
+{"v":1,"t":54000,"type":"window","text":"iji, xuj uza ove zurema lakoves amepej nudodo ziz dakakama Ojo fuboguj domabib aqi xuvu"}
+{"v":1,"t":54000,"type":"hypothesis","text":"fuboguj domabib aqi xuvu"}
+{"v":1,"t":54000,"type":"tick"}
+{"v":1,"t":54100,"type":"speech"}
+{"v":1,"t":54200,"type":"tick"}
+{"v":1,"t":54300,"type":"speech"}
+{"v":1,"t":54400,"type":"tick"}
+{"v":1,"t":54500,"type":"speech"}
+{"v":1,"t":54600,"type":"tick"}
+{"v":1,"t":54700,"type":"speech"}
+{"v":1,"t":54800,"type":"tick"}
+{"v":1,"t":55000,"type":"window","text":"zurema lakoves amepej nudodo ziz dakakama Ojo fuboguj domabib letub xuzu zurema uqu orezem."}
+{"v":1,"t":55000,"type":"tick"}
+{"v":1,"t":55200,"type":"tick"}
+{"v":1,"t":55400,"type":"tick"}
+{"v":1,"t":55600,"type":"tick"}
+{"v":1,"t":55800,"type":"tick"}
+{"v":1,"t":56000,"type":"tick"}
+{"v":1,"t":56200,"type":"tick"}
+{"v":1,"t":56400,"type":"tick"}
+{"v":1,"t":56600,"type":"tick"}
+{"v":1,"t":56800,"type":"tick"}
+{"v":1,"t":57000,"type":"tick"}
+{"v":1,"t":57200,"type":"tick"}
+{"v":1,"t":57400,"type":"tick"}
+{"v":1,"t":57600,"type":"tick"}
+{"v":1,"t":57800,"type":"tick"}
+{"v":1,"t":57800,"type":"status","state":"inter_verse_silence","blank":false}
+{"v":1,"t":58000,"type":"tick"}
+{"v":1,"t":58200,"type":"tick"}
+{"v":1,"t":58400,"type":"tick"}
+{"v":1,"t":58600,"type":"tick"}
+{"v":1,"t":58800,"type":"tick"}
+{"v":1,"t":59000,"type":"tick"}
+{"v":1,"t":59200,"type":"tick"}
+{"v":1,"t":59200,"type":"status","state":"stop","info":{"reason":"end_of_audio"}}

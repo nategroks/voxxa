@@ -33,10 +33,11 @@ Runs `kit/prompts/02-song-library.md` for one or more songs.
 3. Write `licences\<slug>.md` with the evidence (no lyrics).
 4. Apply the profile rules from `licence-kinds.csv`: CC BY-ND red when the church streams or records; SA and NC
    amber; CCLI red and UNKNOWN amber when `ccli.active` is false. Never block Sunday; name the risk.
-5. Slide counts: voxxa's count (from `songcheck.py`, or counted by the person) equals the presentation app's count
+5. Slide counts: the slides in the `.txt` file, counted by the person, equal the presentation app's count
    without its opening blank. Fix the text in one place if they differ.
 6. Imports from another church arrive unchecked: clear `checked_by`/`checked_at`, keep the song amber.
-7. Run `uv run kit/tools/songcheck.py <church_root>` when it exists.
+7. Go through `kit/templates/church-setup-checklist.md` § 4 with the person. A program for these checks
+   (`songcheck.py`) is coming.
 
 ## Output contract
 

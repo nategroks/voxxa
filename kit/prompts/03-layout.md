@@ -23,8 +23,7 @@
 > 1. Copy the template to `<church_root>\layout.json`. Set `church_id` and `presenter.profile`.
 > 2. Graphics: ask which graphics the church already has in its presentation app (logo, welcome loop, prayer card,
 >    scripture background, giving slide, others). For each, record a short operator label and the entry for the
->    active profile, in the template's shape, with how the app names the graphic. One `via` convention
->    (ADR-024 § 2):
+>    active profile, in the template's shape, with how the app names the graphic. One `via` convention:
 >    - `via` is a name defined per binding profile. A profile's `actions` keys are `<abstract_action>` or
 >      `<abstract_action>.<via>`. Examples: `show_graphic.overlay` (freeshow), `show_graphic.macro`
 >      (propresenter7_rest), `goto.item`, `goto.keys`.
@@ -36,7 +35,7 @@
 >      error. So "changing app = changing one field" stays true: a missing mapping degrades to a hint.
 >
 >    Use `{ "via": "hint" }` when the active profile has no `show_graphic.<via>` key for the graphic. A key that
->    exists runs only after its contract test passes; until then the driver turns it into a hint (ADR-024 § 5).
+>    exists runs only after its contract test passes; until then the driver turns it into a hint.
 >    Say so plainly: voxxa will remind the operator instead of acting. On WorshipTools Presenter every graphic is
 >    a reminder.
 > 3. Cue words: for each graphic that should follow a spoken phrase ("let us pray" → prayer card), write 1–12
@@ -44,8 +43,9 @@
 >    title in the church's list. Mode `suggest`, cooldown 120 s (300 s for giving). Explain that a cue is only ever
 >    armed inside a spoken item of the service plan that lists it, never during a song.
 > 4. Defaults: songs `auto`; scripture and cues `suggest`; suggestion cards expire after 10 s (offer 20 or 30 s).
-> 5. Hotkeys: ask whether the booth has a foot pedal, a Stream Deck or Companion. Those send F13–F19 (next, back,
->    pause, accept, dismiss, screen is ahead, screen is behind). Keyboard keys stay disabled unless the tech lead
+> 5. Hotkeys: ask whether the booth has a foot pedal, a Stream Deck or Companion. Those send F13 (next),
+>    F14 (back one) and F20 (STOP). F16–F19 (accept, dismiss, screen is ahead, screen is behind) are planned and do
+>    nothing in voxxa yet. Keyboard keys stay disabled unless the tech lead
 >    wants them; voxxa checks for conflicts when it registers them. Never Ctrl+Alt+arrows.
 > 6. Named actions (optional): composite steps such as a pre-service loop. Mark `service_callable` only if it
 >    holds no HTTP or CLI step: no step written in `layout.json` of kind `http` or `cli`. Abstract actions inside

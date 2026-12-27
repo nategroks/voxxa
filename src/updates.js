@@ -1,6 +1,6 @@
-// Advanced > Settings > Updates (ADR-020 § 1). Runs only when the operator presses a button:
-// nothing here checks at startup or on a timer. It calls Voxxa's own commands; the webview has
-// no updater permission. The backend refuses while Voxxa is listening, before any network call.
+// Advanced > Settings > Updates. Runs only when the operator presses a button:
+// nothing here checks at startup or on a timer. It calls voxxa's own commands; the webview has
+// no updater permission. The backend refuses while voxxa is listening, before any network call.
 import { afterError, afterOutcome, updateView } from "./updates-logic.js";
 
 const { invoke } = window.__TAURI__.core;

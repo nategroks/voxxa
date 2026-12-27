@@ -6,14 +6,14 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Q7 security review: the jobs only read the repository.
+# The jobs only read the repository.
 permissions:
   contents: read
 
 # whisper.cpp builds with GGML_NATIVE (-march=native) by default, so the
 # cached whisper-rs-sys build only runs on CPUs like the runner that built it.
-# A main run crashed with STATUS_ILLEGAL_INSTRUCTION in model_download after
-# rust-cache restored a build from another runner. whisper-rs-sys 0.11 passes
+# On another runner a program from that cache ends with
+# STATUS_ILLEGAL_INSTRUCTION. whisper-rs-sys 0.11 passes
 # only WHISPER_* and CMAKE_* variables to CMake, and WHISPER_NATIVE=OFF is
 # ignored, so src-tauri/cmake/ggml-portable.cmake sets GGML_NATIVE off: the
 # portable AVX/AVX2/FMA/F16C build. The cache key names it.
@@ -33,14 +33,15 @@ jobs:
         # ubuntu-22.04 is pinned, not ubuntu-latest: Ubuntu 24.04's AppArmor
         # default refuses unprivileged `unshare -rn`. VOXXA_REQUIRE_NETNS=1
         # (cargo test below) makes replay_no_sockets fail there instead of
-        # falling back to strace with networking enabled (Q7 security review
-        # section 4.1). Its "traced with" line shows only with --nocapture.
+        # falling back to strace with networking enabled. Its "traced with" line shows only with --nocapture.
         os: [ubuntu-22.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      # Pinned (R13): a new stable clippy or rustfmt must not turn CI red on its own.
+      # Pinned: a new stable clippy or rustfmt must not turn CI red on its own.
       # Bump deliberately, in its own PR, alongside any lint fixes.
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-16 (as build.yml)
         with:
@@ -74,20 +75,12 @@ jobs:
       - name: Build frontend
         run: npm ci && npm run build
 
-      # Q8 / ADR-017: Simple mode's status-light table and test verdict are
+      # Simple mode's status-light table and test verdict are
       # pure functions (src/simple/logic.js); node:test, no dependency.
       - name: GUI logic tests
         run: npm run test:gui
 
-      # Q8 / ADR-017: the built GUI in headless Edge with a mocked backend
-      # (tests/gui/mock-tauri.js, never shipped): Simple mode, the first-run
-      # flow, the status light and every Advanced panel. Windows only, where
-      # it was verified; it needs no audio device.
-      - name: GUI in a browser with a mocked backend
-        if: runner.os == 'Windows'
-        run: npm run test:gui:e2e -- "${{ runner.temp }}/gui-e2e"
-
-      # #59 / ADR-021 § 1: the release flag check tests again (the budgets job runs
+      # The release flag check tests again (the budgets job runs
       # them on Linux), here with the CRLF checkout and Git Bash that build.yml's
       # Windows job uses for the check itself.
       - name: Release flag check tests (Git Bash)
@@ -99,7 +92,7 @@ jobs:
         working-directory: src-tauri
         run: cargo fmt --check
 
-      # Q7: voxxad and voxxa-eval need the off-by-default `cli` feature, so
+      # voxxad and voxxa-eval need the off-by-default `cli` feature, so
       # the installers leave them out (Cargo.toml). Lint both ways: without
       # it (what `tauri build` compiles) and with it (the tools and the tests
       # that run them). bash on every OS so the && chain behaves the same.
@@ -110,7 +103,7 @@ jobs:
           cargo clippy --all-targets -- -D warnings &&
           cargo clippy --all-targets --features cli -- -D warnings
 
-      # Q7: tests/replay_no_sockets.rs traces `voxxad --replay` with strace
+      # tests/replay_no_sockets.rs traces `voxxad --replay` with strace
       # (Linux, inside `unshare -rn`) or ETW (Windows). VOXXA_REQUIRE_SOCKET_TRACE
       # makes a missing tracer fail instead of skip; VOXXA_REQUIRE_NETNS makes
       # a missing `unshare -rn` fail on Linux. macOS has no tracer without
@@ -123,11 +116,9 @@ jobs:
           VOXXA_REQUIRE_NETNS: ${{ runner.os == 'Linux' && '1' || '' }}
         run: cargo test --features cli
 
-      # Q5 / ADR-015: replay the committed fixture logs (no model, no audio)
+      # Replay the committed fixture logs (no model, no audio)
       # and fail when a metric is worse than fixtures/baseline.json.
-      # It scores every folder in fixtures/recordings: since Q6 the two
-      # spoken stand-ins plus three synthetic TTS fixtures (refrain, jumps,
-      # a prayer between songs). cargo test above already enforces the same gate
+      # It scores every folder in fixtures/recordings. cargo test above already enforces the same gate
       # (replay_of_the_committed_fixtures_passes_the_baseline); this step
       # stays so the eval table appears in the CI log. bash on every OS so
       # the && chain behaves the same everywhere.
@@ -136,11 +127,21 @@ jobs:
         shell: bash
         run: cargo build --features cli --bin voxxad --bin voxxa-eval && cargo run --features cli --bin voxxa-eval
 
+      # The built GUI in headless Edge with a mocked backend
+      # (tests/gui/mock-tauri.js, never shipped): Simple mode, the first-run
+      # flow, the status light and every Advanced panel. Windows only, where
+      # it was verified; it needs no audio device. Last, and also after a red step: each says its own.
+      - name: GUI in a browser with a mocked backend
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: npm run test:gui:e2e -- "${{ runner.temp }}/gui-e2e"
+
   deny:
     name: cargo deny (licences, advisories)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           manifest-path: src-tauri/Cargo.toml
@@ -151,66 +152,46 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2
         with:
-          tool: tokei@15.0.0  # pinned (R13): scripts/loc_budget.py budgets depend on tokei's counting
+          tool: tokei@15.0.0  # pinned: scripts/loc_budget.py budgets depend on tokei's counting
       - run: python3 scripts/loc_budget.py
-      # V3e: the FreeShow probe and verify helper against their built-in fake servers
-      # (127.0.0.1, made-up key and text; standard library only, a few seconds).
-      - name: FreeShow lab script self-tests
-        timeout-minutes: 1  # about 3 s; the hard bound if a fake ever stalls
+      # No song lyrics in the repository: no new song, set or log that is not on the list of files with made-up words.
+      - name: No song lyrics
         run: |
-          python3 scripts/lab/freeshow_probe.py --self-test
-          python3 scripts/lab/freeshow_out.py --self-test
-          python3 scripts/lab/canva_pull.py --self-test
-          python3 scripts/lab/freeshow_place.py --self-test
-          python3 scripts/lab/freeshow_rotation.py --self-test
-          python3 scripts/lab/freeshow_format_songs.py --self-test
-      # V3b task 1: the onset trigger's gate cases (synthetic signals, made-up words, fixed
-      # seed, standard library only; about 3 s) must agree with their own reference rules.
-      - name: Onset gate cases self-test
-        timeout-minutes: 1
-        run: python3 scripts/lab/onset_gate_cases.py --self-test
-      # Q10 / ADR-020 § 6: the release helpers (latest.json, the winget manifest);
+          python3 scripts/ci/check_no_lyrics.py --self-test
+          python3 scripts/ci/check_no_lyrics.py
+      # The release helpers (latest.json, the winget manifest);
       # standard library only, no network.
       - name: Release script tests
         run: python3 -m unittest discover -s scripts/release -v
-      # #59 / ADR-021 § 1: the whisper.cpp -O2 check that build.yml's Windows job runs
+      # The whisper.cpp -O2 check that build.yml's Windows job runs
       # after the installer build, on fixed, broken, stale and missing CMake caches.
       - name: Release flag check tests
         run: bash scripts/ci/test-check-msvc-release-flags.sh
 
-  # Q9V / ADR-019 § 8: the repository refuses media. The same check as
+  # The repository refuses media. The same check as
   # src-tauri/tests/media_guard.rs (which keeps this list in step), in its
   # own job, so a PR that adds media goes red even if that test is skipped.
   # git ls-files -z: without it git quotes a non-ASCII path and it slips past.
-  # The path is lower-cased for matching (X.WAV); the allowlist is the 15
-  # public-domain recordings by exact path (founder decision, 2026-11-20).
+  # The path is lower-cased for matching (X.WAV); the allowlist is the two
+  # prayers written for voxxa, by exact path (no spoken hymn).
   media:
     name: media guard
     runs-on: ubuntu-latest  # needs only bash 4 or later; the check job's AppArmor reason for 22.04 does not apply
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: No media file and nothing under fixtures/private/ is tracked
         shell: bash
         run: |
           declare -A allowed
           for f in \
-            src-tauri/tests/fixtures/voxxad/amazing-grace-v1.wav \
-            src-tauri/tests/fixtures/voxxad/amazing-grace-v2.wav \
             src-tauri/tests/fixtures/voxxad/prayer.wav \
-            src-tauri/tests/fixtures/voxxad/tts-be-thou-my-vision-v1-david.wav \
-            src-tauri/tests/fixtures/voxxad/tts-be-thou-my-vision-v3-david.wav \
-            src-tauri/tests/fixtures/voxxad/tts-be-thou-my-vision-v4-david.wav \
-            src-tauri/tests/fixtures/voxxad/tts-come-thou-fount-v1-zira.wav \
-            src-tauri/tests/fixtures/voxxad/tts-come-thou-fount-v2-zira.wav \
-            src-tauri/tests/fixtures/voxxad/tts-holy-holy-holy-v1-david.wav \
-            src-tauri/tests/fixtures/voxxad/tts-holy-holy-holy-v2-david.wav \
-            src-tauri/tests/fixtures/voxxad/tts-it-is-well-refrain-zira.wav \
-            src-tauri/tests/fixtures/voxxad/tts-it-is-well-v1-zira.wav \
-            src-tauri/tests/fixtures/voxxad/tts-it-is-well-v2-zira.wav \
-            src-tauri/tests/fixtures/voxxad/tts-it-is-well-v3-zira.wav \
-            src-tauri/tests/fixtures/voxxad/tts-prayer-zira.wav
+            src-tauri/tests/fixtures/voxxad/prayer-second-voice.wav
           do allowed[$f]=1; done
           bad=0
           count=0
@@ -223,9 +204,9 @@ jobs:
                 if [[ -n "${allowed[$path]:-}" ]]; then continue; fi ;;
               *) continue ;;
             esac
-            echo "::error::tracked media or private fixture file (ADR-019 section 8): $path"
+            echo "::error::tracked media or private fixture file: $path"
             bad=1
           done < <(git ls-files -z)
           if [ "$count" -lt 100 ]; then echo "::error::git ls-files listed only $count paths"; exit 1; fi
           if [ "$bad" -ne 0 ]; then echo "Untrack it with git rm --cached; never commit media."; exit 1; fi
-          echo "media guard: $count tracked paths, no media outside the 15 allowed recordings"
+          echo "media guard: $count tracked paths, no media outside the two allowed recordings"

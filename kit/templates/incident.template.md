@@ -13,8 +13,8 @@ Service: ____________ (date and slot)    Song: number __ in the service    When:
 | It should have shown | slide __ |
 | For how long | __ s |
 | voxxa's log says | `why`: ____  gate: ____  watchdog: ____ (or "none") |
-| What the person did, and when | HOLD / Back one / STOP FOLLOWING / moved the slide by hand / nothing, at __ s |
-| State afterwards | following / holding / stopped (current slide held, nothing sent) / Off |
+| What the person did, and when | STOP / Next / Back one / Let voxxa change slides / moved the slide by hand / nothing, at __ s |
+| State afterwards | "I'm changing slides" / waiting or "Please take over" / "You're in charge" (after STOP or a hand move) / "I'm off" |
 | Failure mode | number __ from the Sunday-window runbook, or "new" |
 | Fix or ticket | ____________ |
 

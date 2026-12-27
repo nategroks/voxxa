@@ -1,15 +1,27 @@
-//! The recogniser seam (ADR-004, ADR-014): any engine that turns a 16 kHz
+//! The recogniser seam: any engine that turns a 16 kHz
 //! stream into timed words. Whisper sits behind it as [`Rolling`], a 5 s
-//! window decoded every 1 s of audio.
+//! window decoded once or twice a second ([`hop_for`]).
 
+use crate::aligner::Heard;
 use anyhow::Result;
 use serde::Serialize;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
-/// A session whose p95 pass time is over this many ms is amber (ADR-021 § 2).
+/// A session whose p95 pass time is over this many ms is amber.
 pub const SLOW_PASS_MS: u32 = 1000;
+
+/// The ms of audio between two decodes, by the timed pass of the model in use
+/// (`InUse::pass_ms`; none on the processor): half a second where a pass of
+/// silence takes 300 ms or less, for a sung one takes up to 200 ms longer
+/// (`gpu.rs`) and the next is due then; else a second.
+pub fn hop_for(pass_ms: Option<u128>) -> u64 {
+    match pass_ms {
+        Some(..=300) => 500,
+        _ => 1000,
+    }
+}
 
 /// Wall-clock ms per decoder pass over a session, by nearest rank. whisper-rs
 /// 0.13 exposes no encode or decode time and no fallback count: not measured.
@@ -60,6 +72,16 @@ impl Hypothesis {
         let words: Vec<&str> = self.words.iter().map(|w| w.0.as_str()).collect();
         words.join(" ")
     }
+
+    /// The words as the conductor takes them, each start in whole ms.
+    pub fn heard(&self) -> Vec<Heard> {
+        (self.words.iter())
+            .map(|(text, start, _)| Heard {
+                text: text.clone(),
+                at: (f64::from(*start) * 1000.0).round() as u64,
+            })
+            .collect()
+    }
 }
 
 /// One segment's words: `text` (the segment's whole text) split on
@@ -89,47 +111,75 @@ pub fn words_from_tokens(text: &str, tokens: &[(String, f32, f32)]) -> Vec<Word>
 /// The fewest words the conductor reads in a transcript
 /// (`Conductor::on_transcript` drops shorter ones).
 pub const MIN_WORDS: usize = 4;
-/// Words the stitcher remembers: more than a 5 s window holds.
+/// The sound in one window of [`Rolling`]. For so long after a word a window may hold it.
+pub const WINDOW: Duration = Duration::from_secs(5);
+/// Words the stitcher remembers: more than a window holds.
 const KEEP: usize = 32;
+/// Words that start less than this many seconds apart belong together: one line that is sung on, or
+/// one word that two passes placed a little differently.
+const TOGETHER: f32 = 1.5;
+/// So long without a mark may be a pause; the time between two marks of one line is shorter.
+const PAUSE: Duration = Duration::from_secs(1);
 
-/// Turns overlapping hypotheses into what the conductor hears (ADR-014
-/// Decision 7). Consecutive windows share about 4 s of audio, so each
+/// Turns overlapping hypotheses into what the conductor hears.
+/// Consecutive windows share 4 s of audio or more, so each
 /// hypothesis starts with words already heard; only the words after them
 /// are new. New words are held until there are [`MIN_WORDS`] of them, so
 /// the conductor gets each word once, in order, every 1 to 3 s of singing.
 #[derive(Debug, Default)]
 pub struct Stitcher {
-    /// The words taken from hypotheses so far (the latest [`KEEP`]).
+    /// The words heard so far (the latest [`KEEP`]), each as the newest window
+    /// has it: the one before may have cut it. At two passes a second most
+    /// windows cut a word, and words kept as first heard would soon line up
+    /// with nothing.
     heard: Vec<Word>,
-    /// New words not yet handed on.
-    held: Vec<Word>,
+    /// How many of the last ones are not yet handed on.
+    held: usize,
+    /// The longest time without a mark of the detector since the last hypothesis.
+    silent: Duration,
 }
 
 impl Stitcher {
-    /// The text to hand the conductor for one hypothesis's words, or `None`
-    /// while fewer than [`MIN_WORDS`] new words are held.
-    pub fn next(&mut self, words: &[Word]) -> Option<String> {
-        let new = &words[overlap(&self.heard, words)..];
-        self.heard.extend_from_slice(new);
-        self.heard.drain(..self.heard.len().saturating_sub(KEEP));
-        self.held.extend_from_slice(new);
-        if self.held.len() < MIN_WORDS {
-            return None;
-        }
-        let text: Vec<String> = self.held.drain(..).map(|w| w.0).collect();
-        Some(text.join(" "))
+    /// The detector has marked no voice for so long: the loop says it with every chunk of sound.
+    pub fn silence(&mut self, silent: Duration) {
+        self.silent = self.silent.max(silent);
     }
 
-    /// After silence: fewer than [`MIN_WORDS`] held words, which the
-    /// conductor would not read, are dropped. The words heard are kept
-    /// while the next window may still hold some of them, so they are not
-    /// handed on again; `forget` (the silence outlasted a window) clears
-    /// them too, and a repeat is new again.
-    pub fn pause(&mut self, forget: bool) {
-        self.held.clear();
-        if forget {
-            self.heard.clear();
+    /// The text to hand the conductor for the words of one hypothesis, whose window ends at `end`,
+    /// or `None` while fewer than [`MIN_WORDS`] new words are held.
+    pub fn next(&mut self, words: &[Word], end: f32) -> Option<String> {
+        let silent = std::mem::take(&mut self.silent);
+        // No mark for a whole window: a line sung again is new. Words that this window still holds are
+        // not, for the room may have sung on where no mark came. One word at its old time says so: a
+        // window's first words may be timed seconds too early.
+        let long = silent >= WINDOW;
+        let known = overlap(&self.heard, words, if long { TOGETHER } else { f32::MAX });
+        if long && known == 0 {
+            let first = words.first().map_or(f32::MAX, |w| w.1);
+            self.heard.retain(|w| w.1 + TOGETHER > first);
+            self.held = self.held.min(self.heard.len());
         }
+        // Words that wait for a fourth end with a pause: no mark and no next word. Before the next
+        // line they would only say that the room is still on the old one. The later of a word's two
+        // times counts.
+        let next = words.get(known).map_or(end, |w| w.1);
+        let last = self.heard.last().into_iter().chain(words[..known].last());
+        if silent >= PAUSE && last.fold(0.0, |t, w| w.1.max(t)) + TOGETHER < next {
+            self.held = 0;
+        }
+        if known < words.len() {
+            // New words follow, so the overlap reaches the last word heard.
+            self.heard.truncate(self.heard.len() - known);
+            self.heard.extend_from_slice(words);
+            self.held += words.len() - known;
+        }
+        let text = (self.held >= MIN_WORDS).then(|| {
+            let new = self.heard.len() - std::mem::take(&mut self.held);
+            let text: Vec<&str> = self.heard[new..].iter().map(|w| w.0.as_str()).collect();
+            text.join(" ")
+        });
+        self.heard.drain(..self.heard.len().saturating_sub(KEEP));
+        text
     }
 }
 
@@ -138,8 +188,9 @@ impl Stitcher {
 /// words agree (ignoring case and punctuation, and at least half of those
 /// compared) wins, and of equal ones the line-up whose word times agree
 /// best. Whisper may mishear a word cut by the window edge, so not every
-/// word has to agree.
-pub fn overlap(sent: &[Word], new: &[Word]) -> usize {
+/// word has to agree. One of those that agree has to stand less than
+/// `within` seconds from its old time.
+pub fn overlap(sent: &[Word], new: &[Word], within: f32) -> usize {
     let key = |w: &Word| -> String {
         (w.0.chars().filter(|c| c.is_alphanumeric()))
             .flat_map(char::to_lowercase)
@@ -152,26 +203,28 @@ pub fn overlap(sent: &[Word], new: &[Word]) -> usize {
     let mut best = (0, f32::MAX, 0); // words that agree, time gap, overlap
     for (i, at) in sent.iter().enumerate() {
         let len = (sent.len() - i).min(new.len());
-        let agree = (0..len)
-            .filter(|&k| sent_keys[i + k] == new_keys[k])
-            .count();
+        let same = (0..len).filter(|&k| sent_keys[i + k] == new_keys[k]);
+        let off = |k: usize| (sent[i + k].1 - new[k].1).abs();
+        let (near, agree) = (same.clone().any(|k| off(k) < within), same.count());
         let gap = new.first().map_or(0.0, |w| (at.1 - w.1).abs());
-        if agree > 0 && agree * 2 >= len && (agree > best.0 || agree == best.0 && gap < best.1) {
+        if near && agree * 2 >= len && (agree > best.0 || agree == best.0 && gap < best.1) {
             best = (agree, gap, len);
         }
     }
     best.2
 }
 
-/// ADR-004's recogniser. `feed` gets every sample of the stream once, in
+/// The recogniser. `feed` gets every sample of the stream once, in
 /// order.
 pub trait Recognizer {
     fn feed(&mut self, pcm16k: &[f32]) -> Vec<Hypothesis>;
     /// Text the next decodes may be biased towards (the slides around the
     /// current one).
     fn bias(&mut self, text: &str);
+    /// Audio between two decodes. The loop skips one while it is further behind.
+    fn hop(&self) -> Duration;
     /// While closed, audio still enters the stream but nothing is decoded:
-    /// the loop closes it on silence and while it is behind (ADR-014).
+    /// the loop closes it on silence and while it is behind.
     /// Engines that cost little may ignore it.
     fn gate(&mut self, _open: bool) {}
 }
@@ -203,7 +256,7 @@ pub struct Rolling<D> {
     pub window_ms: u64,
     pub hop_ms: u64,
     /// Pass the text given to [`Recognizer::bias`] to the engine (Whisper's
-    /// `initial_prompt`). Off by default: it may hallucinate (ADR-004, E6).
+    /// `initial_prompt`). Off by default: it may hallucinate.
     pub bias_enabled: bool,
     prompt: Option<String>,
     window: Vec<f32>,
@@ -219,7 +272,7 @@ impl<D: Decode> Rolling<D> {
     pub fn new(decode: D) -> Self {
         Rolling {
             decode,
-            window_ms: 5000,
+            window_ms: WINDOW.as_millis() as u64,
             hop_ms: 1000,
             bias_enabled: false,
             prompt: None,
@@ -296,6 +349,10 @@ impl<D: Decode> Recognizer for Rolling<D> {
     fn bias(&mut self, text: &str) {
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
         self.prompt = Some(text).filter(|t| !t.is_empty());
+    }
+
+    fn hop(&self) -> Duration {
+        Duration::from_millis(self.hop_ms)
     }
 
     fn gate(&mut self, open: bool) {

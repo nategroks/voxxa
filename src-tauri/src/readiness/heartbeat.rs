@@ -1,4 +1,4 @@
-//! The loop's heartbeats (ADR-034 § 3). The readiness module wraps what already flows: the audio
+//! The loop's heartbeats. The readiness module wraps what already flows: the audio
 //! channel (a relay thread stamps each chunk as it is captured, so a decoder that blocks the loop
 //! cannot hide a live feed), the event sink (voice, windows, words, the level line) and the
 //! recogniser (each pass timed). `listen.rs` publishes nothing itself, and the GUI and `voxxad`
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 /// A `feed` that took at least this long decoded (a chunk that only joined the window takes
 /// microseconds).
 const PASS_MIN: Duration = Duration::from_millis(5);
-/// Pass times kept for the p95 (at most this many; a window of 30 s holds about 30).
+/// Pass times kept for the p95 (at most this many; 30 s hold 30, or 60 at two passes a second).
 const PASSES_KEPT: usize = 200;
 
 /// The numbers the watchdog reads, each the wall-clock time it was last seen.
@@ -31,6 +31,9 @@ pub struct Beat {
     /// The last second's RMS and floor in dBFS from the `level` line, when the input chain is on.
     pub rms_db: Option<f32>,
     pub floor_db: Option<f32>,
+    /// The last `Mic` event's RMS (every session, input chain or not): the Manual check's live
+    /// level when `rms_db` is `None`.
+    pub mic_rms: Option<f32>,
 }
 
 #[derive(Default)]
@@ -59,11 +62,12 @@ impl Heartbeat {
         let mut b = lock(&self.beat);
         match event {
             Event::Input(Input::Speech) => b.voice = Some(now),
-            Event::Window(_) => b.window = Some(now),
+            Event::Input(Input::Window(_)) => b.window = Some(now),
             Event::Input(Input::Heard(_)) => b.words = Some(now),
             Event::Trace(Trace::Level(l)) => {
                 (b.rms_db, b.floor_db) = (Some(l.rms_db), Some(l.floor_db))
             }
+            Event::Mic(m) => b.mic_rms = Some(m.rms),
             _ => {}
         }
     }
@@ -134,13 +138,7 @@ pub fn observe<S: FnMut(Instant, Event)>(
 /// The recogniser wrapper: a `feed` that decoded is one pass, timed on the wall clock.
 pub struct Timed<R: Recognizer> {
     pub inner: R,
-    hb: Arc<Heartbeat>,
-}
-
-impl<R: Recognizer> Timed<R> {
-    pub fn new(inner: R, hb: Arc<Heartbeat>) -> Self {
-        Timed { inner, hb }
-    }
+    pub(super) hb: Arc<Heartbeat>,
 }
 
 impl<R: Recognizer> Recognizer for Timed<R> {
@@ -155,6 +153,9 @@ impl<R: Recognizer> Recognizer for Timed<R> {
     }
     fn bias(&mut self, text: &str) {
         self.inner.bias(text)
+    }
+    fn hop(&self) -> Duration {
+        self.inner.hop()
     }
     fn gate(&mut self, open: bool) {
         self.inner.gate(open)

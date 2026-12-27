@@ -1,11 +1,11 @@
-// The Updates group's pure logic (ADR-020 § 1). Run: node --test tests/gui/updates_logic.test.mjs
+// The Updates group's pure logic. Run: node --test tests/gui/updates_logic.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { afterError, afterOutcome, updateView, IDLE, LISTENING } from "../../src/updates-logic.js";
 
 const ids = (v) => v.buttons.map(([id]) => id);
 
-test("idle: one button, and it says when Voxxa checks", () => {
+test("idle: one button, and it says when voxxa checks", () => {
   const v = updateView({ state: "idle" });
   assert.deepEqual(ids(v), ["update-check"]);
   assert.equal(v.text, IDLE);
@@ -21,23 +21,23 @@ test("checking and installing show no button to press twice", () => {
 test("each backend outcome maps to its state", () => {
   assert.deepEqual(afterOutcome({ status: "listening" }), { status: "listening", state: "listening" });
   const up = updateView(afterOutcome({ status: "up_to_date", current: "0.1.0" }));
-  assert.equal(up.text, "Voxxa 0.1.0 is up to date.");
+  assert.equal(up.text, "voxxa 0.1.0 is up to date.");
   assert.equal(up.kind, "ok");
   const av = updateView(afterOutcome({ status: "available", current: "0.1.0", version: "0.2.0" }));
-  assert.equal(av.text, "Voxxa 0.2.0 is available. You have 0.1.0.");
+  assert.equal(av.text, "voxxa 0.2.0 is available. You have 0.1.0.");
   assert.deepEqual(ids(av), ["update-install", "update-check"]);
 });
 
 test("refused while listening: the sentence, word for word, not an error", () => {
   const v = updateView(afterOutcome({ status: "listening" }));
-  assert.equal(v.text, "Stop listening first. Voxxa never checks for updates while it is listening.");
+  assert.equal(v.text, "Stop listening first. voxxa never checks for updates while it is listening.");
   assert.equal(v.text, LISTENING);
   assert.equal(v.kind, "info");
 });
 
-test("install asks first and says Voxxa will restart", () => {
+test("install asks first and says voxxa will restart", () => {
   const v = updateView({ state: "confirm", version: "0.2.0", current: "0.1.0" });
-  assert.equal(v.text, "Install Voxxa 0.2.0 now? Voxxa will close, install the update and start again.");
+  assert.equal(v.text, "Install voxxa 0.2.0 now? voxxa will close, install the update and start again.");
   assert.deepEqual(v.buttons, [["update-confirm", "Install and restart"], ["update-cancel", "Not now"]]);
 });
 

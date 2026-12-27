@@ -1,5 +1,4 @@
-//! `--service-report` (ADR-034 § 8; plan V2 task 6, deferred to V13s by FA-79): one numbers-only
-//! `service-<date>-<slot>.json` and one `trend.csv` row per service, from a session log, so the
+//! `--service-report`: one numbers-only `service-<date>-<slot>.json` and one `trend.csv` row per service, from a session log, so the
 //! Sunday review and the gates read a file instead of a pasted table. Nothing in it is a word
 //! anyone sang: a version, a date, fingerprints, counts, milliseconds and the trace lines' numbers.
 
@@ -76,7 +75,7 @@ fn scored(text: &str, truth: &Path) -> Result<Scored, String> {
 
 /// The date and slot from the log's name `session-YYYYMMDD-HHMM[-N].jsonl`, else from its start
 /// line's `log`, else "unknown" and "0000".
-fn stamp(log: &Path, text: &str) -> (String, String) {
+pub fn stamp(log: &Path, text: &str) -> (String, String) {
     let from = |n: &str| {
         let rest = n.strip_prefix("session-")?;
         let (d, t) = (rest.get(..8)?, rest.get(9..13)?);
@@ -211,8 +210,8 @@ fn write(
     };
     let all = scored.map(|s| metric(&s.all));
     let cell = |key: &str| all.as_ref().map_or(Value::Null, |m| m[key].clone());
-    // Demotion triggers (ADR-034 § 8): a spurious press or an early move past 1 s in the song, a
-    // watchdog hold inside it, two or more overrides inside it. Two `lost` wait on V11's follow line.
+    // Demotion triggers: a spurious press or an early move past 1 s in the song, a
+    // watchdog hold inside it, two or more overrides inside it.
     let demotes = |(i, (m, from, to)): (usize, &(Metrics, u64, u64))| {
         let inside = |t: &Value| t.as_u64().is_some_and(|t| (*from..*to).contains(&t));
         let early = m.v2()[3].unwrap_or(0.0) > 0.0;

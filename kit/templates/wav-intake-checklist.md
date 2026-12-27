@@ -1,11 +1,12 @@
+Coming, do not use yet.
+
 # Recording intake checklist (any .wav, .mp3, .m4a or video)
+
+Most churches cannot finish this list today: § 9 needs `voxxa-eval` and `voxxad`, which are in no download. It is for
+somebody who has built them from the source. Tap-truth (§ 6) needs a checkout of the voxxa repository.
 
 Turns any recording into something voxxa can be measured on. The output is a table of numbers. Nobody,
 person or agent, prints the words heard or the lyrics.
-
-Needs `voxxa-eval` and `voxxad` from the voxxa-tools zip (plan step V5c; see `kit/README.md` "Tools and when they
-arrive"). Until V5c ships, only the voxxa founder's development booth can run § 9. Tap-truth (§ 6) needs only
-a checkout of the voxxa repository.
 
 Recording: ______________  Received: __________  Retention date (delete the audio by): __________
 
@@ -97,7 +98,7 @@ Get-ChildItem fixtures\tune, fixtures\heldout -Directory | ForEach-Object { "{0}
       `source.md` stays)
 
 ## 8. Freeze the held-out set (once, before any tuning)
-- [ ] Do this before the first tuning run (for the founder's corpus: before plan step V6), and never again
+- [ ] Do this before the first tuning run, and never again
 - [ ] Choose by hand the fixtures that hold the held-out songs: at least 4 songs, stratified: at least one slow and one fast song, at
       least one with an instrumental gap of 6 s or more, at least one sung in a different order from the plan
       (a repeat or a skip). Write down why each was chosen (numbers and song positions only)
@@ -113,8 +114,9 @@ Get-ChildItem fixtures\tune, fixtures\heldout -Directory | ForEach-Object { "{0}
 
 ## 9. Measure (numbers only)
 ```powershell
-voxxa-eval --full --model small "<church_root>\fixtures\tune\<date>-<id>"
+voxxa-eval --full "<church_root>\fixtures\tune\<date>-<id>"
 ```
+- [ ] The model is Tiny; a choice of model is coming
 - [ ] One numbers-only row added to `reports\LICENSED_RUNS.md` (licence class, credit line, numbers; no words, no paths)
 - [ ] Without truth: run `voxxad --stdin-audio recordings\<date>-<id>\audio.wav --setlist recordings\<date>-<id>\setlist.json --shadow --model small --log-dir <a temp folder>`
       and keep only the counts of moves and blanks

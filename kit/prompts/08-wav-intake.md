@@ -1,4 +1,10 @@
+Coming, do not use yet.
+
 # 08 — Recording intake: any .wav or video becomes numbers
+
+Most churches cannot run this page today: step 8 needs `voxxa-eval`, which is in no download. It is for somebody who has
+built that program from the source. A recording stays on the church's PC: never send one to anybody, not to the voxxa
+team either. An agent at a church without the program says that this is coming, and stops.
 
 | | |
 |---|---|
@@ -6,7 +12,7 @@
 | Who | the tech lead runs the commands and taps the truth; the agent prepares commands and reads the numbers |
 | Time [est.] | 20 minutes plus real-time tapping |
 | Cost band | S |
-| Inputs | a file in `<church_root>\inbox\`; `kit/templates/wav-intake-checklist.md`; `songs.csv`; signed consent forms (`kit/templates/recording-consent.template.md`) in `consent\`; `voxxa-eval` from the voxxa-tools zip (plan step V5c; until then only the voxxa founder's development booth); a checkout of the voxxa repository for tap-truth |
+| Inputs | a file in `<church_root>\inbox\`; `kit/templates/wav-intake-checklist.md`; `songs.csv`; signed consent forms (`kit/templates/recording-consent.template.md`) in `consent\`; `voxxa-eval`, built from the source; a checkout of the voxxa repository for tap-truth |
 | Outputs | `recordings\<date>-<id>\audio.wav`, `source.md` and `intake.json`; optionally a fixture under `fixtures\tune\` or `fixtures\heldout\` with its row in `fixtures\manifest.json`; a numbers-only row in `reports\LICENSED_RUNS.md` |
 | Acceptance | `audio.wav` is 16 kHz mono 16-bit; the evaluation prints a table of numbers; no word, lyric or path under a user profile appears in any output |
 | Stops at | missing consent; any step that would need the agent to listen to, open or print the audio, the setlist, the truth or a session log |
@@ -48,9 +54,9 @@
 >    `<church_root>\fixtures\tune\<date>-<id>\` and add its row and truth hash to `fixtures\manifest.json` (from
 >    `kit/templates/fixtures-manifest.template.json`). Only the one-time held-out freeze in the checklist (§ 8)
 >    puts fixtures in `fixtures\heldout\`: chosen by hand, before any tuning, and never changed afterwards.
-> 8. Measure: `voxxa-eval --full --model <model> "<fixture folder>"`; read back the table. The tech lead adds one
->    numbers-only row to `reports\LICENSED_RUNS.md` (date, voxxa commit, licence class, credit line, the numbers);
->    you never open files under `reports\`.
+> 8. Measure: `voxxa-eval --full "<fixture folder>"` (model Tiny; a choice of model is coming); read back the
+>    table. The tech lead adds one numbers-only row to `reports\LICENSED_RUNS.md` (date, voxxa commit, licence
+>    class, credit line, the numbers); you never open files under `reports\`.
 > 9. Clean up: the original in `inbox\` is deleted once `recordings\<date>-<id>\audio.wav` exists; the
 >    `recordings\` copy of the audio is
 >    deleted once the fixture copy exists; all audio is deleted on the retention date.

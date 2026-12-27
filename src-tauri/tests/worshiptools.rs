@@ -1,5 +1,5 @@
-//! Q9W, ADR-019: WorshipTools Presenter. Discovery by process (a fake
-//! process list), the blank each song opens on (#183) and the missing blank key, all
+//! WorshipTools Presenter. Discovery by process (a fake
+//! process list), the blank each song opens on and the missing blank key, all
 //! through `voxxa_lib::drive` with a fake presenter that records every call.
 //! The fake takes its capabilities and its song-blank flag from the real
 //! keystroke driver connected with the WorshipTools profile, so the profile
@@ -9,9 +9,10 @@ use async_trait::async_trait;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use voxxa_lib::discovery::{
-    discover_with, merge, presenter_process, DiscoveredService, DiscoverySource,
+    discover_with, hosts, merge, presenter_process, DiscoveredService, DiscoverySource,
 };
 use voxxa_lib::listen::Event;
+use voxxa_lib::position::anchor::{send_on, By};
 use voxxa_lib::{
     drive, gui_sink, make_controller, step, tell_gui, Action, Capabilities, CtlError,
     KeystrokeProfile, PresentationController, PresenterConfig, PresenterKind, Sent,
@@ -25,7 +26,7 @@ struct Fake {
     /// sentence, as the real driver does, and press nothing.
     behind: AtomicBool,
     /// Keys until one is lost: `Some(2)` fails the second key from now with
-    /// an error back and nothing pressed (ADR-025 § 2).
+    /// an error back and nothing pressed.
     lost: Mutex<Option<usize>>,
 }
 
@@ -165,8 +166,8 @@ fn presenter_is_found_by_its_process() {
     assert!(presenter_process(&[]).is_none());
     assert!(presenter_process(&running(&[
         r"C:\Program Files\Presenter\PresenterUpdate.exe",
-        r"C:\Program Files\Voxxa\voxxa.exe",
-        r"C:\Presenter\Voxxa.exe",
+        r"C:\Program Files\voxxa\voxxa.exe",
+        r"C:\Presenter\voxxa.exe",
         r"C:\Windows\explorer.exe",
         r"C:\Program Files\Renewed Vision\ProPresenter\ProPresenter.exe",
         "ProPresenter",
@@ -217,6 +218,20 @@ fn discovery_keeps_the_process_hit_beside_the_network_hits() {
     assert_eq!(alone[0].source, DiscoverySource::Process);
 }
 
+/// An IPv6 address went into the Host field as it is and could never connect: a URL takes it in brackets only.
+#[test]
+fn a_propresenter_on_another_pc_is_offered_by_its_ipv4_address_alone() {
+    let announced = |addresses: &str| {
+        let service = "_pro7stagedsply._tcp.local.";
+        let props: &[(&str, &str)] = &[];
+        mdns_sd::ServiceInfo::new(service, "Booth", "booth.local.", addresses, 50001, props)
+            .unwrap()
+    };
+    let both = announced("192.168.7.9,fe80::1:2,fd00::9");
+    assert_eq!(hosts(&both), ["192.168.7.9"]);
+    assert!(hosts(&announced("fe80::1:2")).is_empty());
+}
+
 /// The whole discovery run (what discover_all runs, with a fake process list):
 /// the process strategy is wired in beside the network probes. Whatever the
 /// network probes find on this computer, the process hit is there exactly
@@ -255,9 +270,9 @@ async fn the_profile_sets_the_flags() {
     }
 }
 
-/// #183: in Presenter every song opens on a blank slide (Presenter's slide 1),
+/// In Presenter every song opens on a blank slide (Presenter's slide 1),
 /// a song is put live on it, and Right on a song's last slide shows the next
-/// song's blank (founder, LHMEZPC01, 2026-11-24). Voxxa's setlist has no
+/// song's blank. voxxa's setlist has no
 /// blanks, so dispatch counts them.
 #[tokio::test]
 async fn worshiptools_counts_the_blank_each_song_opens_on() {
@@ -271,7 +286,7 @@ async fn worshiptools_counts_the_blank_each_song_opens_on() {
     auto(&p, &mut sent, goto(0, 3)).await.unwrap();
     assert_eq!(p.take(), ["next", "next", "next"]);
     // Song A's last slide -> Song B's first: Right to Song B's blank, Right to
-    // its first lyrics. No ask: Voxxa runs the song change itself.
+    // its first lyrics. No ask: voxxa runs the song change itself.
     auto(&p, &mut sent, goto(1, 0)).await.unwrap();
     assert_eq!(p.take(), ["next", "next"]);
     assert_eq!((sent.global, sent.song), (Some(4), Some(1)));
@@ -296,7 +311,7 @@ async fn worshiptools_counts_the_blank_each_song_opens_on() {
     assert_eq!(r.unwrap_err().to_string(), put_live("Song C"));
     assert_eq!(p.take(), Vec::<&str>::new());
     assert_eq!((sent.global, sent.song), (Some(7), Some(2)));
-    // Voxxa started while a later song is live and already sung: from that
+    // voxxa started while a later song is live and already sung: from that
     // song's blank, so Song B's slide 2 is three Rights.
     let mut fresh = Sent::default();
     auto(&p, &mut fresh, goto(1, 2)).await.unwrap();
@@ -309,6 +324,21 @@ async fn worshiptools_counts_the_blank_each_song_opens_on() {
     p.take();
     auto(&p, &mut sent, goto(1, 0)).await.unwrap();
     assert_eq!(p.take(), ["next"]);
+}
+
+/// The first lyrics are a key, from the blank a person put up. The ask for a song that keys can't
+/// reach is told (the window follows the song), but as no slide change: no key went out.
+#[tokio::test]
+async fn the_ask_to_put_a_song_live_is_not_told_as_a_slide_that_moved() {
+    let pres =
+        tokio::sync::Mutex::new(Box::new(worship().await) as Box<dyn PresentationController>);
+    let conductor = tokio::sync::Mutex::new(None::<voxxa_lib::Conductor>);
+    let sent = tokio::sync::Mutex::new(Sent::default());
+    for (action, told) in [(goto(0, 0), true), (goto(1, 0), true), (goto(0, 0), false)] {
+        let parts = (&conductor, &sent);
+        let moved = send_on(&pres, parts, &action, (false, By::Loop)).await;
+        assert_eq!((moved.0.is_ok(), moved.1), (told, Some(told)));
+    }
 }
 
 /// `commands::dispatch` tells the GUI (`slide-advanced`) when `tell_gui` says
@@ -370,7 +400,7 @@ async fn the_song_change_ask_tells_the_gui_and_the_guards_refusal_does_not() {
 
 #[tokio::test]
 async fn the_operators_raw_next_and_prev_are_unchanged() {
-    // Q9W changes no raw key: the operator's Next at a song's end is pressed.
+    // No raw key is held back: the operator's Next at a song's end is pressed.
     let p = worship().await;
     let mut sent = Sent::default();
     auto(&p, &mut sent, goto(0, 0)).await.unwrap();
@@ -382,7 +412,7 @@ async fn the_operators_raw_next_and_prev_are_unchanged() {
     assert_eq!(sent.global, Some(3));
 }
 
-/// ADR-025 § 2 on Presenter's blanks (#183): a key lost part-way through a
+/// Presenter's blanks: a key lost part-way through a
 /// song change leaves `sent` on the key that went, counted in the target
 /// song's slots as `step_from` records a blank, so the blank is passed once.
 /// With the song left stale the next run would pass it again: one key too many.
@@ -434,7 +464,7 @@ async fn a_blank_worshiptools_cannot_do_is_skipped_or_refused() {
     auto(&p, &mut sent, Action::Unblank).await.unwrap();
     assert!(!sent.blank);
     // The operator's blank (button, tray, HTTP): "not supported", even while
-    // Voxxa has the focus, and nothing pressed.
+    // voxxa has the focus, and nothing pressed.
     for focused in [false, true] {
         let r = drive(&p, &mut sent, &Action::Blank, focused, true, None).await;
         assert!(matches!(r, Err(CtlError::Unsupported("blank"))), "{r:?}");
@@ -449,7 +479,7 @@ async fn a_blank_worshiptools_cannot_do_is_skipped_or_refused() {
 fn the_light_gets_no_red_error_at_a_prayer_and_the_amber_ask_only_going_back() {
     // The GUI's sink, as `commands::start_listening_with_state` wires it: a failed send is a
     // `presenter-error` event, which Simple mode shows red unless it is one of
-    // ADR-019's amber sentences (tests/gui).
+    // The amber sentences (tests/gui).
     let rt = tokio::runtime::Runtime::new().unwrap();
     let p = rt.block_on(worship());
     let mut sent = Sent::default();

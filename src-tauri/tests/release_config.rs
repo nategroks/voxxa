@@ -1,4 +1,4 @@
-//! ADR-020 §§ 2, 4 and 6: what `tauri.conf.json` must keep. The CSP stays
+//! What `tauri.conf.json` must keep (4 and 6). The CSP stays
 //! strict, the updater can never be told to accept a downgrade or plain HTTP,
 //! and the Windows installers are per-user NSIS with the WebView2 bootstrapper
 //! inside. A build without the updater key must still succeed, so
@@ -62,7 +62,7 @@ fn the_csp_is_strict() {
     ] {
         assert_eq!(sources(&csp, name), ["'self'"], "{name}");
     }
-    // Tauri's IPC only: the page itself never reaches the network (ADR-020 § 4).
+    // Tauri's IPC only: the page itself never reaches the network.
     assert_eq!(
         sources(&csp, "connect-src"),
         ["ipc:", "http://ipc.localhost"]
@@ -90,7 +90,7 @@ fn the_updater_refuses_downgrades_and_plain_http() {
     for key in updater.keys() {
         assert!(
             !key.starts_with("dangerous") && key != "allowDowngrades",
-            "plugins.updater.{key} must not be set (ADR-020 § 2)"
+            "plugins.updater.{key} must not be set"
         );
     }
     let endpoints = updater["endpoints"].as_array().unwrap();
@@ -101,7 +101,7 @@ fn the_updater_refuses_downgrades_and_plain_http() {
             e.starts_with("https://github.com/nategroks/voxxa/releases/"),
             "{e}"
         );
-        // "latest" never points at a draft or a pre-release (ADR-020 § 1).
+        // "latest" never points at a draft or a pre-release.
         assert!(e.contains("/releases/latest/download/"), "{e}");
     }
     let pubkey = updater["pubkey"].as_str().unwrap();
@@ -124,6 +124,39 @@ fn windows_installers_are_per_user_nsis_with_the_webview2_bootstrapper() {
     assert!(win.get("signCommand").is_none());
 }
 
+/// The licence goes into every installer, and beside it the notices of the programs that voxxa ships
+/// (the crates, Silero VAD, ONNX Runtime, whisper.cpp). No tag builds one without them.
+#[test]
+fn an_installer_carries_the_licence_and_the_notices() {
+    let files = conf()["bundle"]["resources"].clone();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for (from, to) in [
+        ("../LICENSE", "LICENSE.txt"),
+        ("../THIRD-PARTY-NOTICES.txt", "THIRD-PARTY-NOTICES.txt"),
+    ] {
+        assert_eq!(files[from], to, "{files}");
+        assert!(root.join(from).is_file(), "{from}");
+    }
+    let gate = workflow("build.yml");
+    let gate = &gate[..gate.find("Create the draft").unwrap()];
+    assert!(gate.contains("../THIRD-PARTY-NOTICES.txt") && gate.contains("exit 1"));
+    // The texts are those of the crates in Cargo.lock. The script asks cargo without the
+    // internet, so the crates come first; a step that fails ends the job, and no draft is made.
+    let texts = step(gate, "The licence texts are those of today's crates");
+    let at = |line: &str| {
+        texts
+            .find(line)
+            .unwrap_or_else(|| panic!("{line}: {texts}"))
+    };
+    assert!(
+        at("cargo fetch --locked --manifest-path src-tauri/Cargo.toml\n")
+            < at("python3 -I scripts/release/third_party_notices.py --check\n"),
+        "{texts}"
+    );
+    assert!(!texts.contains("if:") && !texts.contains("continue-on-error"));
+    assert!(gate.find("toolchain: 1.99.1").unwrap() < gate.find(texts).unwrap());
+}
+
 #[test]
 fn a_build_without_the_updater_key_still_succeeds() {
     // The Tauri CLI fails a build with createUpdaterArtifacts on and no
@@ -138,6 +171,33 @@ fn a_build_without_the_updater_key_still_succeeds() {
 fn workflow(name: &str) -> String {
     let path = format!("{}/../.github/workflows/{name}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(path).unwrap().replace("\r\n", "\n")
+}
+
+/// A step may run a program from the internet: it gets no right to write that its job does not need,
+/// and no checkout leaves the token in the folder.
+#[test]
+fn a_job_asks_for_the_rights_it_needs() {
+    let build = workflow("build.yml");
+    let (top, jobs) = build.split_once("\njobs:\n").unwrap();
+    assert!(top.contains("\npermissions:\n  contents: read\n\n"));
+    assert_eq!(
+        jobs.matches("    permissions:\n      contents: write ")
+            .count(),
+        4
+    );
+    let windows = &jobs[jobs.find("\n  windows:\n").unwrap()..];
+    let windows = &windows[..windows.find("\n  updater-manifest:\n").unwrap()];
+    assert!(windows.contains("\n      actions: read "));
+    assert_eq!(build.matches("actions: read ").count(), 1);
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../.github/workflows");
+    for file in std::fs::read_dir(folder).unwrap() {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        let text = workflow(&name);
+        for step in text.split("uses: actions/checkout@").skip(1) {
+            let step = step.split("\n      - ").next().unwrap();
+            assert!(step.contains("persist-credentials: false"), "{name}");
+        }
+    }
 }
 
 #[test]
@@ -165,7 +225,7 @@ fn tag_builds_make_draft_releases_only() {
     );
     assert!(build.contains("a published release is never rebuilt"));
     // An empty id makes tauri-action skip every upload ("No releaseId or
-    // tagName provided"); the draft job must fail instead (rc.1 run 45258000510).
+    // tagName provided"); the draft job must fail instead.
     assert!(
         build.contains("if ! [[ \"${id:-}\" =~ ^[0-9]+$ ]]; then"),
         "the draft job refuses an empty release id"
@@ -259,6 +319,34 @@ fn macos_builds_unsigned_when_the_apple_secrets_are_missing() {
     );
 }
 
+/// macOS ends an app that opens a microphone and does not say why, and the hardened runtime, which
+/// Tauri signs with, gives it no sound without the entitlement. Tauri reads `Info.plist` beside its
+/// settings by itself; the entitlements must be named.
+#[test]
+fn a_mac_can_ask_for_the_microphone() {
+    let read = |name: &str| {
+        let file = format!("{}/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{file}: {e}"))
+    };
+    let info = read("Info.plist");
+    for key in [
+        "NSMicrophoneUsageDescription",
+        "NSLocalNetworkUsageDescription",
+    ] {
+        let after = info.split(&format!("<key>{key}</key>")).nth(1).expect(key);
+        let words = after.trim_start().strip_prefix("<string>").expect(key);
+        assert!(words.find("</string>").unwrap() > 20, "{key}");
+    }
+    let service = "_pro7stagedsply._tcp";
+    assert!(info.contains(&format!("<string>{service}</string>")));
+    assert!(read("src/discovery/mod.rs").contains(&format!("\"{service}.local.\"")));
+    let mac = &conf()["bundle"]["macOS"];
+    assert_ne!(mac["hardenedRuntime"], false);
+    let named = read(mac["entitlements"].as_str().unwrap());
+    let sound = "<key>com.apple.security.device.audio-input</key>\n  <true/>";
+    assert!(named.replace('\r', "").contains(sound));
+}
+
 #[test]
 fn the_build_matrix_and_globs_are_current() {
     let build = workflow("build.yml");
@@ -270,15 +358,12 @@ fn the_build_matrix_and_globs_are_current() {
     );
     assert!(build.contains("\"$BUNDLE\"/nsis/*-setup.exe \"$BUNDLE\"/msi/*.msi"));
     assert!(build.contains("toolchain: 1.99.1"), "as ci.yml");
-    assert!(
-        build.contains("CMAKE_PROJECT_INCLUDE:"),
-        "portable ggml, #142"
-    );
+    assert!(build.contains("CMAKE_PROJECT_INCLUDE:"), "portable ggml");
 }
 
 #[test]
 fn windows_installers_build_whisper_cpp_with_o2() {
-    // #59 (ADR-021 § 1): the cmake crate writes the MSVC release flags without
+    // The cmake crate writes the MSVC release flags without
     // /O2. Two env lines in the Windows job only (-Ob2 breaks gcc and clang), a
     // new cache key (a cached unoptimised whisper-rs-sys build is never rebuilt),
     // and the CMakeCache check right after the installer build.
@@ -303,7 +388,7 @@ fn windows_installers_build_whisper_cpp_with_o2() {
     }
     assert!(
         !windows.contains("rust-cache"),
-        "the Windows job restores a cache that may hold an unoptimised build (SEC-01)"
+        "the Windows job restores a cache that may hold an unoptimised build"
     );
     let built = step(&build, "Build the installers (NSIS per-user and MSI)");
     assert!(
@@ -330,8 +415,38 @@ fn windows_installers_build_whisper_cpp_with_o2() {
 }
 
 #[test]
+fn the_windows_job_looks_at_the_finished_program_as_the_local_script_does() {
+    // A program linked with newer C++ tools than the library that the setup file asks for,
+    // or one that needs a DLL no church PC has, does not start there, while it does here.
+    let build = workflow("build.yml");
+    let look = step(&build, "Check the finished program");
+    assert!(
+        look.contains("        shell: bash\n")
+            && look.contains(
+                "run: python -I scripts/release/build_local.py --program \"src-tauri/target/$TARGET/release/voxxa.exe\"\n"
+            ),
+        "{look}"
+    );
+    assert!(
+        !look.contains("if:") && !look.contains("continue-on-error"),
+        "{look}"
+    );
+    // Behind the -O2 check, which stays right behind the build, and before anything is collected.
+    let flags = step(&build, "Check that whisper.cpp was built with -O2");
+    assert!(build.contains(&format!("{flags}{look}")), "{look}");
+    assert!(build.find(look).unwrap() < build.find("Collect the installers").unwrap());
+    // The PC with the C++ tools that cxx-library.nsh asks for. "windows-latest" goes on to newer ones by
+    // itself, and then this check stops every release.
+    let at = |text: &str| build.find(text).unwrap();
+    let windows = &build[at("\n  windows:\n")..at("\n  updater-manifest:\n")];
+    assert!(windows.contains("\n    runs-on: windows-2022\n"));
+    let library = include_str!("../installer/cxx-library.nsh");
+    assert!((library.lines()).any(|line| line == "!define VOXXA_LOWEST_MINOR 44"));
+}
+
+#[test]
 fn the_msvc_release_flags_are_set_nowhere_else() {
-    // #59 (ADR-021 § 1): -Ob2 breaks gcc and clang. PR CI builds debug only, and
+    // -Ob2 breaks gcc and clang. PR CI builds debug only, and
     // a debug build on Linux or macOS never compiles the RELEASE line, so a copy
     // in another workflow or a cargo config would first fail in a tag build. A
     // workflow that adds a Windows --release build of whisper-rs-sys changes
@@ -344,9 +459,7 @@ fn the_msvc_release_flags_are_set_nowhere_else() {
             texts.push((workflow(&name), name));
         }
     }
-    for name in ["ci.yml", "full-eval.yml"] {
-        assert!(texts.iter().any(|(_, n)| n == name), "{name} not found");
-    }
+    assert!(texts.iter().any(|(_, n)| n == "ci.yml"), "ci.yml not found");
     for config in [".cargo/config", "src-tauri/.cargo/config"] {
         for name in [config.to_string(), format!("{config}.toml")] {
             if let Ok(text) = std::fs::read_to_string(format!("{root}/{name}")) {
@@ -367,8 +480,8 @@ fn the_msvc_release_flags_are_set_nowhere_else() {
 #[test]
 fn release_actions_are_pinned_to_full_commit_shas() {
     // These jobs hold the updater key, the signing secrets and a
-    // contents:write token: a moved tag must not change what runs (Q2-28,
-    // ADR-020 § 6). Every `uses:` in every workflow file (SEC-01) is
+    // contents:write token: a moved tag must not change what runs.
+    // Every `uses:` in every workflow file is
     // `owner/repo@<40 hex> # <version>`.
     let dir = format!("{}/../.github/workflows", env!("CARGO_MANIFEST_DIR"));
     for entry in std::fs::read_dir(dir).unwrap() {

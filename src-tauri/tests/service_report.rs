@@ -1,4 +1,4 @@
-//! V13s task 7 / ADR-034 § 8: `voxxa-eval --service-report` on the committed
+//! `voxxa-eval --service-report` on the committed
 //! public logs. Numbers only (no string value longer than a fingerprint), the
 //! field set, the trend row, and byte for byte the committed examples in
 //! `fixtures/`.
@@ -21,9 +21,9 @@ const RECORDING: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../fixtures/recordings/prayer-then-reprise"
 );
-const PD_HYMNS: &str = concat!(
+const THREE_SONGS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/tests/fixtures/voxxad/session-pd-hymns.jsonl"
+    "/tests/fixtures/voxxad/session-three-songs.jsonl"
 );
 
 fn run(args: &[&str]) -> (bool, String, String) {
@@ -130,7 +130,7 @@ fn a_service_report_from_a_public_log_is_numbers_only_and_matches_the_example() 
 fn a_service_report_without_truth_has_null_scores_and_the_start_lines_date() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().to_str().unwrap();
-    let (ok, _, stderr) = run(&["--service-report", PD_HYMNS, "--out", out]);
+    let (ok, _, stderr) = run(&["--service-report", THREE_SONGS, "--out", out]);
     assert!(ok, "{stderr}");
     // The log's own name carries no date: the start line's `log` name does.
     let json_path = dir.path().join("service-2026-11-13-1420.json");
@@ -207,9 +207,9 @@ fn the_report_refuses_truth_from_screen() {
     let out = dir.path().to_str().unwrap();
     let (ok, _, stderr) = run(&[
         "--service-report",
-        PD_HYMNS,
+        THREE_SONGS,
         "--truth-from-screen",
-        PD_HYMNS,
+        THREE_SONGS,
         "--out",
         out,
     ]);

@@ -2,8 +2,8 @@
 //!
 //! Off by default; the operator opts in via Settings → Integrations and picks
 //! a port (default 7575). Bound to 127.0.0.1 only — there is no use case for
-//! letting Voxxa be commanded from another machine over the LAN, and binding
-//! to 0.0.0.0 would be a footgun. Every route needs the bearer token (Voxxa
+//! letting voxxa be commanded from another machine over the LAN, and binding
+//! to 0.0.0.0 would be a footgun. Every route needs the bearer token (voxxa
 //! generates one when the operator leaves it blank) and refuses browser
 //! requests: any Origin header, or a Host other than 127.0.0.1/localhost on
 //! this port (DNS rebinding).
@@ -12,28 +12,77 @@
 //! and arbitrary shell scripts are the use cases.
 
 use crate::dispatch::Sent;
-use axum::{
-    extract::State,
-    http::{HeaderMap, StatusCode},
-    routing::{get, post},
-    Json, Router,
-};
-use serde::Serialize;
+use crate::gate::http::{http_start, reply, Act, Api, Booth};
+use crate::gate::{Following, Gate};
+use crate::{flags::Flag, AppState};
+use axum::http::{HeaderMap, StatusCode};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use tauri::{Emitter, Listener, Manager};
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
-/// Shared with route handlers. Holds a `tauri::AppHandle` so handlers can
-/// invoke commands the same way the JS frontend would, plus the bearer token
-/// for write-protection.
-#[derive(Clone)]
-struct ApiContext {
-    app: tauri::AppHandle,
-    token: String,
-    port: u16,
+/// The app behind the gate's routes: `/state` from the conductor and `Sent`; Next,
+/// Previous and Blank through `manual_step` and `blank_output` (source 1, a hand move), where
+/// the conductor keeps its slide count in step with the app's; the start through the gate.
+impl Api for tauri::AppHandle {
+    async fn snapshot(&self) -> Value {
+        let s = self.state::<AppState>();
+        let (song, slide) = match &*s.conductor.lock().await {
+            Some(c) => (c.current_song(), Some(c.current_index())),
+            None => (None, None),
+        };
+        let sent = *s.sent.lock().await;
+        let (health, t) = (s.readiness.health(), crate::commands::now_ms());
+        state_json(&sent, (song, song.and(slide)), health, t)
+    }
+    async fn act(&self, a: Act) -> (StatusCode, Option<String>) {
+        let s = self.state::<AppState>();
+        let moved = match a {
+            Act::Step(delta) => crate::commands::manual_step(&s, self, delta, 1).await,
+            Act::Blank => crate::commands::blank_output(self, 1).await,
+            Act::Listen => return reply(http_start(Arc::new(self.clone())).await),
+        };
+        match moved {
+            Ok(()) => (StatusCode::NO_CONTENT, None),
+            Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Some(e)),
+        }
+    }
+}
+
+/// The app's side of the Companion start: the gate on `readiness::Shared`, the window's check
+/// through `gate-check` and `gate-verdict`, the flags through the one `flag` event.
+impl Booth for tauri::AppHandle {
+    fn gate(&self) -> &Gate {
+        &self.state::<AppState>().inner().readiness.gate
+    }
+    async fn following(&self) -> Following {
+        crate::gate::following(&self.state::<AppState>()).await
+    }
+    async fn start(&self) -> Result<(), String> {
+        crate::commands::start_listening_with_state(&self.state::<AppState>(), self).await
+    }
+    fn ask(&self, ticket: u64) {
+        static ANSWERS: std::sync::Once = std::sync::Once::new();
+        ANSWERS.call_once(|| {
+            let app = self.clone();
+            self.listen_any("gate-verdict", move |e| {
+                if let Ok(a) = serde_json::from_str(e.payload()) {
+                    app.state::<AppState>().readiness.gate.answer(a);
+                }
+            });
+        });
+        // Shown, never focused: a keystroke app in front keeps the keyboard.
+        if let Some(w) = self.get_webview_window("main") {
+            let _ = (w.show(), w.unminimize());
+        }
+        let _ = self.emit("gate-check", json!({ "ticket": ticket }));
+    }
+    fn flag(&self, flag: Flag) {
+        crate::position::emit(self, &flag);
+    }
 }
 
 pub struct HttpApiServer {
@@ -70,22 +119,13 @@ impl HttpApiServer {
             return Err("HTTP API already running".into());
         }
         let token = resolve_token(token)?;
-        let ctx = ApiContext {
-            app,
-            token: token.clone(),
+        // The four actions and `/state`: the gate's router over the app.
+        let (api, key) = (app, token.clone());
+        let router = crate::gate::http::router(crate::gate::http::Ctx {
+            api,
+            token: key,
             port,
-        };
-        let router = Router::new()
-            .route("/api/v1/state", get(get_state))
-            .route("/api/v1/next", post(|s: Ctx, h| step(s, h, 1)))
-            .route("/api/v1/prev", post(|s: Ctx, h| step(s, h, -1)))
-            .route("/api/v1/blank", post(post_blank))
-            .route("/api/v1/pause", post(|s: Ctx, h| follow(s, h, 1)))
-            .route("/api/v1/resume", post(|s: Ctx, h| follow(s, h, 2)))
-            .route("/api/v1/panic", post(|s: Ctx, h| follow(s, h, 3)))
-            .route("/api/v1/listen/start", post(post_listen_start))
-            .route("/api/v1/listen/stop", post(post_listen_stop))
-            .with_state(ctx);
+        });
 
         // 127.0.0.1 only — never bind to all interfaces.
         let addr = SocketAddr::from(([127, 0, 0, 1], port));
@@ -114,24 +154,16 @@ impl HttpApiServer {
     }
 }
 
-/// `GET /api/v1/state` (ADR-034 § 1): numbers and codes only, no text field.
+/// `GET /api/v1/state`: numbers and codes only, no text field.
 /// `following` 0 following, 1 holding, 2 stopped; `song` and `slide` the
 /// conductor's song and setlist-global slide, -1 with no setlist or song;
 /// `position_uncertain` 0 or 1; `health` 0 before any check, then 1 green,
-/// 2 amber, 3 red from the last one (ADR-034 § 4); `t` milliseconds since the epoch.
+/// 2 amber, 3 red from the last one; `t` milliseconds since the epoch.
 pub fn state_json(sent: &Sent, at: (Option<usize>, Option<usize>), health: u8, t: u64) -> Value {
     let n = |v: Option<usize>| v.map_or(-1, |v| v as i64);
     let (following, uncertain) = (sent.following(), sent.position_uncertain());
     json!({ "following": following, "song": n(at.0), "slide": n(at.1),
         "position_uncertain": u8::from(uncertain), "health": health, "t": t })
-}
-
-type Reply = Result<StatusCode, (StatusCode, Json<ApiError>)>;
-type Ctx = State<ApiContext>;
-
-#[derive(Serialize)]
-struct ApiError {
-    error: String,
 }
 
 /// The operator's token, or a fresh random 32-hex-digit one when blank.
@@ -177,96 +209,6 @@ pub fn authorize(headers: &HeaderMap, port: u16, token: &str) -> Result<(), Stat
     } else {
         Err(StatusCode::UNAUTHORIZED)
     }
-}
-
-fn check_token(ctx: &ApiContext, headers: &HeaderMap) -> Result<(), (StatusCode, Json<ApiError>)> {
-    authorize(headers, ctx.port, &ctx.token).map_err(|status| {
-        let error = match status {
-            StatusCode::FORBIDDEN => "browser requests are not accepted",
-            _ => "invalid or missing bearer token",
-        };
-        (
-            status,
-            Json(ApiError {
-                error: error.into(),
-            }),
-        )
-    })
-}
-
-async fn get_state(
-    State(ctx): State<ApiContext>,
-    headers: HeaderMap,
-) -> Result<Json<Value>, (StatusCode, Json<ApiError>)> {
-    check_token(&ctx, &headers)?;
-    use tauri::Manager;
-    let app_state = ctx.app.state::<crate::AppState>();
-    let (song, slide) = match &*app_state.conductor.lock().await {
-        Some(c) => (c.current_song(), Some(c.current_index())),
-        None => (None, None),
-    };
-    let sent = *app_state.sent.lock().await;
-    let (health, t) = (app_state.readiness.health(), crate::commands::now_ms());
-    Ok(Json(state_json(&sent, (song, song.and(slide)), health, t)))
-}
-
-/// HOLD (`/pause`), Resume (`/resume`) and STOP FOLLOWING (`/panic`): the
-/// flags only, never the listening session (ADR-034 § 1).
-async fn follow(State(ctx): State<ApiContext>, headers: HeaderMap, op: u8) -> Reply {
-    check_token(&ctx, &headers)?;
-    crate::commands::set_following(&ctx.app, op, 1).await;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// `/next` and `/prev` (`delta` 1 or -1), from a Stream Deck or a pedal over
-/// HTTP (`source` 1). Through the conductor so its slide counter stays in sync
-/// with the presenter, the same path the Tauri `step_manual` command takes; a
-/// direct presenter.next_slide() here would desync the conductor (the deck
-/// advances, the conductor still thinks we're on the old slide, the next lyric
-/// Goto sends the wrong delta).
-async fn step(State(ctx): State<ApiContext>, headers: HeaderMap, delta: i32) -> Reply {
-    check_token(&ctx, &headers)?;
-    use tauri::Manager;
-    let app_state = ctx.app.state::<crate::AppState>();
-    crate::commands::manual_step(&app_state, &ctx.app, delta, 1)
-        .await
-        .map_err(api_err)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn post_blank(State(ctx): State<ApiContext>, headers: HeaderMap) -> Reply {
-    check_token(&ctx, &headers)?;
-    crate::commands::blank_output(&ctx.app)
-        .await
-        .map_err(api_err)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn post_listen_start(State(ctx): State<ApiContext>, headers: HeaderMap) -> Reply {
-    check_token(&ctx, &headers)?;
-    use tauri::Manager;
-    let app_state = ctx.app.state::<crate::AppState>();
-    crate::commands::start_listening_with_state(&app_state, &ctx.app)
-        .await
-        .map_err(api_err)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn post_listen_stop(State(ctx): State<ApiContext>, headers: HeaderMap) -> Reply {
-    check_token(&ctx, &headers)?;
-    use tauri::Manager;
-    let app_state = ctx.app.state::<crate::AppState>();
-    crate::commands::stop_session(&app_state).await;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-fn api_err<E: std::fmt::Display>(e: E) -> (StatusCode, Json<ApiError>) {
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(ApiError {
-            error: e.to_string(),
-        }),
-    )
 }
 
 /// AppState extension: shared handle to the running server. Wrapped in Mutex

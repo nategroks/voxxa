@@ -63,12 +63,11 @@ Save as `.claude/settings.local.json` in the repository checkout on the booth PC
 How to fill in `<church_root>`:
 
 - In the `Read` and `Grep` rules, write the real path in forward-slash form after `//`, for example
-  `//C:/dev/voxxa-church-private/pilot/songs/**` on the founder's development booth. For a new church, expand
-  `%LOCALAPPDATA%\voxxa-church` to the full path the same way.
+  `//C:/Users/<you>/AppData/Local/voxxa-church/songs/**` for the default folder, `%LOCALAPPDATA%\voxxa-church`.
 - In the `Bash` and `PowerShell` rules, write the end of the folder's path, which matches however the rest of the
-  path is typed (a full path, `%LOCALAPPDATA%`, `$env:LOCALAPPDATA`): `voxxa-church` for a new church (one name
-  with no separator, so each rule once is enough), `voxxa-church-private\pilot` on the founder's development
-  booth. Write a rule whose path has a separator twice, once with `\` (in JSON, `\\`) and once with `/`, because
+  path is typed (a full path, `%LOCALAPPDATA%`, `$env:LOCALAPPDATA`): `voxxa-church` for the default folder (one
+  name with no separator, so each rule once is enough), the last two folder names if yours is somewhere else.
+  Write a rule whose path has a separator twice, once with `\` (in JSON, `\\`) and once with `/`, because
   commands use both.
 
 The signed consent forms (`consent\`), the reports (`reports\`) and the licence notes (`licences\`, if present)

@@ -1,4 +1,4 @@
-//! An in-process FreeShow 1.6.7 REST stub (ADR-032 § D): `std::net` only,
+//! An in-process FreeShow 1.6.7 REST stub: `std::net` only,
 //! one thread per connection, `Connection: close`. The contract it keeps was
 //! read in FreeShow's source (tag `v1.6.7`, commit 436d4b6; paths under
 //! `src/`, `actions/` = `frontend/components/actions/`):
@@ -16,8 +16,8 @@
 //!   after a `clear_slide` it is a no-op 204;
 //! - a reply delay after N moves, for the verify timeout;
 //! - `get_show` answers the whole show (`actions/apiGet.ts:16-19`), built here
-//!   from public-domain hymn lines in the shapes of `types/Show.ts:18-64`,
-//!   `:89-112` and `:320-327`: parents with `children` (ADR-038, V17a), one
+//!   from made-up words in the shapes of `types/Show.ts:18-64`,
+//!   `:89-112` and `:320-327`: parents with `children`, one
 //!   disabled layout entry, one slide over 3 lines, one formatter stamp.
 //!
 //! Reply bodies: `tests/fixtures/freeshow/*.json`.
@@ -47,131 +47,131 @@ pub const UNAUTHORIZED: &str = include_str!("../fixtures/freeshow/unauthorized.j
 pub const STAMP: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
 /// One layout slide of a stub show: (group label, the parent slot it is a child
-/// of, its lines). Public-domain hymns only (Newton 1779; Hull's 1912 translation;
-/// Spafford 1873), the titles of `get_shows.json`; never a licensed lyric.
+/// of, its lines). Made-up words under the titles of `get_shows.json`: no song's
+/// words belong in this repository.
 type Lines = (&'static str, Option<usize>, &'static [&'static str]);
-const AMAZING_GRACE: &[Lines] = &[
+const SONG_A: &[Lines] = &[
     (
         "Verse 1",
         None,
         &[
-            "Amazing grace! How sweet the sound",
-            "That saved a wretch like me!",
+            "Iguronu ovivareko fivase jax mimeguyu eseku gefebite",
+            "Ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
         ],
     ),
     (
         "Verse 1",
         None,
         &[
-            "I once was lost, but now am found;",
-            "Was blind, but now I see.",
+            "Akoyi belileno ketez uza, bidir ugayavise ove jave",
+            "Mavivez ziz jax ove duzisulan uza, tigaf odapobub",
         ],
     ),
     (
         "Verse 2",
         None,
         &[
-            "'Twas grace that taught my heart to fear,",
-            "And grace my fears relieved;",
+            "'Ixe sekiyorok iqa umekelape iji odapobub, uqij iduketul",
+            "Atipereg fupinaba odapobub vejujaz gusef balayelel, epufe ziz",
         ],
     ),
     (
         "Verse 2",
         None,
         &[
-            "How precious did that grace appear",
-            "The hour I first believed.",
+            "Erisi aketip evu aqi ojo xuj pigazu",
+            "Tefivi fupinaba xuj uqu exaz xuj",
         ],
     ),
 ];
-/// A formatted song (W7): the second and fourth slides are children of the first
+/// A formatted song: the second and fourth slides are children of the first
 /// and third, so the flattened layout has four entries from two parents.
-const BE_THOU_MY_VISION: &[Lines] = &[
+const SONG_B: &[Lines] = &[
     (
         "Verse 1",
         None,
         &[
-            "Be Thou my Vision, O Lord of my heart;",
-            "Naught be all else to me, save that Thou art.",
+            "Ixe ajasa ove, fobezi alobe ideday agodej ziz",
+            "Ove konazome aqi ovosayo uladopa natiku edajimi iqa xuj evu fabevukuf",
         ],
     ),
     (
         "Verse 1",
         Some(0),
         &[
-            "Thou my best Thought, by day or by night,",
-            "Waking or sleeping, Thy presence my light.",
+            "Aqi iji, xuj uza ove zurema lakoves amepej nudodo ziz dakakama",
+            "Ojo fuboguj domabib aqi xuvu zurema uqu orezem",
         ],
     ),
     (
         "Verse 2",
         None,
         &[
-            "Be Thou my Wisdom, and Thou my true Word;",
-            "I ever with Thee and Thou with me, Lord;",
+            "Evu kuned ejesog poromugu atuzoleli, ijaz zurema zadotize",
+            "Eseji usume uqu iji evu xuj uqu ove veza dakakama",
         ],
     ),
     (
         "Verse 2",
         Some(2),
         &[
-            "Thou my great Father, I Thy true son;",
-            "Thou in me dwelling, and I with Thee one.",
+            "Xuj aqi nonepiv uqu iqa amanefipi ojo akolora",
+            "Azaz kiyalog, orezem ojo ofunoseta mokulila dakakama ojo joqo iqa",
         ],
     ),
 ];
 /// An unformatted song: a refrain (a chorus by its first word), a 4-line slide
-/// (over the 3-line standard, FA-119) and a disabled last entry.
-const IT_IS_WELL: &[Lines] = &[
+/// (over the 3-line standard) and a disabled last entry.
+const SONG_C: &[Lines] = &[
     (
         "Verse 1",
         None,
         &[
-            "When peace, like a river, attendeth my way,",
-            "When sorrows like sea billows roll;",
+            "Abisa ukudo omiyo ove ronabubo azeq, ipuna zesag buteb bafevarar",
+            "Qova iqa tavavi, iji jax odibadako zalojom",
         ],
     ),
     (
         "Verse 1",
         None,
         &[
-            "Whatever my lot, Thou hast taught me to say,",
-            "It is well, it is well with my soul.",
+            "Ilapusejo xuj imibede ojo, vavu tiyaru serobu evu jax umelo",
+            "Ivij avoj ziz uza iqa esizonisa eqeq, xuj aqi ixe",
         ],
     ),
     (
         "Refrain",
         None,
         &[
-            "It is well with my soul,",
-            "It is well, it is well with my soul.",
+            "Uqu uza volufuv upeyajo ove sejepubeg",
+            "Uqu uza, uqu uza volufuv upeyajo ove sejepubeg",
         ],
     ),
     (
         "Verse 2",
         None,
         &[
-            "Though Satan should buffet, though trials should come,",
-            "Let this blest assurance control,",
-            "That Christ hath regarded my helpless estate,",
-            "And hath shed His own blood for my soul.",
+            "Ivadogob ekagaputi urunad fulamu azomubodu ijej igade mebum eginu",
+            "Gitazuy buteb ove xuj eragu ove ixe uza",
+            "Uza ebasudidu ofoyigom zokif zava tifutulin uqu vuvo axoq marifeg",
+            "Godegipo lilabunu, kosadi egipiva agujer buteb jax",
         ],
     ),
     (
         "Refrain",
         None,
         &[
-            "It is well with my soul,",
-            "It is well, it is well with my soul.",
+            "Uqu uza volufuv upeyajo ove sejepubeg",
+            "Uqu uza, uqu uza volufuv upeyajo ove sejepubeg",
         ],
     ),
 ];
 
 fn show_lines(show: &str) -> &'static [Lines] {
     match show {
-        SHOW_B => BE_THOU_MY_VISION,
-        SHOW_C | "e5f6a7b8c9d" => IT_IS_WELL,
-        _ => AMAZING_GRACE,
+        SHOW_B => SONG_B,
+        SHOW_C | "e5f6a7b8c9d" => SONG_C,
+        _ => SONG_A,
     }
 }
 
@@ -217,7 +217,7 @@ fn show_body(show: &str, n: Option<usize>, extra_line: bool) -> Value {
         }
         slides.insert(id, slide);
     }
-    if n.is_none() && show_lines(show) == IT_IS_WELL {
+    if n.is_none() && show_lines(show) == SONG_C {
         refs.last_mut().unwrap()["disabled"] = true.into();
     }
     if show == SHOW_B {
@@ -265,14 +265,31 @@ pub struct State {
     /// `None` is the setlist's counts (4, 4, 5).
     pub layout_len: Option<usize>,
     /// This show's first slide carries one more line from now on (an edit in
-    /// FreeShow after the set was built, ADR-038 row 7).
+    /// FreeShow after the set was built).
     pub extra_line: Option<String>,
-    /// `get_show` answers this show's data for any id (the V17a review's show
+    /// `get_show` answers this show's data for any id (a show
     /// with every case `ref()` handles).
     pub show: Option<Value>,
     /// FreeShow closed after connect: every request is recorded and dropped
     /// unanswered.
     pub down: bool,
+    /// Every request that passes the password check answers this status and
+    /// no body (the probe line: a 204, a 500).
+    pub status: Option<u16>,
+    /// FreeShow quit: set by `Stub::close`, after which nothing listens.
+    pub closed: bool,
+    /// A select (`index_select_slide`) or a clear (`clear_slide`) changes the output at once
+    /// and its reply waits until this is cleared: voxxa's own send in flight.
+    pub held: bool,
+    /// How many more `get_output` requests answer only after 1.5 s, past the 750 ms read
+    /// (`usize::MAX`: every one); every other request answers as usual.
+    pub silent: usize,
+    /// Every request of these actions is answered only after voxxa has stopped waiting for it (3 s).
+    pub slow: Vec<&'static str>,
+    /// The next request of each of these actions is dropped unanswered, once.
+    pub misses: Vec<&'static str>,
+    /// Shows added or renamed since FreeShow opened: (show id, its name now), over `get_shows.json`.
+    pub names: Vec<(&'static str, &'static str)>,
     pub requests: Vec<Request>,
 }
 
@@ -290,6 +307,13 @@ impl Default for State {
             extra_line: None,
             show: None,
             down: false,
+            status: None,
+            closed: false,
+            held: false,
+            silent: 0,
+            slow: Vec::new(),
+            misses: Vec::new(),
+            names: Vec::new(),
             requests: Vec::new(),
         }
     }
@@ -347,11 +371,24 @@ impl Stub {
         let shared = state.clone();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                if shared.lock().unwrap().closed {
+                    break; // the listener drops: the port is closed
+                }
                 let shared = shared.clone();
                 thread::spawn(move || serve(stream, &shared));
             }
         });
         Stub { addr, state }
+    }
+    /// FreeShow quits (the probe line): the port stops listening, so a new
+    /// connection is refused. One connection wakes the accept loop to close it.
+    pub fn close(&self) {
+        self.state.lock().unwrap().closed = true;
+        let _ = TcpStream::connect(self.addr);
+        let wait = Duration::from_millis(100);
+        while TcpStream::connect_timeout(&self.addr, wait).is_ok() {
+            thread::sleep(Duration::from_millis(10));
+        }
     }
     pub fn host(&self) -> String {
         self.addr.ip().to_string()
@@ -408,15 +445,21 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) {
         body: json,
         raw: format!("{head}{text}"),
     };
+    let action = request.action();
+    let send = action == "index_select_slide" || action == "clear_slide";
     let (status, reply, delay) = respond(state, request);
     if status == 0 {
         return;
+    }
+    while send && state.lock().unwrap().held {
+        thread::sleep(Duration::from_millis(5));
     }
     thread::sleep(delay);
     let text = reply.map(|v| v.to_string()).unwrap_or_default();
     let status = match status {
         200 => "200 OK",
         204 => "204 No Content",
+        500 => "500 Internal Server Error",
         _ => "401 Unauthorized",
     };
     let _ = write!(
@@ -435,14 +478,20 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
         .map(|t| t.trim().to_string());
     let body = request.body.clone();
     st.requests.push(request);
-    if st.down {
+    let missed = (st.misses.iter()).position(|a| body["action"] == *a);
+    if missed.map(|i| st.misses.remove(i)).is_some() || st.down {
         return (0, None, Duration::ZERO);
     }
     if st.password.is_some() && bearer != st.password {
         let reply = serde_json::from_str(UNAUTHORIZED).unwrap();
         return (401, Some(reply), Duration::ZERO);
     }
-    let delay = if st.moves >= st.delay_from_move {
+    if let Some(status) = st.status {
+        return (status, None, Duration::ZERO);
+    }
+    let delay = if st.slow.iter().any(|a| body["action"] == *a) {
+        Duration::from_millis(3200)
+    } else if st.moves >= st.delay_from_move {
         st.delay
     } else {
         Duration::ZERO
@@ -461,9 +510,20 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
                 }
                 None => Value::Null,
             };
+            let late = Duration::from_millis(1500);
+            let delay = if st.silent > 0 { late } else { delay };
+            if st.silent != usize::MAX {
+                st.silent = st.silent.saturating_sub(1);
+            }
             (200, Some(reply), delay)
         }
-        "get_shows" => (200, Some(serde_json::from_str(GET_SHOWS).unwrap()), delay),
+        "get_shows" => {
+            let mut reply: Value = serde_json::from_str(GET_SHOWS).unwrap();
+            for (id, name) in &st.names {
+                reply["data"][id] = json!({ "name": name, "category": null });
+            }
+            (200, Some(reply), delay)
+        }
         "get_show_layout" => {
             let show = body["id"].as_str().unwrap_or("");
             let n = st.layout_len.unwrap_or(show_lines(show).len());

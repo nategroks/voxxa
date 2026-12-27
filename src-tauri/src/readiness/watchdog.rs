@@ -1,7 +1,7 @@
-//! The off-thread watchdog (ADR-034 § 3): wakes every 500 ms, reads the heartbeat, holds the
+//! The off-thread watchdog: wakes every 500 ms, reads the heartbeat, holds the
 //! slide through `Sent::follow(5)` and clears it through `follow(6)`; every change is one `trace`
 //! line of numbers. It never waits before a move: on the happy path it costs a slide change
-//! nothing (FA-104); it only ever adds a hold.
+//! nothing; it only ever adds a hold.
 
 use super::heartbeat::Beat;
 use super::Shared;
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-/// The thresholds: config with the block's defaults, every one a number the founder can turn
+/// The thresholds: each has a default below, and each is a number that a church can turn
 /// (`<data dir>/voxxa/watchdog.json`, any subset of the fields).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -37,8 +37,8 @@ impl Default for WatchdogConfig {
     fn default() -> Self {
         WatchdogConfig {
             gap_ms: 2000,
-            // V21 (ADR-034 amendment 2): defaults for the measured 4-core booth PC (tiny median
-            // 2.3 s, spikes to 18.1 s): stall 20 s, slow 4,000 ms = 4 × the loop's 1,000 ms HOP.
+            // Defaults for a PC without a graphics card, where a pass now and then takes far longer than the
+            // others: stall 20 s, slow 4,000 ms = 4 hops of 1,000 ms.
             stall_ms: 20_000,
             slow_p95_ms: 4000,
             p95_window_ms: 30_000,
@@ -62,7 +62,7 @@ impl WatchdogConfig {
 
 /// The hold reasons, by `reason_code`: 1 `audio_gap`, 2 `decoder_stall`, 3 `slow`,
 /// 4 `sound_no_words`, 5 `remote_session`. Every reason clears by itself after `clear_ms`
-/// healthy (V21, ADR-034 amendment 2), and a cause that persists trips again; Resume drops them all.
+/// healthy, and a cause that persists trips again; Resume drops them all.
 pub const REASONS: usize = 5;
 
 /// One `trace` line of `kind: watchdog`: the reason, the measured number (the gap or stall in
@@ -194,7 +194,7 @@ impl Watchdog {
 
 /// The thread: every `tick_ms` while `run` is set, one tick against the shared heartbeat; a
 /// change goes to the heartbeat's pending lines, and the hold state plus its reason to `Sent`
-/// (`follow` 5 on, 6 off; `set_watchdog_reason` the `get_status` code, V21). A Resume
+/// (`follow` 5 on, 6 off; `set_watchdog_reason` the `get_status` code). A Resume
 /// (`Shared::operator(2)`) drops the reasons. On exit the flag is released so a later session
 /// does not start held.
 pub fn spawn(
@@ -228,7 +228,7 @@ pub fn spawn_with(
             for change in dog.tick(now, &shared.heartbeat.beat(), p95, remote()) {
                 shared.heartbeat.push_change(change);
             }
-            // The hold and its named reason go to `Sent` each tick (V21): the first active
+            // The hold and its named reason go to `Sent` each tick: the first active
             // reason as the `get_status` code (1..4 -> 3..6; `remote_session` -> 0, a check-time
             // red). `follow(6)` zeroes the reason with the flag, so only a hold sets it.
             let holding = dog.holding();

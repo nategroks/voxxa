@@ -1,7 +1,7 @@
-# Audio lives in Google Drive Voxxa/fixtures/ (see SOURCES.md); commit JSON only.
+# No audio here (see SOURCES.md); commit JSON only.
 *.wav
 *.flac
 *.mp3
 
-# Licensed fixtures stay on the booth PC (ADR-019 § 7).
+# Licensed fixtures stay on your own PC.
 private/

@@ -1,6 +1,6 @@
 [package]
 name = "voxxa"
-version = "0.1.0"
+version = "0.1.1"
 description = "Voice-following slide advancer for church worship, running entirely on-device"
 authors = ["nategroks"]
 license = "GPL-3.0-or-later"
@@ -18,7 +18,7 @@ crate-type = ["lib", "cdylib", "staticlib"]
 name = "voxxa"
 path = "src/main.rs"
 
-# Q7 (user decision 2026-11-18): the CLI tools do not ship in the installers.
+# The CLI tools do not ship in the installers.
 # tauri-cli bundles every [[bin]] whose required features are on, and every
 # entry of src/bin/, so the tools live in src/cli/ and need the off-by-default
 # `cli` feature. `tauri build` passes no feature: the installers carry voxxa
@@ -34,7 +34,7 @@ name = "voxxa-eval"
 path = "src/cli/voxxa-eval/main.rs"
 required-features = ["cli"]
 
-# Q9V: this test's main() is also the fake voxxad it runs voxxa-eval with,
+# This test's main() is also the fake voxxad it runs voxxa-eval with,
 # so it has no libtest harness (tests/eval_numbers_only.rs).
 [[test]]
 name = "eval_numbers_only"
@@ -45,15 +45,15 @@ required-features = ["cli"]
 tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
-# Floors at the post-f177fbe versions (ADR-010 A2) so a lock regeneration
+# Floors at the versions with the advisory fixes so a lock regeneration
 # can never fall back below the advisory fixes.
 tauri = { version = "2.12", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-shell = "2.6"
 tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-updater = "2.14"
-# The update comparator (ADR-020 § 2); already in the tree through the updater.
+# The update comparator; already in the tree through the updater.
 semver = "1"
-# One Voxxa per user: a second launch focuses the running window instead of
+# One voxxa per user: a second launch focuses the running window instead of
 # starting a second conductor that also drives the presenter.
 tauri-plugin-single-instance = "2.5"
 serde = { version = "1", features = ["derive"] }
@@ -98,7 +98,7 @@ axum = { version = "0.7", default-features = false, features = ["json", "tokio",
 base64 = "0.22"
 # The local HTTP API's generated bearer token (already in the tree via ring/rand).
 getrandom = "0.3"
-# The service manifest's model checksum (ADR-034 § 5; founder FA-113, 2026-12-03): already in
+# The service manifest's model checksum: already in
 # the tree through the updater and reqwest, nothing new downloads.
 sha2 = "0.10"
 
@@ -119,10 +119,21 @@ tempfile = "3"
 # mDNS auto-discovery of ProPresenter on the LAN
 mdns-sd = "0.13"
 
+[dev-dependencies]
+# The presenter probe's tests run on a paused clock (`tokio::time::pause`): the same tokio,
+# one more feature, test builds only. No new crate.
+tokio = { version = "1", features = ["test-util"] }
+# The router test sends requests through the router in-process (`ServiceExt::oneshot`):
+# tower 0.5 is already in Cargo.lock through axum, with this feature. No new crate.
+tower = { version = "0.5", default-features = false, features = ["util"] }
+
 [features]
 default = []
 # Builds the developer tools voxxad and voxxa-eval (see the [[bin]] entries).
 cli = []
+# Whisper on the graphics card through Vulkan. A dev build for
+# now: it needs the Vulkan SDK, and CMAKE_PROJECT_INCLUDE set to src-tauri/cmake/gpu-vulkan.cmake.
+gpu-vulkan = ["whisper-rs/vulkan"]
 
 [profile.release]
 strip = true

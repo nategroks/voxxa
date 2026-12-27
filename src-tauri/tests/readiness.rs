@@ -1,10 +1,9 @@
-//! V13s / ADR-034: the readiness row (the off-thread watchdog, the hold and
-//! stop post-state, the service manifest, `--check-ready`). The tests the
-//! block names, each with its arrangement. Fake drivers, a fake clock (the
+//! The readiness row (the off-thread watchdog, the hold and
+//! stop post-state, the service manifest, `--check-ready`). Fake drivers, a fake clock (the
 //! `Instant`s are chosen) and a fake recogniser only: never the installed
 //! voxxa, the real Presenter or the real FreeShow (the stub on a loopback port
-//! of its own); the RDP value is injected; the canary is the committed public
-//! TTS recording, and that test skips without the Tiny model (CI has none).
+//! of its own); the RDP value is injected; the canary is a committed
+//! spoken prayer, and that test skips without the Tiny model (CI has none).
 
 #[allow(dead_code)]
 #[path = "common/freeshow_stub.rs"]
@@ -17,6 +16,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
+use voxxa_lib::gate::Following;
 use voxxa_lib::listen::{self, Event, Trace};
 use voxxa_lib::readiness::canary;
 use voxxa_lib::readiness::check::{evaluate, App, CanaryResult, Inputs};
@@ -28,13 +28,14 @@ use voxxa_lib::readiness::Shared;
 use voxxa_lib::setsource::SetCheck;
 use voxxa_lib::transcription::{Hypothesis, Recognizer};
 use voxxa_lib::{
-    Conductor, Sent, Setlist, SmartConfig, Song, TranscriptionEngine, VadEngine, WhisperModel,
+    Conductor, PresenterKind, Sent, Setlist, SmartConfig, Song, TranscriptionEngine, VadEngine,
+    WhisperModel,
 };
 
-const PASSWORD: &str = "stub-password-v13s";
+const PASSWORD: &str = "stub-password";
 const SETLIST: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/tests/fixtures/voxxad/pd-hymns-setlist.json"
+    "/tests/fixtures/voxxad/three-songs-setlist.json"
 );
 
 fn voxxad_exe() -> &'static str {
@@ -100,40 +101,38 @@ fn songs() -> Vec<Song> {
     setlist.setlist
 }
 
-/// The watchdog's hold (codes 5 and 6) sits beside the operator's (ADR-034
-/// § 3, the wiring row): it reads as holding, its clear never releases a
-/// HOLD a person pressed, Resume releases both, and a stop outranks it.
+/// The watchdog's hold (codes 5 and 6) is the only hold
+/// there is: it reads as holding, a stop outranks it and survives its
+/// clear, and the re-arm (4) clears both; 2, the stale-hold clear, clears it too.
 #[test]
-fn the_watchdogs_hold_is_beside_the_operators() {
+fn the_watchdogs_hold_is_the_one_hold_left() {
     let mut sent = Sent::default();
     assert_eq!(sent.follow(5), 5);
     assert_eq!(sent.following(), 1, "a watchdog hold reads as holding");
     assert_eq!(sent.follow(6), 6);
     assert_eq!(sent.following(), 0);
-    // A person's HOLD survives the watchdog's clear.
+    // HOLD's codes (0 toggled, 1 on) hold nothing any more.
+    sent.follow(0);
     sent.follow(1);
-    sent.follow(5);
-    sent.follow(6);
-    assert_eq!(sent.following(), 1, "the operator's HOLD is still on");
-    assert_eq!(sent.follow(0), 2, "the toggle reads the operator's flag");
-    assert_eq!(sent.following(), 0);
-    // Resume releases the watchdog's hold too; a persisting condition re-holds on the next tick.
+    assert_eq!(sent.following(), 0, "no operator HOLD");
+    // The stale-hold clear releases the watchdog's hold; a persisting condition re-holds.
     sent.follow(5);
     sent.follow(2);
     assert_eq!(sent.following(), 0);
-    // A stop outranks every hold and only the re-arm clears it.
+    // A stop outranks the hold and survives its clear; the re-arm clears both.
     sent.follow(5);
     sent.follow(3);
     assert_eq!(sent.following(), 2);
     sent.follow(6);
     assert_eq!(sent.following(), 2);
+    sent.follow(5);
     sent.follow(4);
-    assert_eq!(sent.following(), 0);
+    assert_eq!(sent.following(), 0, "the re-arm clears both");
 }
 
 /// Voice heard after the last window and no window for the stall window: `decoder_stall`
-/// holds; a window again clears it by itself after `clear_ms` (V21); a persisting stall
-/// re-trips; silence is no stall. `stall_ms` is pinned (the booth default is 20 s, V21).
+/// holds; a window again clears it by itself after `clear_ms`; a persisting stall
+/// re-trips; silence is no stall. `stall_ms` is pinned (the default is 20 s).
 #[test]
 fn watchdog_holds_when_no_window_while_voice_and_self_clears() {
     let t0 = Instant::now();
@@ -162,7 +161,7 @@ fn watchdog_holds_when_no_window_while_voice_and_self_clears() {
         [hold(2, 8500.0)]
     );
     assert!(dog.holding() && dog.active(2));
-    // V21: a decoded window again is healthy; the watchdog clears decoder_stall itself after clear_ms.
+    // A decoded window again is healthy; the watchdog clears decoder_stall itself after clear_ms.
     let healthy = |t: u64| Beat {
         chunk: Some(t0 + ms(t)),
         window: Some(t0 + ms(t)),
@@ -199,10 +198,10 @@ fn watchdog_holds_when_no_window_while_voice_and_self_clears() {
     assert!(!dog.holding());
 }
 
-/// The defaults fit the measured booth PC (V21, ADR-034 amendment 2): slow at 4 s (4 × HOP),
+/// The defaults fit a 4-core PC: slow at 4 s (4 × HOP),
 /// stall at 20 s; the other thresholds are unchanged.
 #[test]
-fn watchdog_defaults_fit_the_booth_pc() {
+fn watchdog_defaults_fit_a_4_core_pc() {
     let d = WatchdogConfig::default();
     assert_eq!((d.slow_p95_ms, d.stall_ms), (4000, 20_000));
     assert_eq!(
@@ -211,8 +210,9 @@ fn watchdog_defaults_fit_the_booth_pc() {
     );
 }
 
-/// The hold's name for `get_status` (V21): 2 STOP, 1 the operator's HOLD, else the watchdog's
-/// reason (the code the thread set), 0 none; `follow` clears the reason with the flag.
+/// The hold's name for `get_status`: 2 STOP, else the watchdog's reason (the code the
+/// thread set), 0 none; `follow` clears the reason with the flag. 1, the operator's HOLD, never
+/// comes again.
 #[test]
 fn hold_reason_names_the_hold() {
     let mut sent = Sent::default();
@@ -227,19 +227,12 @@ fn hold_reason_names_the_hold() {
     sent.follow(6);
     assert_eq!(sent.hold_reason(), 0, "cleared with the flag");
     sent.follow(1);
-    assert_eq!(
-        sent.hold_reason(),
-        1,
-        "the operator's HOLD outranks a watchdog reason"
-    );
+    assert_eq!(sent.hold_reason(), 0, "no operator HOLD to name");
     sent.follow(5);
     sent.set_watchdog_reason(5);
-    assert_eq!(sent.hold_reason(), 1, "still the operator's HOLD");
     sent.follow(3);
     assert_eq!(sent.hold_reason(), 2, "a stop outranks every hold");
-    // Resume drops the watchdog flag and its reason; the operator's HOLD and the stop stay as follow keeps them.
-    sent.follow(2);
-    assert_eq!(sent.hold_reason(), 2);
+    // The re-arm drops the stop, the watchdog flag and its reason.
     sent.follow(4);
     assert_eq!(sent.hold_reason(), 0);
 }
@@ -296,6 +289,52 @@ fn watchdog_holds_when_pass_time_p95_over_1500ms() {
     assert_eq!(hb.p95_ms(t0 + ms(100_000), window), None);
 }
 
+/// The limits are times, so at two passes a second they hold the slide where they do at
+/// one, to within a hop: never for healthy passes, 20 s after a decoder's last window, and at the first
+/// pass of one that is always slow. One thing takes longer. `slow` is a share of the passes (p95), and
+/// twice the passes hide a stuck one better: the second of 4.5 s within 30 s holds at one pass a second,
+/// at two it takes a third, and holds while that one runs.
+#[test]
+fn the_watchdogs_limits_mean_the_same_at_two_passes_a_second() {
+    // When (ms) and why 90 s of speech are first held. A pass is due every `hop` ms, starts once the
+    // one before it has ended and takes `cost(start)`; the loop skips what it is behind with.
+    let first_hold = |hop: u64, cost: &dyn Fn(u64) -> u64| {
+        let t0 = Instant::now();
+        let hb = Heartbeat::default();
+        let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+        let (mut due, mut start, mut heard) = (hop, hop, 0);
+        for t in (500..=90_000).step_by(500) {
+            while start + cost(start) <= t {
+                heard = start + cost(start);
+                hb.pass(t0 + ms(heard), cost(start) as u32);
+                due = (due + hop).max(heard.saturating_sub(hop).next_multiple_of(hop));
+                start = due.max(heard);
+            }
+            let (now, window) = (Some(t0 + ms(t)), Some(t0 + ms(heard)));
+            let beat = Beat {
+                chunk: now,
+                voice: now,
+                window,
+                words: window,
+                ..Default::default()
+            };
+            let p95 = hb.p95_ms(t0 + ms(t), ms(30_000));
+            if let Some(held) = dog.tick(t0 + ms(t), &beat, p95, false).first() {
+                return Some((t, held.reason_code));
+            }
+        }
+        None
+    };
+    let both = |cost: &dyn Fn(u64) -> u64| [1000, 500].map(|hop| first_hold(hop, cost));
+    assert_eq!(both(&|_| 270), [None, None]);
+    // Its last window ends at 19,270 and at 19,770 ms.
+    let hangs = |start| [270, 1_000_000][usize::from(start >= 20_000)];
+    assert_eq!(both(&hangs), [Some((39_500, 2)), Some((40_000, 2))]);
+    assert_eq!(both(&|_| 4500), [Some((5500, 3)), Some((5000, 3))]);
+    let stuck = |start| [270, 4500][usize::from([40_000, 50_000, 60_000].contains(&start))];
+    assert_eq!(both(&stuck), [Some((54_500, 3)), Some((63_500, 3))]);
+}
+
 /// RMS over the floor by 10 dB for 30 s with no words: `sound_no_words`
 /// holds; words restart the span; only Resume clears it.
 #[test]
@@ -322,7 +361,7 @@ fn watchdog_holds_on_sound_without_words_30s() {
         "no second hold line"
     );
     assert!(dog.holding());
-    // V21: quiet for clear_ms (10 s) is healthy, so the watchdog clears sound_no_words itself.
+    // Quiet for clear_ms (10 s) is healthy, so the watchdog clears sound_no_words itself.
     let quiet_at = |t: u64| Beat {
         chunk: Some(t0 + ms(t)),
         rms_db: Some(-58.0),
@@ -415,6 +454,15 @@ impl Recognizer for Sleeper {
         Vec::new()
     }
     fn bias(&mut self, _: &str) {}
+    fn hop(&self) -> Duration {
+        ms(500)
+    }
+}
+
+/// The loop skips by the recogniser's own hop, also through the heartbeat's wrapper.
+#[test]
+fn the_heartbeat_wrapper_passes_the_hop_on() {
+    assert_eq!(Shared::default().timed(Sleeper(ms(0))).hop(), ms(500));
 }
 
 /// The real loop with a recogniser that sleeps 400 ms per chunk: the relay
@@ -478,7 +526,7 @@ fn watchdog_runs_while_decoder_blocks() {
         !loop_thread.is_finished(),
         "the loop was still inside the decoder"
     );
-    // The hold's line reaches the sink with the loop's next event (the chunk after the block).
+    // The hold's line reaches the sink with the loop's next event (the chunk after the hold).
     let logged = |c: &Change| c.reason_code == 1 && c.action == 1;
     let drained = (0..30).find(|_| {
         std::thread::sleep(ms(100));
@@ -519,7 +567,9 @@ fn each_session_starts_from_a_fresh_heartbeat() {
     let out = shared.relay(rx);
     tx.send(vec![0.0f32; 160]).unwrap();
     out.recv().unwrap();
-    shared.heartbeat.see(&Event::Window(String::new()));
+    (shared.heartbeat).see(&Event::Input(listen::Input::Window(Vec::new())));
+    let b = shared.heartbeat.beat();
+    assert!(b.window.is_some() && b.words.is_none(), "{b:?}");
     shared.heartbeat.see(&Event::Input(listen::Input::Speech));
     drop((tx, out));
     assert!(
@@ -573,7 +623,7 @@ fn resume_while_the_cause_persists_holds_again() {
     );
     // Resume as `set_following(2)` applies it: `Sent` first, then the readiness state.
     let op = sent.blocking_lock().follow(2);
-    shared.operator(op);
+    shared.operator(op, true);
     assert_eq!(sent.blocking_lock().following(), 0);
     assert!(
         until(2000, || sent.blocking_lock().following() == 1),
@@ -591,7 +641,7 @@ fn resume_while_the_cause_persists_holds_again() {
     );
 }
 
-/// The trace line is numbers only, under `kind: watchdog` (ADR-003 amendment 1).
+/// The trace line is numbers only, under `kind: watchdog`.
 #[test]
 fn the_watchdog_trace_line_carries_numbers_only() {
     let line = serde_json::to_value(Trace::Watchdog(hold(3, 1620.0))).unwrap();
@@ -612,42 +662,63 @@ fn the_watchdog_trace_line_carries_numbers_only() {
     );
 }
 
-/// After STOP FOLLOWING, Off then Songs re-arms only once a check has run
-/// again and was not red (ADR-034 § 2): "Good to go" or "Good to go, with a
-/// note". A red check refuses the re-arm whichever row is red, even one that
-/// would not block an ordinary Start (FA-62); the refusal is in the voice.
+/// After STOP FOLLOWING in a session, the big button re-arms only on a Ready
+/// since the stop (the re-arm is the gate's rule,
+/// every cell in `tests/gate.rs`); the operator codes reach the gate through
+/// here. The health code stays `/state`'s; Resume reaches the watchdog once.
 #[test]
-fn rearm_requires_green_check() {
+fn a_stop_in_a_session_needs_a_ready_since_and_resume_reaches_the_watchdog() {
     let shared = Shared::default();
-    assert!(shared.rearm(0).is_ok(), "no stop pending");
-    assert!(shared.rearm(1).is_ok(), "a hold is not a stop");
-    shared.operator(3);
-    let refused = shared.rearm(2);
-    assert_eq!(
-        refused.unwrap_err(),
-        "I'm still stopped until a check shows no red. Choose Songs to run it."
+    let manual = || shared.gate.admit(Instant::now(), Following::Manual);
+    shared
+        .gate
+        .checking()
+        .done(true, PresenterKind::Keystroke, None);
+    shared.operator(2, true);
+    assert!(manual().is_ok(), "Resume voids nothing");
+    shared.operator(3, true);
+    assert!(
+        manual().is_err(),
+        "every stop in a session asks for a check"
     );
-    shared.checked(3);
-    assert!(shared.rearm(2).is_err(), "a red check does not re-arm");
     shared.checked(2);
-    assert!(shared.rearm(2).is_ok(), "with a note may start");
     assert_eq!(shared.health(), 2);
-    shared.checked(3);
-    assert!(
-        shared.rearm(2).is_err(),
-        "a red mic row alone does not block Start, but it does block the re-arm"
-    );
-    shared.checked(1);
-    assert!(shared.rearm(2).is_ok(), "green re-arms");
-    shared.operator(3);
-    assert!(
-        shared.rearm(2).is_err(),
-        "every stop asks for a check again"
-    );
-    assert!(shared.rearm(0).is_ok());
-    // Resume reaches the watchdog once.
-    shared.operator(2);
+    shared
+        .gate
+        .checking()
+        .done(true, PresenterKind::Keystroke, None);
+    assert!(manual().is_ok(), "a Ready since the stop re-arms");
     assert!(shared.take_resume() && !shared.take_resume());
+}
+
+/// The big button is the way past the
+/// watchdog's hold. A watchdog hold, then STOP, then the big button through the gate and its
+/// counted op 4, applied as the app applies it (`Sent::rearm`, then `Shared::operator`): on a
+/// Ready verdict the re-arm clears the watchdog's hold and resets the watchdog (the `resume` flag);
+/// on Not ready no op 4 runs and both stay as they were.
+#[test]
+fn the_rearm_after_a_watchdog_hold_clears_it_only_on_ready() {
+    for ready in [true, false] {
+        let (shared, mut sent) = (Shared::default(), Sent::default());
+        sent.follow(5);
+        let op = sent.follow(3);
+        shared.operator(op, true);
+        let before = sent;
+        shared
+            .gate
+            .checking()
+            .done(ready, PresenterKind::FreeShow, None);
+        if shared.gate.admit(Instant::now(), Following::Manual).is_ok() {
+            let noted = sent.stops();
+            let op = sent.rearm(noted).unwrap();
+            shared.operator(op, true);
+        }
+        match ready {
+            true => assert_eq!(sent.following(), 0, "the watchdog's hold went with STOP"),
+            false => assert_eq!(sent, before, "no op 4: STOP and the watchdog's hold stand"),
+        }
+        assert_eq!(shared.take_resume(), ready, "watchdog reset, {ready}");
+    }
 }
 
 /// The manifest diff: build, model, backend or FreeShow version differs ->
@@ -685,7 +756,7 @@ fn manifest_mismatch_is_red_for_build_or_model_amber_for_song() {
     let same = old.diff(&now);
     assert!(!same.red);
     assert_eq!(same.songs, [0, 0, 2], "two promoted, one not");
-    assert_eq!(Manifest::today(&same), (2, 1));
+
     assert_eq!(
         now.songs[0].status.as_deref(),
         Some("promoted"),
@@ -762,7 +833,7 @@ fn manifest_mismatch_is_red_for_build_or_model_amber_for_song() {
     let d = old.diff(&edited);
     assert!(!d.red);
     assert_eq!(d.songs, [0, 1, 2]);
-    // The rows: Practice amber with the changed count, Songs amber with the suggest-only count.
+    // The rows: the edited song and the one never rehearsed are new, and Songs only counts.
     let inputs = Inputs {
         songs: 3,
         statuses: d.songs.clone(),
@@ -777,7 +848,7 @@ fn manifest_mismatch_is_red_for_build_or_model_amber_for_song() {
             report.rows[3].value,
             report.rows[3].extra
         ),
-        (1, Some(21.0), Some(1.0))
+        (1, Some(2.0), Some(3.0))
     );
     assert_eq!(
         (
@@ -785,18 +856,22 @@ fn manifest_mismatch_is_red_for_build_or_model_amber_for_song() {
             report.rows[2].value,
             report.rows[2].extra
         ),
-        (1, Some(3.0), Some(2.0))
+        (0, Some(3.0), None)
     );
-    assert_eq!(report.today, Some((1, 2)));
-    // No manifest: Practice amber "no rehearsal on record", every song suggest-only.
+    assert_eq!(report.new, [1, 2], "their places in the list");
+    // No manifest: every song is new.
     let none = Inputs {
         manifest: None,
         statuses: vec![1; 3],
         songs: 3,
         ..green()
     };
-    assert_eq!(evaluate(&none).rows[3].code, 2);
-    assert_eq!(evaluate(&none).rows[2].code, 1);
+    let none = evaluate(&none);
+    assert_eq!(
+        (none.rows[3].code, none.rows[3].value, none.rows[3].extra),
+        (1, Some(3.0), Some(3.0))
+    );
+    assert_eq!((none.rows[2].code, none.new), (0, vec![0, 1, 2]));
     // Written and read back; the file holds no title or word.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("m.json");
@@ -875,10 +950,11 @@ fn remote_session_is_red() {
     );
 }
 
-/// A device named "Default", none, or one the host does not list is a red
-/// Sound row; a listed name with a sample is green, quiet or hum.
+/// No device, or one the host does not list, is a red Sound row; "Default" is a note when it gives a
+/// level (Windows may choose another one next time) and red when it gives none; a listed name with a
+/// sample is green, quiet or hum.
 #[test]
-fn default_device_is_red() {
+fn the_default_input_is_a_note_while_it_gives_a_level() {
     let sound = |i: Inputs| evaluate(&i).rows[0];
     assert_eq!(
         sound(Inputs {
@@ -894,15 +970,27 @@ fn default_device_is_red() {
             ..green()
         })
         .code,
-        3
+        5
+    );
+    let default = evaluate(&Inputs {
+        device: Some("default".into()),
+        peak_db: Some(-30.0),
+        ..green()
+    });
+    assert_eq!(
+        (default.rows[0].code, default.health, default.can_start),
+        (5, 2, true),
+        "the wrong input comes before a quiet one"
     );
     assert_eq!(
         sound(Inputs {
-            device: Some("default".into()),
+            device: Some("Default".into()),
+            peak_db: None,
             ..green()
         })
         .code,
-        3
+        3,
+        "nothing heard"
     );
     assert_eq!(
         sound(Inputs {
@@ -967,7 +1055,7 @@ fn default_device_is_red() {
 fn the_rows_colours_and_the_top_line() {
     let g = evaluate(&green());
     assert_eq!(g.rows.map(|r| r.code), [0, 0, 0, 0, 0, 0]);
-    assert_eq!((g.health, g.can_start, g.today), (1, true, Some((5, 0))));
+    assert_eq!((g.health, g.can_start), (1, true));
     assert_eq!(g.lines().last().unwrap(), "top 1 1 green");
     let not_yet = evaluate(&Inputs { hold: 5, ..green() });
     assert_eq!((not_yet.rows[4].colour(4), not_yet.health), ("grey", 2));
@@ -1002,7 +1090,22 @@ fn the_rows_colours_and_the_top_line() {
         },
         ..green()
     });
-    assert_eq!(presenter.rows[1].code, 1);
+    assert_eq!(
+        presenter.rows[1].code, 0,
+        "the sentence of 1 is for voxxa's own keys; FreeShow answers, Presenter open or not"
+    );
+    // Another app that only gets key presses: nothing tells voxxa whether it is there.
+    let blind = evaluate(&Inputs {
+        app: App {
+            kind: "keys".into(),
+            ..Default::default()
+        },
+        ..green()
+    });
+    assert_eq!(
+        (blind.rows[1].code, blind.health, blind.can_start),
+        (5, 2, true)
+    );
     let keys = evaluate(&Inputs {
         app: App {
             kind: "keystroke".into(),
@@ -1027,7 +1130,7 @@ fn the_rows_colours_and_the_top_line() {
         statuses: Vec::new(),
         ..green()
     });
-    assert_eq!((no_songs.rows[2].code, no_songs.today), (3, None));
+    assert_eq!((no_songs.rows[2].code, no_songs.rows[3].code), (3, 2));
     let last_week = evaluate(&Inputs {
         plan_date_ok: Some(false),
         ..green()
@@ -1037,14 +1140,15 @@ fn the_rows_colours_and_the_top_line() {
         statuses: vec![0, 0, 0, 0, 1],
         ..green()
     });
-    assert_eq!(one.rows[2].code, 5);
-    // ADR-038: the set against FreeShow now. Missing before changed before long, each red
-    // with its count; no songs loaded still wins; the Slides-app row alone blocks Start; the
-    // CLI line carries the code and the count.
-    let set = |missing, changed, long| {
+    assert_eq!((one.rows[2].code, one.rows[3].code), (0, 1));
+    // The set against FreeShow now. Missing before changed before long, each with its
+    // count; no songs loaded still wins. Missing and changed are red and block Start
+    // (`can_start` is the gate's list); long slides are a note. The CLI line carries code and count.
+    let set = |missing: usize, changed, long| {
         evaluate(&Inputs {
             set: Some(SetCheck {
-                missing,
+                missing: (2..2 + missing).collect(),
+                late: 0,
                 changed,
                 long,
             }),
@@ -1058,9 +1162,14 @@ fn the_rows_colours_and_the_top_line() {
     );
     assert_eq!(
         (missing.rows[2].colour(2), missing.health, missing.can_start),
-        ("red", 3, true)
+        ("red", 3, false)
     );
     assert_eq!(missing.lines()[2], "songs 6 2 red");
+    assert_eq!(
+        missing.json()["missing"],
+        json!([2, 3]),
+        "places in the list, no title"
+    );
     let changed = set(0, 3, 1);
     assert_eq!(
         (changed.rows[2].code, changed.rows[2].value),
@@ -1068,7 +1177,13 @@ fn the_rows_colours_and_the_top_line() {
     );
     let long = set(0, 0, 4);
     assert_eq!((long.rows[2].code, long.rows[2].value), (8, Some(4.0)));
-    assert_eq!(long.lines()[2], "songs 8 4 red");
+    assert_eq!((changed.health, changed.can_start), (3, false));
+    assert_eq!(
+        (long.health, long.can_start),
+        (2, true),
+        "a slide over 3 lines never blocks Start"
+    );
+    assert_eq!(long.lines()[2], "songs 8 4 amber");
     let agreed = set(0, 0, 0);
     assert_eq!(
         (agreed.rows[2].code, agreed.health),
@@ -1079,13 +1194,40 @@ fn the_rows_colours_and_the_top_line() {
         songs: 0,
         statuses: Vec::new(),
         set: Some(SetCheck {
-            missing: 1,
-            changed: 0,
-            long: 0,
+            missing: vec![0],
+            ..SetCheck::default()
         }),
         ..green()
     });
     assert_eq!(empty.rows[2].code, 3, "no songs loaded comes first");
+    // Songs FreeShow sent no answer for: red and no start, after the missing ones and before the
+    // changed ones. A FreeShow that does not answer at all is the row above alone.
+    let late = |missing: usize, answering| {
+        evaluate(&Inputs {
+            app: App {
+                kind: "freeshow".into(),
+                answering,
+                ..App::default()
+            },
+            set: Some(SetCheck {
+                missing: (0..missing).collect(),
+                late: 2,
+                changed: 1,
+                long: 1,
+            }),
+            ..green()
+        })
+    };
+    let some = late(0, Some(true));
+    assert_eq!(
+        (some.lines()[2].as_str(), some.health),
+        ("songs 9 2 red", 3)
+    );
+    assert!(!some.can_start);
+    assert_eq!(late(1, Some(true)).rows[2].code, 6);
+    let closed = late(0, Some(false));
+    assert_eq!((closed.rows[1].code, closed.rows[2].code), (3, 0));
+    assert!(!closed.can_start);
     let log = evaluate(&Inputs {
         reports_writable: false,
         ..green()
@@ -1129,7 +1271,12 @@ fn the_rows_colours_and_the_top_line() {
     let v = g.json();
     assert_eq!(v["rows"].as_array().unwrap().len(), 6);
     assert_eq!(v["rows"][0], json!([0, -12.0, Value::Null]));
-    assert_eq!(v["today"], json!({ "moves": 5, "suggests": 0 }));
+    assert_eq!((&v["new"], &v["missing"]), (&json!([]), &json!([])));
+    assert_eq!(
+        one.json()["new"],
+        json!([4]),
+        "a place in the list, no title"
+    );
     assert_eq!(v["health"], 1);
     // Every printed line is a name, a code, a number or "-", and a colour.
     for line in g.lines() {
@@ -1161,7 +1308,7 @@ fn the_plan_date_and_the_canary_parser() {
         Some(false)
     );
     assert_eq!(
-        plan_is_today(Path::new("pd-hymns-setlist.json"), today),
+        plan_is_today(Path::new("three-songs-setlist.json"), today),
         None
     );
     let stdout = "{\"v\":1,\"t\":100,\"type\":\"action\",\"action\":\"goto\",\"song\":1,\"slide\":0,\"global\":4,\"title\":\"x\"}\n\
@@ -1173,7 +1320,7 @@ fn the_plan_date_and_the_canary_parser() {
     assert_eq!((c.pass_p95_ms, c.wall_ms), (Some(930), 1234));
 }
 
-/// `voxxad --check-ready` on the fake second church (the public setlist, the
+/// `voxxad --check-ready` on a made-up church (the example setlist, the
 /// FreeShow stub on its own loopback port, temp folders, injected system
 /// values): every item prints a code, a number and a colour, the stub sees
 /// the two getters of a connect and no move, the manifest is written and then
@@ -1246,24 +1393,23 @@ fn check_ready_dispatches_nothing() {
     assert!(lines.contains(&"remote_session 0 0 green"), "{first}");
     assert!(lines.contains(&"vram_mib 0 500 green"), "{first}");
     assert!(
-        lines.contains(&"practice 2 - amber"),
-        "no manifest yet: {first}"
+        lines.contains(&"practice 1 3 amber") && lines.contains(&"songs 0 3 green"),
+        "no manifest yet, so all three are new: {first}"
     );
     assert!(lines.last().unwrap().starts_with("top 3 1 red"), "{first}");
     // The check asked FreeShow the two getters of a connect and moved nothing.
     let actions = stub.actions();
     assert_eq!(actions, ["get_output", "get_shows"], "{actions:?}");
-    // The manifest written holds the songs by fingerprint, no status (suggest-only); the second
-    // run diffs it: Practice green and fresh, every song suggest-only.
+    // The manifest written holds the songs by fingerprint, no status: nobody has confirmed them, so
+    // the second run diffs it and every song is still new.
     let m = Manifest::read(&manifest).unwrap();
     assert_eq!(m.songs.len(), 3);
     assert!(m.songs.iter().all(|s| s.status.is_none()));
     let second = run(&["--manifest", manifest.to_str().unwrap()]);
     assert!(
-        second.lines().any(|l| l.starts_with("practice 0 ")),
+        second.contains("practice 1 3 amber") && second.contains("songs 0 3 green"),
         "{second}"
     );
-    assert!(second.contains("songs 1 3 amber"), "{second}");
     assert!(second.contains("manifest 0 0 green"), "{second}");
     assert_eq!(stub.actions().len(), 4, "a connect per run, nothing else");
     // A rehearsal on another build: the manifest line is red (1) and so is the top line.
@@ -1279,6 +1425,7 @@ fn check_ready_dispatches_nothing() {
     assert_eq!(v["hidden"][0], json!(["remote_session", 3, 1.0]));
     assert_eq!(v["health"], 3);
     assert_eq!(v["rows"].as_array().unwrap().len(), 6);
+    assert_eq!(v["new"], json!([0, 1, 2]));
     // Presenter as the app: the keys-only row is amber when the process runs, red when it does not.
     let keys = run(&["--presenter", "keystroke"]);
     assert!(
@@ -1287,11 +1434,12 @@ fn check_ready_dispatches_nothing() {
     );
 }
 
-/// The committed public TTS recording through the live build and follower, in
-/// the budget, its actions and pass time written to the manifest and matched on
-/// the next check. Skips without the Tiny model (CI has none); run locally.
+/// A committed spoken prayer, its lines as the set's slides, through the live
+/// build and follower, in the budget, its actions and pass time written to the manifest and matched on
+/// the next check. Skips without the Tiny model (CI has none). It needs a quiet computer: beside other
+/// heavy work it can go over its time. Then run it alone (CONTRIBUTING.md, Run the tests).
 #[test]
-fn the_canary_replays_the_public_recording_within_budget() {
+fn the_canary_replays_the_spoken_prayer_within_budget() {
     let engine = TranscriptionEngine::new();
     if !engine.is_model_downloaded(&WhisperModel::Tiny) {
         eprintln!("skipped: ggml-tiny.bin is not in {:?}", engine.model_dir());
@@ -1300,14 +1448,21 @@ fn the_canary_replays_the_public_recording_within_budget() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/voxxad");
     let recording: PathBuf = (std::fs::read_dir(&fixtures).unwrap().flatten())
         .map(|e| e.path())
-        .find(|p| p.file_stem().and_then(|s| s.to_str()) == Some("tts-it-is-well-v1-zira"))
-        .expect("the committed public recording");
+        .find(|p| p.file_stem().and_then(|s| s.to_str()) == Some("prayer-second-voice"))
+        .expect("the committed spoken prayer");
     let dir = tempfile::tempdir().unwrap();
+    // The prayer written for voxxa: what the voice says.
+    let set = json!({ "setlist": [{ "title": "Prayer", "slides": [
+        { "id": 0, "text": "Let us pray.\nFather, thank you for this morning and for everyone gathered here." },
+        { "id": 1, "text": "Quiet our hearts as we listen, and help us to love one another this week.\nWe ask this in the name of Jesus. Amen." },
+    ] }] });
+    let setlist = dir.path().join("setlist.json");
+    std::fs::write(&setlist, set.to_string()).unwrap();
     let manifest = dir.path().join("manifest.json");
     let base = [
         "--check-ready",
         "--setlist",
-        SETLIST,
+        setlist.to_str().unwrap(),
         "--model",
         "tiny",
         "--seconds",
@@ -1335,24 +1490,25 @@ fn the_canary_replays_the_public_recording_within_budget() {
             began.elapsed(),
         )
     };
-    // The budget here is three times the check's default of 30 s: this binary runs its fifteen
-    // tests at once on the 4-core PC, and the canary's two Whisper runs share the cores with them.
+    // The budget here is three times the check's default of 30 s: the other tests of this file run at
+    // the same time, and the canary's two Whisper runs share the cores with them.
     let (first, took) = run(&["--write-manifest", manifest.to_str().unwrap()]);
-    assert!(took < Duration::from_secs(120), "{took:?}");
+    let slow = "run this test alone on a quiet computer (CONTRIBUTING.md)";
+    assert!(took < Duration::from_secs(120), "{took:?}: {slow}");
     let canary = first
         .lines()
         .find(|l| l.starts_with("canary_ms "))
         .expect(&first);
     assert!(
         canary.starts_with("canary_ms 0 ") && canary.ends_with(" green"),
-        "{canary}"
+        "{canary}: {slow}"
     );
     let m = Manifest::read(&manifest).unwrap();
     assert!(
         !m.canary_actions.is_empty(),
         "the recording moved the follower"
     );
-    assert!(m.canary_actions.iter().all(|&(song, _)| song < 3));
+    assert!(m.canary_actions.iter().all(|&(song, _)| song == 0));
     let (second, _) = run(&["--manifest", manifest.to_str().unwrap()]);
     let again = second
         .lines()

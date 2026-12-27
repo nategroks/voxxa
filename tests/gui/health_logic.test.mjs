@@ -1,163 +1,378 @@
-// The health page's words (src/health/logic.js) against the founder's approved list (FA-110,
-// 2026-12-03), word for word; the top-line rule, the Start rule and the three post-states.
+// The health page's words (src/health/logic.js) against the agreed list, word for word; the top-line rule, the Start rule and the three post-states.
 // Run: node --test tests/gui/health_logic.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROWS, TOP, HOLD, WATCHDOG, RUNBOOKS, TECH, REFRESH, healthState, techColour, todayLine, at, CHECK_FAILED, passLine } from "../../src/health/logic.js";
+import { ROWS, TOP, HOLD, WATCHDOG, RUNBOOKS, TECH, REFRESH, STOP_ROW, SETTINGS, healthState, checking, techColour, songTitles, at, CHECK_FAILED, GUIDE_OPEN, LEAVE, passLine, blocking, missed, notes, earsRow, earsTech, gettingLine } from "../../src/health/logic.js";
 
-// The approved list, as the founder read it on the republished mock: row name, code, colour, sentence.
-// The row's two numbers are given where a sentence carries them. Sentences marked new are the ones the
-// list lacks (the V13s record lists them for him).
+const NAMES = ["Sound", "Slides app", "Songs", "Songs I know", "Pedal or key", "Saving"];
+// The agreed list: row name, code, colour, sentence.
+// The row's two numbers are given where a sentence carries them. Sentences marked new are the ones
+// that came later.
 const APPROVED = [
-  ["Sound", 0, "green", "Hearing the singers' mic loud and clear."],
-  ["Sound", 1, "amber", "The mic is quiet. Ask the sound desk to turn up my feed."],
-  ["Sound", 2, "amber", "There's a hum on the line. I may be late on soft starts."],
-  ["Sound", 3, "red", "I can't hear the mic. Check the cable, then press Check again."],
-  ["Slides app", 0, "green", "FreeShow is open and answering."],
-  ["Slides app", 1, "amber", "Presenter is open. Keep it in front all service."],
-  ["Slides app", 3, "red", "FreeShow isn't answering. Open it, then press Check again."],
-  ["Slides app", 4, "red", "Presenter is running as administrator, so my keys can't reach it. Restart it the normal way."],
-  ["Songs", 0, "green", "5 songs loaded for today.", 5],
-  ["Songs", 1, "amber", "2 of 5 songs aren't rehearsed. I'll suggest on those; you move them.", 5, 2],
-  ["Songs", 2, "amber", "This looks like last week's plan. Check the date in Advanced."],
-  ["Songs", 3, "red", "No songs loaded yet. Load today's plan in Advanced."],
-  ["Songs", 5, "amber", "1 song isn't rehearsed. I'll suggest on it; you move it."],
-  ["Practice", 0, "green", "Learned yesterday.", 1],
-  ["Practice", 1, "amber", "Learned 3 weeks ago, and 1 song's words changed. I'll suggest on that one.", 21, 1],
-  ["HOLD test", 0, "green", "HOLD works."],
-  ["HOLD test", 1, "amber", "Press HOLD once so I know it works."],
-  ["HOLD test", 3, "red", "HOLD didn't come through. Use the on-screen button today and tell the tech lead."],
-  ["HOLD test", 5, "grey", "Press HOLD once now."],
-  ["Log", 0, "green", "I can save my log."],
-  ["Log", 3, "red", "I can't save my log (disk full?). I'll still follow. Tell the tech lead."],
+  ["Sound", 0, "green", "I can hear the sound well."],
+  ["Sound", 1, "amber", "The sound is very quiet. That's fine if nobody is singing yet. If they are, ask your sound person to turn it up."],
+  ["Sound", 2, "amber", "I hear a steady hum or music. If nobody is playing, please tell your sound person."],
+  ["Sound", 3, "red", "No sound is reaching me, so I can't change slides. Ask your sound person to check the cable to this PC."],
+  ["Sound", 5, "amber", "I may be using the wrong microphone. Ask your sound person which one is right. Then press “Open Settings” and choose it."],
+  ["Songs", 0, "green", "I have 5 songs. The first one is Placeholder one.", 5],
+  ["Songs", 2, "amber", "These songs are for December 20. If that isn't today, press “Change today's songs”.", 5],
+  ["Songs", 3, "red", "I don't have today's songs yet. Press “Choose today's songs”."],
+  ["Songs I know", 0, "green", "I know all of today's songs.", 1],
+  ["Saving", 0, "green", "I can save my notes from today."],
+  ["Saving", 3, "red", "The slides will work, but this PC may be full. After the service, tell the person who looks after it."],
 ];
 const NEW = [
-  ["Slides app", 2, "amber", "FreeShow answers on the network, not just this PC. Tell the tech lead."],
-  ["Songs", 0, "green", "1 song loaded for today.", 1],
-  ["Practice", 1, "amber", "Learned 3 weeks ago, and 2 songs' words changed. I'll suggest on those.", 21, 2],
-  ["Practice", 2, "amber", "No rehearsal on record yet. I'll suggest on every song today."],
+  ["Slides app", 2, "amber", "Other computers can reach FreeShow too. After the service, tell the person who looks after this PC."],
+  ["Songs", 0, "green", "I have 1 song: Placeholder one.", 1],
+  ["Songs I know", 2, "amber", "I'll look when I have today's songs."],
 ];
-// ADR-038 (V17a): the Songs row against FreeShow now, the brief's words; the singular forms are the lane's.
+// The slides app by its own name: the code, what the page knows (the app's name, or null).
+const FRONT = "I can only change slides while its window is in front. After any click here, click the top of its window.";
+const APP_ROWS = [
+  [0, "OpenSong", "green", "OpenSong, your slides app, is ready."],
+  [0, null, "green", "Your slides app is ready."],
+  [1, "WorshipTools Presenter", "amber", `WorshipTools Presenter is open. ${FRONT}`],
+  [3, "OpenSong", "red", "I can't find OpenSong, your slides app. Open it, then press “Check again”."],
+  [3, "WorshipTools Presenter", "red", "I can't find WorshipTools Presenter, your slides app. Open it, then press “Check again”."],
+  [3, null, "red", "I can't find your slides app. Open it, then press “Check again”."],
+  [4, "WorshipTools Presenter", "red", "WorshipTools Presenter was opened in a way that keeps me out. Close it and open it again. Then press “Check again”."],
+  [5, "EasyWorship", "amber", `Is EasyWorship open? ${FRONT}`],
+  [5, null, "amber", `Is your slides app open? ${FRONT}`],
+  [9, "OpenSong", "red", "I'm set up for a different slides app. Press “Open Settings” and choose OpenSong."],
+  [9, null, "red", "I'm set up for a different slides app. Press “Open Settings” and choose your slides app."],
+];
+// The songs without a rehearsal on record: how many are new, of how many. Their titles stand under the sentence.
+const NEW_SONGS = [
+  [2, 5, "2 songs are new to me, so I may miss a slide. Keep an eye on the screen during these:"],
+  [1, 5, "1 song is new to me, so I may miss a slide. Keep an eye on the screen during this one:"],
+  [5, 5, "Today's songs are all new to me, so I may miss a slide. Keep an eye on the screen while they sing."],
+  [1, 1, "1 song is new to me, so I may miss a slide. Keep an eye on the screen during this one:"],
+];
+// The Songs row against FreeShow now.
 const SET_ROWS = [
-  ["Songs", 6, "red", "I can't find 2 of your songs in FreeShow. What to do: check the title in FreeShow matches the plan.", 2],
-  ["Songs", 6, "red", "I can't find 1 of your songs in FreeShow. What to do: check the title in FreeShow matches the plan.", 1],
-  ["Songs", 7, "red", "FreeShow changed 3 songs since I built the set. What to do: Refresh from FreeShow.", 3],
-  ["Songs", 7, "red", "FreeShow changed 1 song since I built the set. What to do: Refresh from FreeShow.", 1],
-  ["Songs", 8, "red", "4 slides are longer than 3 lines, so I'd fall behind on them. What to do: run the formatter, then Refresh.", 4],
-  ["Songs", 8, "red", "1 slide is longer than 3 lines, so I'd fall behind on it. What to do: run the formatter, then Refresh.", 1],
+  ["Songs", 6, "red", "I can't find the words to 2 songs in FreeShow. Ask the person who adds songs. Or press “I'll do this song” and change its slides yourself.", 2],
+  ["Songs", 6, "red", "I can't find the words to this song in FreeShow. Ask the person who adds songs. Or press “I'll do this song” and change its slides yourself.", 1],
+  ["Songs", 9, "red", "FreeShow didn't send me 2 songs in time. Press “Check again”.", 2],
+  ["Songs", 9, "red", "FreeShow didn't send me 1 song in time. Press “Check again”.", 1],
+  ["Songs", 7, "red", "3 songs were changed in FreeShow. Press “Refresh from FreeShow” to get the new words.", 3],
+  ["Songs", 7, "red", "1 song was changed in FreeShow. Press “Refresh from FreeShow” to get the new words.", 1],
+  ["Songs", 8, "amber", "4 slides have more than 3 lines. That's fine for today, but 2 or 3 lines work best.", 4],
+  ["Songs", 8, "amber", "1 slide has more than 3 lines. That's fine for today, but 2 or 3 lines work best.", 1],
 ];
 
 const row = (name) => ROWS.find((r) => r[0] === name);
+// What the page knows of its songs: the first one's title, and the day they are for when that is not today.
+const KNOWS = { title: "Placeholder one", day: "December 20" };
+const named = (h, name) => h.rows.find((r) => r.name === name);
 
 test("the six rows carry the approved sentences, word for word, with their colours", () => {
-  assert.deepEqual(ROWS.map((r) => r[0]), ["Sound", "Slides app", "Songs", "Practice", "HOLD test", "Log"]);
+  assert.deepEqual(ROWS.map((r) => r[0]), NAMES);
   for (const [name, code, colour, sentence, v, x] of APPROVED) {
-    assert.deepEqual(row(name)[2][code](v, x), [colour, sentence], `${name} ${code}`);
+    assert.deepEqual(row(name)[2][code](v, x, KNOWS), [colour, sentence], `${name} ${code}`);
   }
 });
 
-test("the sentences the list lacks are the four recorded ones, the three set rows, and no other", () => {
-  for (const [name, code, colour, sentence, v, x] of [...NEW, ...SET_ROWS]) assert.deepEqual(row(name)[2][code](v, x), [colour, sentence], `${name} ${code}`);
+test("while the check runs the band and every row say so, in no verdict's colour", () => {
+  const c = checking();
+  assert.deepEqual([c.top, c.colour, c.health], ["I'm checking everything. This takes up to 20 seconds.", "idle", 0]);
+  assert.deepEqual(c.rows.map((r) => [r.name, r.colour, r.sentence]), NAMES.map((n) => [n, "idle", "Checking"]));
+});
+
+test("the pedal's row asks for a press, takes 'No, or not sure' as an answer, and lets the person take it back", () => {
+  const ask = "Did someone show you a pedal or key that stops me? Press it now to test it.";
+  const said = Object.entries(row("Pedal or key")[2]).map(([code, f]) => [Number(code), ...f()]);
+  assert.deepEqual(said, [
+    [0, "green", "It works. Press it any time to stop me."],
+    [1, "amber", ask],
+    [2, "green", "That's fine. The “STOP” button does the same."],
+    [3, "red", "Your pedal or key didn't reach me. Use the “STOP” button today, and tell the person who looks after this PC."],
+    [5, "grey", ask],
+  ]);
+  const h = (code) => healthState([[0, -12], [0, 1], [0, 5], [0, 1], [code], [0, 1]]);
+  assert.deepEqual([0, 1, 2, 3, 5].map((code) => h(code).rows.find((r) => r.name === STOP_ROW).press), [null, "No, or not sure", "We do have one", null, "No, or not sure"]);
+  assert.ok(h(5).rows.every((r) => r.name === "Pedal or key" || r.press === null));
+  assert.deepEqual([h(5).top, h(2).top], [TOP.amber, TOP.green]);
+});
+
+test("while voxxa follows the singing the STOP key row does not ask: a press would really stop it", () => {
+  const h = healthState([[0, -12], [0, 1], [0, 5], [0, 1], [5], [0, 1]], [], null, { without: STOP_ROW });
+  assert.deepEqual([h.rows.map((r) => r.name), h.top], [NAMES.toSpliced(4, 1), TOP.green]);
+  assert.deepEqual(checking(STOP_ROW).rows.map((r) => r.name), NAMES.toSpliced(4, 1));
+});
+
+test("the Slides app row names the app, and says what it cannot see when the app only gets key presses", () => {
+  for (const [code, app, colour, sentence] of APP_ROWS) assert.deepEqual(row("Slides app")[2][code](1, null, { app }), [colour, sentence], `${code} ${app}`);
+  const h = healthState([[0, -12], [3, 0], [0, 5], [0, 1], [0], [0, 1]], [], null, { app: "OpenSong" });
+  assert.deepEqual([named(h, "Slides app").sentence, blocking(h), named(h, "Slides app").runbook], [APP_ROWS[3][3], APP_ROWS[3][3], RUNBOOKS.app]);
+  const blind = healthState([[0, -12], [5, 0], [0, 5], [0, 1], [0], [0, 1]], [], null, { app: "EasyWorship" });
+  assert.deepEqual([blind.top, named(blind, "Slides app").runbook], [TOP.amber, null]);
+});
+
+test("a row whose sentence says “Open Settings” has that button, to the list it means, and no other row has", () => {
+  assert.deepEqual(SETTINGS, { Sound: { 5: "select-device" }, "Slides app": { 9: "select-presenter" } });
+  assert.equal(healthState([]).rows.length, 6, "a check that failed has no answer for any row, and the page still says so");
+  for (const [name, , codes] of ROWS) for (const code of Object.keys(codes).map(Number)) {
+    const rows = NAMES.map((n) => [n === name ? code : 0, 1, 5]);
+    const r = healthState(rows).rows.find((e) => e.name === name);
+    assert.equal(!!r.settings, r.sentence.includes("“Open Settings”"), `${name} ${code}: ${r.sentence}`);
+  }
+});
+
+test("Songs I know says which songs are new and to keep an eye on the screen", () => {
+  for (const [v, x, sentence] of NEW_SONGS) assert.deepEqual(row("Songs I know")[2][1](v, x, {}), ["amber", sentence], `${v} of ${x}`);
+  const h = healthState([[0, -12], [0, 1], [0, 5], [1, 2, 5], [0], [0, 1]]);
+  assert.deepEqual([named(h, "Songs I know").sentence, h.top], [NEW_SONGS[0][2], TOP.amber]);
+});
+
+test("what a check notes: its yellow and red lines, each by its words, and the tech lead's by name and level", () => {
+  const rows = (sound, saving = 0) => [[sound, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [5, 0, 0], [saving, 1, 0]];
+  const of = (r, hidden = [], pass = null) => notes(healthState(r, hidden), hidden, pass);
+  assert.deepEqual(of(rows(0)), [], "a green check, and a pedal that nobody has pressed yet, note nothing");
+  assert.equal(of(rows(1)).length, 1);
+  assert.notDeepEqual(of(rows(1)), of(rows(5)), "the same row for another reason is another line");
+  assert.notDeepEqual(of(rows(1)), of(rows(3)), "and so is a yellow row that turned red");
+  assert.equal(of(rows(1, 3)).length, 2);
+  assert.deepEqual(of(rows(0), [["cpu", 1, 71]]), of(rows(0), [["cpu", 1, 93]]), "a number that moves is no new line");
+  assert.notDeepEqual(of(rows(0), [["cpu", 1, 71]]), of(rows(0), [["cpu", 3, 71]]));
+  assert.deepEqual(of(rows(0), [["cpu", 0, 12]]), []);
+  assert.deepEqual([of(rows(0), [], ["amber", "slow"]).length, of(rows(0), [], ["grey", "fine"]).length], [1, 0]);
+});
+
+test("the titles under it come from the page's own songs, by their place; a song without one keeps its number", () => {
+  const songs = [{ title: "Placeholder one" }, { title: "" }, { title: "Placeholder three" }];
+  assert.deepEqual(songTitles(songs, [0, 1, 2]), ["Placeholder one", "Song 2", "Placeholder three"]);
+  assert.deepEqual(songTitles(songs, [2]), ["Placeholder three"]);
+  assert.deepEqual([songTitles(songs, []), songTitles(songs, undefined), songTitles([], [0])], [[], [], []]);
+});
+
+test("voxxa moves every song: no sentence of the page says that it only suggests, or that it is late on a new song", () => {
+  for (const [name, , codes] of ROWS) for (const f of Object.values(codes)) assert.ok(!/suggest|rehears|you move/i.test(f(2, 5, {})[1]), `${name}: ${f(2, 5, {})[1]}`);
+});
+
+test("the later sentences are the ones in NEW, the three set rows, and no other", () => {
+  for (const [name, code, colour, sentence, v, x] of [...NEW, ...SET_ROWS]) assert.deepEqual(row(name)[2][code](v, x, KNOWS), [colour, sentence], `${name} ${code}`);
   const codes = ROWS.map(([name, , c]) => [name, Object.keys(c).map(Number)]);
-  assert.deepEqual(codes, [["Sound", [0, 1, 2, 3]], ["Slides app", [0, 1, 2, 3, 4, 9]], ["Songs", [0, 1, 2, 3, 5, 6, 7, 8]], ["Practice", [0, 1, 2]], ["HOLD test", [0, 1, 3, 5]], ["Log", [0, 3]]]);
-  assert.equal(CHECK_FAILED, "I couldn't run the check. Press Check again.");
+  assert.deepEqual(codes, [["Sound", [0, 1, 2, 3, 5]], ["Slides app", [0, 1, 2, 3, 4, 5, 9]], ["Songs", [0, 2, 3, 6, 7, 8, 9]], ["Songs I know", [0, 1, 2]], ["Pedal or key", [0, 1, 2, 3, 5]], ["Saving", [0, 3]]]);
+  // One sentence for a check that ran past its 20 seconds and for one that could not run.
+  assert.equal(CHECK_FAILED, "The check didn't finish. Press “Check again”.");
+  assert.deepEqual([GUIDE_OPEN, LEAVE], ["Finish the set-up guide first. Then press “Let voxxa change slides”.", "I'll do this song"]);
 });
 
-test("V21: the named watchdog holds, the pass line, and the presenter-mismatch Slides-app row", () => {
-  // The watchdog hold by get_status reason (3 audio_gap, 4 decoder_stall, 5 slow, 6 sound_no_words): first person,
-  // ends in what to do or why, no AI or shadow word; code 5 is the approved slow sentence.
-  assert.deepEqual(WATCHDOG[3](4, 8), ["amber", "I've lost the sound feed. Holding slide 4 of 8 until it's back.", RUNBOOKS.watchdog]);
-  assert.deepEqual(WATCHDOG[4](4, 8), ["amber", "I can't make out the singing. Holding slide 4 of 8 until I hear it clearly.", RUNBOOKS.watchdog]);
-  assert.deepEqual(WATCHDOG[5](4, 8), ["amber", "I'm running slow. Holding slide 4 of 8 until I catch up.", RUNBOOKS.watchdog]);
-  assert.deepEqual(WATCHDOG[6](4, 8), ["amber", "I'm hearing sound but no singing. Holding slide 4 of 8 until a song starts.", RUNBOOKS.watchdog]);
-  assert.equal(WATCHDOG[5], HOLD.watchdog); // one copy of the slow sentence
-  for (const code of [3, 4, 6]) assert.ok(!/\bAI\b|shadow/i.test(WATCHDOG[code](1, 2)[1]));
-  // The pass line: nothing before a session, green within the threshold, red (with what to do) past it.
-  assert.equal(passLine(null, 4000), null);
-  assert.deepEqual(passLine(2300, 4000), ["green", "My passes take 2.3 s on this PC."]);
-  assert.deepEqual(passLine(9185, 4000), ["red", "My passes take 9.2 s on this PC; I'll be late. What to do: close other apps, pick the tiny model."]);
-  // The presenter-mismatch row (code 9) is red and blocks Start; the other Slides-app codes are unchanged.
-  assert.deepEqual(ROWS[1][2][9](), ["red", "I'm set to type keystrokes, but you've set up FreeShow. What to do: connect FreeShow in Advanced."]);
-  const m = healthState([[0, -12], [9], [0, 5], [0, 1], [0], [0, 1]]);
-  assert.deepEqual([m.rows[1].colour, m.canStart, m.colour], ["red", false, "red"]);
+test("The named watchdog holds, the pass line, and the presenter-mismatch Slides-app row", () => {
+  // The watchdog hold by get_status reason (3 audio_gap, 4 decoder_stall, 5 slow, 6 sound_no_words): the colour, the big
+  // word, the line under it, the runbook. Only the third names the slide it stays on, and nothing before a slide is up.
+  const pos = { slide: 4, slides: 8 };
+  assert.deepEqual(WATCHDOG[3](pos), ["amber", "I can't hear", "The slide stays up. If they're singing, take over with “Next” and tell your sound person.", RUNBOOKS.watchdog]);
+  assert.deepEqual(WATCHDOG[4](pos), ["amber", "I can't make out the words", "If the slide is wrong, take over with “Next” or “Back one”.", RUNBOOKS.watchdog]);
+  assert.deepEqual(WATCHDOG[5](pos), ["amber", "I'm behind", "This PC is slow right now. If the slide is wrong, take over with “Next”.", RUNBOOKS.watchdog]);
+  assert.deepEqual(WATCHDOG[6](pos), ["amber", "Just music", "I'm staying on slide 4 of 8. When they sing again, please wait about 10 seconds for me.", RUNBOOKS.watchdog]);
+  for (const none of [null, { title: "Placeholder one", slide: 0, slides: 0 }]) assert.equal(WATCHDOG[6](none)[2], "When they sing again, please wait about 10 seconds for me.");
+
+  // The keys that stand in for a saved app: the row is red, and a refused start's sentence. The app is not there (3), or it
+  // needs a password that voxxa does not have (9), which is typed in Settings.
+  for (const [fell, sentence, runbook, settings] of [
+    [3, "I can't find FreeShow, your slides app. Open it, then press “Check again”.", RUNBOOKS.app, null],
+    [9, "I'm set up for a different slides app. Press “Open Settings” and choose FreeShow.", RUNBOOKS.app, "select-presenter"],
+  ]) {
+    const m = healthState([[0, -12], [fell], [0, 5], [0, 1], [0], [0, 1]], [], null, { app: "FreeShow", fell });
+    assert.deepEqual([named(m, "Slides app").colour, blocking(m), m.colour, named(m, "Slides app").runbook, named(m, "Slides app").settings], ["red", sentence, "red", runbook, settings]);
+  }
+  // Only an app that answered and refused voxxa's password is said to do so.
+  for (const [app, name] of [["FreeShow", "FreeShow"], [null, "Your slides app"]]) {
+    const m = healthState([[0, -12], [9], [0, 5], [0, 1], [0], [0, 1]], [], null, { app, fell: 9, refused: true });
+    assert.deepEqual([blocking(m), named(m, "Slides app").settings], [`${name} won't take my password. Press “Open Settings”, type it again and press “Connect”.`, "select-presenter"]);
+  }
 });
 
-test("the three set rows are red, block nothing but say what to do, and carry the Refresh link; no other row does", () => {
-  assert.deepEqual(REFRESH, [6, 7, 8]);
+test("a PC that needs more than 1,000 ms for a pass is a note, never red, and the top line counts it", () => {
+  assert.equal(passLine(null), null); // no session yet
+  assert.deepEqual(passLine(1000), ["green", "This PC is fast enough."]);
+  for (const ms of [1001, 2300, 4001, 9185]) assert.deepEqual(passLine(ms), ["amber", "This PC is slow, so I may change slides late. Keep an eye on the screen while they sing."], `${ms} ms`);
+  const six = [[0, -12], [0, 1], [0, 5], [0, 1], [0], [0, 1]];
+  const slow = healthState(six, [], null, { slow: true });
+  assert.deepEqual([slow.top, slow.colour, slow.health, slow.rows.length], [TOP.amber, "amber", 2, 6]);
+  assert.equal(healthState(six, [], null, { slow: false }).top, TOP.green);
+});
+
+test("a missing and a changed song are red, say what to do, are a refused start's sentence and carry the Refresh link; no other row does", () => {
+  assert.deepEqual(REFRESH, [6, 7]);
   for (const code of REFRESH) {
     const h = healthState([[0, -12], [0, 1], [code, 2], [0, 1], [0], [0, 1]]);
-    assert.deepEqual([h.rows[2].colour, h.rows[2].refresh, h.rows[2].runbook, h.canStart, h.top], ["red", true, null, true, "Not ready yet"], `code ${code}`);
+    const songs = named(h, "Songs");
+    assert.deepEqual([songs.colour, songs.refresh, songs.runbook, blocking(h), h.top], ["red", true, null, songs.sentence, ONE], `code ${code}`);
     assert.ok(h.rows.filter((r) => r.refresh).length === 1);
   }
   const green = healthState([[0, -12], [0, 1], [0, 5], [0, 1], [0], [0, 1]]);
   assert.ok(green.rows.every((r) => !r.refresh));
   const redApp = healthState([[0, -12], [3, 0], [3, 0], [0, 1], [0], [0, 1]]);
   assert.ok(redApp.rows.every((r) => !r.refresh), "No songs loaded is not a refresh");
+  const late = healthState([[0, -12], [0, 1], [9, 2], [0, 1], [0], [0, 1]]);
+  assert.deepEqual([named(late, "Songs").colour, named(late, "Songs").refresh, blocking(late), late.top], ["red", false, named(late, "Songs").sentence, ONE], "a song that did not come in time is asked for again, not refreshed");
 });
 
-test("every red or amber line ends in the one thing to do next (a sentence, first person), and no line says AI or shadow", () => {
+test("a slide with more than 3 lines is a note: no Refresh link, nothing to do before the service", () => {
+  const h = healthState([[0, -12], [0, 1], [8, 4], [0, 1], [0], [0, 1]]);
+  assert.deepEqual([h.top, h.colour, named(h, "Songs").refresh, named(h, "Songs").runbook], [TOP.amber, "amber", false, null]);
+});
+
+test("every red or amber line has the one thing to do next, and no line says AI or shadow", () => {
   for (const [name, , codes] of ROWS) {
     for (const f of Object.values(codes)) {
-      const [colour, sentence] = f(5, 2);
-      assert.match(sentence, /[.]$/, `${name}: ${sentence}`);
+      const [colour, sentence] = f(5, 2, {});
+      assert.match(sentence, /[.:]$/, `${name}: ${sentence}`); // a colon: the titles stand under it
       assert.ok(!/\bAI\b|shadow|Ready for today|Ready, with a note|Not ready\.$/.test(sentence), `${name}: ${sentence}`);
-      if (colour !== "green") assert.ok(sentence.split(/(?<=[.?!])\s/).length >= 2 || /^Press HOLD/.test(sentence), `${name} ${colour} has a next step: ${sentence}`);
+      // "I'll look when I have today's songs." has its next step on the Songs row.
+      if (colour !== "green" && sentence !== "I'll look when I have today's songs.") assert.ok(sentence.split(/(?<=[.?!])\s/).length >= 2, `${name} ${colour} has a next step: ${sentence}`);
     }
   }
 });
 
-test("the top lines and the rule: worst colour wins, grey is a note, a note may start, only a red Slides-app row blocks", () => {
-  assert.deepEqual(TOP, { green: "Good to go", amber: "Good to go, with a note", red: "Not ready yet" });
-  const green = healthState([[0, -12], [0, 1], [0, 5], [0, 1], [0], [0, 1]]);
-  assert.equal(green.top, "Good to go");
-  assert.deepEqual([green.colour, green.canStart, green.health], ["green", true, 1]);
-  assert.deepEqual(green.rows.map((r) => r.sentence), ["Hearing the singers' mic loud and clear.", "FreeShow is open and answering.", "5 songs loaded for today.", "Learned yesterday.", "HOLD works.", "I can save my log."]);
-  const note = healthState([[0, -12], [0, 1], [1, 5, 2], [1, 21, 1], [5], [0, 1]]);
-  assert.deepEqual([note.top, note.colour, note.canStart, note.health], ["Good to go, with a note", "amber", true, 2]);
+test("the top lines: worst colour wins, grey is a note; a refusal names the first red Slides-app or Songs row", () => {
+  assert.deepEqual(TOP, { green: "Everything's ready.", amber: "Read these lines first. Then you're ready.", red: "Not ready yet." });
+  const green = healthState([[0, -12], [0, 1], [0, 5], [0, 1], [0], [0, 1]], [], null, { app: "FreeShow", ...KNOWS });
+  assert.equal(green.top, TOP.green);
+  assert.deepEqual([green.colour, green.health], ["green", 1]);
+  assert.deepEqual(green.rows.map((r) => r.sentence), ["I can hear the sound well.", "FreeShow, your slides app, is ready.", "I have 5 songs. The first one is Placeholder one.", "I know all of today's songs.", ROWS[4][2][0]()[1], "I can save my notes from today."]);
+  const note = healthState([[0, -12], [0, 1], [0, 5], [1, 2, 5], [5], [0, 1]]);
+  assert.deepEqual([note.top, note.colour, note.health], [TOP.amber, "amber", 2]);
   const greyOnly = healthState([[0, -12], [0, 1], [0, 5], [0, 1], [5], [0, 1]]);
-  assert.deepEqual([greyOnly.top, greyOnly.colour], ["Good to go, with a note", "amber"]);
+  assert.deepEqual([greyOnly.top, greyOnly.colour], [TOP.amber, "amber"]);
   const redMic = healthState([[3, -70], [0, 1], [0, 5], [0, 1], [0], [0, 1]]);
-  assert.deepEqual([redMic.top, redMic.colour, redMic.canStart, redMic.health], ["Not ready yet", "red", true, 3]);
+  assert.deepEqual([redMic.top, redMic.colour, redMic.health], [ONE, "red", 3]);
   assert.equal(redMic.rows[0].runbook, RUNBOOKS.mic);
-  const redApp = healthState([[0, -12], [3, 0], [0, 5], [0, 1], [0], [0, 1]]);
-  assert.deepEqual([redApp.top, redApp.canStart], ["Not ready yet", false]);
-  assert.equal(redApp.rows[1].runbook, RUNBOOKS.app);
+  const redApp = healthState([[0, -12], [3, 0], [3, 0], [0, 1], [0], [0, 1]]);
+  assert.deepEqual([redApp.top, blocking(redApp)], ["Not ready yet. Fix the first 2 lines, then press “Check again”.", "I can't find your slides app. Open it, then press “Check again”."]);
+  assert.equal(named(redApp, "Slides app").runbook, RUNBOOKS.app);
   const amberApp = healthState([[0, -12], [1, 1], [0, 5], [0, 1], [0], [0, 1]]);
-  assert.deepEqual([amberApp.canStart, amberApp.rows[1].runbook], [true, null]);
-  // Practice is never red, whatever its code; an unknown code is a grey row with no words.
-  for (const code of [0, 1, 2, 3, 9]) assert.notEqual(healthState([[0], [0], [0], [code, 3, 1], [0], [0]]).rows[3].colour, "red");
-  assert.deepEqual(healthState([[0], [0], [0], [9], [0], [0]]).rows[3].sentence, "");
+  assert.equal(named(amberApp, "Slides app").runbook, null);
+  // Songs I know is never red, whatever its code; an unknown code is a grey row with no words.
+  for (const code of [0, 1, 2, 3, 9]) assert.notEqual(named(healthState([[0], [0], [0], [code, 3, 1], [0], [0]]), "Songs I know").colour, "red");
+  assert.equal(named(healthState([[0], [0], [0], [9], [0], [0]]), "Songs I know").sentence, "");
 });
 
-test("a tech lead's row counts like the backend: red makes the top red, Start stays allowed", () => {
+const ONE = "Not ready yet. Fix the first line, then press “Check again”.";
+test("a red row above a Start button that works has its own top line, never Not ready yet", () => {
+  const top = (rows, hidden, start) => { const h = healthState(rows, hidden, null, { start }); return [h.top, h.colour, h.health]; };
+  const redMic = [[3, -70], [0, 1], [0, 5], [0, 1], [0], [0, 1]], six = [[0, -12], [0, 1], [0, 5], [0, 1], [0], [0, 1]];
+  assert.deepEqual(top(redMic, [], true), ["Fix the first line if you can. You can still start.", "red", 3]);
+  // A row of the part for the person who looks after the PC is no line to count: its section opens.
+  assert.deepEqual(top(six, [["remote_session", 3, 1]], true), ["Not ready yet. You can still start.", "red", 3]);
+  assert.deepEqual(top(six, [["remote_session", 3, 1]], false), ["Not ready yet.", "red", 3]);
+  assert.deepEqual(top(redMic, [], false), [ONE, "red", 3]);
+  assert.deepEqual(top(six, [], true), [TOP.green, "green", 1]); // Start that works says nothing by itself
+});
+
+test("while voxxa changes slides a red line does not say Not ready yet, unless it is about what stops them", () => {
+  const top = (rows, hidden = [], s = { moving: true }) => healthState(rows, hidden, null, s).top;
+  const ok = [[0, -12], [0, 1], [0, 5], [0, 1], [0], [0, 1]], red = (i, code) => ok.map((r, n) => (n === i ? [code, 1] : r));
+  const STILL = "I'm still changing slides. When you can, fix the first line.";
+  for (const [i, code] of [[2, 7], [2, 6], [5, 3]]) assert.equal(top(red(i, code)), STILL, ROWS[i][0]);
+  assert.equal(top(red(2, 7), [], {}), ONE); // a person is in charge
+  // These two rows say "I can't change slides", or that the app is not there: the old line stays.
+  for (const [i, code] of [[0, 3], [1, 3], [1, 4]]) assert.equal(top(red(i, code)), ONE, ROWS[i][0]);
+  assert.equal(top(ok, [["remote_session", 3, 1]]), "I'm still changing slides."); // no line of the list to fix
+  assert.deepEqual([top(ok), top(red(0, 1))], [TOP.green, TOP.amber]);
+});
+
+test("a tech lead's row counts like the backend: red makes the top red", () => {
   const six = [[0, -12], [0, 1], [0, 5], [0, 1], [0], [0, 1]];
   const hidden = (code) => [["remote_session", 0, 0], ["pending_reboot", 0, 0], ["vram_mib", 0, 500], ["canary_ms", 0, null], ["manifest", code, 1]];
   const red = healthState(six, hidden(3));
-  assert.deepEqual([red.top, red.colour, red.canStart, red.health], ["Not ready yet", "red", true, 3]);
-  assert.equal(healthState(six, hidden(1)).top, "Good to go, with a note");
-  assert.equal(healthState(six, hidden(0)).top, "Good to go");
+  assert.deepEqual([red.top, red.colour, red.health], ["Not ready yet.", "red", 3]);
+  assert.equal(healthState(six, hidden(1)).top, TOP.amber);
+  assert.equal(healthState(six, hidden(0)).top, TOP.green);
   assert.deepEqual([0, 1, 2, 3, 4].map(techColour), ["green", "amber", "amber", "red", "red"]);
   assert.deepEqual(Object.keys(TECH), ["remote_session", "pending_reboot", "vram_mib", "canary_ms", "manifest"]);
 });
 
-test("the three post-states V14 draws, word for word, with slide n of m", () => {
-  assert.equal(at(3, 8), "slide 3 of 8");
-  assert.equal(at(3), "slide 3");
-  assert.deepEqual(HOLD.holding(3, 8), ["amber", "Holding slide 3 of 8. Press HOLD again when you want me to move."]);
-  assert.deepEqual(HOLD.watchdog(3, 8), ["amber", "I'm running slow. Holding slide 3 of 8 until I catch up.", "watchdog-tripped"]);
-  assert.deepEqual(HOLD.stopped(), ["red", "Stopped. You're driving for the rest of the service. I'll keep listening and logging.", "panic-pressed"]);
+test("the person in charge, after STOP or a hand move: the big word, the line under it with the way back, the runbook", () => {
+  assert.deepEqual([at(3, 8), at(3)], ["slide 3 of 8", "slide 3"]);
+  assert.deepEqual(HOLD.stopped(), ["red", "You're in charge", "Want me back? Get the right slide up, then press “Let voxxa change slides”.", "panic-pressed"]);
   assert.deepEqual(RUNBOOKS, { mic: "no-audio-device", app: "presentation-app-not-reachable", sunday: "sunday-window", watchdog: "watchdog-tripped", panic: "panic-pressed" });
 });
 
-test("the today line, both forms", () => {
-  assert.equal(todayLine({ moves: 3, suggests: 2 }), "Today I'll move 3 songs and suggest on 2.");
-  assert.equal(todayLine({ moves: 5, suggests: 0 }), "Today I'll move all 5 songs.");
+test("the ears row: nothing without the card or when the chosen model runs on it, a note else", () => {
+  const rows = [[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]];
+  for (const fine of [null, earsRow(null, "Small", null), earsRow({ model: "Small", backend: "vulkan" }, "Small", null), earsRow({ model: "Small", backend: "vulkan" }, null, null)]) {
+    assert.equal(fine, null);
+    assert.deepEqual([healthState(rows, [], fine).rows.length, healthState(rows, [], fine).top], [6, TOP.green]);
+  }
+  assert.deepEqual(earsRow({ model: "Tiny", backend: "cpu" }, "Small", null), ["amber", "I can't use this PC's graphics card, so I'll be about 4 seconds late. Tell the person who looks after this PC."]);
+  // Only Small on disk: its pass takes 13 s there, so "about 4 s" would be a lie.
+  assert.deepEqual(earsRow({ model: "Small", backend: "cpu" }, "Small", null), ["amber", "I can't use this PC's graphics card, so I'll be late. Tell the person who looks after this PC."]);
+  // No model at all: Start is off, and the Companion hears why.
+  const none = earsRow(false, null, null);
+  assert.deepEqual(none, ["red", "I need one file first. Press “Not now”, then “Advanced mode”, then “Set-up”, and do step 3."]);
+  // The other two pages it stands on: Advanced mode has no button of that name, and the guide has the step itself.
+  assert.deepEqual(earsRow(false, null, null, "app"), ["red", "I need one file first. Press “Not now”, then “Set-up”, and do step 3."]);
+  assert.deepEqual(earsRow(false, null, null, "firstrun"), ["red", "I need one file first. Press “Back to step 3”.", "Back to step 3"]);
+  assert.equal(named(healthState(rows, [], earsRow(false, null, null, "firstrun")), "Understanding").step, "Back to step 3");
+  assert.deepEqual([healthState(rows, [], none).top, blocking(healthState(rows, [], none))], [ONE, none[1]]);
+  const smaller = earsRow({ model: "Base", backend: "vulkan" }, "Small", null);
+  assert.deepEqual(smaller, ["amber", "This PC can't run the listening file you chose, so I'm using a smaller one. I may miss more words."]);
+  // The models by name are for the tech lead.
+  assert.equal(earsTech({ model: "Small", backend: "cpu" }, null), "Small runs on the processor. Tiny is faster.");
+  assert.equal(earsTech({ model: "Base", backend: "vulkan" }, "LargeV3Turbo"), "Large V3 Turbo did not run on the graphics card. Base does.");
+  for (const none of [[null, null], [false, null], [{ model: "Tiny", backend: "cpu" }, "Small"], [{ model: "Small", backend: "vulkan" }, "Small"], [{ model: "Small", backend: "vulkan" }, null]]) assert.equal(earsTech(...none), null);
+  const h = healthState(rows, [], smaller);
+  assert.deepEqual([h.top, h.health, named(h, "Understanding").colour], [TOP.amber, 2, "amber"]);
 });
 
-test("practice age in words", () => {
-  const learned = (days) => row("Practice")[2][0](days)[1];
-  assert.equal(learned(0), "Learned today.");
-  assert.equal(learned(1), "Learned yesterday.");
-  assert.equal(learned(6), "Learned 6 days ago.");
-  assert.equal(learned(21), "Learned 3 weeks ago.");
+test("while the card is tried the check never says that everything is ready", () => {
+  const rows = [[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]];
+  assert.equal(gettingLine(9999), "I'm getting ready. One moment.");
+  assert.equal(gettingLine(10000), "I'm getting ready for this PC. This takes about 30 seconds, only once.");
+  const h = healthState(rows, [], earsRow(null, "Small", 2000));
+  assert.deepEqual([h.top, h.colour, h.health, named(h, "Understanding").sentence], ["Not ready yet.", "idle", 0, "I'm getting ready. One moment."]);
+});
+
+test("the red rows stand first, then the yellow ones, then the pedal's question, then the green ones, each as in the list; what blocks Start stands above the other red rows", () => {
+  const names = (rows, s) => healthState(rows, [], null, s).rows.map((r) => r.name);
+  const top = (rows, s) => healthState(rows, [], null, s).top;
+  // Two that block: both first, and counted. The red sound does not block: under them, and not counted.
+  const three = [[3, -70], [3, 0], [3, 0], [2, 0], [0], [0, 1]];
+  assert.deepEqual(names(three), ["Slides app", "Songs", "Sound", "Songs I know", "Pedal or key", "Saving"]);
+  assert.equal(top(three), "Not ready yet. Fix the first 2 lines, then press “Check again”.");
+  const oneBlocks = [[3, -70], [0, 1], [3, 0], [0, 1], [0], [3, 0]];
+  assert.deepEqual([names(oneBlocks), top(oneBlocks)], [["Songs", "Sound", "Saving", "Slides app", "Songs I know", "Pedal or key"], ONE]);
+  // Yellow under red, and under it the pedal's grey question: "Read these lines first" means that one too.
+  const mixed = [[1, -30], [0, 1], [7, 2], [1, 2, 5], [5], [0, 1]];
+  assert.deepEqual(names(mixed), ["Songs", "Sound", "Songs I know", "Pedal or key", "Slides app", "Saving"]);
+  const green = [[0, -12], [0, 1], [0, 5], [0, 1], [5], [0, 1]];
+  assert.deepEqual([names(green), top(green)], [["Pedal or key", ...NAMES.filter((n) => n !== "Pedal or key")], "Read these lines first. Then you're ready."]);
+  assert.deepEqual(names([...green.slice(0, 4), [0], [0, 1]]), NAMES);
+  // The keys that stand in for a saved app block Start, whichever app it is: they would go to any window.
+  for (const [fell, app] of [[3, "FreeShow"], [9, "FreeShow"], [3, "ProPresenter 7.9+"], [9, "OpenLP"]]) {
+    const rows = [[3, -70], [fell], [0, 5], [0, 1], [0], [0, 1]];
+    assert.deepEqual([names(rows, { app, fell })[0], top(rows, { app, fell })], ["Slides app", ONE], `${app} ${fell}`);
+  }
+  // No voice model blocks it too.
+  const h = healthState([[3, -70], [0, 1], [0, 5], [0, 1], [0], [0, 1]], [], earsRow(false, null, null));
+  assert.deepEqual([h.rows[0].name, h.rows[1].name, h.top], ["Understanding", "Sound", ONE]);
+});
+
+test("the songs' line: the first title when the page has one, never the sentence a refused start is given", () => {
+  assert.deepEqual([row("Songs")[2][0](5, 0, {})[1], row("Songs")[2][0](1, 0, {})[1]], ["I have 5 songs.", "I have 1 song."]);
+  // The Stream Deck is told why it was refused; a title is for this screen only.
+  for (const [name, , codes] of ROWS) for (const code of Object.keys(codes).map(Number)) {
+    const rows = NAMES.map((n) => [n === name ? code : 0, 1, 5]);
+    assert.ok(!blocking(healthState(rows, [], null, KNOWS)).includes(KNOWS.title), `${name} ${code}`);
+  }
+});
+
+test("the only song of today is never left out: no button named, since a set needs a song", () => {
+  assert.equal(row("Songs")[2][6](1, 0, { only: true })[1], "I can't find the words to this song in FreeShow. Ask the person who adds songs.");
+});
+
+test("a row whose sentence names the songs button has it, and no other row has", () => {
+  for (const [name, , codes] of ROWS) for (const code of Object.keys(codes).map(Number)) {
+    const r = named(healthState(NAMES.map((n) => [n === name ? code : 0, 1, 5]), [], null, KNOWS), name);
+    assert.equal(r.songs, /“((?:Choose|Change) today's songs)”/.exec(r.sentence)?.[1] || null, `${name} ${code}: ${r.sentence}`);
+  }
+});
+
+test("under the new songs: what to do when a slide is missed, or the pedal for an app that only gets key presses", () => {
+  assert.equal(missed({ app: "FreeShow", keys: false }), "Wrong slide? Take over with “Next” or “Back one”. Wrong song? Choose it in FreeShow.");
+  assert.equal(missed({ app: null, keys: false }), "Wrong slide? Take over with “Next” or “Back one”. Wrong song? Choose it in your slides app.");
+  assert.equal(missed({ app: "EasyWorship", keys: true }), "Wrong slide? Take over with your pedal.");
 });

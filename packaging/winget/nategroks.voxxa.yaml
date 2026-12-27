@@ -1,0 +1,9 @@
+# winget version manifest. Template: scripts/release/winget_manifest.py
+# fills every placeholder (upper-case words between double underscores).
+# PackageIdentifier and Publisher name the one publisher; change all three files together.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.6.0.schema.json
+PackageIdentifier: nategroks.voxxa
+PackageVersion: __VERSION__
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.6.0

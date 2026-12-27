@@ -5,10 +5,11 @@
 
 use crate::aligner::Action::{self, Blank, Unblank};
 use crate::presenters::CtlError::{self, Other, Unsupported};
-use crate::presenters::{step_from, PresentationController, PresenterKind, PresenterState};
+use crate::presenters::{open_song, step_from};
+use crate::presenters::{PresentationController, PresenterKind, PresenterState};
 use std::time::Duration;
 
-/// What Voxxa last sent to the presenter. Voxxa has sent nothing at launch,
+/// What voxxa last sent to the presenter. voxxa has sent nothing at launch,
 /// so it starts "no slide, not blanked".
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Sent {
@@ -18,78 +19,85 @@ pub struct Sent {
     /// Song of that slide. Goto drivers address slides inside one presentation
     /// (one song), so a song change needs the right presentation selected.
     pub song: Option<usize>,
-    /// Voxxa last sent a blank. Toggle drivers depend on this being right.
+    /// voxxa last sent a blank. Toggle drivers depend on this being right.
     pub blank: bool,
     /// A move did not land where it was sent (a key failed part-way through
-    /// a sequence), so where the app is is unknown (ADR-025 § 2). Private:
+    /// a sequence), so where the app is is unknown. Private:
     /// written only by [`Sent::mark_position_uncertain`] (the one setter) and
     /// [`Sent::confirm_position`] (the one clearer); read by
     /// [`Sent::position_uncertain`].
     position_uncertain: bool,
-    /// HOLD (ADR-034 § 2): no conductor move is sent. Private: written only
-    /// by [`Sent::follow`], set by 1 and cleared by 2 (a second HOLD, `/resume`).
-    holding: bool,
-    /// STOP FOLLOWING: no conductor move is sent for the rest of the session.
-    /// Private: written only by [`Sent::follow`], set by 3 and cleared by 4
-    /// (Off then Songs).
+    /// STOP (Manual): no conductor move is sent until the big button re-arms. Private: written
+    /// only by [`Sent::follow`], set by 3 and cleared by 4 (the re-arm).
     stopped: bool,
-    /// The watchdog's own hold (ADR-034 § 3), beside the operator's so its
-    /// auto-clear never releases a HOLD a person pressed. Private: written
-    /// only by [`Sent::follow`], set by 5, cleared by 6 and by Resume (2).
+    /// The watchdog's own hold, the only hold there is. Private: written only by
+    /// [`Sent::follow`], set by 5, cleared by 6, by the re-arm (4) and by the stale-hold clear with no session (2).
     watchdog: bool,
-    /// The watchdog's current hold reason as the `get_status` code (V21, ADR-034
-    /// amendment 2): 0 none, 3 `audio_gap`, 4 `decoder_stall`, 5 `slow`,
+    /// The watchdog's current hold reason as the `get_status` code:
+    /// 0 none, 3 `audio_gap`, 4 `decoder_stall`, 5 `slow`,
     /// 6 `sound_no_words`. Private: written only by [`Sent::set_watchdog_reason`].
     watchdog_reason: u8,
+    /// The presenter probe's short automatic hold: from a first timeout until the
+    /// probe's next clean ask decides, with the ticket of the session whose probe writes it.
+    /// Written only by `Sent::unsure_ticket` and `Sent::hold_unsure`; `following()` does
+    /// not read it. Those methods, `held`, `may_reconnect` and `reconnect` live in `position/`.
+    pub(crate) unsure: crate::position::Unsure,
+    /// How many times [`Sent::mark_position_uncertain`] has run: the probe's clean
+    /// read lifts the check's own hold only while no mark has come since (`position/`).
+    pub(crate) marks: u32,
+    /// How many STOPs [`Sent::follow`] applied: a start's noted count (`position/`).
+    pub(crate) stops: u32,
 }
 
 impl Sent {
-    /// The one writer of `holding`, `stopped` and `watchdog` (ADR-034 §§ 1
-    /// and 3): 1 HOLD on, 2 HOLD off (Resume: the watchdog's hold too), 0 HOLD
-    /// toggled, 3 STOP FOLLOWING, 4 re-arm, 5 watchdog hold, 6 watchdog clear;
-    /// the flags are independent. Returns the code applied, the `kind_code`
-    /// of the `operator` trace.
+    /// The one writer of `stopped` and `watchdog` : 3 STOP, 4 re-arm (the big
+    /// button; the watchdog's hold too), 5 watchdog hold, 6 watchdog clear, 2 the
+    /// watchdog's clear with no session (`readiness::gui`). The codes 0 and 1 are
+    /// not used any more. The flags are independent. Returns the code applied, the `kind_code` of the
+    /// `operator` trace.
     pub fn follow(&mut self, op: u8) -> u8 {
-        let op = op + u8::from(op == 0) * (2 - u8::from(!self.holding));
-        self.holding = op == 1 || (self.holding && op != 2);
         self.stopped = op == 3 || (self.stopped && op != 4);
-        self.watchdog = op == 5 || (self.watchdog && !matches!(op, 2 | 6));
-        // The reason follows the flag (V21): cleared with it, so `hold_reason` never names a
-        // stale watchdog hold after a Resume.
+        self.stops = self.stops.wrapping_add(u32::from(op == 3));
+        // The lock-free mirror the `manual` flag is decided from, before the `Sent` lock.
+        crate::position::manual::MANUAL.store(self.stopped, std::sync::atomic::Ordering::Relaxed);
+        self.watchdog = op == 5 || (self.watchdog && !matches!(op, 2 | 4 | 6));
+        // The reason follows the flag: cleared with it, so `hold_reason` never names a
+        // stale watchdog hold after a re-arm.
         self.watchdog_reason *= u8::from(self.watchdog);
         op
     }
-    /// 0 following, 1 holding (a person's HOLD or the watchdog's), 2 stopped
-    /// (a stop outranks a hold): `/state`.
+    /// 0 following, 1 holding (the watchdog's), 2 stopped (a stop outranks a hold): `/state`.
     pub fn following(&self) -> u8 {
-        u8::from(self.holding || self.watchdog).max(2 * u8::from(self.stopped))
+        u8::from(self.watchdog).max(2 * u8::from(self.stopped))
     }
-    /// The watchdog thread's current reason as the `get_status` code (V21): 0
+    /// The watchdog thread's current reason as the `get_status` code: 0
     /// none, else 3..6. Kept beside the flag so a persisting cause names itself.
     pub fn set_watchdog_reason(&mut self, code: u8) {
         self.watchdog_reason = code;
     }
-    /// Why the follower is holding, for `get_status` (V21, ADR-034 amendment 2): 2 STOP (outranks),
-    /// 1 the operator's HOLD, else the watchdog's named reason (3..6, or 0 none, kept 0 by `follow`).
+    /// Why the follower is holding, for `get_status`: 2 STOP (outranks),
+    /// else the watchdog's named reason (3..6, or 0 none, kept 0 by `follow`). 1 is not
+    /// used any more.
     pub fn hold_reason(&self) -> u8 {
-        [[self.watchdog_reason, 1][usize::from(self.holding)], 2][usize::from(self.stopped)]
+        [self.watchdog_reason, 2][usize::from(self.stopped)]
     }
-    /// The one setter (ADR-025 § 2): the stepping loop on a failed key; V8b's
-    /// verify and V13s's hold call it too. While set, `drive` sends no
+    /// The one setter: the stepping loop on a failed key, a
+    /// jump that the app did not confirm. While set, `drive` sends no
     /// conductor move.
     pub fn mark_position_uncertain(&mut self) {
         self.position_uncertain = true;
+        self.marks = self.marks.wrapping_add(1);
     }
     /// The one clearer: the operator moved (Next, Back, a song chip), so the
     /// app is where they see it.
     pub fn confirm_position(&mut self) {
         self.position_uncertain = false;
     }
-    /// Is the app's position uncertain? V14 shows it; V13s's `/state` reports it.
+    /// Is the app's position uncertain? The window shows it and `/state` reports it.
     pub fn position_uncertain(&self) -> bool {
         self.position_uncertain
     }
-    /// The Resume card's answer (V14): the screen shows the slide voxxa counts
+    /// The Resume card's answer: the screen shows the slide voxxa counts
     /// (`global`, the one the card asked about) with 0, the one before it with
     /// -1, the one after with 1. Only while the position is uncertain and only
     /// by one slide: a late or repeated answer changes nothing (false).
@@ -103,20 +111,23 @@ impl Sent {
     }
 }
 
-pub const FOCUS_MSG: &str = "focus your presentation app: Voxxa's own window has the keyboard";
+pub const FOCUS_MSG: &str =
+    "Click your slides app first. I can only change its slides while its window is in front.";
 /// The refusal of a conductor move while the position is uncertain, logged by
 /// the caller like the focus guard's (`presenter-error`; voxxad's `error` line).
-pub const UNCERTAIN_MSG: &str = "a key failed part-way: press Next or Back to confirm the slide";
-/// The refusal while HOLD or STOP FOLLOWING (FA-62's words land with V10 and V14).
-pub const HELD_MSG: &str = "voxxa is holding: press HOLD again, or Off then Songs after a stop";
+pub const UNCERTAIN_MSG: &str = "a key failed part-way: move the slide by hand to confirm it";
+/// The refusal of a conductor move while voxxa holds: STOP, the watchdog's hold or the probe's
+/// short one.
+pub const HELD_MSG: &str =
+    "I'm holding. Press STOP, then “Let voxxa change slides”, to hand back to me.";
 
 /// Drivers whose unblank presses the same toggle as blank.
 fn is_toggle(kind: PresenterKind) -> bool {
-    matches!(kind, PresenterKind::Keystroke | PresenterKind::OpenSong)
+    kind == PresenterKind::Keystroke
 }
 
-/// The keystroke driver types into the focused window. When that is Voxxa,
-/// the keys would land in Voxxa's own shortcuts and loop, so refuse.
+/// The keystroke driver types into the focused window. When that is voxxa,
+/// the keys would land in voxxa's own shortcuts and loop, so refuse.
 pub fn refuse_if_focused(
     p: &dyn PresentationController,
     voxxa_focused: bool,
@@ -128,7 +139,7 @@ pub fn refuse_if_focused(
 }
 
 /// A move whose one read-back disagreed or never came holds every automatic
-/// move (ADR-032 Decision 7, through ADR-025 § 2's one setter).
+/// move (through the one setter).
 fn hold_unverified(sent: &mut Sent, r: Result<(), CtlError>) -> Result<(), CtlError> {
     r.inspect_err(|e| {
         if matches!(e, CtlError::Unverified(_)) {
@@ -138,7 +149,7 @@ fn hold_unverified(sent: &mut Sent, r: Result<(), CtlError>) -> Result<(), CtlEr
 }
 
 /// Blank or unblank. A toggle driver is only pressed when the wanted state
-/// differs from what Voxxa last sent; other drivers are idempotent.
+/// differs from what voxxa last sent; other drivers are idempotent.
 async fn set_blank(
     p: &dyn PresentationController,
     sent: &mut Sent,
@@ -159,7 +170,7 @@ async fn set_blank(
 }
 
 /// A presentation name as compared: letters and digits, lower-cased. The
-/// FreeShow driver maps the app's show names with it too (ADR-032 Decision 5).
+/// FreeShow driver maps the app's show names with it too.
 pub fn norm_name(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_alphanumeric())
@@ -168,49 +179,53 @@ pub fn norm_name(s: &str) -> String {
 }
 
 /// A setlist title as looked for in the app: a subtitle in brackets
-/// ("Amazing Grace (My Chains Are Gone)", as Planning Center lists it) is
+/// ("Song A (Another Chorus)", as Planning Center lists it) is
 /// often not in the app's name.
 pub fn title_key(title: &str) -> String {
     norm_name(title.split('(').next().unwrap_or(title))
 }
 
-/// Is `title` the presentation the app has selected? Drivers that cannot
-/// report it trust an operator action (the operator can see the app).
-async fn presentation_is(p: &dyn PresentationController, title: &str, operator: bool) -> bool {
-    if !p.capabilities().can_query_state {
-        return operator;
-    }
+/// What is wrong when `title` is not the presentation the app has selected: the
+/// ask to open it, or the app's own error when it does not answer. A lost app
+/// has no other song up, and nobody can open one there.
+async fn not_up(p: &dyn PresentationController, title: &str, operator: bool) -> Option<CtlError> {
     let want = title_key(title);
-    match p.current_state().await {
-        // The app's name may add to the title ("Be Thou My Vision (Irish)"),
-        // never drop from it: "Grace" is not "Amazing Grace".
+    let up = match p.current_state().await {
+        // The app's name may add to the title ("Song B (Old Tune)"),
+        // never drop from it: "Song" is not "Song A".
         Ok(PresenterState {
             presentation_name: Some(name),
             ..
         }) => !want.is_empty() && norm_name(&name).contains(&want),
-        // Ids and no name (FreeShow): the id match needs `{item.show_id}`
-        // (V17), so the operator is trusted as with a driver that reports nothing.
+        // Ids and no name (FreeShow): the id match needs `{item.show_id}`,
+        // so the operator is trusted as with a driver that reports nothing.
         Ok(PresenterState {
             presentation_id: Some(_),
             ..
         }) => operator,
+        // Drivers that cannot report it trust an operator action (the operator
+        // can see the app).
+        Err(Unsupported(_)) => operator,
+        // FreeShow's cleared output is an error of this kind too, but it answers.
+        Err(e) if !matches!(e, Other(_)) || !p.answers().await => return Some(e),
         _ => false,
-    }
+    };
+    (!up).then(|| Other(open_song(p.kind(), title)))
 }
 
 /// Does `commands::dispatch` tell the GUI (`slide-advanced`)? When `drive`
 /// was Ok, or a refusal still moved the song or slide in `sent`: the
-/// song-change ask records the new song's first slide (ADR-019 § 3), so the
+/// song-change ask records the new song's first slide, so the
 /// stage and the song strip follow. The guard's refusal and the goto drivers'
-/// "select …" leave the position as it was (a blank may change) and tell nothing.
+/// `open_song` leave the position as it was (a blank may change) and tell nothing.
 pub fn tell_gui(ok: bool, before: Sent, after: Sent) -> bool {
     ok || (before.global, before.song) != (after.global, after.song)
 }
 
 /// Send one conductor action. `operator` marks button, tray, HTTP and
 /// song-chip actions; conductor actions pass false. `song_slides` is the slide
-/// count the loaded setlist defines for the Goto's song (FA-102,
-/// `Conductor::bound`); `None` leaves that bound unchecked.
+/// count the loaded setlist defines for the Goto's song
+/// (`Conductor::bound`); `None` leaves that bound unchecked.
 pub async fn drive(
     p: &dyn PresentationController,
     sent: &mut Sent,
@@ -221,19 +236,21 @@ pub async fn drive(
 ) -> Result<(), CtlError> {
     let (song, slide, target, title) = match action {
         Action::Noop => return Ok(()),
-        // ADR-022 § 4, ADR-034 § 2: the fire-time re-check. A move the conductor
-        // fires under HOLD or STOP is cancelled here, a Blank included; the
-        // operator's own actions pass and neither flag moves.
-        _ if sent.following() > 0 && !operator => return Err(Other(HELD_MSG.into())),
+        // The fire-time re-check. A move the conductor
+        // fires under STOP or an automatic hold (the watchdog's, the probe's
+        // short one) is cancelled here, a Blank included; the operator's own
+        // actions pass and no flag moves.
+        _ if sent.held() && !operator => return Err(Other(HELD_MSG.into())),
         // A blank the driver cannot do: the conductor's is skipped, so a prayer
-        // raises no red error; the operator's is refused (ADR-019 § 4).
+        // raises no red error; the operator's is refused.
         Blank | Unblank if !p.capabilities().can_blank && !operator => return Ok(()),
         Blank | Unblank if !p.capabilities().can_blank => return Err(Unsupported("blank")),
+        // A conductor blank or unblank reads the output first (the check).
         Blank | Unblank => {
-            let want = matches!(action, Blank);
-            return set_blank(p, sent, want, voxxa_focused).await;
+            p.refuse_if_moved(!operator).await?;
+            return set_blank(p, sent, matches!(action, Blank), voxxa_focused).await;
         }
-        // ADR-025 § 2: after a move that did not land, nothing automatic moves
+        // After a move that did not land, nothing automatic moves
         // until the operator does. A Blank or Unblank (above) moves no slide.
         _ if sent.position_uncertain() && !operator => return Err(Other(UNCERTAIN_MSG.into())),
         Action::Goto {
@@ -249,19 +266,13 @@ pub async fn drive(
             song_title.as_str(),
         ),
     };
-    // FA-102: voxxa moves only to a slide the loaded song defines. Any other
+    // voxxa moves only to a slide the loaded song defines. Any other
     // target is refused before a request, with the numbers, and holds every
-    // automatic move until the operator confirms (ADR-025 § 2).
+    // automatic move until the operator confirms.
     if let Some(n) = song_slides.filter(|&n| slide as usize >= n) {
         sent.mark_position_uncertain();
         let why = format!("slide {} is past the song's {n} slides", slide + 1);
         return Err(Other(why));
-    }
-    // The operator's own move is the confirm (a Blank is not); a key that
-    // fails part-way below sets the flag again. The manual step's Next and
-    // Back come in as conductor Gotos and confirm in `commands::manual_step`.
-    if operator {
-        sent.confirm_position();
     }
     // Focus is checked only where a key is really pressed: a Goto that sends
     // nothing must still record where the screen is.
@@ -272,22 +283,22 @@ pub async fn drive(
     let unblank_first = is_toggle(p.kind()) && sent.blank;
     if p.capabilities().can_goto_slide {
         // Goto drivers address the slide inside the selected presentation. A
-        // song change, and the song chip, select it first (ADR-032 Decision
-        // 5); a driver that cannot (`Ok(false)`) is asked by name as before.
+        // song change, and the song chip, select it first;
+        // a driver that cannot (`Ok(false)`) is asked by name as before.
         let new_song = sent.song != Some(song);
-        let selected = (new_song || operator) && p.select_presentation(title).await?;
-        if new_song && !selected && !presentation_is(p, title, operator).await {
-            let _ = set_blank(p, sent, true, voxxa_focused).await;
-            return Err(CtlError::Other(format!(
-                "select \"{title}\" in your presentation app"
-            )));
+        let selected = (new_song || operator) && p.select_presentation(title, !operator).await?;
+        if new_song && !selected {
+            if let Some(why) = not_up(p, title, operator).await {
+                let _ = set_blank(p, sent, true, voxxa_focused).await;
+                return Err(why);
+            }
         }
         if unblank_first {
             set_blank(p, sent, false, voxxa_focused).await?;
         }
         if new_song || sent.global != Some(target) {
-            // Fire, then verify once (ADR-032 Decision 7): a read-back that
-            // disagrees or never comes holds every automatic move (ADR-025 § 2).
+            // Fire, then verify once: a read-back that
+            // disagrees or never comes holds every automatic move.
             hold_unverified(sent, p.goto_slide(slide).await)?;
         }
     } else if let Some(cur) = step_from(p, sent, (song, slide, target, title))? {
@@ -306,7 +317,7 @@ pub async fn drive(
             if i > 0 {
                 tokio::time::sleep(Duration::from_millis(60)).await;
             }
-            // Counted per key (ADR-025 § 2): a key that fails part-way leaves
+            // Counted per key: a key that fails part-way leaves
             // the position at the last key that went, flagged uncertain. A
             // first key that fails sent nothing (the guard's refusal): certain.
             let key = if fwd { p.next_slide() } else { p.prev_slide() };
@@ -320,8 +331,14 @@ pub async fn drive(
             (sent.global, sent.song) = (Some(cur + (i as i64 + 1) * delta.signum()), Some(song));
         }
     }
-    // Every driver records the song, the stepping ones too (ADR-019 § 3).
+    // Every driver records the song, the stepping ones too.
     (sent.global, sent.song) = (Some(target), Some(song));
+    // The operator's own move is the confirm (a Blank is not), once it landed:
+    // one that returned early above confirms nothing. The manual step's Next and Back
+    // come in as conductor Gotos and confirm in `position::manual::step_on`.
+    if operator {
+        sent.confirm_position();
+    }
     if sent.blank {
         set_blank(p, sent, false, voxxa_focused).await?;
     }
@@ -337,7 +354,7 @@ pub async fn step(
     delta: i32,
     voxxa_focused: bool,
 ) -> Result<(), CtlError> {
-    // One key is one slide whatever `delta` says, and 0 is no step (V14 review).
+    // One key is one slide whatever `delta` says, and 0 is no step.
     if delta == 0 {
         return Err(Other("no step: Next is 1, Back one -1".into()));
     }
@@ -354,7 +371,14 @@ pub async fn step(
     if let Some(g) = sent.global.as_mut() {
         *g += i64::from(delta.signum());
     }
-    // The operator's own key is the confirm (ADR-025 § 2).
+    // OpenSong's black stays through a Next: lift it once the slide is there.
+    if sent.blank && p.kind() == PresenterKind::OpenSong {
+        set_blank(p, sent, false, voxxa_focused).await?;
+    }
+    // ProPresenter's Next and Back trigger a slide, and that ends a clear. A toggle driver unblanked
+    // above; the other apps are asked at the next start (`position::rearm_on`).
+    sent.blank &= p.kind() != PresenterKind::ProPresenter7Rest;
+    // The operator's own key is the confirm.
     sent.confirm_position();
     Ok(())
 }

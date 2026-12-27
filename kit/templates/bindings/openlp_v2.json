@@ -5,7 +5,7 @@
   "driver": "openlp_v2",
   "app": "OpenLP",
   "app_versions": "3.0+",
-  "note": "Reference copy, written to OpenLP 3.1.2's published source. Known open question W2: the current driver uses other paths and HTTP Basic auth, which may fail on OpenLP 3.x (connect probe, next, previous, blank). Until a live test and a driver fix land (prompt pack Q13), nothing here runs: no step has passed its contract test, so the driver turns each into a hint (ADR-024 § 5). Auth: POST /api/v2/core/login returns a token sent as the Authorization value.",
+  "note": "Reference copy, written to OpenLP 3.1.2's published source. Known open question: the current driver uses other paths and HTTP Basic auth, which may fail on OpenLP 3.x (connect probe, next, previous, blank). Until a live test and a driver fix land, nothing here runs: no step has passed its contract test, so the driver turns each into a hint. Auth: POST /api/v2/core/login returns a token sent as the Authorization value.",
   "transport": { "http": { "default_port": 4316, "auth": "openlp_token", "timeout_ms": 750 } },
   "identity": { "http": { "method": "GET", "path": "/api/v2/core/system", "expect": [200] } },
   "goto_scope": "presentation",

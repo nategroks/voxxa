@@ -1,4 +1,22 @@
-import { AMBER_ASKS } from "./simple/logic.js";
+import { AMBER_ASKS, KEY_SAYS, badgeWord, badgeClass } from "./simple/logic.js";
+import { HOLD } from "./health/logic.js";
+import { WINDOW_KEYS, KEY_GROUPS, shortcutLine } from "./keys.js";
+import { FACE_HOLD_MS } from "./run/logic.js";
+import { SONGS, addSong, dayOf, putIn, remember, songKey } from "./songs.js";
+import { FOLLOWING_REFUSAL } from "./setup/logic.js";
+
+// The Look setting: "dark" (the default) or "day" (src/styles/day.css
+// behind data-theme="day" on <html>), stored as voxxa.theme and applied here, before the first poll and before Simple mode
+// renders. Any other stored value leaves the dark set on.
+const THEME_KEY = "voxxa.theme", THEMES = ["dark", "day"];
+export function applyTheme(value) {
+  const v = THEMES.includes(value) ? value : "dark";
+  if (v === "day") document.documentElement.dataset.theme = "day"; else delete document.documentElement.dataset.theme;
+  return v;
+}
+const themeSelect = document.getElementById("select-theme");
+themeSelect.value = applyTheme(readJsonStorage(THEME_KEY));
+themeSelect.addEventListener("change", () => { writeJsonStorage(THEME_KEY, themeSelect.value); applyTheme(themeSelect.value); });
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -22,11 +40,13 @@ const slideCounter = document.getElementById("slide-counter");
 const slideProgressFill = document.getElementById("slide-progress-fill");
 const heardText = document.getElementById("heard-text");
 const listenBtn = document.getElementById("listen-btn");
-const listenLabel = document.getElementById("listen-label");
+const driveLine = document.getElementById("drive-line");
+const advOff = document.getElementById("adv-off");
+driveLine.textContent = HOLD.stopped().slice(1, 3).join(". "); // Manual, as the status card says it
 const prevBtn = document.getElementById("prev-btn");
 const nextBtn = document.getElementById("next-btn");
 const fileInput = document.getElementById("file-input");
-document.getElementById("file-btn").onclick = () => fileInput.click(); // the picker by keyboard too (V19B234-01, V19b slice 4)
+document.getElementById("file-btn").onclick = () => fileInput.click(); // the picker by keyboard too
 const tabs = document.querySelectorAll(".tab");
 const modelList = document.getElementById("model-list");
 const blankBtn = document.getElementById("blank-btn");
@@ -113,20 +133,26 @@ function renderHymnaryResults(results) {
   }
 }
 
-async function loadHymnaryHymn(result) {
-  try {
-    const song = await invoke("hymnary_fetch", { slug: result.slug });
-    if (!song) return;
-    let id = 0;
-    for (const slide of song.slides) slide.id = id++;
-    await loadSetlist(JSON.stringify({ setlist: [song] }));
-  } catch (err) {
-    console.error("hymnary_fetch:", err);
-    toast("Couldn't load this hymn: " + err, "error");
-  }
+// A hymn goes after the songs that are there. One at a time: the next one is added to the set with this one in it.
+let adding = Promise.resolve();
+const hymns = new Set(); // the hymns added, as Hymnary gave them: in the set the slides app's own words may stand by now
+function loadHymnaryHymn(result) {
+  adding = adding.then(async () => {
+    try {
+      const song = await invoke("hymnary_fetch", { slug: result.slug });
+      if (!song) return;
+      const key = songKey(song), known = hymns.has(key) && currentSongs.some((s) => s.title === song.title);
+      const next = known ? currentSongs : addSong(currentSongs, song);
+      if (next === currentSongs) return closeSongs();
+      if (await loadSongs(next, songsDay)) hymns.add(key);
+    } catch (err) {
+      console.error("hymnary_fetch:", err);
+      toast("Couldn't load this hymn: " + err, "error");
+    }
+  });
 }
 
-// Planning Center. The pair is saved once it connects (V22, as voxxa.presenterForm keeps FreeShow's
+// Planning Center. The pair is saved once it connects (as voxxa.presenterForm keeps FreeShow's
 // key) and restored at launch; the help bundle redacts appId and secret (help::redact); Forget clears it.
 const PCO_STORAGE_KEY = "voxxa.pcoForm";
 const pcoAppId = document.getElementById("pco-app-id");
@@ -219,6 +245,7 @@ async function pcoLoadPlans() {
     for (const p of plans) {
       const opt = document.createElement("option");
       opt.value = p.id;
+      opt.dataset.dates = p.dates;
       const label = p.dates ? `${p.dates} — ${p.title || "(untitled)"}` : (p.title || p.id);
       opt.textContent = label;
       pcoPlan.appendChild(opt);
@@ -234,24 +261,23 @@ async function pcoLoadPlans() {
 async function pcoImportSelectedPlan() {
   if (!pcoCreds || !pcoServiceType.value || !pcoPlan.value) return;
   pcoImportBtn.disabled = true;
+  const day = dayOf(pcoPlan.selectedOptions[0].dataset.dates); // of the plan asked for, whatever is chosen when it arrives
   setPcoStatus("Importing songs...");
   try {
-    const songs = await invoke("pco_import_plan", {
+    const { songs, left_out: wordless } = await invoke("pco_import_plan", {
       appId: pcoCreds.appId,
       secret: pcoCreds.secret,
       serviceTypeId: pcoServiceType.value,
       planId: pcoPlan.value,
     });
-    if (!songs || !songs.length) {
+    if (!songs.length) {
       setPcoStatus("Plan imported but contained no usable songs.", "err");
       return;
     }
-    let id = 0;
-    for (const song of songs) {
-      for (const slide of song.slides) slide.id = id++;
-    }
-    await loadSetlist(JSON.stringify({ setlist: songs }));
-    setPcoStatus(`Imported ${songs.length} song${songs.length === 1 ? "" : "s"}.`, "ok");
+    const loaded = await loadSongs(songs, day);
+    const line = loaded ? putIn(songs.length, wordless) : ""; // a load that failed says why above
+    setPcoStatus(line, "ok");
+    if (line && wordless.length) toast(line, "info", 10_000); // the loader has closed by now, as with files
   } catch (err) {
     console.error("PCO import:", err);
     setPcoStatus("Failed: " + err, "err");
@@ -288,10 +314,7 @@ setlistLoader.addEventListener("drop", async (e) => {
 
 async function importFiles(files) {
   if (!files.length) return;
-  if (importError) {
-    importError.hidden = true;
-    importError.textContent = "";
-  }
+  showImportError("");
 
   // Single .json or .voxxa-set replaces the entire setlist via the existing
   // path. Both formats are JSON; .voxxa-set just adds a wrapping envelope.
@@ -309,9 +332,7 @@ async function importFiles(files) {
         const bytesB64 = await readFileAsBase64(files[0]);
         const songs = await invoke("import_easyworship_db", { bytesB64 });
         if (songs && songs.length) {
-          let id = 0;
-          for (const song of songs) for (const slide of song.slides) slide.id = id++;
-          await loadSetlist(JSON.stringify({ setlist: songs }));
+          await loadSongs(songs);
           return;
         }
         showImportError("EasyWorship database contained no usable songs.");
@@ -326,8 +347,8 @@ async function importFiles(files) {
   const failures = [];
   for (const file of files) {
     try {
-      const song = await parseOneFile(file);
-      if (song) collected.push(song);
+      const song = await parseOneFile(file); // a .json set among others gives its songs, a list
+      if (song) collected.push(...[song].flat());
     } catch (err) {
       console.error(`Failed to parse ${file.name}:`, err);
       failures.push(`${file.name}: ${err}`);
@@ -337,16 +358,9 @@ async function importFiles(files) {
     showImportError(`No songs imported. ${failures.join("; ") || ""}`);
     return;
   }
-  // Re-id slides globally so the conductor's ids line up with the frontend's flat view.
-  let id = 0;
-  for (const song of collected) {
-    for (const slide of song.slides) {
-      slide.id = id++;
-    }
-  }
-  await loadSetlist(JSON.stringify({ setlist: collected }));
-  if (failures.length) {
-    showImportError(`Imported ${collected.length}, skipped: ${failures.join("; ")}`);
+  // The loader has closed by now, so the files left out are named over the page.
+  if ((await loadSongs(collected)) && failures.length) {
+    toast(`Imported ${collected.length}, skipped: ${failures.join("; ")}`, "info", 10_000);
   }
 }
 
@@ -390,6 +404,11 @@ async function parseOneFile(file) {
     format = "txt";
   } else if (lower.endsWith(".openlyrics")) {
     format = "open_lyrics";
+  } else if (lower.endsWith(".pro") && text.includes("{\\rtf")) {
+    // ProPresenter 7's own document has the same ending as ChordPro: bytes, with the words as RTF in them.
+    return invoke("parse_song_bytes", { bytesB64: await readFileAsBase64(file), format: "pro7", fallbackTitle });
+  } else if (lower.endsWith(".pro") && /[\0-\x08\x0e-\x19]/.test(text)) {
+    throw new Error("I can't read this kind of file"); // bytes, and no words that voxxa knows in them
   } else if (lower.endsWith(".cho") || lower.endsWith(".chordpro") || lower.endsWith(".pro")) {
     format = "chord_pro";
   } else if (lower.endsWith(".xml")) {
@@ -428,62 +447,135 @@ function readFileAsBase64(file) {
   });
 }
 
+// Why nothing was loaded, in the loader and read out; "" takes it away.
 function showImportError(msg) {
-  if (!importError) return;
   importError.textContent = msg;
-  importError.hidden = false;
+  importError.hidden = !msg;
 }
 
-async function loadSetlist(jsonText) {
+// `songs` with their slides numbered through, so the conductor's ids line up with the window's flat view.
+function loadSongs(songs, day) {
+  songs.flatMap((song) => song.slides).forEach((slide, id) => (slide.id = id));
+  return loadSetlist(JSON.stringify({ setlist: songs }), day);
+}
+
+// The one way a set goes in from the loader. True when it did; a set that is refused leaves the old one, its slide and the
+// session as they are, and the loader open. Getting the songs from the slides app can take seconds: meanwhile the loader is busy.
+let loading = 0;
+const setLoading = (by) => {
+  loading += by;
+  setlistLoader.ariaBusy = loading ? "true" : null;
+  for (const row of recentList.children) row.disabled = loading > 0;
+};
+// `day`: the day the songs are for, when their source says it (the check page tells when that is not today); it is kept nowhere.
+export let songsDay = null;
+async function loadSetlist(jsonText, day = null) {
+  showImportError("");
+  setLoading(1);
   try {
-    applySongs(await invoke("load_setlist", { setlistJson: jsonText }));
+    const songs = await invoke("load_setlist", { setlistJson: jsonText });
+    songsDay = day;
+    if (!applySongs(songs)) toast(SONGS.full, "info", 8000);
+    closeSongs();
+    await keepPlace();
+    return true;
   } catch (err) {
     console.error("Failed to load setlist:", err);
     showImportError("Failed to load setlist: " + err);
+    return false;
+  } finally {
+    setLoading(-1);
   }
 }
 
-// The songs the backend holds become the window's: the strip, the slide view, Simple mode (ADR-017)
+// With a session running the backend is in Manual when a set goes in, and it kept its place if the slide is in this set too.
+async function keepPlace() {
+  await repaint();
+  if (shown !== "manual") return;
+  currentSlideIndex = last.current_slide ?? -1; // -1: what is up is on no slide of this set
+  updateSlideDisplay();
+}
+
+// The songs the backend holds become the window's: the strip, the slide view, Simple mode
 // and the recent-setlist snapshot. A load returns them re-sliced from FreeShow when it is the
-// presenter, and the health page's Refresh from FreeShow hands them back the same way (ADR-038).
+// presenter, and the health page's Refresh from FreeShow hands them back the same way.
+// False when Recent setlists had no room for the set.
 function applySongs(songs) {
+  editing?.end(false); // its slide may not be in the set any more
   currentSongs = songs;
   slides = [];
   songOffsets = [];
-  let title = "";
+  const title = songs.length ? songs[0].title : "";
   for (const song of songs) {
-    title = song.title;
     songOffsets.push(slides.length);
     for (const slide of song.slides) {
       slides.push(slide);
     }
   }
   currentSlideIndex = 0;
-  document.dispatchEvent(new CustomEvent("voxxa-setlist", { detail: songs })); // Simple mode (ADR-017)
+  document.dispatchEvent(new CustomEvent("voxxa-setlist", { detail: songs })); // Simple mode
   songTitle.textContent = songs.length > 1
     ? `${songs.length} songs · starting ${title}`
     : title;
-  setlistLoader.hidden = true;
   slideView.hidden = false;
+  paintLoader();
   renderSongStrip();
   updateSlideDisplay();
   // Persist a snapshot so a restart mid-service can pick up where we
   // were — file paths or Planning Center sessions may not be reachable
   // by then. Skip empty setlists.
-  if (songs.length > 0) saveRecentSetlist(songs);
+  return !songs.length || saveRecentSetlist(songs);
 }
-document.addEventListener("voxxa-set-refreshed", (e) => applySongs(e.detail || []));
+document.addEventListener("voxxa-set-refreshed", (e) => { applySongs(e.detail || []); keepPlace(); });
+// The check page leaves a song out that FreeShow does not have: today's set goes in again without it. One at a time, since
+// the place is one in the set that is loaded now.
+document.addEventListener("voxxa-leave-out", async (e) => {
+  if (loading) return;
+  if (!(await loadSetlist(JSON.stringify({ setlist: currentSongs.filter((_, i) => i !== e.detail) }), songsDay))) toast(importError.textContent, "error", 6000);
+});
+
+// --- Changing the songs ---
+// One loader for both pages. With nothing loaded it is the Slides tab; with a set it opens under the slides, so the old songs
+// and STOP stay until the new set is in. `songsBack` takes the user back to where the loader was opened, and says it is open.
+const changeSongsBtn = document.getElementById("change-songs-btn");
+const loaderTitle = document.getElementById("loader-title");
+const loaderClose = document.getElementById("loader-close");
+let songsBack = null;
+changeSongsBtn.textContent = SONGS.change;
+changeSongsBtn.onclick = () => openSongs(() => changeSongsBtn.focus());
+loaderClose.onclick = () => closeSongs();
+paintLoader();
+
+function paintLoader() {
+  const loaded = currentSongs.length > 0;
+  setlistLoader.hidden = loaded && !songsBack;
+  loaderTitle.textContent = loaded ? SONGS.change : SONGS.choose;
+  loaderClose.hidden = !songsBack;
+}
+export function openSongs(back) {
+  songsBack = back;
+  showImportError("");
+  document.querySelector('.tab[data-tab="home"]').click();
+  paintLoader();
+  const page = document.getElementById("section-home");
+  const top = last.is_running ? listenBtn.parentElement : setlistLoader; // in a session STOP, Next and Back one stay in sight over it
+  page.scrollTop += top.getBoundingClientRect().top - page.getBoundingClientRect().top;
+  loaderTitle.focus({ preventScroll: true });
+}
+export function closeSongs() {
+  const back = songsBack;
+  songsBack = null;
+  paintLoader();
+  if (back) back();
+}
 
 // --- Recent setlists ---
+// Every set that went in, newest first, by `remember`. No "clear": a church's songs are never thrown away.
 const RECENT_KEY = "voxxa.recentSetlists";
-const RECENT_LIMIT = 8;
-// Hard cap total stored payload at ~1 MB to keep localStorage from getting
-// fat on big Planning Center plans.
-const RECENT_MAX_BYTES = 1_000_000;
 const recentSection = document.getElementById("recent-section");
 const recentList = document.getElementById("recent-list");
 
-function saveRecentSetlist(songs) {
+function saveRecentSetlist(songs, was) {
   try {
     const summary = songs.length === 1
       ? songs[0].title
@@ -493,21 +585,13 @@ function saveRecentSetlist(songs) {
       saved_at: Date.now(),
       setlist: songs,
     };
-    const stored = readJsonStorage(RECENT_KEY) || [];
-    // Dedupe by summary so re-loading the same setlist updates the timestamp.
-    const filtered = stored.filter((e) => e.summary !== summary);
-    filtered.unshift(entry);
-    // Trim by count, then by total bytes if still too large.
-    let trimmed = filtered.slice(0, RECENT_LIMIT);
-    while (trimmed.length > 1) {
-      const size = JSON.stringify(trimmed).length;
-      if (size <= RECENT_MAX_BYTES) break;
-      trimmed.pop();
-    }
-    writeJsonStorage(RECENT_KEY, trimmed);
+    const list = readJsonStorage(RECENT_KEY) || [], next = remember(list, entry, was);
+    writeJsonStorage(RECENT_KEY, next);
     renderRecentSetlists();
+    return next !== list;
   } catch (err) {
     console.warn("saveRecentSetlist:", err);
+    return false;
   }
 }
 
@@ -528,7 +612,7 @@ function renderRecentSetlists() {
       '<div class="recent-row-title">' + escapeHtml(entry.summary) + "</div>" +
       '<div class="recent-row-when">' + escapeHtml(when) + "</div>";
     row.addEventListener("click", async () => {
-      await loadSetlist(JSON.stringify({ setlist: entry.setlist }));
+      if (!(await loadSetlist(JSON.stringify({ setlist: entry.setlist })))) row.focus(); // it was off while the load ran
     });
     recentList.appendChild(row);
   }
@@ -564,7 +648,7 @@ function renderSongStrip() {
 function highlightActiveSong() {
   if (!songStripEl) return;
   // Active song = the song whose offset range contains currentSlideIndex.
-  let active = 0;
+  let active = Math.min(currentSlideIndex, 0); // -1: none
   for (let i = 0; i < songOffsets.length; i++) {
     if (songOffsets[i] <= currentSlideIndex) active = i;
     else break;
@@ -580,18 +664,29 @@ async function jumpToSong(songIndex) {
     // Local state will sync via the slide-advanced event the dispatcher emits.
   } catch (err) {
     console.error("jump_to_song:", err);
-    stepFailed("Failed to jump: ", err);
+    slideRefused(err, "Failed to jump: ");
   }
 }
 
-// ADR-019's two asks are the operator's next step, not a failure: the bare sentence, as info.
-const stepFailed = (what, err) => (AMBER_ASKS.test(String(err)) ? toast(String(err), "info", 6000) : toast(what + err, "error"));
+// A slide change or a Blank that was refused, whoever asked for it. The slides app's own words (an address, a status number) are for Advanced mode,
+// and the log has them (presenters/mod.rs, logged): the other pages say it in our words (simple.js), and the set-up guide's test by its
+// verdict. What voxxa itself says about a key (KEY_SAYS, dispatch.rs's FOCUS_MSG) stands nowhere else, so it shows everywhere.
+// The two asks are the operator's next step, not a failure: the bare sentence, as info.
+const inCheck = () => document.getElementById("health")?.hidden === false;
+const inTest = () => document.getElementById("firstrun").dataset.testing !== undefined; // the guide's 20-second test (firstrun.js, run)
+const inAdvanced = () => !document.getElementById("app").hidden && !inGuide() && !inCheck();
+export function slideRefused(err, what = "", elsewhere = "voxxa-refused") {
+  const text = String(err), ask = AMBER_ASKS.test(text);
+  if (KEY_SAYS.test(text) || text.startsWith("Click your slides app first")) return toast(text, "error", 6000);
+  if (inTest()) return;
+  if (inAdvanced()) return toast(ask ? text : what + text, ask ? "info" : "error", ask || !what ? 6000 : 4000);
+  document.dispatchEvent(new CustomEvent(elsewhere, { detail: text }));
+}
 
 // --- Setlist export (.voxxa-set) ---
 const exportSetlistBtn = document.getElementById("export-setlist-btn");
-if (exportSetlistBtn) {
-  exportSetlistBtn.addEventListener("click", exportCurrentSetlist);
-}
+exportSetlistBtn.title = SONGS.save;
+exportSetlistBtn.addEventListener("click", exportCurrentSetlist);
 
 function exportCurrentSetlist() {
   if (!currentSongs.length) return;
@@ -639,12 +734,13 @@ function unwrapVoxxaSet(text) {
 function updateSlideDisplay() {
   const curr = slides[currentSlideIndex];
   const next = slides[currentSlideIndex + 1];
+  const unknown = currentSlideIndex < 0; // no slide of this set is known to be up, so there is no next one either
 
-  currentSlideText.textContent = curr ? curr.text : "—";
-  nextSlideText.textContent = next ? next.text : "(End of setlist)";
-  slideCounter.textContent = `${currentSlideIndex + 1} / ${slides.length}`;
+  if (editing?.el !== currentSlideText) currentSlideText.textContent = curr ? curr.text : "—";
+  if (editing?.el !== nextSlideText) nextSlideText.textContent = unknown ? "—" : next ? next.text : "(End of setlist)";
+  slideCounter.textContent = `${unknown ? "—" : currentSlideIndex + 1} / ${slides.length}`;
 
-  const pct = slides.length > 1
+  const pct = unknown ? 0 : slides.length > 1
     ? (currentSlideIndex / (slides.length - 1)) * 100
     : 100;
   slideProgressFill.style.width = `${pct}%`;
@@ -652,6 +748,9 @@ function updateSlideDisplay() {
 }
 
 // --- Inline slide editor ---
+// The one edit that is open: its element, and how it ends. voxxa may move on under it: the element keeps the words under the
+// hand, and they go to the slide they were typed on. Only typed words are saved.
+let editing = null;
 function attachSlideEditor(el) {
   if (!el) return;
   el.addEventListener("dblclick", () => beginEditSlide(el));
@@ -663,8 +762,9 @@ function beginEditSlide(el) {
   const offset = parseInt(el.dataset.slideOffset || "0", 10);
   const slideIdx = currentSlideIndex + offset;
   const slide = slides[slideIdx];
-  if (!slide) return;
+  if (!slide || currentSlideIndex < 0 || loading || editing?.el === el) return; // a double-click in the open edit picks a word
 
+  const refused = el.textContent !== slide.text; // typed before and not saved: Enter sends them again
   el.contentEditable = "true";
   el.classList.add("editing");
   // Place the caret at the end of the existing text.
@@ -676,24 +776,18 @@ function beginEditSlide(el) {
   sel.removeAllRanges();
   sel.addRange(range);
 
+  const read = () => el.innerText.replace(/\u00a0/g, " ");
+  const before = read();
   const finish = async (commit) => {
     el.removeEventListener("blur", onBlur);
     el.removeEventListener("keydown", onKey);
+    const text = read();
     el.contentEditable = "false";
     el.classList.remove("editing");
-    if (!commit) {
-      el.textContent = slide.text;
-      return;
-    }
-    const newText = el.innerText.replace(/ /g, " ").trim();
-    if (newText === slide.text || !newText) {
-      el.textContent = slide.text;
-      return;
-    }
-    // Mutating the slide also updates currentSongs because slides[] holds
-    // references to the same Slide objects.
-    slide.text = newText;
-    await saveSlideEdit(slideIdx, newText);
+    editing = null;
+    const typed = commit && text.trim() && (refused || text !== before);
+    const stays = typed && !(await saveSlideEdit(slide, slideIdx, text.trim()));
+    if (!stays || slides[currentSlideIndex + offset] !== slide) updateSlideDisplay();
   };
 
   const onBlur = () => finish(true);
@@ -708,46 +802,188 @@ function beginEditSlide(el) {
   };
   el.addEventListener("blur", onBlur);
   el.addEventListener("keydown", onKey);
+  editing = { el, end: finish };
 }
 
 // Update the edited slide in place; the conductor keeps its position.
-async function saveSlideEdit(globalIndex, text) {
+// The backend keeps the new words in the set and its file, and Recent setlists gets them too, above the set as it was: a restart
+// shows them, whichever way the set comes back. Refused (false), the typed words stay up while their slide does, and Enter sends them again.
+async function saveSlideEdit(slide, globalIndex, text) {
+  const was = structuredClone(currentSongs);
   try {
     await invoke("update_slide_text", { globalIndex, text });
-    updateSlideDisplay();
+    slide.text = text; // currentSongs holds the same slide
+    if (!saveRecentSetlist(currentSongs, was)) toast(SONGS.full, "info", 8000);
+    return true;
   } catch (err) {
     console.error("Failed to apply slide edit:", err);
     toast("Failed to save edit: " + err, "error");
+    return false;
   }
 }
 
-// --- Listening Toggle ---
-listenBtn.addEventListener("click", toggleListening);
+// --- The big button (`Let voxxa change slides`), STOP, and the end of a session ---
+// One function per intent, so each command has one call site: `startNow()` start_listening, `stopFollowing()` STOP
+// (`follow`), `endSession()` stop_listening, and `listenPress()` what the big button does from the pill, the tray and a
+// flag. Off: the check page runs in full and its big button starts. Manual: the check without the page, then
+// the re-arm in place on Ready; the page opens only on Not ready, or on a refusal while still in Manual. After a
+// mic change in the session the page runs the full check on the new mic, and its big button begins the new session
+// there. The pill and the badge read the backend (`get_status`), never what the page last asked for. The
+// check page is imported when used, so its stylesheet keeps its place after Simple mode's.
+const check = () => import("./health/health.js");
+let shown = "ready", pressing = null, micChanged = false;
+let faceSince = 0; // when the control last changed its face (FACE_HOLD_MS)
+let starting = null, ended = null; // the start_listening on its way, and the one an Off has ended while it loads
+// The Offs and STOPs so far, from wherever they come: one ends a press of the big button before it.
+let offs = 0, stops = 0;
+export let acts = 0; // the backend's yeses to a start, a STOP or an Off: a status asked for before the last one is old news
+const status = () => invoke("get_status").catch(() => ({}));
+const following = (st) => !!st.is_running && st.following !== 2;
+const inGuide = () => !document.getElementById("firstrun").hidden;
+// The backend's reason often ends with what to press already: said once, not twice. The set-up guide does not have that button, and
+// its own line says how to go on: there the notice is the reason alone.
+const shout = (err) => {
+  const why = String(err).replace(/\.?$/, "."), names = (text) => text.includes("“Let voxxa change slides”");
+  const text = inGuide() ? why.split(/(?<=\.) /).filter((sentence) => !names(sentence)).join(" ") : `${why}${names(why) || why.endsWith("try again.") ? "" : " Press “Let voxxa change slides” to try again."}`;
+  toast(`${/\bI didn't start\b/.test(why) ? "" : "I couldn't start. "}${text}`, "error", 6000);
+};
 
-async function toggleListening() {
+// The press does what the control says. STOP goes out at once: `get_status` can wait for a
+// send to the slides app, and voxxa may move a slide until STOP lands. A press just after the flip to Manual was meant for STOP.
+listenBtn.addEventListener("click", () => {
+  if (isListening) return stopFollowing();
+  if (shown !== "manual" || Date.now() - faceSince >= FACE_HOLD_MS) return listenPress();
+});
+
+// A second press joins the one in flight: one check_ready and one start_listening, never a second page.
+function listenPress() {
+  if (pressing && songsBack) closeSongs(); // the check of that press was set aside for the songs loader: back to it
+  pressing ||= pressed().finally(async () => {
+    pressing = null;
+    delete document.body.dataset.rearm;
+    await repaint(true); // the badge's class written on every end: a flag's big button comes back
+  });
+  return pressing;
+}
+async function pressed() {
+  const before = offs, stopped = stops, { openHealth, healthOpen, checkArgs, unfinished } = await check();
+  if (healthOpen() || inGuide()) return; // the page already open, or the guide's own
+  const st = await status();
+  if (offs !== before || (st.is_running && stops !== stopped)) return; // a STOP counts from the press on; it leaves a start from Off alone
+  if (following(st)) return showState(st);
+  if (!st.is_running || micChanged) {
+    if (!(await openHealth(currentSongs))) return;
+    return startNow();
+  }
+  document.body.dataset.rearm = "1"; // STOP stays live while the re-arm is in flight: the tray's and #run-stop
+  const result = await invoke("check_ready", checkArgs(currentSongs)).catch(unfinished);
+  if (offs !== before || stops !== stopped || (result && result.can_start && (await startNow()))) return;
+  const manual = (await status()).following === 2; // the backend keeps the 2 after an Off
+  if (offs === before && manual && (await openHealth(currentSongs, false, null, result))) await startNow();
+}
+
+async function startNow() {
+  const before = offs, stopped = stops, mine = (starting = invoke("start_listening"));
+  let refused = false;
+  advOff.disabled = false; // Turn off voxxa ends a start that still loads, too
+  if (last.is_running) document.body.dataset.rearm = "1"; // over a session, whatever made the start (the hand-back, a flag's Open the check): STOP stays live
   try {
-    if (isListening) {
-      await invoke("stop_listening");
-      setListeningState(false);
-    } else {
-      await invoke("start_listening");
-      setListeningState(true);
-    }
+    await mine;
+    micChanged = false;
+    if (offs === before && stops === stopped) landed({ is_running: true, following: 0 }, true);
+    return true;
   } catch (err) {
-    console.error("Listen toggle error:", err);
-    toast(String(err), "error", 6000);
-    setListeningState(false);
+    console.error("start_listening:", err);
+    refused = offs === before; // else refused because of an Off: that is what was asked for
+    if (refused) shout(err);
+    return false;
+  } finally {
+    if (starting === mine) starting = null;
+    delete document.body.dataset.rearm;
+    await repaint(true); // a refusal writes the badge's class too (flags.js reads it)
+    // Simple mode has no button of that name while voxxa is off, only the check has: back to it. It starts nothing by itself.
+    if (refused && offs === before && !last.is_running && document.getElementById("app").hidden && !inGuide()) document.dispatchEvent(new CustomEvent("voxxa-open-check"));
   }
 }
-
-function setListeningState(listening) {
-  isListening = listening;
-  listenBtn.classList.toggle("active", listening);
-  statusBadge.className = `status-badge ${listening ? "listening" : "ready"}`; // a start or a stop also clears a hold
-  statusBadge.textContent = listening ? "Listening" : "Ready";
-  listenLabel.textContent = listening ? "Stop" : "Start Listening";
-  heardText.textContent = listening ? "Waiting for audio..." : "—";
+async function stopFollowing() {
+  stops += 1;
+  try {
+    await invoke("follow");
+    if (last.is_running) landed({ following: 2 });
+  } catch (err) {
+    toast(String(err), "error", 6000);
+  }
+  await repaint();
 }
+// The one way a session ends: Simple mode's Off, the guide's test, the console, Turn off voxxa and the tray. A
+// refusal reaches the caller; the window shows what the backend says either way. A start on its way is stopped first: the
+// backend refuses a start that a STOP came before, and stop_listening ends one that was already past that.
+export async function stopSession() {
+  offs += 1;
+  const coming = (ended = starting); // read once: `starting` clears when the start settles, and that can be before STOP answers
+  if (coming) { await invoke("follow").catch(() => {}); await coming.catch(() => {}); }
+  try {
+    await invoke("stop_listening");
+    landed({ is_running: false, heard_voice: null });
+  } finally {
+    await repaint();
+  }
+}
+// Is there a session to end? One that is still starting counts, though the backend does not call it running yet; one that
+// an Off has ended does not. The second is what the window knows without asking: an Off must not wait for the answer.
+export const startComing = () => !!starting && starting !== ended;
+export const sessionUp = () => !!last.is_running || startComing();
+const endSession = () => stopSession().catch((err) => toast(String(err), "error", 6000));
+
+// What the backend says, painted on #app: the badge (the Simple page's word), the one control, the driving line and
+// the Hearing row. `active` on the control means "following: this press is STOP".
+const MANUAL_FACE = "Manual: you're driving", NO_VOICE = "No audio source detected yet";
+let last = {}, hearing = "";
+// The backend's yes, painted now: its status can wait for a send to the slides app. The status read that follows it is dropped
+// when another yes came in the meantime.
+function landed(change, wrote) {
+  acts += 1;
+  showState({ ...last, ...change }, wrote);
+}
+async function repaint(wrote) {
+  const at = acts, st = await status();
+  showState(at === acts ? st : last, wrote);
+}
+function showState(st, wrote = false) {
+  last = st;
+  shown = !st.is_running ? "ready" : st.following === 2 ? "manual" : "listening";
+  if (isListening !== (shown === "listening")) { isListening = !isListening; faceSince = Date.now(); }
+  listenBtn.classList.toggle("active", isListening);
+  if (isListening) listenBtn.setAttribute("aria-keyshortcuts", "F20"); else listenBtn.removeAttribute("aria-keyshortcuts");
+  driveLine.hidden = shown !== "manual";
+  if (currentSlideIndex < 0 && shown !== "manual") { // a start, or Off: the set from its start
+    currentSlideIndex = 0;
+    updateSlideDisplay();
+  }
+  advOff.disabled = !st.is_running && !startComing();
+  paintBadge(badgeWord(st), wrote);
+  paintHearing(st.heard_voice === false ? NO_VOICE : st.is_running ? "Waiting for audio..." : "—");
+}
+// Written only when it changed or an answer came back (`wrote`): flags.js reads a write of the class as that answer.
+function paintBadge(word, wrote) {
+  const text = word === "Manual" ? MANUAL_FACE : word;
+  if (text === statusBadge.textContent && statusBadge.dataset.state === shown && !wrote) return;
+  statusBadge.className = `status-badge ${badgeClass(word)}`;
+  statusBadge.dataset.state = shown;
+  statusBadge.textContent = text;
+}
+// The row's sentence until words come; a poll never writes over words just heard.
+function paintHearing(line) {
+  if (line !== hearing) heardText.textContent = hearing = line;
+}
+document.addEventListener("voxxa-start", startNow); // Simple's Songs, after its own check
+document.addEventListener("voxxa-off", endSession); // Simple's Off and the guide's test end: never the pill
+document.addEventListener("voxxa-listen", () => listenPress()); // a flag's big button
+document.addEventListener("voxxa-status", (e) => showState(e.detail)); // Simple's poll, every second
+document.addEventListener("voxxa-open-check", async () => { // a flag's Open the check: the check page, in the window that is up
+  const [{ openHealth }, st] = await Promise.all([check(), status()]);
+  if (await openHealth(currentSongs, following(st))) await startNow();
+});
 
 // --- Manual Slide Controls ---
 // The slide-advanced event from the backend is the only source of truth for
@@ -758,7 +994,7 @@ prevBtn.addEventListener("click", async () => {
     await invoke("step_manual", { delta: -1 });
   } catch (err) {
     console.error(err);
-    stepFailed("Previous slide failed: ", err);
+    slideRefused(err, "Previous slide failed: ");
   }
 });
 
@@ -767,7 +1003,7 @@ nextBtn.addEventListener("click", async () => {
     await invoke("step_manual", { delta: 1 });
   } catch (err) {
     console.error(err);
-    stepFailed("Next slide failed: ", err);
+    slideRefused(err, "Next slide failed: ");
   }
 });
 
@@ -777,7 +1013,7 @@ if (blankBtn) {
       await invoke("blank_manual");
     } catch (err) {
       console.error(err);
-      toast("Blank failed: " + err, "error");
+      slideRefused(err, "Blank failed: ", "voxxa-blank-refused"); // the key B works in Simple mode too
     }
   });
 }
@@ -793,7 +1029,7 @@ if (stageBtn) {
       stageBtn.classList.toggle("active", visible);
     } catch (err) {
       console.error("toggle_stage_display:", err);
-      toast("Stage Display failed: " + err, "error");
+      if (inAdvanced()) toast("Stage Display failed: " + err, "error");
     }
   });
 }
@@ -825,7 +1061,7 @@ function renderDetection(rows) {
       '<div class="detect-name">' + escapeHtml(r.song_title || "(untitled)") + "</div>" +
       '<div class="detect-bar"><div class="detect-bar-fill"></div></div>' +
       '<div class="detect-pct">' + pct + "%</div>";
-    row.querySelector(".detect-bar-fill").style.width = pct + "%"; // CSSOM: the CSP allows no style="" (ADR-020 § 4)
+    row.querySelector(".detect-bar-fill").style.width = pct + "%"; // CSSOM: the CSP allows no style=""
     detectRows.appendChild(row);
   }
 }
@@ -833,24 +1069,26 @@ function renderDetection(rows) {
 async function setupListeners() {
   await listen("transcription", (event) => {
     const { text } = event.payload;
-    if (text) {
-      heardText.textContent = text;
-    }
+    if (!text) return;
+    hearing = "Waiting for audio..."; // a voice was heard: the next poll's sentence, so it leaves these words alone
+    heardText.textContent = text;
   });
 
   await listen("song-detection", (event) => {
     renderDetection(event.payload.rows || []);
   });
 
-  // Songs re-sliced the set from FreeShow before the microphone opened (V22): the window takes it as a load.
+  // Songs re-sliced the set from FreeShow before the microphone opened: the window takes it as a load.
   await listen("set-refreshed", (event) => applySongs(event.payload || []));
 
   // Audio loop exited — either the operator stopped (clean) or the device
-  // dropped out (disconnected: true). Either way, re-arm the UI.
-  await listen("listening-stopped", (event) => {
-    setListeningState(false);
-    if (event.payload && event.payload.disconnected) {
-      toast("Audio capture lost — check your microphone.", "error", 6000);
+  // dropped out (disconnected: true). The pill reads the backend: a hand-back's old loop
+  // says this while the new session begins, so it is not read as Off.
+  await listen("listening-stopped", async (event) => {
+    showState(await status());
+    // Not where a sentence says it already: Simple mode's state, unless the check page or the set-up guide is over it, and the guide's test.
+    if (event.payload && event.payload.disconnected && (inAdvanced() || inCheck() || inGuide()) && !inTest()) {
+      toast("I lost the sound. Check the microphone's cable.", "error", 6000);
     }
   });
 
@@ -884,32 +1122,33 @@ async function setupListeners() {
     updateSlideDisplay();
   });
 
-  await listen("machine-state", (event) => {
-    const { state, is_blank } = event.payload;
-    if (!statusBadge) return;
-    // Show LISTENING / SINGING / BLANK_HOLD / INTER_VERSE_SILENCE in the header.
-    const label =
-      state === "singing"
-        ? "Singing"
-        : state === "blank_hold"
-        ? "Blank (no match)"
-        : state === "inter_verse_silence"
-        ? "Holding"
-        : "Listening";
-    statusBadge.textContent = is_blank ? `${label} · BLANK` : label;
-    statusBadge.classList.toggle("hold", isListening && (state === "inter_verse_silence" || state === "blank_hold")); // amber, as on the stage (FA-102)
-  });
+  // The backend's state between two polls: the badge alone moves with it. The rest of `last` may be a second old, and the
+  // Hearing row would put its old sentence over words just heard.
+  await listen("machine-state", (event) => paintBadge(badgeWord(last = { ...last, machine_state: event.payload.state })));
 
   await listen("download-progress", (event) => {
     updateDownloadProgress(event.payload.percent);
   });
 
-  // A refused or failed slide command from the listening loop.
-  // ADR-019's two asks are the operator's next step, not a failure: not shown as an error.
-  await listen("presenter-error", (e) => toast(String(e.payload), AMBER_ASKS.test(String(e.payload)) ? "info" : "error", 6000));
+  // A refused or failed slide command from the listening loop, or from the pedal.
+  await listen("presenter-error", (e) => slideRefused(e.payload));
 
-  await listen("tray-toggle-recording", () => {
-    toggleListening();
+  // The tray: the big button shows the window and takes the pill's path; STOP does STOP while following, or
+  // while a re-arm is in flight, and nothing otherwise. It asks the backend only when the window does not know
+  // that voxxa follows: the answer can wait for a send to the slides app, and STOP must not.
+  await listen("tray-listen", () => listenPress());
+  await listen("tray-stop", async () => {
+    stops += 1;
+    if (isListening || document.body.dataset.rearm || following(await status())) await stopFollowing();
+  });
+  // F20's and the Stream Deck's STOP reach the window as the operator trace (code 3).
+  await listen("trace", (e) => { if (e.payload?.kind === "operator" && e.payload.kind_code === 3) stops += 1; });
+  // The tray's Turn off voxxa never asks: the question would open in a window nobody may be looking at.
+  await listen("tray-turn-off", async () => {
+    if (!sessionUp() && !(await status()).is_running) return;
+    const { healthOpen, closeHealth } = await check();
+    if (healthOpen()) closeHealth();
+    endSession();
   });
 }
 
@@ -974,9 +1213,10 @@ async function loadModels() {
       const item = document.createElement("div");
       item.className = "model-item";
 
+      const tooBig = model.downloaded && !model.loaded && (readJsonStorage("voxxa.tooBig") || {}).model === model.name;
       const statusText = model.loaded
         ? "In use"
-        : (model.downloaded ? "Downloaded" : "Not downloaded");
+        : tooBig ? "Too big for this graphics card" : (model.downloaded ? "Downloaded" : "Not downloaded");
       const info = document.createElement("div");
       info.innerHTML = `
         <div class="model-name">${escapeHtml(model.display_name)}</div>
@@ -995,7 +1235,8 @@ async function loadModels() {
         btn.disabled = true;
       } else if (model.downloaded) {
         btn.className = "download-btn use";
-        btn.textContent = "Use";
+        btn.textContent = tooBig ? "Try again" : "Use";
+        btn.disabled = gettingReady;
         btn.addEventListener("click", () => loadModelByName(model.name));
       } else {
         btn.className = "download-btn";
@@ -1012,11 +1253,27 @@ async function loadModels() {
   }
 }
 
+// A chosen model that is too big for the graphics card is kept beside the one that fitted, so the next launch
+// goes straight to that one (`first`; the choice again if that file is gone). The choice itself (voxxa.lastModel) stays the user's.
+export async function useModel(modelName, first = modelName) {
+  const load = (name) => invoke("load_model", { modelName: name });
+  const used = await load(first).catch((err) => { if (first === modelName) throw err; return load(modelName); });
+  // On the processor the card said nothing about size: what is kept stays.
+  if (used && used.backend === "vulkan") writeJsonStorage("voxxa.tooBig", used.model === modelName ? null : { model: modelName, fits: used.model });
+}
+
+// While the card is tried no other model can be picked; the list is drawn again when it ends.
+let gettingReady = false;
+document.addEventListener("voxxa-status", (e) => {
+  const now = e.detail.getting_ready_ms != null;
+  if (now !== gettingReady) { gettingReady = now; loadModels(); }
+});
+
 async function loadModelByName(modelName) {
   try {
-    await invoke("load_model", { modelName });
-    await loadModels();
+    await useModel(modelName);
     writeJsonStorage("voxxa.lastModel", modelName);
+    await loadModels();
   } catch (err) {
     console.error("load_model:", err);
     toast("Failed to load model: " + err, "error");
@@ -1035,10 +1292,7 @@ async function saveLanguageChoice() {
   }
 }
 
-// On startup, re-apply the last language choice. Auto-reload of the model
-// is intentionally NOT done — model files can be large and reloading them
-// every launch is expensive; the user clicks Use once and then Voxxa
-// remembers it for the next session via writeJsonStorage above.
+// On startup, set the last language again and load the last model again.
 async function restoreLastSession() {
   const lang = readJsonStorage("voxxa.language");
   if (typeof lang === "string") {
@@ -1047,7 +1301,8 @@ async function restoreLastSession() {
   const lastModel = readJsonStorage("voxxa.lastModel");
   if (typeof lastModel === "string" && lastModel) {
     // Try to load — silently no-op if the file was deleted.
-    try { await invoke("load_model", { modelName: lastModel }); } catch (e) {
+    const tooBig = readJsonStorage("voxxa.tooBig") || {};
+    try { await useModel(lastModel, (tooBig.model === lastModel && tooBig.fits) || lastModel); } catch (e) {
       console.warn("could not restore last model:", e);
     }
   }
@@ -1089,7 +1344,8 @@ async function loadSettings() {
     const deviceSelect = document.getElementById("select-device");
     deviceSelect.innerHTML = '<option value="">Default</option>';
     const savedDevice = readJsonStorage("voxxa.audioDevice") || "";
-    devices.forEach((d) => {
+    // The chosen one is in the list when it is not plugged in too: it stays the one that voxxa listens to.
+    new Set([...devices, savedDevice].filter(Boolean)).forEach((d) => {
       const opt = document.createElement("option");
       opt.value = d;
       opt.textContent = d;
@@ -1098,11 +1354,6 @@ async function loadSettings() {
       }
       deviceSelect.appendChild(opt);
     });
-    // Apply the saved choice on every Settings tab open so a freshly-attached
-    // mic (which only appears in the list after enumerating) gets picked up.
-    if (savedDevice && devices.includes(savedDevice)) {
-      try { await invoke("select_audio_device", { device: savedDevice }); } catch {}
-    }
 
     // Active model is display-only — the user picks one from the Models tab.
     const modelSelect = document.getElementById("select-model");
@@ -1127,22 +1378,6 @@ async function loadSettings() {
     if (langSelect) {
       langSelect.value = currentLang || "";
     }
-
-    const threshold = document.getElementById("input-threshold");
-    const thresholdVal = document.getElementById("threshold-val");
-    threshold.value = settings.similarity_threshold;
-    thresholdVal.textContent = settings.similarity_threshold + "%";
-    threshold.addEventListener("input", () => {
-      thresholdVal.textContent = threshold.value + "%";
-    });
-
-    const margin = document.getElementById("input-margin");
-    const marginVal = document.getElementById("margin-val");
-    margin.value = settings.margin;
-    marginVal.textContent = settings.margin;
-    margin.addEventListener("input", () => {
-      marginVal.textContent = margin.value;
-    });
   } catch (err) {
     console.error("Failed to load settings:", err);
   }
@@ -1167,14 +1402,14 @@ async function loadPresenterPanel() {
     }
 
     // Restore last-used non-secret form fields. Passwords are never persisted
-    // and the user re-enters them each session, except FreeShow's API password
-    // (ADR-032 Decision 8): kept so the booth reconnects at launch; the help
+    // and the user re-enters them each session, except FreeShow's API password:
+    // kept so the booth reconnects at launch; the help
     // bundle redacts it (help::redact) and the backend never logs it.
     const saved = readJsonStorage(PRESENTER_STORAGE_KEY);
     const kindToShow = (saved && saved.kind) || info.kind;
     selectPresenter.value = kindToShow;
+    showPresenterConfigFor(kindToShow); // puts the app's usual port in the field; a saved one takes its place
     if (saved) restorePresenterForm(saved);
-    showPresenterConfigFor(kindToShow);
     updatePresenterStatus(info);
   } catch (err) {
     console.error("loadPresenterPanel:", err);
@@ -1216,7 +1451,7 @@ function showPresenterConfigFor(kind) {
     inputPresenterPort.value = "5506";
     if (restHelper) restHelper.textContent = "Enable FreeShow → Settings → Connections and set its API password there; voxxa refuses an API without one. Default 5506 (HTTP).";
   }
-  // The password field is FreeShow's only (ADR-032 Decisions 8 and 9).
+  // The password field is FreeShow's only.
   if (inputPresenterPassword) inputPresenterPassword.hidden = kind !== "free_show";
   if (presenterPasswordLabel) presenterPasswordLabel.hidden = kind !== "free_show";
   presenterOpenLpConfig.hidden = kind !== "open_lp_v2";
@@ -1302,7 +1537,7 @@ function useDiscovered(svc) {
     inputOpenSongHost.value = svc.host;
     inputOpenSongPort.value = svc.port;
   } else if (svc.keystroke_profile && selectKeystrokeProfile) {
-    // Found by its process (WorshipTools Presenter, ADR-019 § 1): its own key profile.
+    // Found by its process (WorshipTools Presenter): its own key profile.
     selectKeystrokeProfile.value = svc.keystroke_profile;
   }
 }
@@ -1351,9 +1586,11 @@ if (connectPresenterBtn) {
         keystroke_profile: args.keystroke_profile,
         password: kind === "free_show" ? args.password : undefined,
       });
+      document.dispatchEvent(new CustomEvent("voxxa-app-saved")); // firstrun.js: worth looking for again
     } catch (err) {
       console.error("connect_presenter:", err);
-      presenterStatus.textContent = "Failed: " + err;
+      // The refusal while voxxa follows is a sentence of its own, shown as it is.
+      presenterStatus.textContent = err === FOLLOWING_REFUSAL ? err : "Failed: " + err;
       presenterStatus.classList.add("err");
       presenterStatus.classList.remove("ok");
     } finally {
@@ -1382,7 +1619,7 @@ function ensureToastContainer() {
   return c;
 }
 
-function toast(message, kind = "info", timeoutMs = 4000) {
+export function toast(message, kind = "info", timeoutMs = 4000) {
   const container = ensureToastContainer();
   const el = document.createElement("div");
   el.className = `toast toast-${kind}`;
@@ -1438,7 +1675,7 @@ async function loadSmartConfig() {
 const SMART_STORAGE_KEY = "voxxa.smartConfig";
 const PRESENTER_STORAGE_KEY = "voxxa.presenterForm";
 
-function readJsonStorage(key) {
+export function readJsonStorage(key) {
   try {
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : null;
@@ -1495,15 +1732,13 @@ if (langSelectOnce) langSelectOnce.addEventListener("change", saveLanguageChoice
 
 const deviceSelectOnce = document.getElementById("select-device");
 if (deviceSelectOnce) {
-  deviceSelectOnce.addEventListener("change", async () => {
-    const device = deviceSelectOnce.value || null;
-    try {
-      await invoke("select_audio_device", { device });
-      writeJsonStorage("voxxa.audioDevice", deviceSelectOnce.value);
-    } catch (err) {
-      console.error("select_audio_device:", err);
-    }
-  });
+  deviceSelectOnce.addEventListener("change", () => chooseDevice(deviceSelectOnce.value).catch((err) => console.error("select_audio_device:", err)));
+}
+// Settings' pick and the console's `audio <n>`; "" is Windows' default.
+export async function chooseDevice(name) {
+  await invoke("select_audio_device", { device: name || null });
+  micChanged ||= shown !== "ready"; // a new mic in a session: the big button runs the full check
+  writeJsonStorage("voxxa.audioDevice", name);
 }
 
 // --- Local HTTP API toggle ---
@@ -1536,7 +1771,7 @@ if (httpApiToggle) {
       const port = parseInt(httpApiPort.value, 10) || 7575;
       const token = httpApiToken.value || null;
       try {
-        // Every request needs the token; when blank, Voxxa generates one. Show it.
+        // Every request needs the token; when blank, voxxa generates one. Show it.
         httpApiToken.value = await invoke("start_http_api", { port, token });
         httpApiToken.type = "text";
         writeJsonStorage(HTTP_API_STORAGE_KEY, { port, enabled: true });
@@ -1607,11 +1842,15 @@ if (diagCopy) {
 }
 
 // --- Keyboard shortcuts ---
+// A held Enter is one press of a button: its repeats would press STOP, then the big button once the control has flipped.
+window.addEventListener("keydown", (e) => { if (e.repeat && e.key === "Enter" && e.target.tagName === "BUTTON") e.preventDefault(); }, true);
 // These fire only when the main window has focus and no text input is active.
-// Mid-service operators tend to keep their hands on the keyboard; the plan §6.3
-// calls out the need for a panic-friendly control surface.
+// Mid-service operators tend to keep their hands on the keyboard, so every
+// button they may need in a hurry has a key.
 document.addEventListener("keydown", (e) => {
-  // Don't intercept when typing in a text field, contenteditable, or modal.
+  // Not while typing, and not under a card: the page it covers is inert, so its keys are too (simple/cover.js). The pedal's
+  // F13 and F14, and F20, are the backend's and work all the time.
+  if (document.getElementById("app").inert) return;
   const target = e.target;
   const tag = target && target.tagName ? target.tagName.toLowerCase() : "";
   if (tag === "input" || tag === "textarea" || tag === "select") return;
@@ -1620,9 +1859,8 @@ document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
 
   switch (e.key) {
-    case " ": // Space toggles listening
-      e.preventDefault();
-      toggleListening();
+    case " ": // Space does nothing: no start, no STOP, no scroll; a focused button still presses
+      if (tag !== "button") e.preventDefault();
       break;
     case "ArrowRight":
     case "n":
@@ -1655,18 +1893,18 @@ document.addEventListener("keydown", (e) => {
 });
 
 function showShortcutHelp() {
-  const lines = [
-    "Space — Start / stop listening",
-    "← / P — Previous slide",
-    "→ / N — Next slide",
-    ".  / B — Blank output",
-    "S — Toggle Stage Display",
-    "?  — Show this help",
-  ];
   // Long-timeout info toast — stays visible long enough to read but doesn't
   // pull focus the way alert() would.
-  toast("Shortcuts: " + lines.join("  ·  "), "info", 10000);
+  toast(shortcutLine(), "info", 10000);
 }
+// The chip on each button and the Keys list, from the one list (keys.js).
+for (const [, , id, chip, aria] of WINDOW_KEYS) {
+  const button = document.getElementById(id);
+  button.setAttribute("aria-keyshortcuts", aria);
+  if (chip) button.insertAdjacentHTML("beforeend", `<kbd aria-hidden="true">${chip}</kbd>`);
+}
+document.getElementById("keys-list").innerHTML = KEY_GROUPS.map(([name, items]) => `<dt>${name}</dt><dd>${items
+  .map(([keys, does]) => `<span>${keys.map((k) => `<kbd>${k}</kbd>`).join("")} ${does}</span>`).join("")}</dd>`).join("");
 
 // --- Init ---
 setupListeners();

@@ -19,9 +19,9 @@ pub fn committed_logs() -> Vec<(String, PathBuf, PathBuf)> {
         .collect();
     logs.sort();
     logs.push((
-        "session-pd-hymns".into(),
-        "tests/fixtures/voxxad/session-pd-hymns.jsonl".into(),
-        "tests/fixtures/voxxad/pd-hymns-setlist.json".into(),
+        "session-three-songs".into(),
+        "tests/fixtures/voxxad/session-three-songs.jsonl".into(),
+        "tests/fixtures/voxxad/three-songs-setlist.json".into(),
     ));
     logs
 }

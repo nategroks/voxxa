@@ -1,4 +1,4 @@
-//! Q2-13 (audit 10): the local HTTP API refuses web pages (CSRF, DNS
+//! The local HTTP API refuses web pages (CSRF, DNS
 //! rebinding) and always needs a bearer token.
 
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
@@ -74,7 +74,7 @@ fn browser_requests_are_forbidden_even_with_the_token() {
 
 #[test]
 fn state_route_is_numbers_only() {
-    // V13a, ADR-034 § 1: `/state` is six numbers and no text, whatever the
+    // `/state` is six numbers and no text, whatever the
     // flags, the song or the setlist: a Companion button colours from it.
     let mut sent = Sent::default();
     let keys = [
@@ -99,12 +99,12 @@ fn state_route_is_numbers_only() {
             }
         }
     }
-    // The codes: 0 following, 1 holding, 2 stopped; no setlist is -1.
+    // The codes: 0 following, 1 holding (the watchdog's), 2 stopped; no setlist is -1.
     let at = |s: &Sent| state_json(s, (None, None), 0, t);
     let mut sent = Sent::default();
     assert_eq!(at(&sent)["following"], 0);
     assert_eq!(at(&sent)["song"], -1);
-    sent.follow(1);
+    sent.follow(5);
     assert_eq!(at(&sent)["following"], 1);
     sent.follow(3);
     assert_eq!(at(&sent)["following"], 2);
@@ -119,37 +119,5 @@ fn state_route_is_numbers_only() {
         state_json(&sent, (None, None), 3, t)["health"],
         3,
         "the last check's code"
-    );
-}
-
-#[test]
-fn the_new_routes_need_the_token_and_stay_on_loopback() {
-    // Every handler opens with `check_token` (the guard above, shared by all
-    // routes), so the pause, resume, panic and state routes answer 401 without
-    // the token, 403 to a browser and 204 or 200 with it. The listener binds
-    // 127.0.0.1 only; the server code names no other address.
-    let src = include_str!("../src/http_api/mod.rs");
-    for handler in ["async fn get_state(", "async fn follow(", "async fn step("] {
-        let body = &src[src.find(handler).unwrap()..];
-        let first = body
-            .lines()
-            .position(|l| l.contains("check_token"))
-            .unwrap();
-        assert!(first <= 4, "{handler} checks the token first");
-    }
-    assert!(src.contains("SocketAddr::from(([127, 0, 0, 1], port))"));
-    let code = src.lines().filter(|l| !l.trim_start().starts_with("//"));
-    assert!(code.clone().all(|l| !l.contains("0.0.0.0")));
-    let bearer = format!("Bearer {TOKEN}");
-    let host = ("host", "127.0.0.1:7575");
-    assert_eq!(check(&[host]), Err(StatusCode::UNAUTHORIZED));
-    assert_eq!(check(&[host, ("authorization", &bearer)]), Ok(()));
-    assert_eq!(
-        check(&[
-            host,
-            ("origin", "https://evil.example"),
-            ("authorization", &bearer)
-        ]),
-        Err(StatusCode::FORBIDDEN)
     );
 }

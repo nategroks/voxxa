@@ -1,17 +1,17 @@
-//! ADR-016 (ADR-009's minimum): scripted conductor runs for a repeated
+//! Scripted conductor runs for a repeated
 //! chorus, a bridge jump, dropped words and operator overrides, plus the
-//! `sections[].kind` setlist schema and the word-token score. Hymn text comes
-//! from the committed public-domain fixture setlists, never from this file.
+//! `sections[].kind` setlist schema and the word-token score. The song text
+//! comes from the committed fixture setlists (made-up words), not this file.
 
 use std::time::{Duration, Instant};
 use voxxa_lib::evidence::{score, tokens, EvidenceConfig, Section, SectionKind, Tracker};
 use voxxa_lib::listen::{check_setlist, Input};
 use voxxa_lib::{Action, Conductor, Setlist, Slide, SmartConfig, Song};
 
-/// It Is Well (song 0): verse, refrain, verse, verse, verse (labelled).
-const REFRAIN: &str = "../fixtures/recordings/refrain-it-is-well/setlist.json";
-/// Be Thou My Vision (song 0): four verses, no labels.
-const JUMP: &str = "../fixtures/recordings/jump-be-thou-my-vision/setlist.json";
+/// Song 0: verse, refrain, verse, verse, verse (labelled).
+const REFRAIN: &str = "../fixtures/recordings/refrain/setlist.json";
+/// Song 0: four verses, no labels.
+const JUMP: &str = "../fixtures/recordings/jump/setlist.json";
 
 fn setlist(path: &str) -> Vec<Song> {
     let text = std::fs::read_to_string(path).unwrap();
@@ -123,7 +123,7 @@ fn a_repeated_chorus_is_followed_back_and_on_to_the_next_verse() {
 
 #[test]
 fn a_chorus_of_two_slides_is_followed_through_both_and_on_to_the_next_verse() {
-    // It Is Well with its refrain split over two slides: verse 0, chorus
+    // Song C with its refrain split over two slides: verse 0, chorus
     // 1-2, verse 3, verse 4. Covers `same_section` and `is_start` on a
     // section of more than one slide.
     let mut songs = setlist(REFRAIN);
@@ -187,7 +187,7 @@ fn a_chorus_of_two_slides_re_entered_from_a_later_verse_resumes_after_that_verse
 
 #[test]
 fn after_a_labelled_refrain_the_verse_after_the_last_one_is_the_likely_next() {
-    // Verse 3 after the second refrain, one word in five misheard. With
+    // Verse 3 after the second refrain, one word in three misheard. With
     // labels it is "next" (prior 0.9) and moves on its first transcript;
     // without, it is only a section start (0.6) and needs more words.
     let first_move = |songs: Vec<Song>| {
@@ -196,7 +196,7 @@ fn after_a_labelled_refrain_the_verse_after_the_last_one_is_the_likely_next() {
             run.sing(slide);
         }
         let words: Vec<String> = (run.words(3).into_iter().enumerate())
-            .map(|(i, w)| if i % 5 == 2 { "mumble".into() } else { w })
+            .map(|(i, w)| if i % 3 == 0 { "mumble".into() } else { w })
             .collect();
         let moved = run.sing_words(&words);
         assert_eq!(run.gotos.last(), Some(&(0, 3)));
@@ -249,7 +249,7 @@ fn dropped_and_misheard_words_still_follow_the_song_without_extra_moves() {
     let words = run.words(2);
     run.sing_words(&words[..10]);
     let before = run.gotos.clone();
-    run.hear("the coffee and the donuts are in the hall");
+    run.hear("tulem sobika rumafel dogit nusab golut pemak dobu lofet");
     run.sing_words(&words[10..]);
     assert_eq!(run.gotos, before);
 }
@@ -340,7 +340,7 @@ fn no_move_comes_sooner_than_min_dwell_ms() {
 
 #[test]
 fn an_operator_step_starts_the_dwell() {
-    // ADR-016 Decisions 5 and 6: `manual_step` sets `last_advance`, so the
+    // `manual_step` sets `last_advance`, so the
     // next slide sung right after a step waits out `min_dwell_ms`, even
     // when the last move before it (the song start) is long past.
     let mut cfg = SmartConfig::default();
@@ -363,7 +363,7 @@ fn an_operator_step_starts_the_dwell() {
     assert_eq!(run.gotos.last(), Some(&(0, 2)));
 }
 
-/// ADR-016 Decision 7: a tracker move clears the 40-word song-detection
+/// A tracker move clears the 40-word song-detection
 /// buffer. Song 0 moves on to its refrain through the tracker; the next
 /// song is then sung straight after the move, with no blank or silence.
 /// Song detection reads only the words since the move, so song 1 starts on
@@ -389,7 +389,7 @@ fn a_tracker_move_clears_the_song_detection_buffer() {
     assert_eq!(run.gotos, [(0, 0), (0, 1), (1, 0)]);
 }
 
-/// A song of made-up words (no hymn text), for the tracker on its own.
+/// A song of made-up words, for the tracker on its own.
 fn synthetic(slides: &[&str], sections: Vec<Section>) -> Song {
     Song {
         title: "Synthetic".into(),
@@ -433,7 +433,7 @@ fn evidence_is_kept_across_transcripts_with_decay() {
 
 #[test]
 fn a_decay_outside_0_to_1_acts_as_the_nearest_bound() {
-    // The GUI stores the whole SmartConfig, evidence included (Q6-01), so a
+    // The GUI stores the whole SmartConfig, evidence included, so a
     // bad value can come back. Two clean transcripts of an "other" slide
     // (prior 0.4), the first inside the dwell. Decay -0.5 acts as 0: 0.4,
     // then 0.4 again, and moves. Unclamped it would give 0.6, then -0.3 +
@@ -587,7 +587,7 @@ fn the_window_holds_the_last_12_words() {
 
 #[test]
 fn a_return_to_a_chorus_moves_sooner_than_a_return_to_a_verse_or_bridge() {
-    // ADR-016 Decision 2: the first slide of a chorus gets `prior_chorus`
+    // The first slide of a chorus gets `prior_chorus`
     // (0.8), the first slide of any other section `prior_section` (0.6).
     // From the bridge (slide 3, the last slide, so no "next"), three of four
     // new words are slide 1's: s = 0.75. Labelled chorus: E1 = 0.7 x 0.8 x
@@ -618,7 +618,7 @@ fn a_return_to_a_chorus_moves_sooner_than_a_return_to_a_verse_or_bridge() {
 
 #[test]
 fn equal_evidence_goes_to_the_nearest_slide_after_the_current_one() {
-    // ADR-016 Decision 5: ties keep the current slide, then go to the
+    // Ties keep the current slide, then go to the
     // nearest slide after it, wrapping to the start of the song. Two copies
     // of the same slide score the same (0.7 x 0.6 x 1 = 0.42 in an
     // unlabelled song, against 0.3 for the current slide).
@@ -682,15 +682,15 @@ fn bad_section_labels_are_refused_when_the_setlist_loads() {
         songs[0].sections = serde_json::from_str(json).unwrap();
         let err = check_setlist(&songs).unwrap_err();
         assert!(
-            err.contains("It Is Well") && err.contains(says),
+            err.contains("Song A") && err.contains(says),
             "{json}: {err}"
         );
     }
 }
 
 #[test]
-fn a_config_without_evidence_values_gets_the_adr_016_defaults() {
-    // The start line of a log recorded before Q6.
+fn a_config_without_evidence_values_gets_the_defaults() {
+    // The start line of an old log, from before these values.
     let old = r#"{"advance_margin":10.0,"max_buffer_words":40,"min_advance_match":70.0,
         "min_song_dwell_secs":8.0,"min_song_match":40.0,"min_start_match":85.0,
         "silence_to_blank_secs":3.0,"slide_advance_debounce_ms":1500,
@@ -719,8 +719,17 @@ fn a_config_without_evidence_values_gets_the_adr_016_defaults() {
 #[test]
 fn tokens_are_lower_case_words_without_marks() {
     assert_eq!(
-        tokens("'Twas grace, half-shed (it is) WELL! === 2"),
-        ["twas", "grace", "half", "shed", "it", "is", "well", "2"]
+        tokens("'Ixe sekiyorok, golut-pemak (uqu uza) VOLUFUV! === 2"),
+        [
+            "ixe",
+            "sekiyorok",
+            "golut",
+            "pemak",
+            "uqu",
+            "uza",
+            "volufuv",
+            "2"
+        ]
     );
     assert!(tokens(" ... === ").is_empty());
     // An apostrophe inside a word joins it, straight or curly.

@@ -108,27 +108,27 @@ mod tests {
         let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
 <song xmlns="http://openlyrics.info/namespace/2009/song" version="0.8">
   <properties>
-    <titles><title>Amazing Grace</title></titles>
+    <titles><title>Song A</title></titles>
   </properties>
   <lyrics>
-    <verse name="v1"><lines>Amazing grace<br/>How sweet the sound</lines></verse>
-    <verse name="c1"><lines>It is well with my soul</lines></verse>
+    <verse name="v1"><lines>Iguronu ovivareko<br/>Fivase jax mimeguyu eseku gefebite</lines></verse>
+    <verse name="c1"><lines>Uza iqa esizonisa eqeq xuj aqi ixe</lines></verse>
   </lyrics>
 </song>"#;
         let song = parse(xml, "fallback").unwrap();
-        assert_eq!(song.title, "Amazing Grace");
+        assert_eq!(song.title, "Song A");
         assert_eq!(song.slides.len(), 2);
-        assert!(song.slides[0].text.contains("Amazing grace"));
-        assert!(song.slides[0].text.contains("How sweet"));
+        assert!(song.slides[0].text.contains("Iguronu ovivareko"));
+        assert!(song.slides[0].text.contains("Fivase jax"));
     }
 
     #[test]
     fn entity_references_are_unescaped() {
         // quick-xml reports `&amp;` and `&#39;` as separate events, not inside Text.
-        let xml = r#"<song><properties><titles><title>Faith &amp; Hope</title></titles></properties>
-  <lyrics><verse name="v1"><lines>&#39;Tis grace &amp; peace &lt;3</lines></verse></lyrics></song>"#;
+        let xml = r#"<song><properties><titles><title>Ziz &amp; Jax</title></titles></properties>
+  <lyrics><verse name="v1"><lines>&#39;Iji &amp; uza &lt;3</lines></verse></lyrics></song>"#;
         let song = parse(xml, "fallback").unwrap();
-        assert_eq!(song.title, "Faith & Hope");
-        assert_eq!(song.slides[0].text, "'Tis grace & peace <3");
+        assert_eq!(song.title, "Ziz & Jax");
+        assert_eq!(song.slides[0].text, "'Iji & uza <3");
     }
 }

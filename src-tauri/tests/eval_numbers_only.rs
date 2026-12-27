@@ -1,4 +1,4 @@
-//! Q9V / ADR-019 § 7: `voxxa-eval --full` prints numbers only. In `--full`,
+//! `voxxa-eval --full` prints numbers only. In `--full`,
 //! `voxxad` runs Whisper, which logs the words it hears to stderr, and its
 //! stdout carries them too; a private fixture is a licensed song. So nothing
 //! `voxxad` prints may reach `voxxa-eval`'s output: errors name the exit code
@@ -147,7 +147,7 @@ fn a_bad_setlist_is_named_by_line_and_column_not_quoted(bin: &Bin, dir: &Path) {
 }
 
 /// The default (replay, CI) path is unchanged: there `voxxad`'s stdout is
-/// still shown on failure. It is public-domain text there, and it proves the
+/// still shown on failure. It is made-up text there, and it proves the
 /// checks above would see a leak.
 fn replay_still_shows_voxxad_output_so_this_test_can_see_a_leak(bin: &Bin) {
     let (code, text) = eval(bin, "fail", false);

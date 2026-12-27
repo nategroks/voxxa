@@ -1,12 +1,13 @@
-//! Q9V / ADR-019 § 8: the repository refuses media. Every tracked path is
+//! The repository refuses media. Every tracked path is
 //! read with `git ls-files -z` (without `-z`, git quotes a non-ASCII path and
 //! the check would miss it), lower-cased, and refused when it ends in an audio
-//! or video extension or sits under `fixtures/private/`. Only the 15
-//! public-domain recordings tracked before the rule are allowed, by their
-//! exact path (founder decision, 2026-11-20). The "media guard" job in
+//! or video extension or sits under `fixtures/private/`. Only the two
+//! prayers written for voxxa, read by a computer voice, are allowed, by their
+//! exact path. The "media guard" job in
 //! `.github/workflows/ci.yml` runs the same check in bash, so a PR that adds
 //! media goes red even if this test is skipped; a test below runs that bash
 //! step on a planted tree. Needs `git` on PATH (and bash 4 for that test).
+//! The last test runs the check that no tracked file holds song lyrics.
 
 use std::env::consts::EXE_SUFFIX;
 use std::fs;
@@ -19,24 +20,11 @@ const MEDIA: [&str; 9] = [
     ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".wav", ".flac", ".mp3", ".m4a",
 ];
 
-/// Exactly the tracked public-domain recordings, by path. The same list is in
+/// Exactly the tracked recordings, by path. The same list is in
 /// ci.yml's media guard; a test below keeps the two in step.
-const ALLOWED: [&str; 15] = [
-    "src-tauri/tests/fixtures/voxxad/amazing-grace-v1.wav",
-    "src-tauri/tests/fixtures/voxxad/amazing-grace-v2.wav",
+const ALLOWED: [&str; 2] = [
     "src-tauri/tests/fixtures/voxxad/prayer.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-be-thou-my-vision-v1-david.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-be-thou-my-vision-v3-david.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-be-thou-my-vision-v4-david.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-come-thou-fount-v1-zira.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-come-thou-fount-v2-zira.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-holy-holy-holy-v1-david.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-holy-holy-holy-v2-david.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-it-is-well-refrain-zira.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-it-is-well-v1-zira.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-it-is-well-v2-zira.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-it-is-well-v3-zira.wav",
-    "src-tauri/tests/fixtures/voxxad/tts-prayer-zira.wav",
+    "src-tauri/tests/fixtures/voxxad/prayer-second-voice.wav",
 ];
 
 /// The paths the repository must refuse, in the order given: under
@@ -134,9 +122,9 @@ fn no_tracked_path_is_media_or_under_fixtures_private() {
     let bad = refused(paths.iter().map(String::as_str));
     assert!(
         bad.is_empty(),
-        "tracked media or private fixture files (ADR-019 § 8; untrack with `git rm --cached`): {bad:?}"
+        "tracked media or private fixture files (untrack with `git rm --cached`): {bad:?}"
     );
-    // "Exactly the 15": an allowlisted recording that is gone must leave the
+    // "Exactly the two": an allowlisted recording that is gone must leave the
     // list (here and in ci.yml), so the list never allows more than is there.
     for path in ALLOWED {
         assert!(
@@ -147,11 +135,11 @@ fn no_tracked_path_is_media_or_under_fixtures_private() {
 }
 
 #[test]
-fn the_check_refuses_media_anywhere_and_private_files_and_allows_only_the_15() {
+fn the_check_refuses_media_anywhere_and_private_files_and_allows_only_the_two() {
     let fine = [
         "src/main.js",
         "fixtures/README.md",
-        "fixtures/LICENSED_RUNS.md",
+        "fixtures/SOURCES.md",
         "fixtures/recordings/prayer-then-reprise/audio.json",
         "fixtures/private-notes.md",
         // Look-alikes: a prefix match without the slash of `fixtures/private/`,
@@ -160,7 +148,7 @@ fn the_check_refuses_media_anywhere_and_private_files_and_allows_only_the_15() {
         "docs/wave.md",
         "docs/audio.wav.md",
         "src-tauri/tests/fixtures/voxxad/prayer.wav",
-        "src-tauri/tests/fixtures/voxxad/tts-prayer-zira.wav",
+        "src-tauri/tests/fixtures/voxxad/prayer-second-voice.wav",
     ];
     let bad = [
         // An accented folder name (git ls-files without -z would quote it).
@@ -177,9 +165,9 @@ fn the_check_refuses_media_anywhere_and_private_files_and_allows_only_the_15() {
         "a.mp3",
         "a.m4a",
         // Anything under fixtures/private/, media or not, in any case.
-        "fixtures/private/new-life/setlist.json",
-        "fixtures/private/new-life/truth.jsonl",
-        "fixtures/private/new-life/audio.wav",
+        "fixtures/private/p1/setlist.json",
+        "fixtures/private/p1/truth.jsonl",
+        "fixtures/private/p1/audio.wav",
         "Fixtures/Private/notes.txt",
         "src-tauri/fixtures/private/a.json",
         // An allowlisted name in another folder or another case.
@@ -187,8 +175,10 @@ fn the_check_refuses_media_anywhere_and_private_files_and_allows_only_the_15() {
         "prayer.wav",
         "src-tauri/tests/fixtures/voxxad/PRAYER.WAV",
         "src-tauri/tests/fixtures/voxxad/sub/prayer.wav",
-        // A new recording beside the 15 needs its own allowlist entry.
-        "src-tauri/tests/fixtures/voxxad/new-hymn.wav",
+        // A new recording beside the two needs its own allowlist entry, and
+        // a song stays out.
+        "src-tauri/tests/fixtures/voxxad/new-prayer.wav",
+        "src-tauri/tests/fixtures/voxxad/song-a-v1.wav",
     ];
     assert_eq!(refused(fine), Vec::<&str>::new());
     assert_eq!(refused(bad), bad);
@@ -264,7 +254,7 @@ fn the_ci_step_passes_the_real_tree_and_names_every_planted_file() {
         !job.contains("continue-on-error"),
         "the media job must fail: {job}"
     );
-    // Q9V-03: an `if:` on the job or on its step could skip the check.
+    // An `if:` on the job or on its step could skip the check.
     let has_if = |job: &str| {
         (job.lines()).any(|l| l.trim_start().trim_start_matches("- ").starts_with("if:"))
     };
@@ -339,4 +329,49 @@ fn ci_runs_the_same_check_with_the_same_list() {
         .filter(|w| w.starts_with("src-tauri/tests/fixtures/voxxad/"))
         .collect();
     assert_eq!(listed, ALLOWED, "ci.yml's allowlist differs from ALLOWED");
+}
+
+/// A file of the song memory holds the words of songs, so git ignores it in every folder,
+/// and not only in a church's `practice/`. The module of that name is code and is tracked.
+#[test]
+fn git_ignores_the_song_memory_and_not_its_code() {
+    let paths = [
+        "sung-2027-01-03-1000.jsonl",
+        "docs/sung-2027-01-03-1000 (2).jsonl",
+        "src-tauri/src/practice/sung-2027-01-03-1000.jsonl",
+        "practice/notes.txt",
+        "src-tauri/src/practice/store.rs",
+    ];
+    let args = ["check-ignore", "--no-index", "-z", "--stdin"];
+    let out = git(&repo_root(), &args, &paths.join("\0"));
+    let ignored = String::from_utf8(out.stdout).unwrap();
+    let ignored: Vec<&str> = ignored.split_terminator('\0').collect();
+    assert_eq!(ignored, paths[..4]);
+}
+
+/// The repository holds no song lyrics. ci.yml's `budgets` job runs the same two commands.
+#[test]
+fn no_tracked_file_holds_song_lyrics() {
+    let script = "scripts/ci/check_no_lyrics.py";
+    let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();
+    for args in [" --self-test", ""] {
+        let step = format!("python3 {script}{args}");
+        assert!(ci.lines().any(|l| l.trim() == step), "ci.yml: {step}");
+    }
+    // Windows has a `python3` that only opens the Store, so ask for a version.
+    let runs = |python: &&str| {
+        let out = Command::new(python).arg("--version").output();
+        out.is_ok_and(|o| o.status.success())
+    };
+    let Some(python) = ["python3", "python"].into_iter().find(runs) else {
+        eprintln!("SKIPPED: no Python on PATH to run {script}");
+        return;
+    };
+    for args in [&["--self-test"][..], &[]] {
+        let mut check = Command::new(python);
+        check.arg("-I").arg(script).args(args);
+        let out = check.current_dir(repo_root()).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{script} {args:?}:\n{text}");
+    }
 }

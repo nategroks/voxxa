@@ -1,7 +1,7 @@
-//! Q7 security: `voxxad --replay` opens no socket.
+//! `voxxad --replay` opens no socket.
 //!
 //! Replay reads a session log and a setlist and prints actions; it builds no
-//! presenter, loads no model and needs no network (ADR-013). This test runs
+//! presenter, loads no model and needs no network. This test runs
 //! the real `voxxad` binary on every committed session log under an OS-level
 //! socket tracer and asserts that the tracer saw no socket activity from it.
 //!
@@ -398,7 +398,7 @@ fn lifetime(events: &[Etw], pid: u32, parent: u32) -> Option<(u64, u64)> {
 /// creation loses no socket. The later events can be logged in whatever
 /// process is current when the I/O completes: on a busy windows-latest
 /// runner, six ConnectEx (1020) events with no socket were charged to a
-/// replay's pid (PR #95, first CI run), so they must not count.
+/// replay's pid, so they must not count.
 const SOCKET_EVENTS: [u16; 1] = [1000];
 
 /// The ids of `pid`'s socket events from inside `life` (start to exit).

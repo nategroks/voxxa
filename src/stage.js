@@ -1,9 +1,9 @@
 // Stage Display companion: the worship leader's window. It listens to the same
 // Tauri events as the main control window and renders a leader-facing view
-// (big current slide, next slide preview, state + blank indicator) and V14's
-// three-state strip: "▶ voxxa following", "‖ voxxa holding", "✋ You're driving"
-// (44 § 2.4; FA-60). No heard words: nothing here listens to the transcription
-// event (ADR-011). The stage window has its own webview process; it doesn't
+// (big current slide, next slide preview, state + blank indicator) and the
+// three-state strip: "▶ voxxa changes slides", "‖ voxxa is waiting", "✋ You're in charge".
+// No heard words: nothing here listens to the transcription
+// event. The stage window has its own webview process; it doesn't
 // share JS state with the main window.
 import { STRIP } from "./run/logic.js";
 
@@ -26,21 +26,24 @@ let totalSlides = 0, traced = 0;
 const f = { following: 0, watchdog: false, uncertain: false, running: false, heardVoice: true };
 
 function applyState(state, isBlank) {
+  // Before any voice is heard (heardVoice false, from get_status), every held state says
+  // so, singing included: the slide stays up and nothing is followed.
+  const held = "Holding (no signal)";
   const label = {
     listening: "Listening",
-    singing: "Singing",
-    inter_verse_silence: "Waiting for the next verse",
-    // V21: before any voice is heard (heardVoice false, from get_status), the blank-hold chip says so plainly.
-    blank_hold: f.heardVoice ? "Hearing talking, not a song" : "Hearing nothing yet",
+    singing: f.heardVoice ? "Following" : held,
+    inter_verse_silence: held,
+    blank_hold: f.heardVoice ? "Holding (interpreting signal)" : held,
   }[state] || "Listening";
   stateEl.textContent = label;
   stateEl.dataset.state = state || "listening";
   blankPill.hidden = !isBlank;
 }
 
-// One state at a time; a change is instant (the constant tier, ADR-037).
+// One state at a time; a change is instant (the constant tier). Manual (a session runs, STOP or a hand move)
+// has its own words; Off and an uncertain position keep "driving".
 function applyStrip() {
-  const state = !f.running || f.following === 2 || f.uncertain ? "driving" : f.following === 1 || f.watchdog ? "holding" : "following";
+  const state = !f.running ? "driving" : f.following === 2 ? "manual" : f.uncertain ? "driving" : f.following === 1 || f.watchdog ? "holding" : "following";
   strip.dataset.state = state;
   chip.textContent = STRIP[state];
 }
@@ -63,11 +66,11 @@ async function setupListeners() {
     applyState(event.payload.state, event.payload.is_blank);
   });
 
-  // The operator and watchdog trace lines, with the codes src/run/logic.js reads: 1 HOLD on, 2 HOLD off,
-  // 3 STOP FOLLOWING, 4 re-arm, 7 and up the operator's own move or confirm; watchdog action 1 hold, 0 clear.
+  // The operator and watchdog trace lines, with the codes src/run/logic.js reads: 3 STOP, 4 re-arm, 7 and up the
+  // operator's own move or confirm (1 and 2 are not used any more); watchdog action 1 hold, 0 clear.
   await listen("trace", (event) => {
     const t = event.payload || {}, c = t.kind_code; traced = Date.now();
-    if (t.kind === "operator") { f.following = c === 1 ? 1 : c === 2 && f.following !== 2 ? 0 : c === 3 ? 2 : c === 4 ? 0 : f.following; if (c >= 7) f.uncertain = false; }
+    if (t.kind === "operator") { f.following = c === 3 ? 2 : c === 4 ? 0 : f.following; if (c >= 7) f.uncertain = false; }
     if (t.kind === "watchdog") f.watchdog = t.action === 1;
     applyStrip();
   });
@@ -76,7 +79,7 @@ async function setupListeners() {
 async function initFromStatus() {
   try {
     const status = await invoke("get_status");
-    f.heardVoice = status.heard_voice !== false; // V21: before applyState, so the blank-hold chip reads right
+    f.heardVoice = status.heard_voice !== false; // before applyState, so the blank-hold chip reads right
     if (status.machine_state) applyState(status.machine_state, status.is_blank ?? true);
     if (status.song_title) songEl.textContent = status.song_title;
     if (status.total_slides > 0 && status.current_slide != null) {
@@ -93,5 +96,5 @@ async function initFromStatus() {
 setupListeners();
 initFromStatus();
 // get_status every second, as Simple mode polls it: an uncertain position and Off reach the strip with no event of
-// their own (V14 review); a trace under 1.5 s old wins over a poll that may have left before it.
+// their own; a trace under 1.5 s old wins over a poll that may have left before it.
 setInterval(() => Date.now() - traced > 1500 && initFromStatus(), 1000);

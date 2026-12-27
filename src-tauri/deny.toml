@@ -1,4 +1,4 @@
-# cargo-deny configuration (ADR-005): GPL-compatible, commercially usable licences only.
+# cargo-deny configuration: GPL-compatible, commercially usable licences only.
 [graph]
 all-features = false
 

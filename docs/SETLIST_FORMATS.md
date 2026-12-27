@@ -1,25 +1,59 @@
-# Setlist file formats Voxxa accepts
+# Song files voxxa can read
 
-Drop any of these onto the setlist loader — single file or many, mixed
-types in one drop. The frontend routes each file to the right parser and
-combines the results into one setlist.
+Song files are the files you bring, with the words of your songs. Press
+"Change today's songs" ("Choose today's songs" while there are none), then
+"Choose files", or drop the files there: one or many, of different kinds.
+voxxa makes one set out of them, and keeps every set you load under "Recent
+setlists". That list holds about 4.5 million letters: years of Sundays, or
+one very large song library. When it is full, a new set still goes in and
+voxxa says that it is not in the list. Export keeps such a set as a file.
+
+A framework file is something else, and it is coming: voxxa will build it
+by itself after it has listened to a set. It will hold the order sung, the
+repeats and the timings, and the title and the words of the songs too. It
+stays on this PC; keep it as private as the songs. The app does not make
+one yet. More: [framework files](framework-files.md).
+
+The words in the samples below, and in `examples/`, belong to no song: a script
+draws them by a rule (`scripts/fixtures/made_up_songs.py`).
 
 | Extension | Format | One file = |
 |---|---|---|
-| `.json` | Native Voxxa setlist | A whole setlist (replaces current) |
-| `.voxxa-set` | Voxxa export envelope | A whole setlist (replaces current) |
+| `.json` | voxxa's own song file | A whole set |
+| `.voxxa-set` | What the Export link saves | A whole set |
 | `.txt` | Plain text | One song |
 | `.openlyrics` / `.xml` | OpenLyrics XML | One song |
 | `.xml` | OpenSong XML | One song (detected by root element) |
 | `.cho` / `.chordpro` / `.pro` | ChordPro | One song |
 | `.pptx` | PowerPoint | One song |
 | `.pdf` | PDF | One song (one slide per page) |
-| `.pro7` | ProPresenter 7 file | One song |
+| `.pro` / `.pro7` | ProPresenter 7 file | One song |
 | `.db` | EasyWorship 6 SQLite library | Many songs |
 
-You can also pull a whole service plan directly from **Planning Center
-Services v2** via Settings → "Or import from Planning Center" — see
-`README.md` for the Personal Access Token setup.
+You can load many files with one song each in one go. A file that holds a
+whole set, or many songs, must come by itself: load it alone.
+
+You can also bring in a whole service plan from **Planning Center
+Services**: Advanced mode > Slides > "Or import from Planning Center".
+It asks for the Application ID and the Secret of a personal access token.
+A song without words in Planning Center stays out of the set, and voxxa
+names it: write its words there, then import the plan again. A line that is
+only a section's name, such as `Verse 1` or `Chorus:`, is a label there as
+it is in a [plain text](#plain-text) file.
+
+## The same slides in voxxa and in your app
+
+With FreeShow, voxxa takes the slides from the show that has the song's
+title, so there is nothing to compare.
+
+With every other app, voxxa counts. Each song needs the same slides, in the
+same order, in voxxa and in the app. One slide more on one side, and from
+there on the wrong slide goes up. So leave no title slide and no blank slide
+that only one of them has. Count the slides of each song in both, then step
+through each song once.
+
+WorshipTools Presenter opens each song on a blank slide of its own. That one
+is right: voxxa counts it, so do not add it to your song file.
 
 ---
 
@@ -31,11 +65,11 @@ The simplest format. Drop a `.json` file shaped like this:
 {
   "setlist": [
     {
-      "title": "It Is Well with My Soul",
+      "title": "Song C with a Chorus",
       "slides": [
-        { "id": 0, "text": "When peace like a river attendeth my way" },
-        { "id": 1, "text": "When sorrows like sea billows roll" },
-        { "id": 2, "text": "Whatever my lot, Thou hast taught me to say" }
+        { "id": 0, "text": "Abisa ukudo omiyo ove ronabubo azeq" },
+        { "id": 1, "text": "Volufuv upeyajo ove sejepubeg" },
+        { "id": 2, "text": "Ivadogob ekagaputi urunad fulamu" }
       ]
     }
   ]
@@ -45,7 +79,7 @@ The simplest format. Drop a `.json` file shaped like this:
 Slide IDs are re-numbered on load; you can leave them as `0` or omit
 them entirely (in the JS path they get reassigned).
 
-**Optional section labels (ADR-016).** A song may say which slides are a
+**Optional section labels.** A song may say which slides are a
 verse, a chorus, a bridge or a tag, so the conductor expects a repeated
 chorus and returns to the right verse after it:
 
@@ -81,26 +115,25 @@ now version 1 is "literally the native JSON wrapped".
 ## Plain text
 
 ```
-Amazing Grace
+Song A
 
-Amazing grace, how sweet the sound
-That saved a wretch like me
+Iguronu ovivareko fivase, jax mimeguyu eseku gefebite
+Ulukodu mifatot omojopog yoyuti nidedole apodu ixe
 
-I once was lost, but now am found
-Was blind, but now I see
+Akoyi belileno ketez uza, bidir ugayavise ove jave
+Mavivez ziz jax ove duzisulan uza, tigaf odapobub
 ```
 
-Rules Voxxa applies:
+Rules voxxa applies:
 
-- The first single-line block — if it's not a section label — is the
-  song title. Otherwise the file name (minus extension) is used.
+- The first block of one line is the song title, unless it is a section
+  label. Without one the file name (minus extension) is used.
 - Blank lines separate slides.
 - A line containing only `---` or `===` is an explicit slide break.
 - A leading section label (`Verse 1`, `Chorus`, `Bridge`, `Pre-Chorus`,
-  `Tag`, `Outro`, `Intro`, `Refrain`, `Ending`, `Interlude` — with
-  optional digit suffix and trailing colon) is **stripped** from the
-  slide body. It's authoring metadata, not lyrics that should appear
-  on screen.
+  `Tag`, `Outro`, `Intro`, `Refrain`, `Ending`, `Interlude`, with or
+  without a number and a colon) is **left out** of the slide. It is a
+  note for you, and nobody sings it.
 
 ## OpenLyrics XML
 
@@ -110,11 +143,11 @@ The format used by OpenLP. Each `<verse>` becomes one slide.
 <?xml version="1.0" encoding="UTF-8"?>
 <song xmlns="http://openlyrics.info/namespace/2009/song" version="0.8">
   <properties>
-    <titles><title>Amazing Grace</title></titles>
+    <titles><title>Song A</title></titles>
   </properties>
   <lyrics>
     <verse name="v1">
-      <lines>Amazing grace, how sweet the sound<br/>That saved a wretch like me</lines>
+      <lines>Iguronu ovivareko fivase, jax mimeguyu eseku gefebite<br/>Ulukodu mifatot omojopog yoyuti nidedole apodu ixe</lines>
     </verse>
   </lyrics>
 </song>
@@ -130,26 +163,26 @@ Notes:
 ## OpenSong XML
 
 OpenSong stores lyrics as a single `<lyrics>` blob with inline section
-markers — no structured tags.
+markers, without tags for each section.
 
 ```xml
 <song>
-  <title>Amazing Grace</title>
+  <title>Song A</title>
   <lyrics>[V1]
-Amazing grace, how sweet the sound
-That saved a wretch like me
+Iguronu ovivareko fivase, jax mimeguyu eseku gefebite
+Ulukodu mifatot omojopog yoyuti nidedole apodu ixe
 
 [C]
-It is well with my soul</lyrics>
+Uqu uza volufuv upeyajo ove sejepubeg</lyrics>
 </song>
 ```
 
-Rules Voxxa applies:
+Rules voxxa applies:
 
-- `[V1]`, `[C]`, `[B]`, `[T]`, … (short bracketed section markers) start
+- `[V1]`, `[C]`, `[B]`, `[T]` and other short markers in brackets start
   a new slide.
-- Lines starting with `.` are chord rows — skipped.
-- Lines starting with `;` are comments — skipped.
+- Lines starting with `.` are chord rows. voxxa skips them.
+- Lines starting with `;` are comments. voxxa skips them.
 - Blank lines within a section break into a new slide.
 
 ## ChordPro
@@ -158,18 +191,18 @@ A common chord-chart format used by SongSelect downloads, OnSong,
 Chordify, and many other tools.
 
 ```
-{title: Amazing Grace}
-{artist: John Newton}
+{title: Song A}
+{artist: Traditional}
 
-Amazing [G]grace, how [D]sweet the [G]sound
-That [G7]saved a [C]wretch like [G]me
+[G]Iguronu ovivareko fivase, [C]jax mimeguyu eseku gefebite
+[D]Ulukodu mifatot omojopog [G]yoyuti nidedole apodu ixe
 
 {start_of_chorus}
-It is [C]well with my [G]soul
+[C]Uqu uza volufuv upeyajo [D]ove sejepubeg
 {end_of_chorus}
 ```
 
-Rules Voxxa applies:
+Rules voxxa applies:
 
 - `{title: ...}` or `{t: ...}` → song title.
 - `{start_of_*}` (`soc`, `sov`, `sob`, `sot`) and matching `{end_of_*}` →
@@ -181,71 +214,80 @@ Rules Voxxa applies:
 
 ## .pptx (PowerPoint)
 
-Each PowerPoint slide becomes one Voxxa slide. Voxxa pulls text from
-the `<a:t>` elements inside `ppt/slides/slide{N}.xml`. Slides with no
-extractable text (image-only, title slides without text) are dropped.
+Each PowerPoint slide becomes one voxxa slide. voxxa pulls text from
+the `<a:t>` elements inside `ppt/slides/slide{N}.xml`. A slide without text
+(only a picture, for example) stays in the set as an empty slide, so the
+count is the one of your deck. voxxa never moves to it by itself.
 
 Tips:
 
 - Make sure your lyrics are real text boxes, not images of lyrics.
-  Voxxa can't OCR.
-- One verse / chorus per slide reads best for the smart-blanking
-  conductor, which fuzzy-matches the audio against each slide's text.
+  voxxa can't OCR.
+- Two or three lines per slide work best. A slide may have more: voxxa
+  follows it too.
 
 ## PDF
 
-One PDF page becomes one Voxxa slide. Text is extracted page-by-page
+One PDF page becomes one voxxa slide. Text is extracted page-by-page
 via `pdf-extract` (which handles ToUnicode mappings and Identity-H
 encoded PDFs correctly).
 
 Limitations:
 
-- Scanned / image-only PDFs (bulletin scans) extract no text. Voxxa
-  shows an error in that case — OCR isn't included.
+- Scanned / image-only PDFs (bulletin scans) extract no text. voxxa
+  shows an error in that case. It cannot read words in a picture.
 - Two-column lyric sheets read left-to-right line-by-line, which is
   usually wrong. Single-column Worship-Together-style lyric PDFs are
   the happy path.
 
-## ProPresenter 7 (`.pro7`)
+## ProPresenter 7 (`.pro`, `.pro7`)
 
-ProPresenter's native format. Voxxa pulls **lyrics only** — themes,
-fonts, media references, and stage display layouts are discarded.
+ProPresenter's native format. voxxa takes **the lyrics only** and leaves
+themes, fonts, media references and stage display layouts out.
 
-Each RTF blob inside the protobuf becomes one slide. Duplicate slides
-(audience + stage display copies of the same text) are folded into one.
-Blocks shorter than 3 characters are dropped — they're usually theme
-labels or footer fields.
+ChordPro files can end in `.pro` too: voxxa looks inside the file and knows
+which of the two it is.
+
+Each RTF blob inside the protobuf becomes one slide. ProPresenter often
+keeps the same text twice in a row, for the audience and for the stage
+display. Two slides in a row with the same words become one, so if your
+song has that, voxxa has one slide fewer. Blocks shorter than 3 characters
+are dropped, since they are usually theme labels or footer fields. Compare
+the count with ProPresenter's.
 
 ## EasyWorship 6 (`.db`)
 
-The whole EW6 song library in a single file. Voxxa imports **every
-song** in the database; you can prune the unwanted ones in Voxxa's
-setlist editor afterward.
+The whole EW6 song library in a single file. voxxa loads **every song**
+in it, and this version has no way to take a song off the list again.
+For a Sunday, bring the day's songs as separate files instead.
 
-Voxxa probes for the song table (`song` / `songs` / `tblSongs`), the
+voxxa probes for the song table (`song` / `songs` / `tblSongs`), the
 lyric column (`words` / `lyrics` / `song_words` / `song_text` /
 `content`), and the title column (`title` / `song_title` / `name`).
 Lyrics stored as RTF are stripped to plain text.
 
-**EasyWorship 7 is not supported** — it switched from SQLite to
-Firebird. For EW7, export your songs to ChordPro or `.txt` first.
+**EasyWorship 7 is not supported**, because it switched from SQLite to
+Firebird. We have not tried an export from it either. For EasyWorship 7, and
+for any other program without an export that voxxa reads, a plain `.txt` file
+for each song works: see [Plain text](#plain-text).
 
 ---
 
 ## Authoring tips
 
-The smart-blanking conductor (§4 of the project plan) fuzzy-matches the
-transcribed audio against each slide's text. To help it:
+voxxa compares the words it hears with the words of each slide. To help
+it:
 
-1. **Keep slides short.** One verse or one chorus per slide is ideal.
-   A whole song on one slide is too much for the matcher.
+1. **Keep slides short.** Two or three lines per slide work best. A
+   longer slide works too, but a whole song on one slide leaves voxxa
+   nothing to move to.
 2. **Match the slides to what's actually being sung.** If your bridge
    has a different lyric on the second pass, that should be a separate
    slide; otherwise the conductor will think you're still on the first.
-3. **Don't put titles on lyric slides.** "Amazing Grace" is the song
+3. **Don't put titles on lyric slides.** "Song A" is the song
    title, not lyric text. The first non-label line in a `.txt` file
    becomes the title automatically.
-4. **Don't include chord annotations.** Voxxa strips `[G]` from
+4. **Don't include chord annotations.** voxxa strips `[G]` from
    ChordPro and `.` chord rows from OpenSong, but mixed-in chord
    names in plain text will confuse matching.
 

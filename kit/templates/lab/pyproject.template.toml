@@ -1,9 +1,9 @@
 # Private evaluation lab for one church: copy to <church_root>\lab\pyproject.toml
-# (on the founder's development booth: C:\dev\voxxa-church-private\lab\pyproject.toml, shared by pilot\ and fake-church-2\).
 # Never commit it, the lock file, or anything in this folder to the voxxa repository.
 # Run tools with `uv run <script>.py`; `uv sync` creates .venv from uv.lock.
 # The minimum uv version is in kit/README.md, "Keeping the tools current".
-# Before an agent edits or moves any script here, run kit_check.py's lyric scan on it.
+# Before an agent edits or moves any script here, a person checks that it holds no song words
+# (kit_check.py, which will do that, is coming).
 
 [project]
 name = "voxxa-lab"

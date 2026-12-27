@@ -14,8 +14,8 @@
 //!
 //! Note: `slideIndex` is a **string** on Pro7 (a Pro7 bug, per the upstream
 //! API doc), not an integer like Pro6. The doc also warns: "Be careful! It's
-//! easy to CRASH ProPresenter when sending invalid messages!" — so we
-//! schema-validate before sending.
+//! easy to CRASH ProPresenter when sending invalid messages!" — so this
+//! driver sends the four messages above and no other.
 
 use async_trait::async_trait;
 use futures_util::{SinkExt, StreamExt};
@@ -76,9 +76,9 @@ impl ProPresenter7WsDriver {
     }
 }
 
+/// The answer to the password. No default: what ProPresenter sends without this field is about something else.
 #[derive(Debug, Deserialize)]
 struct AuthResponse {
-    #[serde(default)]
     authenticated: i32,
 }
 
@@ -134,7 +134,7 @@ impl PresentationController for ProPresenter7WsDriver {
         Capabilities {
             can_blank: false, // Pro7 WS has no documented clear/blank action.
             // presentationTriggerIndex addresses a playlist item ("0:0" is the
-            // first item of the first playlist), not the selected song (PT2-05).
+            // first item of the first playlist), not the selected song.
             can_goto_slide: false,
             can_query_state: false,
         }
@@ -215,6 +215,13 @@ impl PresentationController for ProPresenter7WsDriver {
         // Dropping the sender ends the bridge task, which closes the socket.
         self.tx = None;
         Ok(())
+    }
+
+    /// This remote cannot say which slide is up; an open connection is the answer. `bridge` reads all the
+    /// time, so it learns at once that ProPresenter closed it. A computer that lost its power or its
+    /// cable says nothing: that shows only after a later send fails.
+    async fn answers(&self) -> bool {
+        self.is_connected()
     }
 
     async fn next_slide(&self) -> Result<(), CtlError> {

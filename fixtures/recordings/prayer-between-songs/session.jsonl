@@ -1,4 +1,4 @@
-{"v":1,"t":0,"type":"status","state":"start","info":{"bias":false,"config":{"advance_margin":10.0,"evidence":{"decay":0.3,"margin":0.05,"min_dwell_ms":1500,"prior_chorus":0.8,"prior_next":0.9,"prior_other":0.4,"prior_section":0.6,"prior_stay":1.0,"threshold":0.35},"max_buffer_words":40,"min_advance_match":70.0,"min_song_dwell_secs":8.0,"min_song_match":40.0,"min_start_match":85.0,"silence_to_blank_secs":3.0,"slide_advance_debounce_ms":1500,"softmax_temperature":12.0,"song_confidence_floor":0.6,"song_second_max":0.4,"unrecognized_speech_to_blank_secs":5.0},"log":".\\session-20261119-0246.jsonl","mode":"file","model":"ggml-tiny.bin","presenter":null,"setlist":{"fnv1a":"aedb9f539cd60dbf","slides":12,"songs":3},"shadow":true,"version":"0.1.0"}}
+{"v":1,"t":0,"type":"status","state":"start","info":{"bias":false,"config":{"advance_margin":10.0,"evidence":{"decay":0.3,"margin":0.05,"min_dwell_ms":1500,"prior_chorus":0.8,"prior_next":0.9,"prior_other":0.4,"prior_section":0.6,"prior_stay":1.0,"threshold":0.35},"max_buffer_words":40,"min_advance_match":70.0,"min_song_dwell_secs":8.0,"min_song_match":40.0,"min_start_match":85.0,"silence_to_blank_secs":3.0,"slide_advance_debounce_ms":1500,"softmax_temperature":12.0,"song_confidence_floor":0.6,"song_second_max":0.4,"unrecognized_speech_to_blank_secs":5.0},"log":".\\session-20261119-0246.jsonl","mode":"file","model":"ggml-tiny.bin","presenter":null,"setlist":{"fnv1a":"d21ef1993bcbfe82","slides":12,"songs":3},"shadow":true,"version":"0.1.0"}}
 {"v":1,"t":200,"type":"tick"}
 {"v":1,"t":400,"type":"tick"}
 {"v":1,"t":600,"type":"tick"}
@@ -21,7 +21,7 @@
 {"v":1,"t":3500,"type":"speech"}
 {"v":1,"t":3600,"type":"tick"}
 {"v":1,"t":3800,"type":"tick"}
-{"v":1,"t":4000,"type":"window","text":"Holy, holy, holy."}
+{"v":1,"t":4000,"type":"window","text":"Ivasotu vagapib uqoz."}
 {"v":1,"t":4000,"type":"tick"}
 {"v":1,"t":4100,"type":"speech"}
 {"v":1,"t":4200,"type":"tick"}
@@ -30,7 +30,7 @@
 {"v":1,"t":4400,"type":"speech"}
 {"v":1,"t":4600,"type":"tick"}
 {"v":1,"t":4800,"type":"tick"}
-{"v":1,"t":5000,"type":"window","text":"Holy, holy, holy."}
+{"v":1,"t":5000,"type":"window","text":"Ivasotu vagapib uqoz."}
 {"v":1,"t":5000,"type":"tick"}
 {"v":1,"t":5200,"type":"tick"}
 {"v":1,"t":5300,"type":"speech"}
@@ -40,9 +40,9 @@
 {"v":1,"t":5700,"type":"speech"}
 {"v":1,"t":5800,"type":"tick"}
 {"v":1,"t":5900,"type":"speech"}
-{"v":1,"t":6000,"type":"window","text":"Holy, holy, holy. Lord God Almighty."}
-{"v":1,"t":6000,"type":"hypothesis","text":"Holy, holy, holy. Lord God Almighty."}
-{"v":1,"t":6000,"type":"action","action":"goto","song":0,"slide":0,"global":0,"title":"Holy, Holy, Holy"}
+{"v":1,"t":6000,"type":"window","text":"Ivasotu vagapib uqoz emago votupuj joje, ukopen."}
+{"v":1,"t":6000,"type":"hypothesis","text":"Ivasotu vagapib uqoz emago votupuj joje, ukopen."}
+{"v":1,"t":6000,"type":"action","action":"goto","song":0,"slide":0,"global":0,"title":"Song A"}
 {"v":1,"t":6000,"type":"tick"}
 {"v":1,"t":6000,"type":"status","state":"singing","blank":false}
 {"v":1,"t":6100,"type":"speech"}
@@ -52,7 +52,7 @@
 {"v":1,"t":6400,"type":"speech"}
 {"v":1,"t":6600,"type":"tick"}
 {"v":1,"t":6800,"type":"tick"}
-{"v":1,"t":7000,"type":"window","text":"Holy, holy, holy. Lord God Almighty."}
+{"v":1,"t":7000,"type":"window","text":"Ivasotu vagapib uqoz emago votupuj joje, ukopen."}
 {"v":1,"t":7000,"type":"tick"}
 {"v":1,"t":7200,"type":"tick"}
 {"v":1,"t":7400,"type":"tick"}
@@ -60,8 +60,8 @@
 {"v":1,"t":7700,"type":"speech"}
 {"v":1,"t":7800,"type":"tick"}
 {"v":1,"t":7900,"type":"speech"}
-{"v":1,"t":8000,"type":"window","text":"Holy, holy. Lord God Almighty, early in the morning."}
-{"v":1,"t":8000,"type":"hypothesis","text":"early in the morning."}
+{"v":1,"t":8000,"type":"window","text":"vagapib uqoz emago votupuj joje, ukopen gesazeko Jax fivoreg, evu ixe."}
+{"v":1,"t":8000,"type":"hypothesis","text":"gesazeko Jax fivoreg, evu ixe."}
 {"v":1,"t":8000,"type":"tick"}
 {"v":1,"t":8100,"type":"speech"}
 {"v":1,"t":8200,"type":"tick"}
@@ -72,8 +72,8 @@
 {"v":1,"t":8700,"type":"speech"}
 {"v":1,"t":8800,"type":"tick"}
 {"v":1,"t":8900,"type":"speech"}
-{"v":1,"t":9000,"type":"window","text":"Lord God Almighty Early in the morning our song shall be"}
-{"v":1,"t":9000,"type":"hypothesis","text":"our song shall be"}
+{"v":1,"t":9000,"type":"window","text":"emago votupuj joje, ukopen gesazeko Jax fivoreg, evu ixe ovux ziz jax ulodeneb duyoj"}
+{"v":1,"t":9000,"type":"hypothesis","text":"ovux ziz jax ulodeneb duyoj"}
 {"v":1,"t":9000,"type":"tick"}
 {"v":1,"t":9100,"type":"speech"}
 {"v":1,"t":9200,"type":"tick"}
@@ -84,7 +84,7 @@
 {"v":1,"t":9700,"type":"speech"}
 {"v":1,"t":9800,"type":"tick"}
 {"v":1,"t":9900,"type":"speech"}
-{"v":1,"t":10000,"type":"window","text":"Lord God Almighty."}
+{"v":1,"t":10000,"type":"window","text":"emago votupuj joje, ukopen."}
 {"v":1,"t":10000,"type":"tick"}
 {"v":1,"t":10200,"type":"tick"}
 {"v":1,"t":10300,"type":"speech"}
@@ -93,8 +93,8 @@
 {"v":1,"t":10600,"type":"tick"}
 {"v":1,"t":10600,"type":"speech"}
 {"v":1,"t":10800,"type":"tick"}
-{"v":1,"t":11000,"type":"window","text":"early in the morning our song shall rise to the holy holy"}
-{"v":1,"t":11000,"type":"hypothesis","text":"to the holy holy"}
+{"v":1,"t":11000,"type":"window","text":"gesazeko Jax fivoreg, evu ixe ovux ziz jax ulodeneb ove Dumese vidadar polado aderumave xivo vobanaz"}
+{"v":1,"t":11000,"type":"hypothesis","text":"vidadar polado aderumave xivo vobanaz"}
 {"v":1,"t":11000,"type":"tick"}
 {"v":1,"t":11100,"type":"speech"}
 {"v":1,"t":11200,"type":"tick"}
@@ -104,7 +104,7 @@
 {"v":1,"t":11600,"type":"tick"}
 {"v":1,"t":11800,"type":"tick"}
 {"v":1,"t":11900,"type":"speech"}
-{"v":1,"t":12000,"type":"window","text":"Early in the morning our song shall rise to the holy holy holy"}
+{"v":1,"t":12000,"type":"window","text":"gesazeko Jax fivoreg, evu ixe ovux ziz jax ulodeneb ove Dumese vidadar polado aderumave xivo vobanaz evu"}
 {"v":1,"t":12000,"type":"tick"}
 {"v":1,"t":12100,"type":"speech"}
 {"v":1,"t":12200,"type":"tick"}
@@ -112,7 +112,7 @@
 {"v":1,"t":12400,"type":"tick"}
 {"v":1,"t":12600,"type":"tick"}
 {"v":1,"t":12800,"type":"tick"}
-{"v":1,"t":13000,"type":"window","text":"our song shall rise to thee, holy, holy, holy."}
+{"v":1,"t":13000,"type":"window","text":"ovux ziz jax ulodeneb ove Dumese vidadar poladoju aderumave xivo vobanaz evu."}
 {"v":1,"t":13000,"type":"tick"}
 {"v":1,"t":13200,"type":"tick"}
 {"v":1,"t":13300,"type":"speech"}
@@ -122,7 +122,7 @@
 {"v":1,"t":13700,"type":"speech"}
 {"v":1,"t":13800,"type":"tick"}
 {"v":1,"t":13900,"type":"speech"}
-{"v":1,"t":14000,"type":"window","text":"Rise to the Holy Holy Holy."}
+{"v":1,"t":14000,"type":"window","text":"ove Dumese vidadar polado aderumave xivo vobanaz evu."}
 {"v":1,"t":14000,"type":"tick"}
 {"v":1,"t":14100,"type":"speech"}
 {"v":1,"t":14200,"type":"tick"}
@@ -130,8 +130,8 @@
 {"v":1,"t":14400,"type":"tick"}
 {"v":1,"t":14600,"type":"tick"}
 {"v":1,"t":14800,"type":"tick"}
-{"v":1,"t":15000,"type":"window","text":"Holy, holy, holy. Merciful and mighty."}
-{"v":1,"t":15000,"type":"hypothesis","text":"holy Merciful and mighty."}
+{"v":1,"t":15000,"type":"window","text":"aderumave xivo vobanaz evu ejugofuz xejo Uqu ove."}
+{"v":1,"t":15000,"type":"hypothesis","text":"evu ejugofuz xejo Uqu ove."}
 {"v":1,"t":15000,"type":"tick"}
 {"v":1,"t":15200,"type":"tick"}
 {"v":1,"t":15400,"type":"tick"}
@@ -140,7 +140,7 @@
 {"v":1,"t":15700,"type":"speech"}
 {"v":1,"t":15800,"type":"tick"}
 {"v":1,"t":15900,"type":"speech"}
-{"v":1,"t":16000,"type":"window","text":"Holy, Holy, merciful and mighty."}
+{"v":1,"t":16000,"type":"window","text":"xivo vobanaz evu ejugofuz xejo Uqu ove."}
 {"v":1,"t":16000,"type":"tick"}
 {"v":1,"t":16100,"type":"speech"}
 {"v":1,"t":16200,"type":"tick"}
@@ -150,8 +150,8 @@
 {"v":1,"t":16600,"type":"tick"}
 {"v":1,"t":16700,"type":"speech"}
 {"v":1,"t":16800,"type":"tick"}
-{"v":1,"t":17000,"type":"window","text":"Merciful and Mighty God in three persons"}
-{"v":1,"t":17000,"type":"hypothesis","text":"God in three persons"}
+{"v":1,"t":17000,"type":"window","text":"ejugofuz xejo Uqu ove, ogotora juva ove vaqo xuj"}
+{"v":1,"t":17000,"type":"hypothesis","text":"ogotora juva ove vaqo xuj"}
 {"v":1,"t":17000,"type":"tick"}
 {"v":1,"t":17200,"type":"tick"}
 {"v":1,"t":17300,"type":"speech"}
@@ -161,14 +161,14 @@
 {"v":1,"t":17700,"type":"speech"}
 {"v":1,"t":17800,"type":"tick"}
 {"v":1,"t":17900,"type":"speech"}
-{"v":1,"t":18000,"type":"window","text":"merciful and mighty. God in three persons, blessed Trinity"}
+{"v":1,"t":18000,"type":"window","text":"ejugofuz xejo Uqu ove, ogotora juva ove vaqo xuj ziz komuraji ezibive"}
 {"v":1,"t":18000,"type":"tick"}
 {"v":1,"t":18100,"type":"speech"}
 {"v":1,"t":18200,"type":"tick"}
 {"v":1,"t":18400,"type":"tick"}
 {"v":1,"t":18600,"type":"tick"}
 {"v":1,"t":18800,"type":"tick"}
-{"v":1,"t":19000,"type":"window","text":"God in three persons, blessed Trinity"}
+{"v":1,"t":19000,"type":"window","text":"ogotora juva ove vaqo xuj ziz komuraji ezibive"}
 {"v":1,"t":19000,"type":"tick"}
 {"v":1,"t":19200,"type":"tick"}
 {"v":1,"t":19400,"type":"tick"}
@@ -181,7 +181,7 @@
 {"v":1,"t":20600,"type":"tick"}
 {"v":1,"t":20700,"type":"speech"}
 {"v":1,"t":20800,"type":"tick"}
-{"v":1,"t":21000,"type":"window","text":"Persons, Blessed Trinity. Holy."}
+{"v":1,"t":21000,"type":"window","text":"xuj ziz komuraji ezibive Totaz."}
 {"v":1,"t":21000,"type":"tick"}
 {"v":1,"t":21200,"type":"tick"}
 {"v":1,"t":21300,"type":"speech"}
@@ -190,8 +190,8 @@
 {"v":1,"t":21600,"type":"tick"}
 {"v":1,"t":21600,"type":"speech"}
 {"v":1,"t":21800,"type":"tick"}
-{"v":1,"t":22000,"type":"window","text":"=== Less trunity === Holy, holy, holy, holy."}
-{"v":1,"t":22000,"type":"hypothesis","text":"Holy. === Less trunity === Holy, holy, holy, holy."}
+{"v":1,"t":22000,"type":"window","text":"zaz komuzaji ezilive Totaz atege ixe ulozafage."}
+{"v":1,"t":22000,"type":"hypothesis","text":"bayes zaz komuzaji ezilive Totaz atege ixe ulozafage."}
 {"v":1,"t":22000,"type":"tick"}
 {"v":1,"t":22200,"type":"tick"}
 {"v":1,"t":22300,"type":"speech"}
@@ -199,7 +199,7 @@
 {"v":1,"t":22500,"type":"speech"}
 {"v":1,"t":22600,"type":"tick"}
 {"v":1,"t":22800,"type":"tick"}
-{"v":1,"t":23000,"type":"window","text":"Holy, holy, holy."}
+{"v":1,"t":23000,"type":"window","text":"Totaz atege ixe."}
 {"v":1,"t":23000,"type":"tick"}
 {"v":1,"t":23200,"type":"tick"}
 {"v":1,"t":23400,"type":"tick"}
@@ -208,7 +208,7 @@
 {"v":1,"t":23700,"type":"speech"}
 {"v":1,"t":23800,"type":"tick"}
 {"v":1,"t":23900,"type":"speech"}
-{"v":1,"t":24000,"type":"window","text":"Holy, holy, holy."}
+{"v":1,"t":24000,"type":"window","text":"Totaz atege ixe."}
 {"v":1,"t":24000,"type":"tick"}
 {"v":1,"t":24100,"type":"speech"}
 {"v":1,"t":24200,"type":"tick"}
@@ -219,9 +219,9 @@
 {"v":1,"t":24700,"type":"speech"}
 {"v":1,"t":24800,"type":"tick"}
 {"v":1,"t":24900,"type":"speech"}
-{"v":1,"t":25000,"type":"window","text":"Holy, holy, holy. All the saints adore the casting."}
-{"v":1,"t":25000,"type":"hypothesis","text":"the saints adore the casting."}
-{"v":1,"t":25000,"type":"action","action":"goto","song":0,"slide":1,"global":1,"title":"Holy, Holy, Holy"}
+{"v":1,"t":25000,"type":"window","text":"Totaz atege ixe epepujoku oyuyaguz danibero vagapib ove obopij Lavagafag."}
+{"v":1,"t":25000,"type":"hypothesis","text":"oyuyaguz danibero vagapib ove obopij Lavagafag."}
+{"v":1,"t":25000,"type":"action","action":"goto","song":0,"slide":1,"global":1,"title":"Song A"}
 {"v":1,"t":25000,"type":"tick"}
 {"v":1,"t":25100,"type":"speech"}
 {"v":1,"t":25200,"type":"tick"}
@@ -232,7 +232,7 @@
 {"v":1,"t":25700,"type":"speech"}
 {"v":1,"t":25800,"type":"tick"}
 {"v":1,"t":25900,"type":"speech"}
-{"v":1,"t":26000,"type":"window","text":"Holy, Holy. All the saints adore thee, casting down their golden"}
+{"v":1,"t":26000,"type":"window","text":"atege ixe epepujoku oyuyaguz danibero vagapib ove obopijizu Lavagafag votupuj etisugak aqi votupuj"}
 {"v":1,"t":26000,"type":"tick"}
 {"v":1,"t":26100,"type":"speech"}
 {"v":1,"t":26200,"type":"tick"}
@@ -243,8 +243,8 @@
 {"v":1,"t":26700,"type":"speech"}
 {"v":1,"t":26800,"type":"tick"}
 {"v":1,"t":26900,"type":"speech"}
-{"v":1,"t":27000,"type":"window","text":"All the saints adore thee, casting down their golden crowns around the glass."}
-{"v":1,"t":27000,"type":"hypothesis","text":"down their golden crowns around the glass."}
+{"v":1,"t":27000,"type":"window","text":"epepujoku oyuyaguz danibero vagapib ove obopijizu Lavagafag votupuj etisugak aqi votupuj ixe utara, iqa azu votup."}
+{"v":1,"t":27000,"type":"hypothesis","text":"votupuj etisugak aqi votupuj ixe utara, iqa azu votup."}
 {"v":1,"t":27000,"type":"tick"}
 {"v":1,"t":27100,"type":"speech"}
 {"v":1,"t":27200,"type":"tick"}
@@ -255,7 +255,7 @@
 {"v":1,"t":27700,"type":"speech"}
 {"v":1,"t":27800,"type":"tick"}
 {"v":1,"t":27800,"type":"speech"}
-{"v":1,"t":28000,"type":"window","text":"All the saints adore thee, casting down their golden crowns around the glassy sea, chill."}
+{"v":1,"t":28000,"type":"window","text":"epepujoku oyuyaguz danibero vagapib ove obopijizu Lavagafag votupuj etisugak aqi votupuj ixe utara, iqa azuj votupuj Donog elezoda."}
 {"v":1,"t":28000,"type":"tick"}
 {"v":1,"t":28200,"type":"tick"}
 {"v":1,"t":28300,"type":"speech"}
@@ -265,8 +265,8 @@
 {"v":1,"t":28700,"type":"speech"}
 {"v":1,"t":28800,"type":"tick"}
 {"v":1,"t":28900,"type":"speech"}
-{"v":1,"t":29000,"type":"window","text":"For the, casting down their golden crowns around the glassy sea, cherubim and seraphim"}
-{"v":1,"t":29000,"type":"hypothesis","text":"sea, chill. and seraphim"}
+{"v":1,"t":29000,"type":"window","text":"siboy obopij Lavagafag votupuj etisugak aqi votupuj ixe utara, iqa azuj votupuj Donog gamerasu porab votupuj"}
+{"v":1,"t":29000,"type":"hypothesis","text":"Donog obuvozon porab votupuj"}
 {"v":1,"t":29000,"type":"tick"}
 {"v":1,"t":29100,"type":"speech"}
 {"v":1,"t":29200,"type":"tick"}
@@ -277,7 +277,7 @@
 {"v":1,"t":29700,"type":"speech"}
 {"v":1,"t":29800,"type":"tick"}
 {"v":1,"t":29900,"type":"speech"}
-{"v":1,"t":30000,"type":"window","text":"Down there golden crowns around the glassy sea, charabim and seraphim falling down before"}
+{"v":1,"t":30000,"type":"window","text":"votupuj etisagak agi votupuj ixe utara, iqa azuj votupuj Donog gamemasu porab votupuj ikokakuz ojo doripeneb zenape"}
 {"v":1,"t":30000,"type":"tick"}
 {"v":1,"t":30100,"type":"speech"}
 {"v":1,"t":30200,"type":"tick"}
@@ -288,8 +288,8 @@
 {"v":1,"t":30700,"type":"speech"}
 {"v":1,"t":30800,"type":"tick"}
 {"v":1,"t":30900,"type":"speech"}
-{"v":1,"t":31000,"type":"window","text":"crowns around a glassy sea, cherubim and seraphim falling down before the, which"}
-{"v":1,"t":31000,"type":"hypothesis","text":"falling down before the, which"}
+{"v":1,"t":31000,"type":"window","text":"ixe utara, baron azuj votupuj Donog gamerasu porab votupuj ikokakuz ojo doripeneb zenape oj Iqa"}
+{"v":1,"t":31000,"type":"hypothesis","text":"ikokakuz ojo doripeneb zenape oj Iqa"}
 {"v":1,"t":31000,"type":"tick"}
 {"v":1,"t":31100,"type":"speech"}
 {"v":1,"t":31200,"type":"tick"}
@@ -299,7 +299,7 @@
 {"v":1,"t":31600,"type":"tick"}
 {"v":1,"t":31800,"type":"tick"}
 {"v":1,"t":31900,"type":"speech"}
-{"v":1,"t":32000,"type":"window","text":"S.C. Cherubim and Seraphim falling down before the, which word, and our"}
+{"v":1,"t":32000,"type":"window","text":"dubun utonoju fodus gamerasu porab votupuj ikokakuz ojo doripeneb zenape oj Iqa bunak jax ivotojaf sidatiri"}
 {"v":1,"t":32000,"type":"tick"}
 {"v":1,"t":32100,"type":"speech"}
 {"v":1,"t":32200,"type":"tick"}
@@ -309,8 +309,8 @@
 {"v":1,"t":32600,"type":"tick"}
 {"v":1,"t":32800,"type":"tick"}
 {"v":1,"t":32900,"type":"speech"}
-{"v":1,"t":33000,"type":"window","text":"Arabim and Seraphim falling down before the, which word, and art, and ever"}
-{"v":1,"t":33000,"type":"hypothesis","text":"word, and our and ever"}
+{"v":1,"t":33000,"type":"window","text":"bedanebu porab votupuj ikokakuz ojo doripeneb zenape oj Iqa bunak jax ivotojaf muperu riped ogo"}
+{"v":1,"t":33000,"type":"hypothesis","text":"bunak jax ivotojaf izukad riped ogo"}
 {"v":1,"t":33000,"type":"tick"}
 {"v":1,"t":33100,"type":"speech"}
 {"v":1,"t":33200,"type":"tick"}
@@ -321,21 +321,21 @@
 {"v":1,"t":33700,"type":"speech"}
 {"v":1,"t":33800,"type":"tick"}
 {"v":1,"t":33900,"type":"speech"}
-{"v":1,"t":34000,"type":"window","text":"falling down before the, which word, and art, and ever more shalld be."}
+{"v":1,"t":34000,"type":"window","text":"ikokakuz ojo doripeneb zenape oj Iqa bunak jax ivotojaf muperu riped ogo usamuzog itozusi nafof urukip."}
 {"v":1,"t":34000,"type":"tick"}
 {"v":1,"t":34100,"type":"speech"}
 {"v":1,"t":34200,"type":"tick"}
 {"v":1,"t":34400,"type":"tick"}
 {"v":1,"t":34600,"type":"tick"}
 {"v":1,"t":34800,"type":"tick"}
-{"v":1,"t":35000,"type":"window","text":"for the which word and art and ever more shall be."}
+{"v":1,"t":35000,"type":"window","text":"zenope oj Iqa bunak jax ivotojaf muperu riped ogo usamuzog itolusi nafof urukip."}
 {"v":1,"t":35000,"type":"tick"}
 {"v":1,"t":35200,"type":"tick"}
 {"v":1,"t":35400,"type":"tick"}
 {"v":1,"t":35600,"type":"tick"}
 {"v":1,"t":35800,"type":"tick"}
 {"v":1,"t":35900,"type":"speech"}
-{"v":1,"t":36000,"type":"window","text":"word, and art, and ever more shall be."}
+{"v":1,"t":36000,"type":"window","text":"bunak jax ivotojaf muperu riped ogo usamuzog itolusi nafof urukip."}
 {"v":1,"t":36000,"type":"tick"}
 {"v":1,"t":36100,"type":"speech"}
 {"v":1,"t":36200,"type":"tick"}
@@ -346,7 +346,7 @@
 {"v":1,"t":36700,"type":"speech"}
 {"v":1,"t":36800,"type":"tick"}
 {"v":1,"t":36900,"type":"speech"}
-{"v":1,"t":37000,"type":"window","text":"and ever more shall be."}
+{"v":1,"t":37000,"type":"window","text":"riped ogo usamuzog itolusi nafof urukip."}
 {"v":1,"t":37000,"type":"tick"}
 {"v":1,"t":37100,"type":"speech"}
 {"v":1,"t":37200,"type":"tick"}
@@ -354,8 +354,8 @@
 {"v":1,"t":37400,"type":"tick"}
 {"v":1,"t":37600,"type":"tick"}
 {"v":1,"t":37800,"type":"tick"}
-{"v":1,"t":38000,"type":"window","text":"more shall be. Let us pray. Father"}
-{"v":1,"t":38000,"type":"hypothesis","text":"Let us pray. Father"}
+{"v":1,"t":38000,"type":"window","text":"lajib itolusi nafof urukip jax ixe ufefop iji"}
+{"v":1,"t":38000,"type":"hypothesis","text":"jax ixe ufefop iji"}
 {"v":1,"t":38000,"type":"tick"}
 {"v":1,"t":38100,"type":"speech"}
 {"v":1,"t":38200,"type":"tick"}
@@ -366,7 +366,7 @@
 {"v":1,"t":38700,"type":"speech"}
 {"v":1,"t":38800,"type":"tick"}
 {"v":1,"t":38900,"type":"speech"}
-{"v":1,"t":39000,"type":"window","text":"Let us pray. Father, thank you."}
+{"v":1,"t":39000,"type":"window","text":"jax ixe ufefop iji iqa agobopo."}
 {"v":1,"t":39000,"type":"tick"}
 {"v":1,"t":39100,"type":"speech"}
 {"v":1,"t":39200,"type":"tick"}
@@ -377,8 +377,8 @@
 {"v":1,"t":39700,"type":"speech"}
 {"v":1,"t":39800,"type":"tick"}
 {"v":1,"t":39900,"type":"speech"}
-{"v":1,"t":40000,"type":"window","text":"Let us pray. Father, thank you for this morning and for"}
-{"v":1,"t":40000,"type":"hypothesis","text":"thank you. for this morning and for"}
+{"v":1,"t":40000,"type":"window","text":"jax ixe ufefop iji iqa agobopo kozuniku iqa orijafat agajezu ufefop"}
+{"v":1,"t":40000,"type":"hypothesis","text":"iqa agobopo kozuniku iqa orijafat agajezu ufefop"}
 {"v":1,"t":40000,"type":"tick"}
 {"v":1,"t":40100,"type":"speech"}
 {"v":1,"t":40200,"type":"tick"}
@@ -389,7 +389,7 @@
 {"v":1,"t":40700,"type":"speech"}
 {"v":1,"t":40800,"type":"tick"}
 {"v":1,"t":40900,"type":"speech"}
-{"v":1,"t":41000,"type":"window","text":"This pray. Father, thank you for this morning and for everyone gathered here."}
+{"v":1,"t":41000,"type":"window","text":"guduk ufefop iji iqa agobopo kozuniku iqa orijafat agajezu ufefop pubetur zusofuga siguvo."}
 {"v":1,"t":41000,"type":"tick"}
 {"v":1,"t":41100,"type":"speech"}
 {"v":1,"t":41200,"type":"tick"}
@@ -398,7 +398,7 @@
 {"v":1,"t":41400,"type":"speech"}
 {"v":1,"t":41600,"type":"tick"}
 {"v":1,"t":41800,"type":"tick"}
-{"v":1,"t":42000,"type":"window","text":"Father, thank you for this morning and for everyone gathered here."}
+{"v":1,"t":42000,"type":"window","text":"iji iqa agobopo kozuniku iqa orijafat agajezu ufefop pubetur zusofuga otopodi."}
 {"v":1,"t":42000,"type":"tick"}
 {"v":1,"t":42200,"type":"tick"}
 {"v":1,"t":42400,"type":"tick"}
@@ -406,7 +406,7 @@
 {"v":1,"t":42700,"type":"speech"}
 {"v":1,"t":42800,"type":"tick"}
 {"v":1,"t":42900,"type":"speech"}
-{"v":1,"t":43000,"type":"window","text":"Thank you for this morning and for everyone gathered here."}
+{"v":1,"t":43000,"type":"window","text":"iqa agobopo kozuniku iqa orijafat agajezu ufefop enijoba podep kefuy."}
 {"v":1,"t":43000,"type":"tick"}
 {"v":1,"t":43000,"type":"action","action":"blank"}
 {"v":1,"t":43000,"type":"status","state":"blank_hold","blank":true}
@@ -419,8 +419,8 @@
 {"v":1,"t":43700,"type":"speech"}
 {"v":1,"t":43800,"type":"tick"}
 {"v":1,"t":43900,"type":"speech"}
-{"v":1,"t":44000,"type":"window","text":"for this morning and for everyone gathered here. Quiet our hearts as we listen."}
-{"v":1,"t":44000,"type":"hypothesis","text":"Quiet our hearts as we listen."}
+{"v":1,"t":44000,"type":"window","text":"kozuniku iqa orijafat agajezu ufefop pubetur zusofuga siguvo rafubez iji fagid samas ufefop ulofo."}
+{"v":1,"t":44000,"type":"hypothesis","text":"rafubez iji fagid samas ufefop ulofo."}
 {"v":1,"t":44000,"type":"tick"}
 {"v":1,"t":44100,"type":"speech"}
 {"v":1,"t":44200,"type":"tick"}
@@ -431,8 +431,8 @@
 {"v":1,"t":44700,"type":"speech"}
 {"v":1,"t":44800,"type":"tick"}
 {"v":1,"t":44900,"type":"speech"}
-{"v":1,"t":45000,"type":"window","text":"everyone gathered here. Quiet our hearts as we listen, and help us to live."}
-{"v":1,"t":45000,"type":"hypothesis","text":"and help us to live."}
+{"v":1,"t":45000,"type":"window","text":"uvadugom asobobu epanav rafubez iji fagid samas ufefop ulofo iqa rugunu dudalofi lasizug ufefop."}
+{"v":1,"t":45000,"type":"hypothesis","text":"iqa rugunu dudalofi lasizug ufefop."}
 {"v":1,"t":45000,"type":"tick"}
 {"v":1,"t":45100,"type":"speech"}
 {"v":1,"t":45200,"type":"tick"}
@@ -443,8 +443,8 @@
 {"v":1,"t":45700,"type":"speech"}
 {"v":1,"t":45800,"type":"tick"}
 {"v":1,"t":45900,"type":"speech"}
-{"v":1,"t":46000,"type":"window","text":"Quiet our hearts as we listen and help us to love one another this week."}
-{"v":1,"t":46000,"type":"hypothesis","text":"one another this week."}
+{"v":1,"t":46000,"type":"window","text":"rafubez iji fagid samas ufefop ulofo iqa rugunu dudalofi lasizug ufepop ixe iji aqi ove."}
+{"v":1,"t":46000,"type":"hypothesis","text":"ixe iji aqi ove."}
 {"v":1,"t":46000,"type":"tick"}
 {"v":1,"t":46100,"type":"speech"}
 {"v":1,"t":46200,"type":"tick"}
@@ -454,7 +454,7 @@
 {"v":1,"t":46600,"type":"tick"}
 {"v":1,"t":46600,"type":"speech"}
 {"v":1,"t":46800,"type":"tick"}
-{"v":1,"t":47000,"type":"window","text":"Quiet our hearts as we listen, and help us to love one another this week."}
+{"v":1,"t":47000,"type":"window","text":"rafubez iji fagid samas ufefop ulofo iqa rugunu dudalofi lasizug ufepop ixe iji aqi ove."}
 {"v":1,"t":47000,"type":"tick"}
 {"v":1,"t":47200,"type":"tick"}
 {"v":1,"t":47400,"type":"tick"}
@@ -462,7 +462,7 @@
 {"v":1,"t":47700,"type":"speech"}
 {"v":1,"t":47800,"type":"tick"}
 {"v":1,"t":47900,"type":"speech"}
-{"v":1,"t":48000,"type":"window","text":"as we listen and help us to love one another this week."}
+{"v":1,"t":48000,"type":"window","text":"samas ufefop ulofo iqa rugunu dudalofi lasizug ufepop ixe iji aqi ove."}
 {"v":1,"t":48000,"type":"tick"}
 {"v":1,"t":48100,"type":"speech"}
 {"v":1,"t":48200,"type":"tick"}
@@ -473,8 +473,8 @@
 {"v":1,"t":48700,"type":"speech"}
 {"v":1,"t":48800,"type":"tick"}
 {"v":1,"t":48900,"type":"speech"}
-{"v":1,"t":49000,"type":"window","text":"and help us to love one another this week. We ask this in the name of Jesus."}
-{"v":1,"t":49000,"type":"hypothesis","text":"We ask this in the name of Jesus."}
+{"v":1,"t":49000,"type":"window","text":"iqa rugunu dudalofi lasizug ufepop ixe iji aqi ove ekupotima ojo ixe ziz jax ojabetotu kuzayeju iqa."}
+{"v":1,"t":49000,"type":"hypothesis","text":"ekupotima ojo ixe ziz jax ojabetotu kuzayeju iqa."}
 {"v":1,"t":49000,"type":"tick"}
 {"v":1,"t":49100,"type":"speech"}
 {"v":1,"t":49200,"type":"tick"}
@@ -483,7 +483,7 @@
 {"v":1,"t":49400,"type":"speech"}
 {"v":1,"t":49600,"type":"tick"}
 {"v":1,"t":49800,"type":"tick"}
-{"v":1,"t":50000,"type":"window","text":"of one another this week. We ask this in the name of Jesus."}
+{"v":1,"t":50000,"type":"window","text":"ebuzoz ixe iji aqi ove ekupotima ojo ixe ziz jax ojabetotu kuzayeju iqa."}
 {"v":1,"t":50000,"type":"tick"}
 {"v":1,"t":50200,"type":"tick"}
 {"v":1,"t":50300,"type":"speech"}
@@ -493,14 +493,14 @@
 {"v":1,"t":50700,"type":"speech"}
 {"v":1,"t":50800,"type":"tick"}
 {"v":1,"t":50900,"type":"speech"}
-{"v":1,"t":51000,"type":"window","text":"We ask this in the name of Jesus. Amen."}
+{"v":1,"t":51000,"type":"window","text":"ekupotima ojo ixe ziz jax ojabetotu kuzayeju iqa ozovope."}
 {"v":1,"t":51000,"type":"tick"}
 {"v":1,"t":51000,"type":"speech"}
 {"v":1,"t":51200,"type":"tick"}
 {"v":1,"t":51400,"type":"tick"}
 {"v":1,"t":51600,"type":"tick"}
 {"v":1,"t":51800,"type":"tick"}
-{"v":1,"t":52000,"type":"window","text":"We ask this in the name of Jesus. Amen."}
+{"v":1,"t":52000,"type":"window","text":"ekupotima ojo ixe ziz jax ojabetotu kuzayeju iqa ozovope."}
 {"v":1,"t":52000,"type":"tick"}
 {"v":1,"t":52200,"type":"tick"}
 {"v":1,"t":52400,"type":"tick"}
@@ -512,7 +512,7 @@
 {"v":1,"t":53600,"type":"tick"}
 {"v":1,"t":53800,"type":"tick"}
 {"v":1,"t":53900,"type":"speech"}
-{"v":1,"t":54000,"type":"window","text":"Amen."}
+{"v":1,"t":54000,"type":"window","text":"ojabitotu."}
 {"v":1,"t":54000,"type":"tick"}
 {"v":1,"t":54100,"type":"speech"}
 {"v":1,"t":54200,"type":"tick"}
@@ -522,7 +522,7 @@
 {"v":1,"t":54700,"type":"speech"}
 {"v":1,"t":54800,"type":"tick"}
 {"v":1,"t":54900,"type":"speech"}
-{"v":1,"t":55000,"type":"window","text":"Amen."}
+{"v":1,"t":55000,"type":"window","text":"ojabitotu."}
 {"v":1,"t":55000,"type":"tick"}
 {"v":1,"t":55100,"type":"speech"}
 {"v":1,"t":55200,"type":"tick"}
@@ -533,9 +533,9 @@
 {"v":1,"t":55700,"type":"speech"}
 {"v":1,"t":55800,"type":"tick"}
 {"v":1,"t":55900,"type":"speech"}
-{"v":1,"t":56000,"type":"window","text":"Come, thou found of every blessing."}
-{"v":1,"t":56000,"type":"hypothesis","text":"Come, thou found of every blessing."}
-{"v":1,"t":56000,"type":"action","action":"goto","song":1,"slide":0,"global":4,"title":"Come, Thou Fount of Every Blessing"}
+{"v":1,"t":56000,"type":"window","text":"Iqa aqi senopo jax ziz pegoy."}
+{"v":1,"t":56000,"type":"hypothesis","text":"Iqa aqi senopo jax ziz pegoy."}
+{"v":1,"t":56000,"type":"action","action":"goto","song":1,"slide":0,"global":4,"title":"Song B"}
 {"v":1,"t":56000,"type":"tick"}
 {"v":1,"t":56000,"type":"status","state":"singing","blank":false}
 {"v":1,"t":56100,"type":"speech"}
@@ -547,8 +547,8 @@
 {"v":1,"t":56700,"type":"speech"}
 {"v":1,"t":56800,"type":"tick"}
 {"v":1,"t":56900,"type":"speech"}
-{"v":1,"t":57000,"type":"window","text":"Come, thou found of every blessing, tune my heart to sing."}
-{"v":1,"t":57000,"type":"hypothesis","text":"tune my heart to sing."}
+{"v":1,"t":57000,"type":"window","text":"Iqa aqi senopo jax ziz pegoy ojo Ojo uqu dukijap gekubu."}
+{"v":1,"t":57000,"type":"hypothesis","text":"ojo Ojo uqu dukijap gekubu."}
 {"v":1,"t":57000,"type":"tick"}
 {"v":1,"t":57100,"type":"speech"}
 {"v":1,"t":57200,"type":"tick"}
@@ -559,7 +559,7 @@
 {"v":1,"t":57700,"type":"speech"}
 {"v":1,"t":57800,"type":"tick"}
 {"v":1,"t":57900,"type":"speech"}
-{"v":1,"t":58000,"type":"window","text":"Come, thou found of every blessing, tune my heart to sing thy grace."}
+{"v":1,"t":58000,"type":"window","text":"Iqa aqi senopo jax ziz pegoy ojo Ojo uqu dukijap gekubu fogure amonoy."}
 {"v":1,"t":58000,"type":"tick"}
 {"v":1,"t":58100,"type":"speech"}
 {"v":1,"t":58200,"type":"tick"}
@@ -570,8 +570,8 @@
 {"v":1,"t":58700,"type":"speech"}
 {"v":1,"t":58800,"type":"tick"}
 {"v":1,"t":58900,"type":"speech"}
-{"v":1,"t":59000,"type":"window","text":"Thou found of every blessing, tune my heart to sing thy grace, streams of mercy."}
-{"v":1,"t":59000,"type":"hypothesis","text":"thy grace. streams of mercy."}
+{"v":1,"t":59000,"type":"window","text":"aqi senopo jax ziz pegoy ojo Ojo uqu dukijap gekubu fogure amonoy Jax gekubu iqa."}
+{"v":1,"t":59000,"type":"hypothesis","text":"fogure amonoy Jax gekubu iqa."}
 {"v":1,"t":59000,"type":"tick"}
 {"v":1,"t":59100,"type":"speech"}
 {"v":1,"t":59200,"type":"tick"}
@@ -582,7 +582,7 @@
 {"v":1,"t":59700,"type":"speech"}
 {"v":1,"t":59800,"type":"tick"}
 {"v":1,"t":59900,"type":"speech"}
-{"v":1,"t":60000,"type":"window","text":"Every blessing, tune my heart to sing thy grace, streams of mercy."}
+{"v":1,"t":60000,"type":"window","text":"ziz pegoy ojo Ojo uqu dukijap gekubu fogure amonoy Jax gekubu iqa."}
 {"v":1,"t":60000,"type":"tick"}
 {"v":1,"t":60100,"type":"speech"}
 {"v":1,"t":60200,"type":"tick"}
@@ -593,7 +593,7 @@
 {"v":1,"t":60700,"type":"speech"}
 {"v":1,"t":60800,"type":"tick"}
 {"v":1,"t":60900,"type":"speech"}
-{"v":1,"t":61000,"type":"window","text":"Tune my heart to sing thy grace, streams of mercy, never ceasing, call."}
+{"v":1,"t":61000,"type":"window","text":"ojo Ojo uqu dukijap gekubu fogure amonoy Jax gekubu iqa uqu ayusago, gekubu."}
 {"v":1,"t":61000,"type":"tick"}
 {"v":1,"t":61100,"type":"speech"}
 {"v":1,"t":61200,"type":"tick"}
@@ -604,8 +604,8 @@
 {"v":1,"t":61700,"type":"speech"}
 {"v":1,"t":61800,"type":"tick"}
 {"v":1,"t":61900,"type":"speech"}
-{"v":1,"t":62000,"type":"window","text":"The same thing that grace, streams of mercy, never ceasing, call for songs of loudness."}
-{"v":1,"t":62000,"type":"hypothesis","text":"never ceasing, call. for songs of loudness."}
+{"v":1,"t":62000,"type":"window","text":"bebod sunokok gekebu agugan amonoy Jax gekubu iqa uqu ayusago, gekubu nomoje Unonofeni xuj iba aki."}
+{"v":1,"t":62000,"type":"hypothesis","text":"uqu ayusago, gekubu nomoje Unonofeni xuj iba aki."}
 {"v":1,"t":62000,"type":"tick"}
 {"v":1,"t":62100,"type":"speech"}
 {"v":1,"t":62200,"type":"tick"}
@@ -616,7 +616,7 @@
 {"v":1,"t":62700,"type":"speech"}
 {"v":1,"t":62800,"type":"tick"}
 {"v":1,"t":62900,"type":"speech"}
-{"v":1,"t":63000,"type":"window","text":"Streams of mercy, never ceasing, call for songs of loudest praise."}
+{"v":1,"t":63000,"type":"window","text":"Jax gekubu iqa uqu ayusago, gekubu nomoje Unonofeni xuj iqa aqi ziz."}
 {"v":1,"t":63000,"type":"tick"}
 {"v":1,"t":63100,"type":"speech"}
 {"v":1,"t":63200,"type":"tick"}
@@ -627,8 +627,8 @@
 {"v":1,"t":63700,"type":"speech"}
 {"v":1,"t":63800,"type":"tick"}
 {"v":1,"t":63900,"type":"speech"}
-{"v":1,"t":64000,"type":"window","text":"never ceasing, call for songs of loudest praise, teach me some melodic"}
-{"v":1,"t":64000,"type":"hypothesis","text":"praise. teach me some melodic"}
+{"v":1,"t":64000,"type":"window","text":"uqu ayusago, gekubu nomoje Unonofeni xuj iqa aqi ziz sanug emulul mosude uta"}
+{"v":1,"t":64000,"type":"hypothesis","text":"ziz sanug emulul mosude uta"}
 {"v":1,"t":64000,"type":"tick"}
 {"v":1,"t":64100,"type":"speech"}
 {"v":1,"t":64200,"type":"tick"}
@@ -639,7 +639,7 @@
 {"v":1,"t":64700,"type":"speech"}
 {"v":1,"t":64800,"type":"tick"}
 {"v":1,"t":64900,"type":"speech"}
-{"v":1,"t":65000,"type":"window","text":"C.C.C. call for songs of loudest praise, teach me some melodious sonnet."}
+{"v":1,"t":65000,"type":"window","text":"sosum ubefi ekotato, gekubu nomoje Unonofeni xuj iqa aqi ziz sanug emulul mosude Uza eyoliju."}
 {"v":1,"t":65000,"type":"tick"}
 {"v":1,"t":65100,"type":"speech"}
 {"v":1,"t":65200,"type":"tick"}
@@ -650,8 +650,8 @@
 {"v":1,"t":65700,"type":"speech"}
 {"v":1,"t":65800,"type":"tick"}
 {"v":1,"t":65900,"type":"speech"}
-{"v":1,"t":66000,"type":"window","text":"for songs of loudest praise, teach me some melodious sonnet, sung by flaming to"}
-{"v":1,"t":66000,"type":"hypothesis","text":"sonnet. sung by flaming to"}
+{"v":1,"t":66000,"type":"window","text":"nomoje Unonofeni xuj iqa aqi ziz sanug emulul mosude Uza eyoliju valebup ove dugesog epifidov"}
+{"v":1,"t":66000,"type":"hypothesis","text":"eyoliju valebup ove dugesog epifidov"}
 {"v":1,"t":66000,"type":"tick"}
 {"v":1,"t":66100,"type":"speech"}
 {"v":1,"t":66200,"type":"tick"}
@@ -662,7 +662,7 @@
 {"v":1,"t":66700,"type":"speech"}
 {"v":1,"t":66800,"type":"tick"}
 {"v":1,"t":66900,"type":"speech"}
-{"v":1,"t":67000,"type":"window","text":"What is the price? Teach me some melodious sonnet, sung by flaming tongues above."}
+{"v":1,"t":67000,"type":"window","text":"rovufasan atobi rinef pefem zez sanug emulul mosude Uza eyoliju valebup ove dugesog oxiz Ojo."}
 {"v":1,"t":67000,"type":"tick"}
 {"v":1,"t":67100,"type":"speech"}
 {"v":1,"t":67200,"type":"tick"}
@@ -673,8 +673,8 @@
 {"v":1,"t":67700,"type":"speech"}
 {"v":1,"t":67800,"type":"tick"}
 {"v":1,"t":67900,"type":"speech"}
-{"v":1,"t":68000,"type":"window","text":"Teach me some melodious sonnet, sung by flaming tongues above, praise the Mount."}
-{"v":1,"t":68000,"type":"hypothesis","text":"above. praise the Mount."}
+{"v":1,"t":68000,"type":"window","text":"sanug emulul mosude Uza eyoliju valebup ove dugesog oxiz Ojo ozufof iji ojuj."}
+{"v":1,"t":68000,"type":"hypothesis","text":"Ojo ozufof iji ojuj."}
 {"v":1,"t":68000,"type":"tick"}
 {"v":1,"t":68100,"type":"speech"}
 {"v":1,"t":68200,"type":"tick"}
@@ -682,7 +682,7 @@
 {"v":1,"t":68600,"type":"tick"}
 {"v":1,"t":68800,"type":"tick"}
 {"v":1,"t":68900,"type":"speech"}
-{"v":1,"t":69000,"type":"window","text":"the sun at, sung by flaming tongues above, praise the Mount."}
+{"v":1,"t":69000,"type":"window","text":"disiko limul enokube valebup ove dugesog oxiz Ojo ozufof iji ojuj."}
 {"v":1,"t":69000,"type":"tick"}
 {"v":1,"t":69100,"type":"speech"}
 {"v":1,"t":69200,"type":"tick"}
@@ -693,8 +693,8 @@
 {"v":1,"t":69700,"type":"speech"}
 {"v":1,"t":69800,"type":"tick"}
 {"v":1,"t":69900,"type":"speech"}
-{"v":1,"t":70000,"type":"window","text":"sung by flaming tongues above, praise the Mount. I'm fixed upon it."}
-{"v":1,"t":70000,"type":"hypothesis","text":"I'm fixed upon it."}
+{"v":1,"t":70000,"type":"window","text":"valebup ove dugesog oxiz Ojo ozufof iji ojuj, azanes ixuz iqa izoyasoz."}
+{"v":1,"t":70000,"type":"hypothesis","text":"azanes ixuz iqa izoyasoz."}
 {"v":1,"t":70000,"type":"tick"}
 {"v":1,"t":70100,"type":"speech"}
 {"v":1,"t":70200,"type":"tick"}
@@ -705,8 +705,8 @@
 {"v":1,"t":70700,"type":"speech"}
 {"v":1,"t":70800,"type":"tick"}
 {"v":1,"t":70900,"type":"speech"}
-{"v":1,"t":71000,"type":"window","text":"tongues above, praise the Mount. I'm fixed upon it, Mount of Thy Redeeming."}
-{"v":1,"t":71000,"type":"hypothesis","text":"Mount of Thy Redeeming."}
+{"v":1,"t":71000,"type":"window","text":"oxiz Ojo ozufof iji ojuj, azanes ixuz iqa izoyasoz Mabefiru azanes ixe ojo."}
+{"v":1,"t":71000,"type":"hypothesis","text":"Mabefiru azanes ixe ojo."}
 {"v":1,"t":71000,"type":"tick"}
 {"v":1,"t":71100,"type":"speech"}
 {"v":1,"t":71200,"type":"tick"}
@@ -716,7 +716,7 @@
 {"v":1,"t":71600,"type":"tick"}
 {"v":1,"t":71700,"type":"speech"}
 {"v":1,"t":71800,"type":"tick"}
-{"v":1,"t":72000,"type":"window","text":"raise the mount. I'm fixed upon it, mount of thy redeeming love."}
+{"v":1,"t":72000,"type":"window","text":"zufof iji ojuj, azanes ixuz iqa izoyasoz Mabefiru azanes ixe ojo jax ziz."}
 {"v":1,"t":72000,"type":"tick"}
 {"v":1,"t":72200,"type":"tick"}
 {"v":1,"t":72400,"type":"tick"}
@@ -737,7 +737,7 @@
 {"v":1,"t":74700,"type":"speech"}
 {"v":1,"t":74800,"type":"tick"}
 {"v":1,"t":74900,"type":"speech"}
-{"v":1,"t":75000,"type":"window","text":"of Thy Redeeming Love."}
+{"v":1,"t":75000,"type":"window","text":"azanes ixe ojo jax ziz."}
 {"v":1,"t":75000,"type":"tick"}
 {"v":1,"t":75100,"type":"speech"}
 {"v":1,"t":75200,"type":"tick"}
@@ -748,9 +748,9 @@
 {"v":1,"t":75700,"type":"speech"}
 {"v":1,"t":75800,"type":"tick"}
 {"v":1,"t":75900,"type":"speech"}
-{"v":1,"t":76000,"type":"window","text":"love. Here I raise my Ebenezer, hith or by"}
-{"v":1,"t":76000,"type":"hypothesis","text":"Here I raise my Ebenezer, hith or by"}
-{"v":1,"t":76000,"type":"action","action":"goto","song":1,"slide":1,"global":5,"title":"Come, Thou Fount of Every Blessing"}
+{"v":1,"t":76000,"type":"window","text":"jax ziz Azanes venej yonel aqi fumoze ja ekamule ove Ojo"}
+{"v":1,"t":76000,"type":"hypothesis","text":"Azanes venej yonel aqi fumoze ja ekamule ove Ojo"}
+{"v":1,"t":76000,"type":"action","action":"goto","song":1,"slide":1,"global":5,"title":"Song B"}
 {"v":1,"t":76000,"type":"tick"}
 {"v":1,"t":76100,"type":"speech"}
 {"v":1,"t":76200,"type":"tick"}
@@ -761,8 +761,8 @@
 {"v":1,"t":76700,"type":"speech"}
 {"v":1,"t":76800,"type":"tick"}
 {"v":1,"t":76900,"type":"speech"}
-{"v":1,"t":77000,"type":"window","text":"Here I raise my Ebenezer, hith or by the help I'm come."}
-{"v":1,"t":77000,"type":"hypothesis","text":"the help I'm come."}
+{"v":1,"t":77000,"type":"window","text":"Azanes venej yonel aqi fumoze ja ekamule ove Ojo ura zobefalet ipaluzoza ifini."}
+{"v":1,"t":77000,"type":"hypothesis","text":"ura zobefalet ipaluzoza ifini."}
 {"v":1,"t":77000,"type":"tick"}
 {"v":1,"t":77100,"type":"speech"}
 {"v":1,"t":77200,"type":"tick"}
@@ -773,7 +773,7 @@
 {"v":1,"t":77700,"type":"speech"}
 {"v":1,"t":77800,"type":"tick"}
 {"v":1,"t":77900,"type":"speech"}
-{"v":1,"t":78000,"type":"window","text":"Here I raise my Ebenezer, hith or by the help I'm come, and I hope."}
+{"v":1,"t":78000,"type":"window","text":"Azanes venej yonel aqi fumoze ja ekamule ove Ojo ura zobefalet ipaluzoza ifini aqi analatiyi uza Evu."}
 {"v":1,"t":78000,"type":"tick"}
 {"v":1,"t":78100,"type":"speech"}
 {"v":1,"t":78200,"type":"tick"}
@@ -783,7 +783,7 @@
 {"v":1,"t":78700,"type":"speech"}
 {"v":1,"t":78800,"type":"tick"}
 {"v":1,"t":78900,"type":"speech"}
-{"v":1,"t":79000,"type":"window","text":"I raise my Ebenezer, hither by the help I'm come, and I hope."}
+{"v":1,"t":79000,"type":"window","text":"venej yonel aqi fumoze jax ove Ojo ura zobefalet ipaluzoza ifini aqi analatiyi uza Evu."}
 {"v":1,"t":79000,"type":"tick"}
 {"v":1,"t":79100,"type":"speech"}
 {"v":1,"t":79200,"type":"tick"}
@@ -794,8 +794,8 @@
 {"v":1,"t":79700,"type":"speech"}
 {"v":1,"t":79800,"type":"tick"}
 {"v":1,"t":79900,"type":"speech"}
-{"v":1,"t":80000,"type":"window","text":"Heather by the help I'm come, and I hope. By the good pleasure, safe."}
-{"v":1,"t":80000,"type":"hypothesis","text":"and I hope. By the good pleasure, safe."}
+{"v":1,"t":80000,"type":"window","text":"jix ove Ojo ura zobefalet ipaluzoza ifini aqi analatiyi uza Evu quxa azages ujiveni jax eme."}
+{"v":1,"t":80000,"type":"hypothesis","text":"aqi analatiyi uza Evu quxa azages ujiveni jax eme."}
 {"v":1,"t":80000,"type":"tick"}
 {"v":1,"t":80100,"type":"speech"}
 {"v":1,"t":80200,"type":"tick"}
@@ -806,8 +806,8 @@
 {"v":1,"t":80700,"type":"speech"}
 {"v":1,"t":80800,"type":"tick"}
 {"v":1,"t":80900,"type":"speech"}
-{"v":1,"t":81000,"type":"window","text":"I help I'm come, and I hope. By thy good pleasure, safely to arrive at home."}
-{"v":1,"t":81000,"type":"hypothesis","text":"to arrive at home."}
+{"v":1,"t":81000,"type":"window","text":"isopa zobefalet ipaluzoza ifini aqi analatiyi uza Evu quxa azanes ujiveni jax emepu feromagi ketaju Yonel mipujidod ugebuto."}
+{"v":1,"t":81000,"type":"hypothesis","text":"feromagi ketaju Yonel mipujidod ugebuto."}
 {"v":1,"t":81000,"type":"tick"}
 {"v":1,"t":81100,"type":"speech"}
 {"v":1,"t":81200,"type":"tick"}
@@ -818,7 +818,7 @@
 {"v":1,"t":81700,"type":"speech"}
 {"v":1,"t":81800,"type":"tick"}
 {"v":1,"t":81900,"type":"speech"}
-{"v":1,"t":82000,"type":"window","text":"And I hope, by thy good pleasure, safely to arrive at home, Jesus saw."}
+{"v":1,"t":82000,"type":"window","text":"aqi analatiyi uza Evu quxa azanes ujiveni jax emepu feromagi ketaju Yonel mipujidod ugebuto ove tifabiy."}
 {"v":1,"t":82000,"type":"tick"}
 {"v":1,"t":82100,"type":"speech"}
 {"v":1,"t":82200,"type":"tick"}
@@ -829,8 +829,8 @@
 {"v":1,"t":82700,"type":"speech"}
 {"v":1,"t":82800,"type":"tick"}
 {"v":1,"t":82900,"type":"speech"}
-{"v":1,"t":83000,"type":"window","text":"By thy good pleasure, safely to arrive at home, Jesus sought me when a stranger."}
-{"v":1,"t":83000,"type":"hypothesis","text":"Jesus saw. me when a stranger."}
+{"v":1,"t":83000,"type":"window","text":"quxa azanes ujiveni jax emepu feromagi ketaju Yonel mipujidod ugebuto ove eyatume, umonofoz zarug imakit Jax asarivoz."}
+{"v":1,"t":83000,"type":"hypothesis","text":"ove tifabiy, umonofoz zarug imakit Jax asarivoz."}
 {"v":1,"t":83000,"type":"tick"}
 {"v":1,"t":83100,"type":"speech"}
 {"v":1,"t":83200,"type":"tick"}
@@ -841,7 +841,7 @@
 {"v":1,"t":83700,"type":"speech"}
 {"v":1,"t":83800,"type":"tick"}
 {"v":1,"t":83900,"type":"speech"}
-{"v":1,"t":84000,"type":"window","text":"pleasure, safely to arrive at home. Jesus sought me when a stranger, wandering from"}
+{"v":1,"t":84000,"type":"window","text":"jax emepu feromagi ketaju Yonel mipujidod ugebuto ove eyatume, umonofoz zarug imakit Jax asarivoz iji ogelik"}
 {"v":1,"t":84000,"type":"tick"}
 {"v":1,"t":84100,"type":"speech"}
 {"v":1,"t":84200,"type":"tick"}
@@ -852,8 +852,8 @@
 {"v":1,"t":84700,"type":"speech"}
 {"v":1,"t":84800,"type":"tick"}
 {"v":1,"t":84900,"type":"speech"}
-{"v":1,"t":85000,"type":"window","text":"to arrive at home, Jesus sought me when a stranger, wandering from the fold of God."}
-{"v":1,"t":85000,"type":"hypothesis","text":"wandering from the fold of God."}
+{"v":1,"t":85000,"type":"window","text":"feromagi ketaju Yonel mipujidod ugebuto ove eyatume, umonofoz zarug imakit Jax asarivoz iji ogelik azarutebe osifa iqa Yiritoki bagolosiv."}
+{"v":1,"t":85000,"type":"hypothesis","text":"iji ogelik azarutebe osifa iqa Yiritoki bagolosiv."}
 {"v":1,"t":85000,"type":"tick"}
 {"v":1,"t":85100,"type":"speech"}
 {"v":1,"t":85200,"type":"tick"}
@@ -864,7 +864,7 @@
 {"v":1,"t":85700,"type":"speech"}
 {"v":1,"t":85800,"type":"tick"}
 {"v":1,"t":85900,"type":"speech"}
-{"v":1,"t":86000,"type":"window","text":"Jesus sought me when a stranger, wandering from the fold of God, he, to"}
+{"v":1,"t":86000,"type":"window","text":"ove eyatume, umonofoz zarug imakit Jax asarivoz iji ogelik azarutebe osifa iqa Yiritoki bagolosiv gesefuni uvunof"}
 {"v":1,"t":86000,"type":"tick"}
 {"v":1,"t":86100,"type":"speech"}
 {"v":1,"t":86200,"type":"tick"}
@@ -875,8 +875,8 @@
 {"v":1,"t":86700,"type":"speech"}
 {"v":1,"t":86800,"type":"tick"}
 {"v":1,"t":86900,"type":"speech"}
-{"v":1,"t":87000,"type":"window","text":"me when a stranger, wandering from the fold of God, he to rescue me from danger."}
-{"v":1,"t":87000,"type":"hypothesis","text":"he, to rescue me from danger."}
+{"v":1,"t":87000,"type":"window","text":"umonofoz zarug imakit Jax asarivoz iji ogelik azarutebe osifa iqa Yiritoki bagolosiv gesefuni uvunof oyeronupo iji azanes apuyanut Asugulab."}
+{"v":1,"t":87000,"type":"hypothesis","text":"gesefuni uvunof oyeronupo iji azanes apuyanut Asugulab."}
 {"v":1,"t":87000,"type":"tick"}
 {"v":1,"t":87100,"type":"speech"}
 {"v":1,"t":87200,"type":"tick"}
@@ -887,7 +887,7 @@
 {"v":1,"t":87700,"type":"speech"}
 {"v":1,"t":87800,"type":"tick"}
 {"v":1,"t":87900,"type":"speech"}
-{"v":1,"t":88000,"type":"window","text":"wondering from the fold of God, he to rescue me from danger, interposing."}
+{"v":1,"t":88000,"type":"window","text":"isi ogelik azarutebe osifa iqa Yiritoki bagolosiv gesefuni uvunof oyeronupo iji azanes apuyanut Asugulab zepitop."}
 {"v":1,"t":88000,"type":"tick"}
 {"v":1,"t":88100,"type":"speech"}
 {"v":1,"t":88200,"type":"tick"}
@@ -898,8 +898,8 @@
 {"v":1,"t":88700,"type":"speech"}
 {"v":1,"t":88800,"type":"tick"}
 {"v":1,"t":88900,"type":"speech"}
-{"v":1,"t":89000,"type":"window","text":"the fold of God, He to rescue me from danger, interposed His precious blood."}
-{"v":1,"t":89000,"type":"hypothesis","text":"interposing. His precious blood."}
+{"v":1,"t":89000,"type":"window","text":"azarutebe osifa iqa Yiritoki bagolosiv gesefuni uvunof oyeronupo iji azanes apuyanut Asugulab zeputop igenugo ubako, zijuyasel kovevokaj."}
+{"v":1,"t":89000,"type":"hypothesis","text":"zepitop igenugo ubako, zijuyasel kovevokaj."}
 {"v":1,"t":89000,"type":"tick"}
 {"v":1,"t":89100,"type":"speech"}
 {"v":1,"t":89200,"type":"tick"}
@@ -910,7 +910,7 @@
 {"v":1,"t":89700,"type":"speech"}
 {"v":1,"t":89800,"type":"tick"}
 {"v":1,"t":89800,"type":"speech"}
-{"v":1,"t":90000,"type":"window","text":"He, to rescue me from danger, interposed his precious blood."}
+{"v":1,"t":90000,"type":"window","text":"gesefuni uvunof oyeronupo iji azanes apuyanut Asugulab zeputop igenugo ubako, zijuyasel kovevokaj."}
 {"v":1,"t":90000,"type":"tick"}
 {"v":1,"t":90200,"type":"tick"}
 {"v":1,"t":90400,"type":"tick"}

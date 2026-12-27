@@ -8,8 +8,11 @@
 | Cost band | S |
 | Inputs | `church-profile.json`; `layout.json`; `kit/templates/bindings/<profile>.json`; `kit/templates/presenter-test-card.md` |
 | Outputs | `<church_root>\presenter-test-card-<app>-<date>.md`; a "who moves it" table for the first service plan |
-| Acceptance | every test-card row answered; the binding profile's known open questions for this app listed; each layout graphic marked "voxxa does it" or "voxxa reminds you" |
-| Stops at | any request to edit a binding profile (they are compiled into voxxa; changes go through the voxxa team) |
+| Acceptance | every test-card row a church can run answered (the card says which FreeShow rows are for the voxxa team); the binding profile's known open questions for this app listed; each layout graphic marked "voxxa does it" or "voxxa reminds you" |
+| Stops at | any request to edit a binding profile (changes go through the voxxa team) |
+
+voxxa does not read the binding profiles or `layout.json` yet. A profile is a description of what the driver inside
+voxxa does; the "who moves it" table is for the people in the booth.
 
 ## Prompt
 
@@ -21,7 +24,7 @@
 > test and tells you the answer. Never record a password or token. Never send church data out.
 >
 > 1. Explain the binding profile in plain words: which actions voxxa runs today (a key that exists runs only after
->    its contract test passes; until then the driver turns it into a hint, ADR-024 § 5), which are reminders
+>    its contract test passes; until then the driver turns it into a hint), which are reminders
 >    (`hint`), which are impossible (`unsupported`), and the profile's `note` (known open questions, e.g. a driver
 >    that may not match the app's current API). A `keys` step such as `goto.keys` is used only after the test
 >    card's row T8 confirms its chord on this app.

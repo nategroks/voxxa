@@ -1,48 +1,50 @@
-<img src="brand/voxxa-logo-on-light.png" alt="Voxxa" width="140" />
+<img src="brand/voxxa-logo-on-light.png" alt="voxxa" width="140" />
 
-# Voxxa quick-start (Windows)
+# voxxa quick-start (Windows)
 
-Voxxa listens to the band and moves your slides; nothing you sing leaves this computer. There is
-no download page yet: your tech lead gives you the installer (`.msi` or `-setup.exe`, built from
-this repository with `npm install` then `npm run tauri build`). Run it and start **Voxxa**.
+voxxa listens to the singing and teaching, and changes your slides (today for the songs only).
+Nothing it hears leaves this PC. Your tech lead gives you the installer: run it and start **voxxa**.
+(Tech lead: [how to make it](RELEASING.md#8-the-local-way-a-windows-setup-file-from-your-own-pc).)
 
 ## 1. The set-up guide (first start)
 
-It opens by itself once; **Advanced > Set-up guide** opens it again. Follow its four steps:
+It opens by itself once; **Advanced mode > Set-up** opens it again. Follow its four steps:
 
-1. **Which microphone?** Pick the input that carries the music, often the sound desk's USB input.
-2. **Find your presentation app.** Open ProPresenter, FreeShow, OpenLP or OpenSong first; pick
-   yours from the list. If none is found, Voxxa presses the arrow keys: keep that app in front.
-3. **Get the voice model.** Press **Download** (Tiny, 75 MB, once; needs the internet).
-4. **20-second test.** Press **Choose song files** to load this Sunday's songs, then **Start the
-   20-second test** and play a song from the list. It passes when the slide changes.
+1. **Let me hear the singers.** Choose your sound board. If there is none, choose a microphone.
+2. **Find your slides app.** Open it first and pick it. FreeShow asks for its password. None
+   found? Choose yours and keep it in front: voxxa presses its keys. (Not OpenLP or OpenSong yet.)
+3. **Download one file.** Press **Download** (the Tiny voice model, 75 MB, once; needs internet).
+4. **Try it with a song.** Do this when nobody watches: your slides move. Press **Choose song
+   files** and play one of the songs. When the singing starts, press **Start the 20-second test**,
+   then **Let voxxa change slides**.
 
-## 2. The three controls
+## 2. The controls
 
-- **The switch.** **Songs** follows the singing; **Off** stops listening; **Songs + Scripture**
-  comes later.
-- **Call for help.** See section 4.
-- **Advanced.** Every other setting. **Simple mode** at the top brings you back.
+- **The switch.** **Songs** opens the check. Then press **Let voxxa change slides**. **Off** stops.
+- **STOP.** The slide stays up, and you take over.
+- **Change today's songs** (**Choose today's songs** while there are none). Pick song files or an
+  older list. The songs you have stay until the new ones are in.
+- **Make a help file.** See section 4.
+- **Advanced mode.** [Slides, keys, every setting](advanced-mode.md). **Simple mode** goes back.
 
 ## 3. The light under the switch
 
-- **Grey:** off. The sentence beside it says what is missing; add that in **Advanced**, then
-  choose **Songs**. No voice model: **What to do** opens [model missing](runbooks/model-missing.md).
-- **Amber:** listening; waiting for a song, hearing talking, or between songs. Nothing to do.
-- **Green:** following a song: "Following `<song>`, slide 2 of 6." Nothing to do.
-- **Red:** the microphone or the presentation app has a problem. **What to do** opens
-  [no audio device](runbooks/no-audio-device.md) or
-  [presentation app not reachable](runbooks/presentation-app-not-reachable.md). You can always
-  move the slides by hand.
+- **Grey:** "I'm off", or something is missing; the line under it says what to press. If a file is
+  missing, **What to do** opens [model missing](runbooks/model-missing.md).
+- **Amber:** voxxa waits, or asks you to take over. The line under the big words says which.
+- **Green:** "I'm changing slides". Nothing to do.
+- **Red:** you're in charge, or the microphone or the slides app has a problem. **What to do** opens
+  the page for it: [no audio device](runbooks/no-audio-device.md) or
+  [slides app not reachable](runbooks/presentation-app-not-reachable.md). You can always change
+  the slides by hand. Cards for Sunday: [playbooks](playbooks/README.md).
 
-## 4. Call for help
+## 4. Make a help file
 
-It shows every file it will save: a diagnostic report, your settings (no passwords or keys) and
-the last 2 minutes of heard words, if any (a box leaves them out). Nothing is sent. **Save to
-Desktop** opens an e-mail naming the file, and its folder: add your tech lead's address and drag
-the file in.
+It shows every file it will save: a diagnostic report, your settings (no passwords or keys) and the
+last 2 minutes of heard words, if any (a box leaves them out). Nothing is sent. **Save to Desktop**
+opens an e-mail naming the file, and its folder: add your tech lead's address, drag the file in.
 
 ## 5. Updates
 
-Voxxa never looks for updates by itself. Your tech lead can press **Check for updates** in
-**Advanced > Settings** (not while Voxxa is listening); an update installs only after a yes.
+voxxa never looks for updates by itself. Your tech lead can press **Check for updates** in
+**Advanced mode > Settings** (not while voxxa is listening); an update installs only after a yes.

@@ -1,4 +1,4 @@
-//! The input chain (ADR-030 amendment 1, plan V3b task 6): a gain and a 100 Hz
+//! The input chain: a gain and a 100 Hz
 //! high-pass in front of the VAD and the recogniser, and once per second the
 //! level and hum numbers of the feed, with a `degraded` flag. Off unless
 //! `listen::run` is given an `InputConfig`; with none the samples are never
@@ -17,7 +17,7 @@ const HUM_HZ: [f64; 4] = [60.0, 180.0, 300.0, 420.0];
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InputConfig {
-    /// Applied first, kept within +-60 dB; the booth's raw singing sits near -34 dBFS and the same take +12 dB gave 152 passes.
+    /// Applied first, kept within +-60 dB.
     pub gain_db: f32,
     /// Level of the 300-4,000 Hz energy gate in dBFS, OR'd with Silero in `vad/`. `None` = off.
     pub band_gate_db: Option<f32>,
@@ -25,15 +25,15 @@ pub struct InputConfig {
 
 impl InputConfig {
     pub const HIGHPASS_HZ: f32 = 100.0;
-    /// Degraded limits, from the booth: floor about -60 dBFS, singing about -34. An onset needs the singing
-    /// 10 dB over the floor, plus 6 dB to spare, so a floor above -50 leaves no room (ADR-030 amendment 1).
+    /// Degraded limits, for a quiet feed: singing near -34 dBFS. An onset needs the singing 10 dB over the
+    /// floor, plus 6 dB to spare, so a floor above -50 leaves no room.
     pub const FLOOR_LIMIT_DB: f32 = -50.0;
-    /// Share of the second's power at 60, 180, 300 and 420 Hz together (the booth's ground loop).
+    /// Share of the second's power at 60, 180, 300 and 420 Hz together: mains hum, 60 Hz and its odd multiples.
     pub const HUM_LIMIT: f32 = 0.5;
 }
 
-/// `trace` kind `level`: numbers only (ADR-003 amendment 1). `why` is a bit set: 1 floor over the limit,
-/// 2 hum share over the limit, 4 band energy before an onset candidate (set by the onset module).
+/// `trace` kind `level`: numbers only. `why` is a bit set: 1 floor over the limit,
+/// 2 hum share over the limit, 4 band energy before a line begins (for a detector of that moment, which is not built yet: nothing sets it).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Level {
     pub peak_db: f32,
@@ -188,12 +188,12 @@ impl InputChain {
         level
     }
 
-    /// What the onset module reads: while true it does not arm and words alone move the slide.
+    /// For a detector that hears where a line begins, which is not built yet: while true it must not arm, and words alone move the slide.
     pub fn degraded(&self) -> bool {
         self.why != 0
     }
 
-    /// The onset module's third reason (band energy in the 200 ms before a candidate); it holds until the next level line.
+    /// That detector's own reason (band energy in the 200 ms before a line begins); it holds until the next level line.
     pub fn note_band_before_onset(&mut self) {
         (self.late, self.why) = (4, self.why | 4);
     }

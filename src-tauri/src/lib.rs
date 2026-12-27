@@ -5,6 +5,7 @@ mod diagnostics;
 pub mod discovery;
 mod dispatch;
 pub mod flags;
+pub mod gate;
 pub mod help;
 mod http_api;
 mod hymnary;
@@ -13,6 +14,8 @@ pub mod input;
 pub mod listen;
 mod net_stats;
 mod planning_center;
+pub mod position;
+pub mod practice;
 mod presenters;
 pub mod readiness;
 pub mod session;
@@ -26,17 +29,17 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub use aligner::{evidence, Action, Conductor, MachineState, Setlist, Slide, SmartConfig, Song};
-pub use audio::{choose_config, AudioEngine, Resampler};
-pub use commands::{gui_event, gui_sink, presenter_error, GuiEvent, Sessions};
+pub use audio::{choose_config, downmix, AudioEngine, Resampler};
+pub use commands::{gui_event, gui_sink, presenter_error, status_on, GuiEvent, Sessions};
 pub use diagnostics::{init_logger, recent_log};
 pub use dispatch::{drive, step, tell_gui, Sent};
 pub use http_api::{authorize, resolve_token, state_json};
 pub use presenters::{
-    hotkeys, make_controller, Capabilities, CtlError, KeystrokeProfile, PresentationController,
-    PresenterConfig, PresenterKind, PresenterState,
+    hotkeys, logged, make_controller, Capabilities, CtlError, KeystrokeProfile,
+    PresentationController, PresenterConfig, PresenterKind, PresenterState,
 };
 pub use transcription::{download_and_load, download_file, TranscriptionEngine, WhisperModel};
-pub use vad::VadEngine;
+pub use vad::{Leveller, VadEngine};
 
 // Test-friendly importer re-exports. The integration tests in tests/
 // exercise these against the example files in examples/; production code
@@ -58,14 +61,14 @@ pub struct AppState {
     /// constructed by load_setlist; can also be hot-swapped into the current
     /// conductor via set_smart_config.
     pub smart_config: Arc<Mutex<SmartConfig>>,
-    /// What Voxxa last sent to the presenter (slide, song, blank). Lock it
+    /// What voxxa last sent to the presenter (slide, song, blank). Lock it
     /// after `presenter`. See `dispatch::drive`.
     pub sent: Arc<Mutex<Sent>>,
     pub sessions: Arc<commands::Sessions>,
     /// Optional local HTTP API for hardware integrations. None until the user
     /// turns it on in Settings.
     pub http_api: http_api::SharedHttpApi,
-    /// Sunday readiness (ADR-034): the heartbeat, the last check, the re-arm rule.
+    /// Sunday readiness: the heartbeat, the last check, the re-arm rule.
     pub readiness: Arc<readiness::Shared>,
 }
 
@@ -75,10 +78,6 @@ pub fn run() {
     // has actual log lines to embed.
     diagnostics::init_logger();
 
-    let audio = Arc::new(Mutex::new(AudioEngine::new()));
-    let transcription = Arc::new(Mutex::new(TranscriptionEngine::new()));
-    let vad = Arc::new(Mutex::new(VadEngine::new()));
-    let http_api = Arc::new(Mutex::new(http_api::HttpApiServer::new()));
     // Default driver: keystroke / universal — works the moment the user focuses any
     // presentation app, no configuration required.
     let mut keystroke = make_controller(PresenterKind::Keystroke);
@@ -100,15 +99,15 @@ pub fn run() {
     let presenter = Arc::new(Mutex::new(keystroke));
 
     let state = AppState {
-        audio: audio.clone(),
-        transcription: transcription.clone(),
-        vad: vad.clone(),
+        audio: Arc::new(Mutex::new(AudioEngine::new())),
+        transcription: Arc::new(Mutex::new(TranscriptionEngine::new())),
+        vad: Arc::new(Mutex::new(VadEngine::new())),
         conductor: Arc::new(Mutex::new(None)),
         presenter: presenter.clone(),
         smart_config: Arc::new(Mutex::new(SmartConfig::default())),
         sent: Arc::new(Mutex::new(Sent::default())),
         sessions: Arc::default(),
-        http_api: http_api.clone(),
+        http_api: Arc::new(Mutex::new(http_api::HttpApiServer::new())),
         readiness: Arc::default(),
     };
 
@@ -172,14 +171,15 @@ pub fn run() {
             help::open_runbook,
             readiness::gui::check_ready,
             readiness::gui::release_hotkeys,
+            session::log_console,
             updater::check_for_update,
             updater::install_update,
         ])
         .setup(|app| {
             tray::create_tray(app)?;
-            log::info!("Voxxa started successfully");
+            log::info!("voxxa started successfully");
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running Voxxa");
+        .expect("error while running voxxa");
 }

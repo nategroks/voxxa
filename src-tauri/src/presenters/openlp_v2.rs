@@ -120,8 +120,8 @@ impl PresentationController for OpenLpV2Driver {
 
     fn capabilities(&self) -> Capabilities {
         // can_goto_slide is intentionally false: OpenLP's exact jump-to-slide
-        // endpoint path varies across point releases and the plan calls for
-        // verifying it against the live openlp/core/api/versions/v2/controller.py
+        // endpoint path varies across point releases, so it must be
+        // verified against the live openlp/core/api/versions/v2/controller.py
         // before wiring it. Until then the dispatcher must translate jumps into
         // next/prev keypresses so the operator's setlist sequencing still works.
         Capabilities {
@@ -230,7 +230,7 @@ impl PresentationController for OpenLpV2Driver {
     }
 
     // goto_slide intentionally left at the trait default (Unsupported). OpenLP's exact
-    // jump-to-slide endpoint path varies across point releases and the plan calls for
-    // verifying it against the live OpenLP source before shipping. Until then, the
+    // jump-to-slide endpoint path varies across point releases, so it must be
+    // verified against the live OpenLP source first. Until then, the
     // smart-blanking state machine should fall through to next/prev sequencing.
 }

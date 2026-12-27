@@ -1,0 +1,5 @@
+/* The set-up guide's password field (step 2, FreeShow). The card and its other controls are in simple.css. */
+.fr-extra form { display: flex; flex-direction: column; gap: 8px; }
+.fr-extra input { width: 100%; min-height: 44px; padding: 8px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--r-control); }
+.fr-extra input[aria-invalid] { border-color: var(--danger); }
+.fr-extra input::-ms-reveal { display: none; } /* Edge's own eye: the password is never shown */

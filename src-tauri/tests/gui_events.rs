@@ -1,9 +1,9 @@
-//! Q3-02 (#46): the GUI's sink for the shared listening loop. Each loop
+//! The GUI's sink for the shared listening loop. Each loop
 //! event maps to one Tauri event, with the payload the frontend reads, or to
 //! a dispatch of a loop action with `operator = false`. The mapping is pure,
 //! so these run without a window, a model or an audio device.
 
-use voxxa_lib::listen::{DetectionRow, Event, Input, MicLevel};
+use voxxa_lib::listen::{DetectionRow, Event, Heard, Input, MicLevel};
 use voxxa_lib::{gui_event, gui_sink, presenter_error, Action, GuiEvent, MachineState};
 
 fn emitted(event: Event) -> (&'static str, String) {
@@ -15,12 +15,12 @@ fn emitted(event: Event) -> (&'static str, String) {
 
 #[test]
 fn a_hypothesis_is_shown_as_a_transcription_event() {
-    let heard = Event::Input(Input::Heard("Amazing grace, how sweet".into()));
+    let heard = Event::Input(Input::Heard("Iguronu ovivareko fivase jax".into()));
     assert_eq!(
         emitted(heard),
         (
             "transcription",
-            r#"{"text":"Amazing grace, how sweet"}"#.into()
+            r#"{"text":"Iguronu ovivareko fivase jax"}"#.into()
         )
     );
 }
@@ -73,11 +73,11 @@ fn the_mic_level_keeps_its_f32_digits() {
 fn song_detection_rows_keep_their_field_order() {
     let rows = vec![DetectionRow {
         song_index: 2,
-        song_title: "It Is Well with My Soul".into(),
+        song_title: "Song C with a Chorus".into(),
         probability: 0.75,
         raw_score: 88.5,
     }];
-    let want = r#"{"rows":[{"song_index":2,"song_title":"It Is Well with My Soul","probability":0.75,"raw_score":88.5}]}"#;
+    let want = r#"{"rows":[{"song_index":2,"song_title":"Song C with a Chorus","probability":0.75,"raw_score":88.5}]}"#;
     assert_eq!(
         emitted(Event::Detection(rows)),
         ("song-detection", want.into())
@@ -90,9 +90,9 @@ fn every_loop_action_is_dispatched_as_not_from_the_operator() {
         song_index: 0,
         slide_in_song: 1,
         global_index: 1,
-        slide_text: "'Twas grace that taught my heart to fear".into(),
+        slide_text: "'Ixe sekiyorok iqa umekelape iji odapobub uqij iduketul".into(),
         next_slide_text: None,
-        song_title: "Amazing Grace".into(),
+        song_title: "Song A".into(),
     };
     for (action, total) in [
         (goto, Some(13)),
@@ -117,7 +117,10 @@ fn inputs_other_than_hypotheses_and_errors_show_nothing() {
         Event::Input(Input::Tick),
         Event::Input(Input::Speech),
         Event::Error("whisper failed".into()),
-        Event::Window("amazing grace how sweet the sound".into()),
+        Event::Input(Input::Window(vec![Heard {
+            text: "iguronu".into(),
+            at: 250,
+        }])),
     ] {
         assert!(matches!(gui_event(event), GuiEvent::Nothing));
     }
@@ -169,9 +172,9 @@ fn loop_actions() -> Vec<(Action, Option<usize>)> {
         song_index: 0,
         slide_in_song: 0,
         global_index: 0,
-        slide_text: "Amazing grace, how sweet the sound".into(),
-        next_slide_text: Some("'Twas grace that taught my heart to fear".into()),
-        song_title: "Amazing Grace".into(),
+        slide_text: "Iguronu ovivareko fivase jax mimeguyu eseku gefebite".into(),
+        next_slide_text: Some("'Ixe sekiyorok iqa umekelape iji odapobub uqij iduketul".into()),
+        song_title: "Song A".into(),
     };
     vec![
         (goto, Some(13)),
@@ -180,7 +183,7 @@ fn loop_actions() -> Vec<(Action, Option<usize>)> {
     ]
 }
 
-/// Q3-02 (#46): what the GUI's sink hands to `commands::dispatch`, not only
+/// What the GUI's sink hands to `commands::dispatch`, not only
 /// what `gui_event` maps. Every loop action is sent once, unchanged, with
 /// `operator = false` (so `dispatch::drive` keeps its wrong-presentation
 /// guard), and a successful send shows nothing.
@@ -218,7 +221,7 @@ fn the_gui_sink_emits_what_gui_event_maps_and_nothing_else() {
     let rows = || {
         vec![DetectionRow {
             song_index: 0,
-            song_title: "Amazing Grace".into(),
+            song_title: "Song A".into(),
             probability: 0.9,
             raw_score: 91.0,
         }]
@@ -229,7 +232,7 @@ fn the_gui_sink_emits_what_gui_event_maps_and_nothing_else() {
     };
     let shown = || {
         vec![
-            Event::Input(Input::Heard("Amazing grace, how sweet".into())),
+            Event::Input(Input::Heard("Iguronu ovivareko fivase jax".into())),
             Event::State(MachineState::Singing, false),
             Event::Mic(level()),
             Event::Detection(rows()),
@@ -239,7 +242,10 @@ fn the_gui_sink_emits_what_gui_event_maps_and_nothing_else() {
         Event::Input(Input::Tick),
         Event::Input(Input::Speech),
         Event::Error("whisper failed".into()),
-        Event::Window("amazing grace how sweet the sound".into()),
+        Event::Input(Input::Window(vec![Heard {
+            text: "iguronu".into(),
+            at: 250,
+        }])),
     ];
     let sunk = sink(shown().into_iter().chain(silent).collect(), None);
     let want: Vec<_> = shown().into_iter().map(emitted).collect();

@@ -1,8 +1,8 @@
-// Check for updates (ADR-020 § 1): what Advanced > Settings > Updates shows in each state.
+// Check for updates: what Advanced > Settings > Updates shows in each state.
 // Pure (no DOM, no Tauri), so tests/gui runs it in Node.
 
-export const IDLE = "Voxxa looks for a new version only when you press Check for updates, never while it is listening.";
-export const LISTENING = "Stop listening first. Voxxa never checks for updates while it is listening.";
+export const IDLE = "voxxa looks for a new version only when you press Check for updates, never while it is listening.";
+export const LISTENING = "Stop listening first. voxxa never checks for updates while it is listening.";
 const CHECK = ["update-check", "Check for updates"];
 
 // The group for a state: { kind, text, buttons: [[id, label], ...] }. kind is busy, info, ok or error.
@@ -13,14 +13,14 @@ export function updateView(s) {
     case "listening":
       return { kind: "info", text: LISTENING, buttons: [CHECK] };
     case "up_to_date":
-      return { kind: "ok", text: `Voxxa ${s.current} is up to date.`, buttons: [CHECK] };
+      return { kind: "ok", text: `voxxa ${s.current} is up to date.`, buttons: [CHECK] };
     case "available":
-      return { kind: "info", text: `Voxxa ${s.version} is available. You have ${s.current}.`, buttons: [["update-install", `Install ${s.version}…`], CHECK] };
+      return { kind: "info", text: `voxxa ${s.version} is available. You have ${s.current}.`, buttons: [["update-install", `Install ${s.version}…`], CHECK] };
     case "confirm":
-      return { kind: "info", text: `Install Voxxa ${s.version} now? Voxxa will close, install the update and start again.`,
+      return { kind: "info", text: `Install voxxa ${s.version} now? voxxa will close, install the update and start again.`,
         buttons: [["update-confirm", "Install and restart"], ["update-cancel", "Not now"]] };
     case "installing":
-      return { kind: "busy", text: `Downloading and installing Voxxa ${s.version}. Voxxa will start again by itself.`, buttons: [] };
+      return { kind: "busy", text: `Downloading and installing voxxa ${s.version}. voxxa will start again by itself.`, buttons: [] };
     case "error":
       return { kind: "error", text: s.error, buttons: [CHECK] };
     default:

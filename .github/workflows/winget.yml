@@ -1,7 +1,7 @@
 name: winget
 
-# ADR-020 § 6: submit the per-user NSIS installer to microsoft/winget-pkgs only after the
-# founder PUBLISHES a full release (a draft's download URL is not public, so winget's checks
+# Submit the per-user NSIS installer to microsoft/winget-pkgs only after a
+# maintainer PUBLISHES a full release (a draft's download URL is not public, so winget's checks
 # would fail). Pre-releases are skipped. Without the WINGET_TOKEN secret (a classic personal
 # access token with the public_repo scope, from the account whose fork of winget-pkgs gets
 # the pull request) the filled manifest is kept as an artifact and nothing is submitted.
@@ -26,6 +26,8 @@ jobs:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Which release
         id: rel
@@ -84,5 +86,5 @@ jobs:
           Invoke-WebRequest -Uri 'https://github.com/microsoft/winget-create/releases/download/v1.9.14.0/wingetcreate.exe' -OutFile $exe
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
           if ($sha -ne 'B97B50C6166712E6099A98C6B190DF2147B4E6F1B18E9188D550AC976D9E8E3B') { Write-Error "wingetcreate.exe hash $sha does not match the pinned one"; exit 1 }
-          & $exe submit --prtitle "New version: nategroks.Voxxa version $env:VERSION" --token $env:WINGET_TOKEN winget-manifest
+          & $exe submit --prtitle "New version: nategroks.voxxa version $env:VERSION" --token $env:WINGET_TOKEN winget-manifest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

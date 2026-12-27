@@ -1,5 +1,5 @@
-//! The health check (ADR-034 § 4): six rows and the hidden tech-lead rows, each a code, a number
-//! and a colour. The page turns the codes into the approved sentences (`src/health/logic.js`);
+//! The health check: six rows and the hidden tech-lead rows, each a code, a number
+//! and a colour. The page turns the codes into sentences (`src/health/logic.js`);
 //! `voxxad --check-ready` prints the numbers. `evaluate` is pure: the GUI and the CLI gather the
 //! inputs their own way and nothing here dispatches.
 
@@ -27,13 +27,14 @@ pub const HIDDEN: [&str; 5] = [
 pub const QUIET_DB: f32 = -26.0;
 /// The floor must sit at least this far under the peaks (the kit's hum row).
 pub const FLOOR_UNDER_DB: f32 = 30.0;
-/// VRAM in use above this is red (SRE review, failure mode 16).
+/// VRAM in use above this is red.
 pub const VRAM_RED_MIB: u32 = 1800;
 
 /// What the slides-app probe found.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct App {
-    /// `freeshow`, `keystroke` (Presenter), another driver's kind, or `none`.
+    /// `freeshow`, `keystroke` (Presenter), `keys` (another app that only gets key presses), another
+    /// driver's kind, or `none`.
     pub kind: String,
     /// The API answered (`None` for a keys-only app).
     pub answering: Option<bool>,
@@ -41,11 +42,11 @@ pub struct App {
     pub lan_answers: bool,
     /// `Presenter.exe` is running.
     pub presenter_running: bool,
-    /// The keys-only target runs elevated (produced only once V8 step 4 lands).
+    /// The keys-only target runs elevated. Nothing measures it yet, so the app gives `None`.
     pub elevated: Option<bool>,
 }
 
-/// The canary's result (ADR-034 § 4): its pass p95 against the manifest's, and its actions
+/// The canary's result: its pass p95 against the manifest's, and its actions
 /// against the manifest's list.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CanaryResult {
@@ -65,11 +66,12 @@ pub struct Inputs {
     pub app: App,
     pub songs: usize,
     pub plan_date_ok: Option<bool>,
-    /// Per song: 0 voxxa moves it, else suggest-only (from the manifest; all 1 without one).
+    /// Per song: 0 a rehearsal is on record, else it is new (from the manifest; all 1 without one).
     pub statuses: Vec<u8>,
     pub manifest: Option<Diff>,
     pub manifest_age_days: Option<f64>,
-    /// The HOLD test as the page tracks it: 0 seen, 1 asked again, 3 did not arrive, 5 not yet.
+    /// The STOP key test as the page tracks it: 0 seen, 1
+    /// asked again, 3 did not arrive, 5 not yet.
     pub hold: u8,
     pub sessions_writable: bool,
     pub reports_writable: bool,
@@ -77,7 +79,7 @@ pub struct Inputs {
     pub reboot_pending: Option<bool>,
     pub vram_mib: Option<u32>,
     pub canary: Option<CanaryResult>,
-    /// The set against FreeShow now (ADR-038): `None` unless FreeShow is the connected presenter.
+    /// The set against FreeShow now: `None` unless FreeShow is the connected presenter.
     pub set: Option<SetCheck>,
 }
 
@@ -98,13 +100,13 @@ impl Row {
             extra: None,
         }
     }
-    /// The colour as the page draws it: 0 green; 3, 4 and the Songs row's 6 to 8 red; 5 grey
-    /// (the HOLD test's "not yet"), else amber. Practice is never red.
+    /// The colour as the page draws it: 0 green; 3, 4 and the Songs row's 6, 7 and 9 red; 5 grey
+    /// (the STOP key test's "not yet"), else amber. Practice is never red.
     pub fn colour(&self, row: usize) -> &'static str {
         match (row, self.code) {
             (3, _) if self.code != 0 => "amber",
             (_, 0) => "green",
-            (_, 3 | 4 | 6..=8) => "red",
+            (_, 3 | 4 | 6 | 7) | (2, 9) => "red",
             (4, 5) => "grey",
             _ => "amber",
         }
@@ -117,10 +119,12 @@ pub struct Report {
     pub hidden: [Row; 5],
     /// 1 green, 2 amber, 3 red (`/state`'s `health`); a grey row is a note.
     pub health: u8,
-    /// Only a red Slides-app row blocks Start Songs (FA-62).
+    /// The blocking list (`gate::allows`): a red Slides-app or Songs row blocks a start.
     pub can_start: bool,
-    /// Songs voxxa moves and songs it suggests on, when a setlist is loaded.
-    pub today: Option<(usize, usize)>,
+    /// The songs with no rehearsal on record, by their place in the list; never a title.
+    pub new: Vec<usize>,
+    /// The same for the songs FreeShow does not have: the page can leave one out of the set.
+    pub missing: Vec<usize>,
 }
 
 fn rank(colour: &str) -> u8 {
@@ -133,23 +137,25 @@ fn rank(colour: &str) -> u8 {
 
 pub fn evaluate(i: &Inputs) -> Report {
     let f = |x: f32| Some(f64::from(x));
-    // Sound: the device by name, never "Default"; then the 10 s level and floor.
-    let pinned = (i.device.as_deref())
-        .is_some_and(|d| !d.eq_ignore_ascii_case("default") && i.devices.iter().any(|x| x == d));
+    // Sound: the device by name, or "Default" (Windows chooses it, so a note); then the 10 s level and floor.
+    let default = (i.device.as_deref()).is_some_and(|d| d.eq_ignore_ascii_case("default"));
+    let given = default || i.device.as_ref().is_some_and(|d| i.devices.contains(d));
     let hum = i.hum == Some(true)
         || matches!((i.peak_db, i.floor_db), (Some(p), Some(fl)) if fl > p - FLOOR_UNDER_DB);
-    let sound = match (pinned, i.peak_db) {
+    let sound = match (given, i.peak_db) {
         (false, _) | (_, None) => Row::new(3, i.peak_db.and_then(f)),
+        (_, Some(p)) if default => Row::new(5, f(p)),
         (_, Some(p)) if p < QUIET_DB => Row::new(1, f(p)),
         (_, Some(p)) if hum => Row::new(2, f(p)),
         (_, Some(p)) => Row::new(0, f(p)),
     };
-    // Slides app: FreeShow answers on loopback only; Presenter is amber (keys only) and red elevated.
+    // Slides app: FreeShow answers on loopback only; Presenter is amber (keys only) and red
+    // elevated; no program is known for another keys-only app, so it cannot be looked for.
     let a = &i.app;
     let app = match (a.kind.as_str(), a.answering, a.elevated) {
         ("freeshow", Some(false), _) | ("freeshow", None, _) => 3,
         ("freeshow", _, _) if a.lan_answers => 2,
-        ("freeshow", _, _) if a.presenter_running => 1,
+        ("keys", ..) => 5,
         ("keystroke", _, Some(true)) => 4,
         ("keystroke", _, _) if a.presenter_running => 1,
         ("keystroke", _, _) => 3,
@@ -162,34 +168,25 @@ pub fn evaluate(i: &Inputs) -> Report {
             a.answering == Some(true) || a.presenter_running,
         ))),
     );
-    // Songs: loaded; against FreeShow now (ADR-038: codes 6 to 8 with their count); today's;
-    // and how many voxxa only suggests on.
-    let suggest = i.statuses.iter().filter(|&&s| s != 0).count();
-    let set = i.set.and_then(SetCheck::worst);
-    let songs = match (i.songs, set, i.plan_date_ok, suggest) {
+    // Songs: loaded; against FreeShow now (codes 6 to 9 with their count); today's. For an
+    // app that does not answer the row above speaks alone.
+    let set = (i.set.as_ref().filter(|_| a.answering != Some(false))).and_then(SetCheck::worst);
+    let songs = match (i.songs, set, i.plan_date_ok) {
         (0, ..) => Row::new(3, Some(0.0)),
-        (_, Some((code, n)), _, _) => Row::new(code, Some(n as f64)),
-        (_, _, Some(false), _) => Row::new(2, Some(i.songs as f64)),
-        (_, _, _, 0) => Row::new(0, Some(i.songs as f64)),
-        (_, _, _, 1) => Row::new(5, Some(i.songs as f64)),
-        (n, _, _, k) => Row {
-            code: 1,
-            value: Some(n as f64),
-            extra: Some(k as f64),
-        },
+        (_, Some((code, n)), _) => Row::new(code, Some(n as f64)),
+        (n, _, Some(false)) => Row::new(2, Some(n as f64)),
+        (n, ..) => Row::new(0, Some(n as f64)),
     };
-    // Practice: the manifest's age and diff; never red.
-    let changed = i
-        .manifest
-        .as_ref()
-        .map_or(0, |d| d.songs.iter().filter(|&&s| s == 1).count());
-    let practice = match (&i.manifest, changed) {
-        (None, _) => Row::new(2, None),
-        (Some(_), 0) => Row::new(0, i.manifest_age_days),
-        (Some(_), k) => Row {
+    // Practice: how many songs are new, of how many; none, the manifest's age; never red.
+    let places = i.statuses.iter().enumerate().filter(|(_, &s)| s != 0);
+    let new: Vec<usize> = places.map(|(n, _)| n).collect();
+    let practice = match (i.songs, new.len()) {
+        (0, _) => Row::new(2, None),
+        (_, 0) => Row::new(0, i.manifest_age_days),
+        (n, k) => Row {
             code: 1,
-            value: i.manifest_age_days,
-            extra: Some(k as f64),
+            value: Some(k as f64),
+            extra: Some(n as f64),
         },
     };
     let hold = Row::new(i.hold, Some(f64::from(u8::from(i.hold == 0))));
@@ -216,7 +213,7 @@ pub fn evaluate(i: &Inputs) -> Report {
             )
         }
     };
-    // The manifest (ADR-034 § 5): red when the build, model, backend or FreeShow version is not
+    // The manifest: red when the build, model, backend or FreeShow version is not
     // the rehearsal's; the number says which (1 build, 2 model, 4 backend, 8 FreeShow).
     let m = i.manifest.as_ref();
     let which = m.map(|d| [d.build, d.model, d.backend, d.freeshow].map(u8::from));
@@ -227,17 +224,13 @@ pub fn evaluate(i: &Inputs) -> Report {
         .chain(hidden.iter().map(|r| rank(r.colour(0))))
         .max()
         .unwrap_or(1);
-    let today = i
-        .manifest
-        .as_ref()
-        .filter(|_| i.songs > 0)
-        .map(super::manifest::Manifest::today);
     Report {
         rows,
         hidden,
         health: worst,
-        can_start: rows[1].colour(1) != "red",
-        today,
+        can_start: crate::gate::allows(&rows),
+        new,
+        missing: i.set.as_ref().map_or(vec![], |s| s.missing.clone()),
     }
 }
 
@@ -253,7 +246,7 @@ impl Report {
             .collect();
         json!({
             "rows": rows, "hidden": hidden, "health": self.health, "can_start": self.can_start,
-            "today": self.today.map(|(moves, suggests)| json!({ "moves": moves, "suggests": suggests })),
+            "new": self.new, "missing": self.missing,
         })
     }
 

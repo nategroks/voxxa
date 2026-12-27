@@ -1,12 +1,13 @@
 # Signing & notarization
 
-Voxxa's release builds in `.github/workflows/build.yml` are wired to sign and
+voxxa's release builds in `.github/workflows/build.yml` are wired to sign and
 notarize binaries on macOS and Windows **when the relevant secrets are
 configured**. Without them, builds still succeed but produce unsigned
 artifacts that trigger Gatekeeper/SmartScreen warnings.
 
 This file documents the secrets each platform needs and the one-time setup
-to obtain them.
+to obtain them. All of them go into the environment `release` of the
+repository on GitHub, never beside it: `docs/RELEASING.md` section 1 says why.
 
 ## macOS — Developer ID + notarization
 
@@ -26,7 +27,7 @@ to obtain them.
    `AuthKey_XXXXXX.p8` file (Apple lets you download it exactly once — save
    it). Note the Key ID and the Issuer ID.
 
-### Repository secrets to set
+### Secrets to set
 
 | Secret | Value |
 |---|---|
@@ -41,7 +42,7 @@ to obtain them.
 
 The workflow uses the App Store Connect API key path for notarization, which
 is materially more reliable than the older `APPLE_ID` + app-specific-password
-flow (see §5.2 of the project plan).
+flow.
 
 Each `APPLE_*` value reaches the build only when its secret is set (the step
 "Apple signing values" in `build.yml`). The Tauri CLI uses
@@ -50,34 +51,24 @@ the ad-hoc identity `"-"` in `tauri.conf.json`; leaving it unset is what lets a
 build without the secrets finish ad-hoc signed and not notarized
 (`tests/release_config.rs` checks this).
 
-### Required Info.plist usage strings
+### What macOS asks before it gives the microphone
 
-Tauri 2 generates the Info.plist at build time. The following keys are
-**not** currently emitted from `tauri.conf.json` and must be added manually
-post-build (or via a custom `signCommand` wrapper). Until that integration
-lands, document them in your release process:
+`src-tauri/Info.plist` holds the sentences that macOS shows when voxxa asks for the
+microphone and for the local network, and the service it looks for there
+(`NSBonjourServices`). Tauri finds that file beside `tauri.conf.json` and puts its keys
+into the app. `src-tauri/Entitlements.plist` asks for the sound input, which the hardened
+runtime closes otherwise; `tauri.conf.json` names it (`tests/release_config.rs` checks both).
 
-```xml
-<key>NSMicrophoneUsageDescription</key>
-<string>Voxxa listens to room audio locally to detect songs. Audio never leaves your computer.</string>
-<key>NSLocalNetworkUsageDescription</key>
-<string>Voxxa connects to your presentation software on this network.</string>
-<key>NSBonjourServices</key>
-<array>
-  <string>_pro7stagedsply._tcp.</string>
-  <string>_pro6stagedsply._tcp.</string>
-</array>
-```
-
-The `NSLocalNetworkUsageDescription` plus `NSBonjourServices` pair is what
-unlocks the macOS Local Network permission prompt — without it, mDNS browse
-and any `.local` connection silently fail on macOS 14+.
+Nobody has seen these questions on a real Mac yet. Before the first macOS release, install
+the finished app on a Mac that never had voxxa and go through the set-up guide: macOS must
+ask for the microphone, the level must move when somebody speaks, and a ProPresenter on
+another computer must be found.
 
 ## Windows — SignPath Foundation (primary) and Microsoft Artifact Signing (fallback)
 
-Per ADR-008, Windows releases are signed through **SignPath Foundation**
-(free for OSI-licensed projects; see `docs/signing-policy.md`, which
-SignPath requires to be public). Since Q10 (ADR-020 § 6) `build.yml` submits
+Windows releases are signed through **SignPath Foundation** once the
+project is accepted there (free for OSI-licensed projects; see
+`docs/signing-policy.md`, which SignPath requires to be public). `build.yml` submits
 the built NSIS and MSI installers to SignPath when the secrets
 `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID` and the variables
 `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_SIGNING_POLICY_SLUG` all exist; the
@@ -95,7 +86,7 @@ release procedure is `docs/RELEASING.md`.
 > Signing at April 2026 GA) is restricted to **US, Canadian, EU, or UK
 > businesses**. Contributors outside those regions need an alternative
 > HSM-backed path — SSL.com eSigner or DigiCert KeyLocker each cost
-> ~$250–500/yr. The plan §5.1 has the trade-offs.
+> ~$250–500/yr.
 
 ### One-time setup
 
@@ -108,7 +99,7 @@ release procedure is `docs/RELEASING.md`.
 4. Generate a client secret for the app registration. Note the Application
    (client) ID, the directory (tenant) ID, and the secret value.
 
-### Repository secrets to set
+### Secrets to set
 
 | Secret | Value |
 |---|---|
@@ -143,7 +134,7 @@ npx tauri signer generate -w voxxa-updater.key
 
 The command prints a public key — paste it into `tauri.conf.json` under
 `plugins.updater.pubkey` (already done in this repo). The private key file
-needs a password and goes into repository secrets:
+needs a password and goes into the environment `release`:
 
 | Secret | Value |
 |---|---|
@@ -175,7 +166,7 @@ downloaders can verify:
 gpg --export --armor <KEYID> > voxxa-signing.pub
 ```
 
-### Repository secrets to set
+### Secrets to set
 
 | Secret | Value |
 |---|---|
@@ -196,11 +187,9 @@ just go out unsigned.
 
 ## Total realistic cost
 
-Per the project plan §5.4:
 - Apple Developer Program: **$99/yr**
 - Windows: **$0** with SignPath Foundation; **~$120/yr** if the Microsoft Artifact Signing fallback is needed
-- Domain/HTTPS update server: **$15/yr**
-- **Total: ~$115/yr** with SignPath, **~$235/yr** with the fallback
+- **Total: ~$99/yr** with SignPath, **~$219/yr** with the fallback
 
 Swap Artifact Signing for an EV cert (immediate SmartScreen trust) and
-the total climbs to ~$520–720/yr.
+the total climbs to ~$400–700/yr.

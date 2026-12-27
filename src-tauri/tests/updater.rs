@@ -1,4 +1,4 @@
-//! ADR-020 §§ 1-2: the update comparator and the listening rule, as pure
+//! The update comparator and the listening rule, as pure
 //! functions. No network: nothing here builds an updater or an app. Where the
 //! rules are enforced (the two commands, and that nothing else reaches the
 //! plugin) is checked on the source text, as `release_config.rs` reads the
@@ -47,7 +47,7 @@ fn both_commands_refuse_while_listening_before_the_network() {
         "check_for_update must refuse before latest(&app):\n{check}"
     );
     // "Install and restart": the guard before the request, and again after the
-    // download, before the installer can close Voxxa during a service.
+    // download, before the installer can close voxxa during a service.
     let install = body(&src, "pub async fn install_update(");
     let first = at(install, LISTENING_GUARD, 0);
     let request = at(install, "latest(&app)", 0);
@@ -74,7 +74,7 @@ fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 
 #[test]
 fn nothing_outside_the_updater_module_reaches_the_updater() {
-    // ADR-020 § 1: never at startup, never on a timer. Only src/updater/ may
+    // Never at startup, never on a timer. Only src/updater/ may
     // touch the plugin; elsewhere the two commands appear only where lib.rs
     // registers them in generate_handler!.
     let mut files = Vec::new();

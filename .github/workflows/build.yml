@@ -1,12 +1,13 @@
 name: Build and Release
 
-# ADR-008 as amended by ADR-020 § 6. A tag v* on a commit of main (or a manual run naming
-# one) builds every platform into a DRAFT release. Nothing reaches users until the founder
+# A tag v* on a commit of main (or a manual run naming
+# one) builds every platform into a DRAFT release. Nothing reaches users until a maintainer
 # publishes the draft by hand; rollback is deleting the draft and its tag. A tag with a "-"
 # (v0.1.0-rc.1) makes a pre-release draft. Each signing step runs only when its secrets
 # exist and says so in the log when they do not: the build succeeds without any of them.
 #
-# Secrets and variables (Settings > Secrets and variables > Actions), all optional:
+# Secrets and variables, all optional, in the environment "release" (Settings > Environments). It lets only tags v* in, so
+# no branch can read them. WINGET_TOKEN alone is a repository secret (Settings > Secrets and variables > Actions).
 #   Windows, SignPath Foundation (preferred): secrets SIGNPATH_API_TOKEN and
 #     SIGNPATH_ORGANIZATION_ID; variables SIGNPATH_PROJECT_SLUG and
 #     SIGNPATH_SIGNING_POLICY_SLUG. Artifact configuration:
@@ -26,18 +27,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag for the draft release, e.g. v0.1.0-rc.1 (its version must be the one in tauri.conf.json; the run builds the commit you pick, which must be on main)'
+        description: 'Tag for the draft release, e.g. v0.1.0-rc.1 (its version must be the one in tauri.conf.json; run it from this tag, not from main: the environment "release" lets only tags in)'
         required: true
 
+# Each job that writes to the draft release asks for that itself, and no checkout leaves the token behind.
 permissions:
-  contents: write  # the draft release and its assets
-  actions: read    # SignPath reads the unsigned workflow artifact
+  contents: read
 
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
-# As ci.yml: the portable ggml build (no -march=native, #142), so the installers run on any
+# As ci.yml: the portable ggml build (no -march=native), so the installers run on any
 # x86-64 CPU with AVX2, not only on CPUs like the runner's.
 env:
   CMAKE_PROJECT_INCLUDE: ${{ github.workspace }}/src-tauri/cmake/ggml-portable.cmake
@@ -46,6 +47,8 @@ jobs:
   release:
     name: Draft release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # makes the draft
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
@@ -53,6 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Tag, version and main
@@ -72,11 +76,16 @@ jobs:
             echo "::error::tag $TAG does not build version $version (src-tauri/tauri.conf.json); bump the version first"
             exit 1
           fi
+          # The licences of the crates, Silero VAD, ONNX Runtime and whisper.cpp ask for their text beside the program.
+          if ! grep -q '"../THIRD-PARTY-NOTICES.txt"' src-tauri/tauri.conf.json; then
+            echo "::error::no THIRD-PARTY-NOTICES.txt in bundle.resources (src-tauri/tauri.conf.json); see docs/RELEASING.md section 2"
+            exit 1
+          fi
           if tagged=$(git rev-parse -q --verify "refs/tags/$TAG^{commit}") && [ "$tagged" != "$GITHUB_SHA" ]; then
             echo "::error::tag $TAG points at $tagged, not at the commit this run builds ($GITHUB_SHA)"
             exit 1
           fi
-          git fetch --no-tags origin main:refs/remotes/origin/main
+          # The checkout above brought every branch (fetch-depth: 0).
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$GITHUB_SHA is not on main; releases are cut from main only (docs/signing-policy.md)"
             exit 1
@@ -85,6 +94,20 @@ jobs:
           if [[ "$TAG" == *-* ]]; then prerelease=true; fi
           { echo "tag=$TAG"; echo "version=$version"; echo "prerelease=$prerelease"; } >> "$GITHUB_OUTPUT"
           echo "Draft release $TAG of version $version (pre-release: $prerelease) from $GITHUB_SHA"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-16
+        with:
+          toolchain: 1.99.1
+
+      # THIRD-PARTY-NOTICES.txt must have the texts of the crates that Cargo.lock names today. The script asks cargo
+      # without the internet, so the crates come first. A few minutes here, and not an hour later on four runners.
+      - name: The licence texts are those of today's crates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+          python3 -I scripts/release/third_party_notices.py --check
 
       - name: Create the draft (or reuse this tag's draft)
         id: draft
@@ -108,11 +131,11 @@ jobs:
             fi
             echo "Reusing draft release $id for $TAG"
           else
-            args=(--draft --title "Voxxa $TAG" --notes-file docs/releases/release-body.md --target "$GITHUB_SHA")
+            args=(--draft --title "voxxa $TAG" --notes-file docs/releases/release-body.md --target "$GITHUB_SHA")
             if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
             gh release create "$TAG" "${args[@]}"
-            # The list API can lag behind the create (rc.1 got an empty id, so
-            # tauri-action skipped every macOS and Linux upload): ask again.
+            # The list API can lag behind the create and give an empty id, and
+            # tauri-action then skips every upload of macOS and Linux: ask again.
             for _ in 1 2 3 4 5 6 7 8 9 10; do
               existing=$(find_release)
               if [ -n "$existing" ]; then break; fi
@@ -146,20 +169,24 @@ jobs:
             name: Linux
 
     runs-on: ${{ matrix.platform }}
-    environment: release  # tag runs only (FA-89): the signing secrets live here
+    environment: release  # tag runs only: the signing secrets live here
+    permissions:
+      contents: write  # puts the installers into the draft
     name: Build - ${{ matrix.name }}
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      # Pinned as in ci.yml (R13): a release is built with the toolchain CI tested.
+      # Pinned as in ci.yml: a release is built with the toolchain CI tested.
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-16 (as full-eval.yml)
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-16
         with:
           toolchain: 1.99.1
           targets: ${{ matrix.target }}
 
-      # No build cache here (SEC-01): a release job never restores a cache another workflow wrote.
+      # No build cache here: a release job never restores a cache another workflow wrote.
 
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -203,8 +230,7 @@ jobs:
           rm certificate.p12
 
       # Stage the App Store Connect API key on disk so notarytool can read it.
-      # Using the API key path (recommended in §5.2 of the plan) is materially more
-      # reliable than the legacy APPLE_ID + app-specific-password flow.
+      # Using the API key path is more reliable than the legacy APPLE_ID + app-specific-password flow.
       - name: Stage Apple API key
         if: runner.os == 'macOS'
         env:
@@ -222,7 +248,7 @@ jobs:
             >> "$GITHUB_ENV"
 
       # createUpdaterArtifacts only with the key: the Tauri CLI fails a build that has it
-      # on and no TAURI_SIGNING_PRIVATE_KEY (ADR-020 § 6).
+      # on and no TAURI_SIGNING_PRIVATE_KEY.
       - name: Tauri config override
         id: override
         shell: bash
@@ -321,12 +347,18 @@ jobs:
 
   # Windows: build with the Tauri CLI, sign the installers (SignPath, else Azure Trusted
   # Signing through signCommand, else unsigned), then make the updater signatures over the
-  # final bytes, then upload to the draft (ADR-020 § 6).
+  # final bytes, then upload to the draft.
   windows:
     needs: release
     name: Build - Windows
-    runs-on: windows-latest
-    environment: release  # tag runs only (FA-89)
+    # By GitHub's lists this one has Visual Studio 2022 with the C++ tools of cxx-library.nsh, 14.44, and windows-latest has
+    # Visual Studio 2026 with newer ones: "Check the finished program" would stop every release. When this changes, change
+    # that number with it.
+    runs-on: windows-2022
+    environment: release  # tag runs only
+    permissions:
+      contents: write  # puts the installers into the draft
+      actions: read    # SignPath reads the unsigned workflow artifact
     # Only "yes" or "no": the updater-manifest job learns whether the key exists, not the key.
     outputs:
       updater: ${{ steps.path.outputs.updater }}
@@ -335,7 +367,7 @@ jobs:
       BUNDLE: src-tauri/target/x86_64-pc-windows-msvc/release/bundle
       TAG: ${{ needs.release.outputs.tag }}
       VERSION: ${{ needs.release.outputs.version }}
-      # #59 (ADR-021 § 1): the cmake crate writes the MSVC release flags without /O2, so
+      # The cmake crate writes the MSVC release flags without /O2, so
       # whisper.cpp ran unoptimised; whisper-rs-sys passes CMAKE_* on to CMake. This job only:
       # -Ob2 breaks gcc and clang. Dashes, not slashes: Git Bash rewrites /MD as a path.
       CMAKE_C_FLAGS_RELEASE: -MD -O2 -Ob2 -DNDEBUG
@@ -343,14 +375,17 @@ jobs:
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-16 (as full-eval.yml)
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-16
         with:
           toolchain: 1.99.1
           targets: x86_64-pc-windows-msvc
 
-      # No build cache here (SEC-01); it also keeps #59's unoptimised whisper builds out.
+      # No build cache here: a release job never restores a cache another workflow wrote. It also keeps
+      # unoptimised whisper builds out.
 
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -409,7 +444,7 @@ jobs:
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then updater=yes; else echo "TAURI_SIGNING_PRIVATE_KEY not set: no updater signatures."; fi
           { echo "signing=$signing"; echo "updater=$updater"; } >> "$GITHUB_OUTPUT"
 
-      # Microsoft Artifact Signing (formerly Azure Trusted Signing): the ADR-008 fallback.
+      # Microsoft Artifact Signing (formerly Azure Trusted Signing): the fallback.
       # Pinned for reproducibility.
       - name: Install trusted-signing-cli
         if: steps.path.outputs.signing == 'azure'
@@ -450,10 +485,16 @@ jobs:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         run: npm run tauri -- build --target "$TARGET" --config "$TAURI_OVERRIDE"
 
-      # #59: fails when whisper.cpp was built without -O2, or when no CMake cache is found.
+      # Fails when whisper.cpp was built without -O2, or when no CMake cache is found.
       - name: Check that whisper.cpp was built with -O2
         shell: bash
         run: bash scripts/ci/check-msvc-release-flags.sh "src-tauri/target/$TARGET/release"
+
+      # As build_local.py does after its own build: fails when newer C++ tools linked voxxa.exe than the library that the
+      # setup file asks for (src-tauri/installer/cxx-library.nsh), or when it needs a DLL that nobody has looked at.
+      - name: Check the finished program
+        shell: bash
+        run: python -I scripts/release/build_local.py --program "src-tauri/target/$TARGET/release/voxxa.exe"
 
       - name: Collect the installers
         shell: bash
@@ -518,7 +559,7 @@ jobs:
           }
           if ($bad) { Write-Error "a Windows installer is not validly signed"; exit 1 }
 
-      # After Authenticode: the updater verifies these bytes (ADR-020 § 6).
+      # After Authenticode: the updater verifies these bytes.
       - name: Updater signatures over the final installers
         if: steps.path.outputs.updater == 'yes'
         shell: bash
@@ -566,8 +607,12 @@ jobs:
     name: Updater manifest (latest.json)
     needs: [release, build, windows]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # puts latest.json into the draft
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: No updater key
         if: needs.windows.outputs.updater != 'yes'

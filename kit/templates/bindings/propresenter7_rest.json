@@ -5,7 +5,7 @@
   "driver": "propresenter7_rest",
   "app": "ProPresenter",
   "app_versions": "7.9+",
-  "note": "Reference copy. Only the `driver` steps run today (the existing driver methods). Every http step below is UNVERIFIED on a live install: it runs only after a recorded-traffic contract test (prompt pack Q13) passes for it, and until then the driver turns it into a hint (ADR-024 § 5). The goto.item path order is unconfirmed.",
+  "note": "Reference copy. Only the `driver` steps run today (the existing driver methods). Every http step below is UNVERIFIED on a live install: it runs only after a recorded-traffic contract test passes for it, and until then the driver turns it into a hint. The goto.item path order is unconfirmed.",
   "transport": { "http": { "default_port": 1025, "auth": "none", "timeout_ms": 750 } },
   "identity": { "http": { "method": "GET", "path": "/v1/version", "expect": [200] } },
   "goto_scope": "presentation",

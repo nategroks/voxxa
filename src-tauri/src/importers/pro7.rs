@@ -1,9 +1,9 @@
-//! ProPresenter `.pro7` importer.
+//! ProPresenter 7 importer (`.pro`, `.pro7`).
 //!
-//! A `.pro7` file is a protobuf envelope wrapping per-slide RTF blobs (greyshirtguy/
+//! Such a file is a protobuf envelope wrapping per-slide RTF blobs (greyshirtguy/
 //! ProPresenter7-Proto has the full schema). We **don't** decode the protobuf —
 //! pulling in `prost` + a build-time `.proto` step is heavy for a one-direction
-//! lyric extractor. Instead, we scan the raw bytes for `{\rtf1` markers, walk to
+//! lyric extractor. Instead, we scan the raw bytes for `{\rtf` markers, walk to
 //! the matching closing brace, and run each block through a focused RTF
 //! stripper. Each surviving non-trivial RTF block becomes one slide.
 //!
@@ -56,10 +56,10 @@ pub fn parse(bytes: &[u8], fallback_title: &str) -> Result<Song> {
     })
 }
 
-/// Find every `{\rtf1` … matching `}` block in `bytes`. The outer brace is
+/// Find every `{\rtf` … matching `}` block in `bytes`. The outer brace is
 /// part of the returned slice. Skips overlapping / nested matches.
 fn find_rtf_blocks(bytes: &[u8]) -> Vec<Vec<u8>> {
-    const NEEDLE: &[u8] = b"{\\rtf1";
+    const NEEDLE: &[u8] = b"{\\rtf";
     let mut out = Vec::new();
     let mut i = 0;
     while i + NEEDLE.len() <= bytes.len() {
@@ -304,9 +304,12 @@ mod tests {
     #[test]
     fn strips_basic_rtf() {
         let rtf =
-            br"{\rtf1\ansi{\fonttbl\f0 Helvetica;}\f0\fs24 Amazing grace\par how sweet the sound}";
+            br"{\rtf1\ansi{\fonttbl\f0 Helvetica;}\f0\fs24 Iguronu ovivareko\par fivase jax mimeguyu eseku gefebite}";
         let text = rtf_to_text(rtf);
-        assert_eq!(text.trim(), "Amazing grace\nhow sweet the sound");
+        assert_eq!(
+            text.trim(),
+            "Iguronu ovivareko\nfivase jax mimeguyu eseku gefebite"
+        );
     }
 
     #[test]
@@ -328,6 +331,18 @@ mod tests {
         let song = parse(&buf, "Test Song").unwrap();
         assert_eq!(song.slides.len(), 1);
         assert!(song.slides[0].text.contains("same text"));
+    }
+
+    /// The version after `{\rtf` differs from one program to the next, so any number counts.
+    #[test]
+    fn a_document_is_read_whatever_its_rtf_version_says() {
+        let mut buf = b"\n\x12\x08\x01".to_vec();
+        buf.extend_from_slice(br"{\rtf0\ansi{\fonttbl\f0 Arial;}\f0 zeloma tarven\par osk velin}");
+        buf.extend_from_slice(b"\x1a\x00");
+        buf.extend_from_slice(br"{\rtf1\ansi brindel varo}");
+        let song = parse(&buf, "Lantern Song").unwrap();
+        let texts: Vec<&str> = song.slides.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(texts, ["zeloma tarven\nosk velin", "brindel varo"]);
     }
 
     #[test]
