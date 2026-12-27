@@ -135,6 +135,8 @@ try {
     fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(r.result.data, "base64"));
   };
   const load = async () => { await send("Page.navigate", { url: APP }); await waitFor(`return !!document.getElementById("simple") && !!window.__mock`); await sleep(300); };
+  // How wide this PC draws letters: with font smoothing off (Remote Desktop) every width is a whole number, and text is narrower than elsewhere.
+  const letters = () => ev(`const c = document.createElement("canvas").getContext("2d"); return ["400", "600", "700"].map((w) => { c.font = w + " 14px " + getComputedStyle(document.body).fontFamily; return w + ": " + c.measureText("Advanced mode").width.toFixed(2); }).join(", ") + "; " + navigator.userAgent.replace(/^.*(Chrome|Edg)/, "$1")`);
   const sentence = () => ev(`return document.querySelector("#s-light").className.split(" ")[1] + " | " + document.getElementById("s-sentence").textContent`);
   // The colour a volunteer sees, not only the class: grey and amber are fixed, green and red
   // are main.css's --ok and --danger as the browser resolves them; all four differ.
@@ -2665,6 +2667,7 @@ try {
   // Changing the songs, on both pages, the same way.
   await songsRows({ ...kit, metrics, setlist, walkIs, reset, esc });
   // The main window has one voice, the same way.
+  console.log(`letters: ${await letters()}`);
   await stateRows({ ...kit, metrics });
   // Every state a person can meet, at 420 px and at 200 % text, for a person to look at; the same way.
   await lookRows({ ...kit, metrics });
