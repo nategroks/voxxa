@@ -253,6 +253,8 @@ impl Request {
 pub struct State {
     pub password: Option<String>,
     pub locked: bool,
+    /// Requests with these actions are in, and their answers wait until the list is empty.
+    pub holds: Vec<&'static str>,
     /// Getters answer this late once `moves` reached `delay_from_move`.
     pub delay: Duration,
     pub delay_from_move: usize,
@@ -298,6 +300,7 @@ impl Default for State {
         Self {
             password: None,
             locked: false,
+            holds: Vec::new(),
             delay: Duration::ZERO,
             delay_from_move: usize::MAX,
             moves: 0,
@@ -452,6 +455,9 @@ fn serve(mut stream: TcpStream, state: &Mutex<State>) {
         return;
     }
     while send && state.lock().unwrap().held {
+        thread::sleep(Duration::from_millis(5));
+    }
+    while state.lock().unwrap().holds.iter().any(|a| *a == action) {
         thread::sleep(Duration::from_millis(5));
     }
     thread::sleep(delay);
