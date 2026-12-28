@@ -694,18 +694,29 @@ async fn the_hand_back_after_a_mic_change_anchors_then_ends_the_old_run() {
     // silence clock does not run until a voice, a probe tick answers "not moved", and the next
     // line moves on from the operator's slide.
     let b = handback().await;
-    b.stub.state.lock().unwrap().delay = Duration::from_millis(300);
-    b.stub.state.lock().unwrap().delay_from_move = 0;
     let noted = b.noted().await;
+    // The read's answer waits until the old run was looked at, however slow the machine is.
+    let reads = || {
+        b.stub
+            .actions()
+            .iter()
+            .filter(|a| *a == "get_output")
+            .count()
+    };
+    let before = reads();
+    b.stub.state.lock().unwrap().holds = vec!["get_output"];
     let during = async {
-        tokio::time::sleep(Duration::from_millis(150)).await;
-        b.old.load(SeqCst)
+        while reads() == before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let on = b.old.load(SeqCst);
+        b.stub.state.lock().unwrap().holds.clear();
+        on
     };
     let (anchored, on) = tokio::join!(b.reanchor(noted), during);
     assert_eq!(anchored, Ok(()));
     assert!(on, "the old run is on while FreeShow answers the read");
     assert!(!b.old.load(SeqCst), "the anchor ended the old run");
-    b.stub.state.lock().unwrap().delay = Duration::ZERO;
     let new = b.begin_new(noted).await.unwrap();
     assert!(new.load(SeqCst) && b.sessions.is_running());
     assert_eq!(b.sent.lock().await.following(), 0);

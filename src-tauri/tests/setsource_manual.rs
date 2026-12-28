@@ -284,14 +284,22 @@ async fn another_freeshow_is_asked_for_the_songs_before_voxxa_goes_on() {
 async fn a_check_that_began_before_the_connect_says_nothing_about_the_new_freeshow() {
     let pc = Pc::manual().await;
     pc.load(songs(&IN_FREESHOW)).await;
-    {
-        let mut state = pc.stub.state.lock().unwrap();
-        (state.delay, state.delay_from_move) = (Duration::from_millis(300), 0);
-    }
     let other = Stub::start(State::with_password(PASSWORD));
+    let new = connected(&other).await;
+    // The first song's answer waits until the new app stands in line for its place. No time counts here,
+    // so a slow machine does not make a song late.
+    pc.stub.state.lock().unwrap().holds = vec!["get_show"];
+    let before = pc.asked_for_words();
     let connect = async {
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        pc.connect(&other).await;
+        while pc.asked_for_words() == before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let answer = async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            pc.stub.state.lock().unwrap().holds.clear();
+        };
+        let (active, ()) = tokio::join!(change_app(&pc.d, &pc.slot, new), answer);
+        drop(active);
     };
     let ((got, _), ()) = tokio::join!(pc.check(Following::Manual), connect);
     assert_eq!(
@@ -299,8 +307,9 @@ async fn a_check_that_began_before_the_connect_says_nothing_about_the_new_freesh
         found(&[], 0),
         "every song was there when it was asked for"
     );
-    let asked = |a: &Stub| a.actions().iter().any(|a| a == "get_show");
-    assert!(asked(&pc.stub) && asked(&other), "some songs of each");
+    let asked = |a: &Stub| a.actions().iter().filter(|a| *a == "get_show").count();
+    let of_each = (pc.asked_for_words() - before, asked(&other));
+    assert_eq!(of_each, (1, 2), "some songs of each");
     other.state.lock().unwrap().names = vec![(SHOW_B, "The Old One")];
     let again = pc.check(Following::Manual).await.0;
     assert!(again.is_some(), "the new one is asked for all of them");
