@@ -69,7 +69,10 @@ export default async function advancedRows({ ev, click, waitFor, load, shot, met
   await waitFor(`return document.getElementById("help").checkVisibility()`, 2000);
   await click("#help-cancel");
   check("Make a help file gives focus back to its button", (await focused()) === "s-help" && (await inert()) === "false,false", await focused());
-  // Two cards at once: the page comes back only when the last one closes.
+  // Two cards at once: the page comes back only when the last one closes. In a session, for while voxxa is off its poll puts the
+  // suggestion away within a second (run.js, render).
+  await ev(`__mock.st.running = true; return true`);
+  await waitFor(`return !document.getElementById("run-card").hidden`, 3000);
   await press("s-help");
   await waitFor(`return document.getElementById("help").checkVisibility()`, 2000);
   await ev(`__mock.emit("suggestion", { song: 1 }); return true`);

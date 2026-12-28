@@ -673,11 +673,20 @@ export async function looks({ ev, click, waitFor, load, shot, sleep, check, look
     await sleep(200);
     await shot("guide-help-day");
     await click("#help-cancel");
-    await ev(`__mock.emit("suggestion", { song: 1 }); return true`);
-    await waitFor(`return document.getElementById("suggest").checkVisibility()`, 2000);
-    await shot("guide-suggest-day");
-    await click("#suggest-no");
-    for (const id of ["resume", "off-confirm"]) { await ev(`document.getElementById("${id}").hidden = false; return true`); await shot(`guide-${id}-day`); await ev(`document.getElementById("${id}").hidden = true; return true`); }
+    // voxxa is off here, and its poll puts every card away once a second (run.js, render): a picture counts only when the card still
+    // stands after it. The cards' buttons are pressed in e2e.mjs and advanced_rows.mjs.
+    for (const id of ["suggest", "resume", "off-confirm"]) {
+      const up = () => ev(`return document.getElementById("${id}").checkVisibility()`);
+      let there = false;
+      for (let tries = 0; tries < 8 && !there; tries++) {
+        await ev(id === "suggest" ? `__mock.emit("suggestion", { song: 1 }); return true` : `document.getElementById("${id}").hidden = false; return true`);
+        await waitFor(`return document.getElementById("${id}").checkVisibility()`, 500);
+        await shot(`guide-${id}-day`);
+        there = await up();
+      }
+      check(`(day) the picture of the card ${id} has the card in it`, there);
+      await waitFor(`return !document.getElementById("${id}").checkVisibility()`, 3000);
+    }
   }
   await look("dark");
 }
