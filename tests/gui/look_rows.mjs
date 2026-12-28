@@ -1,6 +1,6 @@
 // A picture of every state a person can meet, at the window's own size and at 200 % text, for a person to look at: the check page, the
 // main window, its messages and the set-up guide. What a machine can say about each stands beside it: the sentence is there, no word is
-// broken or cut at the side, no line is cut off below, no sentence takes more than four lines at 400 px, and at most one button stands out.
+// broken or cut at the side, no name runs into its sentence, no line is cut off below, no sentence takes more than four lines at 400 px, and at most one button stands out.
 // In a file of its own, so it can run alone. Placeholder words only.
 const SONGS = ["Alpha Hymn", "Bravo Hymn", "Charlie Hymn"].map((title, n) => ({ title, slides: [1, 2, 3].map((k) => ({ text: `Song ${n + 1} line ${k}` })) }));
 const app = (kind, name, capabilities = {}) => ({ kind, display_name: name, connected: true, capabilities });
@@ -26,6 +26,11 @@ const FLAWS = (sel, most) => `const root = document.querySelector(${JSON.stringi
     if (e.matches(".h-link, .s-link") && new Set(lines.map((r) => Math.round(r.left))).size > 1) bad.push("lines not under each other: " + t.data);
     if (innerHeight === 600 && e.matches("#simple p") && !foot.contains(e) && foot.checkVisibility() && lines.some((r) => r.bottom > foot.getBoundingClientRect().top + 0.5)) bad.push("under the buttons: " + t.data);
     for (let p = e; p && root.contains(p); p = p.parentElement) if (/hidden|clip/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) bad.push("cut below: " + t.data);
+  }
+  for (const li of root.querySelectorAll(".h-rows > li")) { // a name beside its sentence keeps 4 px from it
+    range.selectNodeContents(li.querySelector(".h-name"));
+    const a = range.getBoundingClientRect(), b = li.querySelector(".h-text").getBoundingClientRect();
+    if (a.top < b.bottom && b.top < a.bottom && a.right > b.left - 4) bad.push("runs into its sentence: " + range.toString());
   }
   const probe = document.body.appendChild(document.createElement("i")), colour = (c) => { probe.style.setProperty("color", c); return getComputedStyle(probe).color; };
   const strong = [colour("var(--accent)"), colour("var(--danger)")]; probe.remove();

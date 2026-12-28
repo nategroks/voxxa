@@ -20,12 +20,13 @@
 .s-tool { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 2px 10px; border: 1px solid transparent; border-radius: var(--r-surface); background: none; color: var(--text); font-size: var(--fs-small); font-weight: 600; cursor: pointer; }
 .s-label { white-space: nowrap; }
 @media (min-width: 640px) { .s-wordmark { display: inline; } }
+@media (max-width: 439px) { .s-tool { padding-inline: 6px; } } /* room for both labels where letters are drawn wider than whole pixels: they need 4 px more than 10 px of padding leaves */
 @media (max-width: 409px) { .s-help .s-label { display: none; } } /* a shrunken window, Windows 125 % = 336: both labels would push the header sideways */
 @media (max-width: 319px) { .s-head .s-tool { padding: 2px 4px; } #s-advanced { border-color: var(--border); } #s-advanced .s-circle { display: none; } #s-advanced .s-label { white-space: normal; line-height: 1.2; } }
 @media (max-width: 300px) { .s-title .s-words { flex-basis: 100%; } .s-status .s-title { padding-right: 0; } } /* at 210 the state word drops under the well with the card's whole width instead of spilling past it (specific enough to beat the base rules below) */
 .s-circle { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); }
 .s-circle svg { width: 22px; height: 22px; }
-.s-help { padding: 2px 10px; border: 1px solid var(--border-strong); border-radius: var(--r-surface); background: var(--surface); } /* the one that must be found first: a bordered card, not a bare circle */
+.s-help { border: 1px solid var(--border-strong); border-radius: var(--r-surface); background: var(--surface); } /* the one that must be found first: a bordered card, not a bare circle */
 .s-mark { flex: 1 1 0; min-height: 0; align-self: center; width: auto; max-width: 100%; max-height: 320px; height: auto; overflow: visible; } /* the hero fills what the cards leave while Off, at most 320 px square */
 #simple.running .s-mark { display: none; } /* while Songs is on, the Now/Next card and the bottom group have the room */
 @media (max-height: 400px) { .s-mark { display: none; } } /* 210 × 300 (Windows 200 %): the switch and the card come first */
@@ -66,8 +67,8 @@
 .s-now .s-link { align-self: flex-start; margin: -4px 0 -10px -12px; color: inherit; text-align: left; } /* its text starts where the song's does; the card's padding holds the 44 px box */
 .s-back { display: flex; flex: 1 0 100%; justify-content: flex-end; margin: -9px 0; }
 
-.fr { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
-.fr-card { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 380px; padding: 20px; background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--r-surface); font-size: var(--fs-body); line-height: 1.45; max-height: 100%; overflow-y: auto; scrollbar-gutter: stable; box-shadow: var(--shadow-overlay); accent-color: var(--accent); }
+.fr { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px 12px; background: var(--scrim); }
+.fr-card { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 380px; padding: 20px 16px; background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--r-surface); font-size: var(--fs-body); line-height: 1.45; max-height: 100%; overflow-y: auto; scrollbar-gutter: stable; box-shadow: var(--shadow-overlay); accent-color: var(--accent); }
 .fr-card h2 { font-size: var(--fs-title); }
 .fr-lockup { align-self: center; width: 200px; max-width: 100%; height: auto; min-height: 96px; object-fit: contain; padding: 12px; background: var(--text); border-radius: calc(var(--r-surface) - 8px); } /* in a low window it gives way, so the words and the buttons under it stay in sight */
 .fr-step { font-size: var(--fs-small); color: var(--text-dim); }

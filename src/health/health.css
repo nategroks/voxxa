@@ -1,7 +1,7 @@
 /* The health check page (src/health/). Every colour is a main.css token (tokens v2);
    the amber band takes dark text like every hold; nothing here transitions or animates. */
 #simple, #app { position: relative; } /* the page mounts on whichever is in front */
-#health { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 14px; padding: 20px 16px; background: var(--bg); overflow-y: auto; scrollbar-gutter: stable; }
+#health { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 14px; padding: 20px 10px; background: var(--bg); overflow-y: auto; scrollbar-gutter: stable; }
 .h-top { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-surface); background: var(--surface); color: var(--text); font-size: var(--fs-title); font-weight: 700; text-wrap: balance; }
 .h-top-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--idle); }
 .h-top[data-colour="green"] { background: var(--ok); border-color: var(--ok); color: var(--on-status); }
@@ -15,7 +15,7 @@
 .h-dot[data-colour="amber"] { background: var(--warn); }
 .h-dot[data-colour="red"] { background: var(--danger); }
 /* The six rows are the page's reading text, so body size; the tech lead's rows stay small. */
-.h-rows > li { grid-template-columns: 14px 106px 1fr; column-gap: 6px; font-size: var(--fs-body); } /* the longest name on one line */
+.h-rows > li { grid-template-columns: 14px 108px 1fr; column-gap: 6px; font-size: var(--fs-body); } /* the longest name, Understanding, is 107.8 px wide; at 420 its sentence has 260 px, and the longest needs 258 for four lines */
 .h-rows .h-dot { margin-top: 5px; }
 /* In a window narrower than its own 420 px the sentence goes under the name, so the longest stays at four lines; at 200 %
    (210 CSS px) the band also leaves its longest word room. */
