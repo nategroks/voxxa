@@ -6,7 +6,8 @@ description: Write and check a church's voxxa master layout (layout.json - graph
 # voxxa layout author
 
 Runs `kit/prompts/03-layout.md` and `kit/prompts/04-bindings.md`, and helps build weekly service plans from
-`kit/templates/service.template.json`.
+`kit/templates/service.template.json`. voxxa does not read any of these files yet: they are a written agreement for the
+people in the booth.
 
 ## Safety rules (every step)
 
@@ -17,8 +18,8 @@ Runs `kit/prompts/03-layout.md` and `kit/prompts/04-bindings.md`, and helps buil
 - A service plan may only lower a mode (auto → suggest → off), never raise one; its `on_start`/`on_end` steps are
   limited to showing or clearing a graphic and blank/unblank; no `clear_all`, no `clear_media`.
 - Notes in service plans hold no personal details or prayer requests.
-- Binding profiles are compiled into voxxa; never edit them for a church. Contradictions found by the test card go
-  to the voxxa team as numbers and key names.
+- Never edit a binding profile for a church: it describes the driver inside voxxa. Contradictions found by the test
+  card go to the voxxa team as numbers and key names.
 - Never press keys in the presentation app; never send church data out; never commit anything from `<church_root>`.
 
 ## Steps
@@ -34,8 +35,7 @@ Runs `kit/prompts/03-layout.md` and `kit/prompts/04-bindings.md`, and helps buil
 3. Service plan (weekly): items in the presentation app's order; songs by file slug and arrangement; scripture by
    reference; spoken items list the cues they arm; for keys-only apps fill `service_position` and flag any item
    between two songs.
-4. Validate with `voxxad --check-layout <file>` when it exists; until then check the JSON parses and the rules above
-   hold.
+4. Check that the JSON parses and that the rules above hold. A program for this check is coming.
 
 ## Output contract
 

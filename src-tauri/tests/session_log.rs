@@ -1,4 +1,4 @@
-//! V14 task 1g (FA-114; ADR-013): the app's own session log through
+//! The app's own session log through
 //! `voxxa_lib::session`, shared with `voxxad`. The file name rule and the
 //! second log in one minute, the 14-day sweep, the app's numbers-only rule (no
 //! `hypothesis` or `window` line, so no heard word reaches disk from it) against
@@ -11,10 +11,12 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use time::macros::format_description;
 use time::{Date, Month, OffsetDateTime, UtcOffset};
-use voxxa_lib::listen::{Event, Input, Trace};
+use voxxa_lib::input::Level;
+use voxxa_lib::listen::{Event, Heard, Input};
+use voxxa_lib::readiness::watchdog::Change;
 use voxxa_lib::session::{
-    close, dispatch_into, expired, flush_into, hold_into, operator_into, refusal_code,
-    trace_dispatch, Kind, Line, Operator, Session, Slot,
+    close, dispatch_into, expired, flush_into, hold_into, operator_into, refusal_code, status_into,
+    trace_dispatch, Kind, Line, Operator, Session, Slot, Trace,
 };
 use voxxa_lib::transcription::recognizer::PassTimes;
 use voxxa_lib::MachineState;
@@ -25,9 +27,59 @@ fn temp_dir(name: &str) -> PathBuf {
     dir
 }
 
+/// `Trace` moved from `listen` to `session`; no byte of a log changed.
+#[test]
+fn every_trace_kind_keeps_its_bytes() {
+    let level = Level {
+        peak_db: -3.5,
+        rms_db: -34.0,
+        floor_db: -60.0,
+        hum_60: 0.25,
+        hum_180: 0.125,
+        hum_300: 0.0625,
+        hum_420: 0.0,
+        degraded: true,
+        why: 3,
+    };
+    let change = Change {
+        reason_code: 3,
+        value: 1620.0,
+        action: 1,
+    };
+    let operator = Operator {
+        kind_code: 1,
+        source: 2,
+    };
+    let dispatch = Trace::Dispatch {
+        result: 0,
+        reason_code: 1,
+    };
+    let cases = [
+        (
+            Trace::Level(level),
+            r#""kind":"level","peak_db":-3.5,"rms_db":-34.0,"floor_db":-60.0,"hum_60":0.25,"hum_180":0.125,"hum_300":0.0625,"hum_420":0.0,"degraded":true,"why":3"#,
+        ),
+        (
+            Trace::Watchdog(change),
+            r#""kind":"watchdog","reason_code":3,"value":1620.0,"action":1"#,
+        ),
+        (
+            Trace::Operator(operator),
+            r#""kind":"operator","kind_code":1,"source":2"#,
+        ),
+        (dispatch, r#""kind":"dispatch","result":0,"reason_code":1"#),
+    ];
+    for (trace, fields) in cases {
+        let wire = format!(r#"{{"v":1,"t":1000,"type":"trace",{fields}}}"#);
+        let line = Line::new(1000, Kind::Trace(trace));
+        assert_eq!(line.to_json(), wire);
+        assert_eq!(serde_json::from_str::<Line>(&wire).unwrap(), line, "{wire}");
+    }
+}
+
 #[test]
 fn a_moves_fate_is_a_numbers_only_dispatch_line_after_its_action() {
-    // V21: an action is held through its dispatch and written after it; the move's fate (sent or
+    // An action is held through its dispatch and written after it; the move's fate (sent or
     // refused, with a reason code) is one `dispatch` trace line right after it, numbers only.
     let dir = temp_dir("dispatch");
     let base = Instant::now();
@@ -84,7 +136,7 @@ fn open_log(name: &str) -> (PathBuf, Slot, PathBuf, Instant) {
 
 #[test]
 fn a_noop_has_no_fate_line_and_each_move_has_one() {
-    // V21 review: the loop's tick sends `Action::Noop` every 200 ms (listen.rs); it has no `action`
+    // The loop's tick sends `Action::Noop` every 200 ms (listen.rs); it has no `action`
     // line, so it has no `dispatch` line either. A move keeps exactly one, after its action line.
     let (dir, slot, path, base) = open_log("noop");
     for i in 1..=5u64 {
@@ -109,7 +161,7 @@ fn a_noop_has_no_fate_line_and_each_move_has_one() {
 
 #[test]
 fn the_apps_stop_line_carries_passes_as_voxxad_writes_them() {
-    // V21 review: `passes` on the app's stop line is `PassTimes` over every pass of the session,
+    // `passes` on the app's stop line is `PassTimes` over every pass of the session,
     // the shape `voxxad` writes and `voxxa-eval`'s service report reads (n, median, p95, max).
     let (dir, slot, path, _) = open_log("passes");
     close(&slot, "stopped", PassTimes::of(&mut [9200, 2300, 1800]));
@@ -133,10 +185,14 @@ fn the_apps_log_keeps_no_heard_word_and_voxxads_keeps_every_line() {
     let name = |s: &Session| s.path.file_name().unwrap().to_string_lossy().to_string();
     assert!(name(&app).starts_with("session-") && name(&app).ends_with(".jsonl"));
     assert_ne!(app.path, cli.path, "the second log this minute takes -2");
+    let window = [("alpha", 100), ("bravo", 200)].map(|(word, at)| Heard {
+        text: word.into(),
+        at,
+    });
     let events = [
         Event::Input(Input::Speech),
         Event::Input(Input::Tick),
-        Event::Window("alpha bravo".into()),
+        Event::Input(Input::Window(window.into())),
         Event::Input(Input::Heard("alpha bravo".into())),
         Event::State(MachineState::Singing, false),
         Event::Error("presenter: refused".into()),
@@ -151,7 +207,7 @@ fn the_apps_log_keeps_no_heard_word_and_voxxads_keeps_every_line() {
     let app_text = fs::read_to_string(&app.path).unwrap();
     let cli_text = fs::read_to_string(&cli.path).unwrap();
     assert!(
-        !app_text.contains("alpha bravo"),
+        !app_text.contains("alpha") && !app_text.contains("bravo"),
         "a heard word in the app's log:\n{app_text}"
     );
     for kind in ["\"type\":\"hypothesis\"", "\"type\":\"window\""] {
@@ -232,7 +288,7 @@ fn the_start_line_carries_the_path_and_version_and_the_stop_line_the_reason() {
 
 #[test]
 fn the_apps_lines_are_built_before_the_dispatch_and_written_after_it() {
-    // V14 review, finding 5 (FA-104): no disk write waits in front of a key. The
+    // No disk write waits in front of a key. The
     // app builds an event's lines in memory, its rule applied, before the
     // event's dispatch (`gui_sink`) and writes them after it.
     let dir = temp_dir("after");
@@ -265,8 +321,7 @@ fn the_apps_lines_are_built_before_the_dispatch_and_written_after_it() {
 
 #[test]
 fn the_app_stamps_in_its_offset_and_t_never_goes_back() {
-    // The stamp the lane removed (V14 review): it compared a synthetic event
-    // clock with the operator line's wall clock. The app stamps both on one
+    // The app stamps an event and an operator line on one
     // clock, `Instant::now()` since the session opened, and names the file in
     // the given offset. An event's lines are held through its dispatch, and an
     // operator line that lands meanwhile writes them first: `t` never goes back.
@@ -314,4 +369,203 @@ fn the_app_stamps_in_its_offset_and_t_never_goes_back() {
         "one clock for events and operator lines: {t:?}"
     );
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_probes_presenter_lost_line_is_one_numbers_only_status_line() {
+    // A loss writes one `status` line `presenter_lost` carrying its cause's
+    // number, nothing else; with no log open nothing is written and nothing fails.
+    let (dir, slot, path, base) = open_log("presenter-lost");
+    // A loop event's line is held while its move is sent; the probe's line lands meanwhile and
+    // writes it first, so `t` never goes back.
+    hold_into(&slot, base, &Event::Input(Input::Tick));
+    status_into(&slot, "presenter_lost", Some(json!({ "reason_code": 4 })));
+    let text = fs::read_to_string(&path).unwrap();
+    let lost: Vec<&str> = (text.lines())
+        .filter(|l| l.contains("presenter_lost"))
+        .collect();
+    assert_eq!(lost.len(), 1, "one presenter_lost line: {text}");
+    let line: serde_json::Value = serde_json::from_str(lost[0]).unwrap();
+    assert_eq!(line["type"], "status");
+    assert_eq!(line["state"], "presenter_lost");
+    assert_eq!(line["info"], json!({ "reason_code": 4 }), "numbers only");
+    let (tick, status) = (text.find("\"type\":\"tick\""), text.find("presenter_lost"));
+    assert!(tick.is_some_and(|t| Some(t) < status), "held first");
+    status_into(&std::sync::Mutex::new(None), "presenter_lost", None);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_refusal_over_a_move_in_the_app_is_4_and_one_for_a_failed_read_is_5() {
+    // The `dispatch` line's `reason_code` gains 4, moved in the app (the backstop and the
+    // check), and 5, the check could not read the app, also inside a wrapped error.
+    use voxxa_lib::position::{MOVED_MSG, UNREAD_MSG};
+    assert_eq!(refusal_code(&format!("presenter: {MOVED_MSG}")), 4);
+    assert_eq!(refusal_code(&format!("presenter: {UNREAD_MSG}")), 5);
+}
+
+// The Rust slice: the `console` line, the daily console file
+// and the writing side's own check of what the GUI sends. Placeholder words only.
+mod console {
+    use super::*;
+    use voxxa_lib::session::{console_into, CONSOLE_VERBS};
+
+    #[test]
+    fn a_console_line_serialises_to_its_shape_and_stays_off_stdout() {
+        let line = Line::new(
+            5,
+            Kind::Console {
+                verb: "reconnect".into(),
+                args: "".into(),
+                outcome: 0,
+            },
+        );
+        assert_eq!(
+            line.to_json(),
+            r#"{"v":1,"t":5,"type":"console","verb":"reconnect","args":"","outcome":0}"#
+        );
+        assert!(!line.on_stdout(), "session log only, like a trace");
+        assert_eq!(CONSOLE_VERBS.len(), 8);
+    }
+
+    #[test]
+    fn console_files_expire_like_session_files() {
+        let today = Date::from_calendar_date(2026, Month::December, 10).unwrap();
+        assert!(expired("console-20200101.jsonl", today));
+        assert!(expired("console-20261125.jsonl", today), "15 days old");
+        assert!(
+            !expired("console-20261126.jsonl", today),
+            "14 days old stays"
+        );
+        assert!(expired("session-20200101-1000.jsonl", today), "unchanged");
+        assert!(!expired("console-notes.txt", today));
+    }
+
+    #[test]
+    fn a_console_line_goes_into_the_open_sessions_log() {
+        let (dir, slot, path, _base) = open_log("console-open");
+        console_into(&slot, Some(&dir), UtcOffset::UTC, "status", "", 0).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("\"type\":\"console\""))
+            .collect();
+        assert_eq!(
+            lines.len(),
+            1,
+            "one console line in the session's own log: {text}"
+        );
+        let line: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+        assert_eq!(line["verb"], "status");
+        assert_eq!(line["args"], "");
+        assert_eq!(line["outcome"], 0);
+        let daily = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().starts_with("console-"));
+        assert!(!daily, "no daily file while a session is open");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn with_no_session_the_line_goes_into_the_days_console_file_and_appends() {
+        let dir = temp_dir("console-daily");
+        let slot: Slot = std::sync::Mutex::new(None);
+        console_into(&slot, Some(&dir), UtcOffset::UTC, "audio", "2", 0).unwrap();
+        console_into(&slot, Some(&dir), UtcOffset::UTC, "unknown", "", 1).unwrap();
+        let names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        let day = OffsetDateTime::now_utc()
+            .format(format_description!("[year][month][day]"))
+            .unwrap();
+        assert_eq!(
+            names,
+            vec![format!("console-{day}.jsonl")],
+            "one file, today's: {names:?}"
+        );
+        let text = fs::read_to_string(dir.join(&names[0])).unwrap();
+        let lines: Vec<serde_json::Value> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2, "appended, not a second file: {text}");
+        assert_eq!(lines[0]["verb"], "audio");
+        assert_eq!(lines[0]["args"], "2");
+        assert_eq!(lines[1]["verb"], "unknown");
+        assert_eq!(lines[1]["outcome"], 1);
+        let t: Vec<u64> = lines.iter().map(|l| l["t"].as_u64().unwrap()).collect();
+        assert!(
+            t.iter().all(|&t| t < 86_400_000),
+            "t is ms since midnight: {t:?}"
+        );
+        assert!(t[1] >= t[0], "t never goes back: {t:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_verb_off_the_list_free_text_or_an_outcome_past_2_is_refused_and_nothing_is_written() {
+        let dir = temp_dir("console-refused");
+        let slot: Slot = std::sync::Mutex::new(None);
+        assert!(console_into(&slot, Some(&dir), UtcOffset::UTC, "rm -rf", "", 0).is_err());
+        assert!(console_into(&slot, Some(&dir), UtcOffset::UTC, "audio", "two", 0).is_err());
+        assert!(console_into(&slot, Some(&dir), UtcOffset::UTC, "audio", "1234", 0).is_err());
+        assert!(console_into(&slot, Some(&dir), UtcOffset::UTC, "status", "", 3).is_err());
+        assert!(
+            !dir.exists() || fs::read_dir(&dir).unwrap().next().is_none(),
+            "nothing reaches disk from a refused line"
+        );
+        // The same four against an open session: its log gets no console line either.
+        let (dir2, slot2, path, _base) = open_log("console-refused-open");
+        assert!(console_into(&slot2, Some(&dir2), UtcOffset::UTC, "rm -rf", "", 0).is_err());
+        assert!(console_into(&slot2, Some(&dir2), UtcOffset::UTC, "off", "x", 0).is_err());
+        assert!(!fs::read_to_string(&path)
+            .unwrap()
+            .contains("\"type\":\"console\""));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn three_digits_pass_and_the_list_is_the_table() {
+        let dir = temp_dir("console-digits");
+        let slot: Slot = std::sync::Mutex::new(None);
+        console_into(&slot, Some(&dir), UtcOffset::UTC, "audio", "123", 2).unwrap();
+        for verb in [
+            "help",
+            "status",
+            "audio",
+            "reconnect",
+            "reset",
+            "off",
+            "clear",
+            "unknown",
+        ] {
+            assert!(CONSOLE_VERBS.contains(&verb), "{verb} is a verb");
+            console_into(&slot, Some(&dir), UtcOffset::UTC, verb, "", 1).unwrap();
+        }
+        let file = fs::read_dir(&dir).unwrap().flatten().next().unwrap().path();
+        assert_eq!(fs::read_to_string(file).unwrap().lines().count(), 9);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_daily_write_sweeps_old_console_and_session_files_and_keeps_other_files() {
+        let dir = temp_dir("console-sweep");
+        fs::create_dir_all(&dir).unwrap();
+        let old_console = dir.join("console-20200101.jsonl");
+        let old_session = dir.join("session-20200101-1000.jsonl");
+        let other = dir.join("notes.txt");
+        for p in [&old_console, &old_session, &other] {
+            fs::write(p, "x").unwrap();
+        }
+        let slot: Slot = std::sync::Mutex::new(None);
+        console_into(&slot, Some(&dir), UtcOffset::UTC, "help", "", 0).unwrap();
+        assert!(!old_console.exists(), "the old console file is swept");
+        assert!(!old_session.exists(), "the old session log is swept");
+        assert!(other.exists(), "other files stay");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

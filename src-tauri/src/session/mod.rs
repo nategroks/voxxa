@@ -1,13 +1,15 @@
-//! The session log (ADR-013; ADR-003 amendment 1; FA-114, V14 task 1g): one JSON line
+//! The session log: one JSON line
 //! per event, `{"v":1,"t":<ms>,"type":…}`, the same schema from both front doors.
 //! `voxxad` writes every line and replays them; the app writes its own Sunday log with
 //! no `hypothesis` or `window` line, so no heard word reaches disk from it, and adds the
 //! operator's HOLD, STOP FOLLOWING, moves and confirms as `trace` lines of kind
-//! `operator`. Logs older than [`KEEP_DAYS`] are deleted when a session opens. Its own
-//! row (ADR-028 amendment 4).
+//! `operator`, and the console's lines as `console`, into the
+//! open log or, while none is open, into the day's `console-YYYYMMDD.jsonl`. Files older
+//! than [`KEEP_DAYS`] are deleted when a session opens or a daily line is written.
 
 use crate::dispatch::{HELD_MSG, UNCERTAIN_MSG};
-use crate::listen::{Event, Input, Trace};
+use crate::listen::{Event, Input};
+use crate::presenters::{MOVED_MSG, UNREAD_MSG};
 use crate::transcription::recognizer::PassTimes;
 use crate::{Action, MachineState, Song};
 use serde::{Deserialize, Serialize};
@@ -17,10 +19,23 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use time::macros::format_description;
-use time::{Date, OffsetDateTime, UtcOffset};
+use time::{Date, OffsetDateTime, Time, UtcOffset};
 
 /// Session logs older than this many days are deleted at start.
 pub const KEEP_DAYS: i64 = 14;
+
+/// The verbs a `console` line may carry: the matched verb or `unknown`. An
+/// allow-list for the log only; what a verb does stays in the GUI's one table.
+pub const CONSOLE_VERBS: [&str; 8] = [
+    "help",
+    "status",
+    "audio",
+    "reconnect",
+    "reset",
+    "off",
+    "clear",
+    "unknown",
+];
 
 /// One line of stdout or of the session log: `{"v":1,"t":<ms>,"type":…}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -58,15 +73,31 @@ pub enum Kind {
     /// Session log only: VAD heard speech (the last one before the next
     /// tick or hypothesis; see `Conductor::on_speech`).
     Speech,
-    /// Session log only: the whole text of one decoded hop's window, one
-    /// line per decoded hop (ADR-014). Not a conductor input, so replay
-    /// skips it; the stitched `hypothesis` after it is the input.
+    /// Session log only: every word of one decoded hop's window, one line per
+    /// decoded hop; also the conductor input `Window`. `at` holds each
+    /// word's start in ms of the audio stream, in order; an older log
+    /// has none, and replay skips its windows.
     Window {
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<Vec<u64>>,
     },
-    /// Session log only: numbers only, one `kind` per emitter (ADR-003
-    /// amendment 1). Replay skips it like `window`.
+    /// Session log only: which moment of the audio stream, in ms, the next window came at; also the
+    /// conductor input `Clock`. Only of a run whose reader knows the pace.
+    Clock {
+        at: u64,
+    },
+    /// Session log only: numbers only, one `kind` per emitter.
+    /// Replay skips it.
     Trace(Trace),
+    /// Session log only: one console command: the matched verb or
+    /// `unknown`, its validated argument, `outcome` 0 ran, 1 refused, 2 failed. Never
+    /// the typed text. Replay skips it.
+    Console {
+        verb: String,
+        args: String,
+        outcome: u8,
+    },
 }
 
 /// The conductor's [`Action`] on the wire. No slide text: the setlist has it.
@@ -113,8 +144,19 @@ impl Line {
 
     /// `status`, `hypothesis`, `action` and `error` go to stdout too.
     pub fn on_stdout(&self) -> bool {
-        use Kind::{Speech, Tick, Trace, Window};
-        !matches!(self.kind, Tick | Speech | Window { .. } | Trace(_))
+        use Kind::{Clock, Console, Speech, Tick, Trace, Window};
+        !matches!(
+            self.kind,
+            Tick | Speech | Window { .. } | Clock { .. } | Trace(_) | Console { .. }
+        )
+    }
+
+    /// The words of a window; none on any other line.
+    pub fn window(&self) -> &str {
+        match &self.kind {
+            Kind::Window { text, .. } => text,
+            _ => "",
+        }
     }
 
     pub fn to_json(&self) -> String {
@@ -128,6 +170,15 @@ fn kind(state: String, blank: Option<bool>, info: Option<Value>) -> Kind {
 
 pub fn status(state: &str, info: Option<Value>) -> Kind {
     kind(state.to_string(), None, info)
+}
+
+/// One console command's line.
+pub fn console(verb: &str, args: &str, outcome: u8) -> Kind {
+    Kind::Console {
+        verb: verb.to_string(),
+        args: args.to_string(),
+        outcome,
+    }
 }
 
 /// A conductor state line, as the loop reports it after a tick.
@@ -147,11 +198,31 @@ pub fn fingerprint(songs: &[Song]) -> Value {
     json!({ "songs": songs.len(), "slides": slides, "fnv1a": format!("{hash:016x}") })
 }
 
+/// The `trace` kinds, one variant each, its numbers in the emitting module's struct.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Trace {
+    Level(crate::input::Level),
+    Watchdog(crate::readiness::watchdog::Change),
+    /// The operator's HOLD, STOP FOLLOWING, move or confirm (the app's session log).
+    Operator(Operator),
+    /// The fate of one conductor move after dispatch (numbers only): `result` 1 sent,
+    /// 0 refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other, 4 moved in the
+    /// app, 5 the check could not read the app.
+    Dispatch {
+        result: u8,
+        reason_code: u8,
+    },
+    /// One move of the reader: the rule, the right words, the score.
+    Reader(crate::aligner::evidence::reader::Why),
+}
+
 /// The operator's HOLD, STOP FOLLOWING, re-arm, move or confirm as a `trace`
-/// line of kind `operator` (ADR-003 amendment 1): `kind_code` as
+/// line of kind `operator`: `kind_code` as
 /// `commands::operator_trace` sends it (1 HOLD on, 2 HOLD off, 3 STOP
 /// FOLLOWING, 4 re-arm, 7 Next, 8 Back one, 9 the Resume card's Yes, 10 its
-/// "behind", 11 its "ahead"), `source` 0 a key, 1 the HTTP API, 2 the screen.
+/// "behind", 11 its "ahead"), `source` 0 a key, 1 the HTTP API, 2 the screen, 3 the
+/// presenter probe, 4 the presentation app (a move made in it).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Operator {
     pub kind_code: u8,
@@ -190,8 +261,17 @@ impl Recorder {
                 return Vec::new();
             }
             Event::Input(Input::Tick) => Kind::Tick,
+            Event::Input(Input::Window(words)) => {
+                let text: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+                Kind::Window {
+                    text: text.join(" "),
+                    at: Some(words.iter().map(|w| w.at).collect()),
+                }
+            }
+            Event::Input(Input::Clock(stream)) => Kind::Clock {
+                at: stream.as_millis() as u64,
+            },
             Event::Input(Input::Heard(text)) => Kind::Hypothesis { text: text.clone() },
-            Event::Window(text) => Kind::Window { text: text.clone() },
             Event::Trace(trace) => Kind::Trace(trace.clone()),
             Event::Action(action, _) => match Act::from_action(action) {
                 Some(act) => Kind::Action(act),
@@ -214,27 +294,90 @@ impl Recorder {
     }
 }
 
-/// A `session-YYYYMMDD-HHMM[-N].jsonl` name dated more than [`KEEP_DAYS`]
-/// before `today`. Any other name is never expired.
+/// The `info` of a log's first line, which must be the `start` of a session with this setlist.
+pub fn started(first: Kind, songs: &[Song]) -> Result<Value, String> {
+    let info = match first {
+        Kind::Status {
+            state,
+            info: Some(info),
+            ..
+        } if state == "start" => info,
+        _ => return Err("the session log does not begin with a start status".into()),
+    };
+    if info.get("setlist") != Some(&fingerprint(songs)) {
+        return Err("this session was recorded with a different setlist".into());
+    }
+    Ok(info)
+}
+
+/// Who wrote the words of a session, by the `info` of its `start` line: whether it was a rehearsal,
+/// and voxxa's version with the voice model. `None` when the recogniser was given the words of the
+/// slides as a hint (`--bias`): it may write them though nobody sang them.
+pub fn heard_by(info: &Value) -> Option<(bool, String)> {
+    let word = |key: &str| info[key].as_str().unwrap_or("unknown");
+    let by = format!("{}, {}", word("version"), word("model"));
+    (info["bias"] != true).then(|| (word("mode") == "rehearsal", by))
+}
+
+/// What each window of a session heard, with its `t`.
+type Windows = Vec<(u64, String)>;
+
+/// The `info` of a session log's `start` line, what each window heard, with its `t`, and how many
+/// lines could not be read: a power cut, a hard stop or a full disk leaves such a line, and it costs
+/// only itself. The `start` line must be whole, for it names the set. An error names a line by its
+/// number only: serde quotes a wrong value, which may be a heard word.
+pub fn windows(log: &str, songs: &[Song]) -> Result<(Value, Windows, usize), String> {
+    let lines = (log.lines().enumerate()).filter(|(_, line)| !line.trim().is_empty());
+    let mut lines = lines.map(|(n, line)| {
+        serde_json::from_str::<Line>(line).map_err(|_| format!("line {} is not a session's", n + 1))
+    });
+    let info = started(lines.next().ok_or("the session log is empty")??.kind, songs)?;
+    let (mut windows, mut skipped) = (Vec::new(), 0);
+    for line in lines {
+        match line.map(|line| (line.t, line.kind)) {
+            Ok((t, Kind::Window { text, .. })) => windows.push((t, text)),
+            Ok(_) => {}
+            Err(_) => skipped += 1,
+        }
+    }
+    if windows.is_empty() {
+        return Err("no windows in this log: only voxxad writes them, the app never does".into());
+    }
+    Ok((info, windows, skipped))
+}
+
+/// A `session-YYYYMMDD-HHMM[-N].jsonl` or `console-YYYYMMDD.jsonl` name dated more
+/// than [`KEEP_DAYS`] before `today`. Any other name is never expired.
 pub fn expired(name: &str, today: Date) -> bool {
     let date = (name.strip_prefix("session-"))
+        .or_else(|| name.strip_prefix("console-"))
         .filter(|_| name.ends_with(".jsonl"))
         .and_then(|rest| rest.get(..8))
         .and_then(|d| Date::parse(d, format_description!("[year][month][day]")).ok());
     date.is_some_and(|d| (today - d).whole_days() > KEEP_DAYS)
 }
 
-/// One open session log: the file, the recorder and the clock it counts from.
+/// Delete the [`expired`] files of `dir`; other files stay.
+fn sweep(dir: &Path, today: Date) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        if expired(&entry.file_name().to_string_lossy(), today) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// One session log: the file, the recorder and the clock it counts from.
 pub struct Session {
     pub path: PathBuf,
-    file: File,
+    /// None in a session that goes on without a log.
+    file: Option<File>,
     recorder: Recorder,
-    /// The app's rule (FA-114): no `hypothesis` or `window` line, so no heard
+    /// The app's rule: no `hypothesis` or `window` line, so no heard
     /// word reaches disk from it. `voxxad` writes both.
     numbers_only: bool,
     /// The app's lines of one event, held through its dispatch and written
     /// after it, or before an operator line that lands meanwhile: `t` never
-    /// goes back in the file (V14 review).
+    /// goes back in the file.
     held: Vec<Line>,
 }
 
@@ -266,11 +409,7 @@ impl Session {
         };
         fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let now = OffsetDateTime::now_utc().to_offset(offset);
-        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
-            if expired(&entry.file_name().to_string_lossy(), now.date()) {
-                let _ = fs::remove_file(entry.path());
-            }
-        }
+        sweep(&dir, now.date());
         let stamp = format_description!("[year][month][day]-[hour][minute]");
         let stem = format!("session-{}", now.format(stamp).map_err(|e| e.to_string())?);
         for n in 1..1000 {
@@ -278,13 +417,11 @@ impl Session {
             let path = dir.join(format!("{stem}{suffix}.jsonl"));
             match OpenOptions::new().write(true).create_new(true).open(&path) {
                 Ok(file) => {
-                    let recorder = Recorder::new(base);
                     return Ok(Session {
                         path,
-                        file,
-                        recorder,
+                        file: Some(file),
                         numbers_only,
-                        held: Vec::new(),
+                        ..Session::without_file(base)
                     });
                 }
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
@@ -294,9 +431,22 @@ impl Session {
         Err(format!("{}: too many sessions this minute", dir.display()))
     }
 
+    /// For a session whose log cannot be opened: it goes on, and its lines are written nowhere.
+    pub fn without_file(base: Instant) -> Session {
+        Session {
+            path: PathBuf::new(),
+            file: None,
+            recorder: Recorder::new(base),
+            numbers_only: false,
+            held: Vec::new(),
+        }
+    }
+
     /// Write one line.
     pub fn write(&mut self, line: &Line) {
-        let _ = writeln!(self.file, "{}", line.to_json());
+        if let Some(file) = &mut self.file {
+            let _ = writeln!(file, "{}", line.to_json());
+        }
     }
 
     /// The lines one loop event makes, unwritten. The app's rule drops the two
@@ -331,11 +481,26 @@ impl Session {
         self.write(&Line::new(t, Kind::Trace(trace)));
     }
 
-    /// One conductor move's fate after dispatch (V21; numbers only), after any
+    /// A `status` line at the session's clock now, after any held line.
+    fn status(&mut self, state: &str, info: Option<Value>) {
+        self.flush();
+        let t = self.recorder.elapsed(Instant::now());
+        self.write(&Line::new(t, status(state, info)));
+    }
+
+    /// A `console` line at the session's clock now, after any held line.
+    fn console(&mut self, verb: &str, args: &str, outcome: u8) {
+        self.flush();
+        let t = self.recorder.elapsed(Instant::now());
+        self.write(&Line::new(t, console(verb, args, outcome)));
+    }
+
+    /// One conductor move's fate after dispatch (numbers only), after any
     /// held line so it sits right after the `action` line: `result` 1 sent, 0
-    /// refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other. An
+    /// refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other, 4 moved in the app,
+    /// 5 the check could not read the app. An
     /// action with no `action` line (`Noop`, the loop's 200 ms tick) has no fate
-    /// line either (the V21 review).
+    /// line either.
     pub fn dispatch(&mut self, action: &Action, result: u8, reason_code: u8) {
         if Act::from_action(action).is_none() {
             return;
@@ -385,7 +550,7 @@ fn lock(slot: &Slot) -> std::sync::MutexGuard<'_, Option<Session>> {
 }
 
 impl Session {
-    /// The app's log (FA-114): the default folder, local time, now, the
+    /// The app's log: the default folder, local time, now, the
     /// numbers-only rule, the `start` line written. `None`, logged, when it
     /// cannot open: the session runs on, and the health check's Log row is red.
     pub fn app(info: Value) -> Option<Session> {
@@ -404,7 +569,7 @@ impl Session {
 
 /// Hold one loop event's lines in the open log, if any: the app builds them
 /// before the event's dispatch and writes them after it (`flush_into`), so no
-/// disk write waits in front of a key (FA-104).
+/// disk write waits in front of a key.
 pub fn hold_into(slot: &Slot, now: Instant, event: &Event) {
     if let Some(s) = lock(slot).as_mut() {
         let lines = s.lines(now, event);
@@ -426,30 +591,105 @@ pub fn operator_into(slot: &Slot, kind_code: u8, source: u8) {
     }
 }
 
-/// The `dispatch` trace's `reason_code` for a refused move (V21): 1 held, 2 position
-/// uncertain, 3 other; matched by substring so a wrapped `presenter: {e}` still classifies.
-pub fn refusal_code(err: &str) -> u8 {
-    [(HELD_MSG, 1u8), (UNCERTAIN_MSG, 2)]
-        .into_iter()
-        .find(|(m, _)| err.contains(m))
-        .map_or(3, |(_, c)| c)
+/// One `status` line into the open log, if any (`presenter_lost` with its
+/// `reason_code`, `presenter_back`), numbers only.
+pub fn status_into(slot: &Slot, state: &str, info: Option<Value>) {
+    if let Some(s) = lock(slot).as_mut() {
+        s.status(state, info);
+    }
 }
 
-/// One move's fate into the open log, if any (V21): after the held `action` line.
+/// One console command into the open log or, with none open, appended to the day's
+/// `console-YYYYMMDD.jsonl` in `dir` (default [`Session::default_dir`]) with `t` since
+/// local midnight, after the [`KEEP_DAYS`] sweep. The GUI's
+/// words are checked again here: a verb off [`CONSOLE_VERBS`], an `args` that is
+/// not up to three digits, or an outcome past 2 is refused and nothing is written.
+pub fn console_into(
+    slot: &Slot,
+    dir: Option<&Path>,
+    offset: UtcOffset,
+    verb: &str,
+    args: &str,
+    outcome: u8,
+) -> Result<(), String> {
+    let digits = args.len() <= 3 && args.bytes().all(|b| b.is_ascii_digit());
+    if !CONSOLE_VERBS.contains(&verb) || !digits || outcome > 2 {
+        return Err("console line refused: a verb off the list, an argument that is not a number, or an outcome past 2".into());
+    }
+    if let Some(s) = lock(slot).as_mut() {
+        s.console(verb, args, outcome);
+        return Ok(());
+    }
+    let dir = match dir {
+        Some(d) => d.to_path_buf(),
+        None => Session::default_dir()?,
+    };
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let now = OffsetDateTime::now_utc().to_offset(offset);
+    sweep(&dir, now.date());
+    let day = (now.format(format_description!("[year][month][day]"))).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("console-{day}.jsonl"));
+    let mut file = (OpenOptions::new().append(true).create(true).open(&path))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let t = u64::try_from((now.time() - Time::MIDNIGHT).whole_milliseconds()).unwrap_or(0);
+    writeln!(
+        file,
+        "{}",
+        Line::new(t, console(verb, args, outcome)).to_json()
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The GUI's one line per console command, into the open log or the
+/// day's console file. Async only so the write runs off the window's thread; the slot's
+/// mutex is never held across an await.
+#[tauri::command]
+pub async fn log_console(
+    state: tauri::State<'_, crate::AppState>,
+    verb: String,
+    args: String,
+    outcome: u8,
+) -> Result<(), String> {
+    console_into(
+        &state.sessions.log,
+        None,
+        Session::local_offset(),
+        &verb,
+        &args,
+        outcome,
+    )
+}
+
+/// The `dispatch` trace's `reason_code` for a refused move: 1 held, 2 position
+/// uncertain, 3 other, 4 moved in the app, 5 the check could not read the app; matched by
+/// substring so a wrapped `presenter: {e}` still classifies.
+pub fn refusal_code(err: &str) -> u8 {
+    [
+        (HELD_MSG, 1u8),
+        (UNCERTAIN_MSG, 2),
+        (MOVED_MSG, 4),
+        (UNREAD_MSG, 5),
+    ]
+    .into_iter()
+    .find(|(m, _)| err.contains(m))
+    .map_or(3, |(_, c)| c)
+}
+
+/// One move's fate into the open log, if any: after the held `action` line.
 pub fn dispatch_into(slot: &Slot, action: &Action, result: u8, reason_code: u8) {
     if let Some(s) = lock(slot).as_mut() {
         s.dispatch(action, result, reason_code);
     }
 }
 
-/// The app's move-fate helper (V21): classify the dispatch result and log the trace.
+/// The app's move-fate helper: classify the dispatch result and log the trace.
 pub fn trace_dispatch(slot: &Slot, action: &Action, r: &Result<(), String>) {
     let code = r.as_ref().err().map_or(0, |e| refusal_code(e));
     dispatch_into(slot, action, u8::from(r.is_ok()), code);
 }
 
 /// The `stop` line with its reason and the session's pass times as `voxxad` writes
-/// them (V21 and its review: `passes`, every pass of the session), and the log closes.
+/// them (`passes`, every pass of the session), and the log closes.
 pub fn close(slot: &Slot, reason: &str, passes: PassTimes) {
     if let Some(mut s) = lock(slot).take() {
         s.stop(json!({ "passes": passes }), reason);

@@ -1,4 +1,4 @@
-//! Q7 (user decision 2026-11-18): the church installers carry the app only,
+//! The church installers carry the app only,
 //! not the developer tools `voxxad` and `voxxa-eval`.
 //!
 //! tauri-cli 2.10 picks the binaries to bundle in `get_binaries`
@@ -6,8 +6,7 @@
 //! `required-features` are all enabled for `tauri build`, plus every entry
 //! of `src/bin/` it has not seen yet. So a tool is left out only when it
 //! needs a feature that `tauri build` does not enable AND it lives outside
-//! `src/bin/`. These checks keep both conditions true. The proof that the
-//! NSIS installer then lists no tool is in the Q7 DevOps record.
+//! `src/bin/`. These checks keep both conditions true.
 
 use std::path::Path;
 
@@ -59,18 +58,45 @@ fn both_tools_need_the_cli_feature_and_live_outside_src_bin() {
     assert_eq!(get(app, "required-features"), None);
 }
 
-#[test]
-fn the_cli_feature_is_off_by_default() {
+/// The line of the `[features]` table that names `feature`.
+fn feature(feature: &str) -> &'static str {
     let features = (MANIFEST.split("\n[features]").nth(1))
         .expect("a [features] table")
         .split("\n[")
         .next()
         .unwrap();
-    let default = (features.lines())
-        .map(str::trim)
-        .find(|l| l.starts_with("default"))
-        .expect("a default feature list");
+    (features.lines().map(str::trim))
+        .find(|l| l.split('=').next().map(str::trim) == Some(feature))
+        .unwrap_or_else(|| panic!("no {feature} feature"))
+}
+
+#[test]
+fn the_cli_feature_is_off_by_default() {
+    let default = feature("default");
     assert!(!default.contains("cli"), "{default}");
+}
+
+/// Whisper on the graphics card is a dev build for now. It
+/// stays out of `default`, and no workflow turns it on, by name or with every feature: the runners
+/// have no Vulkan SDK, and no installer has it yet.
+#[test]
+fn the_graphics_card_feature_is_a_dev_build() {
+    assert_eq!(
+        feature("gpu-vulkan"),
+        r#"gpu-vulkan = ["whisper-rs/vulkan"]"#
+    );
+    assert!(!feature("default").contains("gpu"));
+    let workflows = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/workflows");
+    let mut seen = 0;
+    for file in std::fs::read_dir(workflows).expect("the workflows folder") {
+        let path = file.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for word in ["gpu-vulkan", "all-features", "whisper-rs/vulkan"] {
+            assert!(!text.contains(word), "{} names {word}", path.display());
+        }
+        seen += 1;
+    }
+    assert!(seen >= 3, "only {seen} workflow files");
 }
 
 #[test]

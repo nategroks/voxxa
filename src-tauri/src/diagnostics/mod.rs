@@ -3,8 +3,8 @@
 //! Captures the last N log lines in a ring buffer and exposes a single
 //! `generate_report` call that snapshots system info + recent activity for
 //! attachment to a bug report. **No uploading** — the user copy-pastes the
-//! generated text into a GitHub issue or email, matching Voxxa's zero-telemetry
-//! promise (see §7.3 of the project plan).
+//! generated text into a GitHub issue or email, matching voxxa's zero-telemetry
+//! promise.
 
 use crate::AppState;
 use log::{Log, Metadata, Record};

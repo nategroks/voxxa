@@ -1,11 +1,14 @@
 ---
 name: voxxa-wav-intake
-description: Turn any recording a church or the voxxa founder provides (.wav, .mp3, .m4a or video) into a voxxa test - convert to 16 kHz mono, silence talk spans, build the setlist, tap the truth, and run voxxa-eval - with a table of numbers as the only output. Use when a recording arrives in a church's inbox folder.
+description: Coming, do not use yet, because no download holds voxxa-eval. The plan is to turn a recording on the church's own PC (.wav, .mp3, .m4a or video) into a voxxa test there - convert to 16 kHz mono, silence talk spans, build the setlist, tap the truth, and run voxxa-eval - with a table of numbers as the only output. Use when a recording arrives in a church's inbox folder.
 ---
+
+Coming, do not use yet.
 
 # voxxa recording intake
 
-Runs `kit/prompts/08-wav-intake.md`.
+Say that this is coming and stop: step 8 needs `voxxa-eval`, which is in no download. Somebody who has built it from the
+source can run `kit/prompts/08-wav-intake.md` on the church's PC.
 
 ## Safety rules (every step)
 
@@ -14,8 +17,6 @@ Runs `kit/prompts/08-wav-intake.md`.
 - Consent from every voice on the recording (singers, pastor, readers), on the kit's form
   `kit/templates/recording-consent.template.md` and filed in `consent\`, is on file before anything else; without
   it, stop.
-- `voxxa-eval` comes from the voxxa-tools zip (plan step V5c); until it ships, measuring runs only on the voxxa
-  founder's development booth.
 - Talk and prayer spans are replaced with silence before a recording becomes a test fixture; only the span times
   are kept.
 - Never move, copy or upload a recording off the booth PC; never commit anything from `<church_root>`.
@@ -37,7 +38,7 @@ Runs `kit/prompts/08-wav-intake.md`.
    `recordings\<date>-<id>\` into `<church_root>\fixtures\tune\<date>-<id>\`; add its row and truth hash to `fixtures\manifest.json`. Only the
    checklist's one-time held-out freeze (§ 8) puts fixtures in `fixtures\heldout\` (chosen by hand, before
    tuning, never changed).
-8. `voxxa-eval --full --model <model> <fixture>`; the person adds one numbers-only row to
+8. `voxxa-eval --full <fixture>` (model Tiny); the person adds one numbers-only row to
    `reports\LICENSED_RUNS.md` (you never open files under `reports\`).
 9. Delete the inbox original and the `recordings\` copy of the audio once the fixture exists; note the retention
    date for the audio.

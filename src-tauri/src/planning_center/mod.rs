@@ -1,9 +1,9 @@
 //! Planning Center Services v2 API client.
 //!
-//! Authentication: Personal Access Token only for Phase 1. The user creates a
+//! Authentication: a Personal Access Token, and nothing else. The user creates a
 //! token at <https://api.planningcenteronline.com/oauth/applications> and
 //! supplies the `application_id` + `secret` pair. We send them as HTTP Basic.
-//! OAuth 2.0 (for distributing Voxxa as a multi-tenant app) is Phase 2.
+//! There is no sign-in with OAuth 2.0.
 //!
 //! The API speaks JSON:API 1.0. We deliberately keep deserialization loose —
 //! attributes come back as `serde_json::Value` and we extract the fields we
@@ -11,6 +11,7 @@
 //! and we don't want a deserialization error to break import.
 
 use crate::aligner::{Slide, Song};
+use crate::importers::txt::section_label;
 use anyhow::{anyhow, Result};
 use base64::Engine;
 use reqwest::Client;
@@ -114,48 +115,57 @@ impl PcoClient {
 
     /// Walk plan items in order; for each song-type item, pull the arrangement
     /// lyrics out of the sideloaded `included` block and parse them into slides.
-    pub async fn import_plan(&self, service_type_id: &str, plan_id: &str) -> Result<Vec<Song>> {
+    pub async fn import_plan(&self, service_type_id: &str, plan_id: &str) -> Result<PcoImport> {
         let path = format!(
             "/service_types/{service_type_id}/plans/{plan_id}/items?include=arrangement&per_page=100&order=sequence"
         );
-        let resp = self.get(&path).await?;
-        let items = resp["data"].as_array().cloned().unwrap_or_default();
-        let included = resp["included"].as_array().cloned().unwrap_or_default();
-
-        let mut songs = Vec::new();
-        let mut next_id = 0usize;
-        for item in items {
-            if item["attributes"]["item_type"].as_str() != Some("song") {
-                continue;
-            }
-            let title = item["attributes"]["title"]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .unwrap_or("Untitled")
-                .to_string();
-            let arr_id = item["relationships"]["arrangement"]["data"]["id"].as_str();
-            let lyrics = arr_id
-                .and_then(|id| find_arrangement_lyrics(&included, id))
-                .unwrap_or_default();
-            if lyrics.trim().is_empty() {
-                log::info!("[PCO] skipping {title}: no arrangement lyrics on the plan item");
-                continue;
-            }
-            match parse_pco_lyrics(&lyrics, &title, next_id) {
-                Ok(song) => {
-                    next_id += song.slides.len();
-                    songs.push(song);
-                }
-                Err(e) => log::warn!("[PCO] {title}: lyric parse failed: {e}"),
-            }
-        }
-        if songs.is_empty() {
+        let plan = songs_of(&self.get(&path).await?);
+        if plan.songs.is_empty() {
             return Err(anyhow!(
                 "Plan loaded but contained no song items with parseable lyrics."
             ));
         }
-        Ok(songs)
+        Ok(plan)
     }
+}
+
+/// The songs of a plan's items in order, and the titles of those without words.
+fn songs_of(resp: &serde_json::Value) -> PcoImport {
+    let items = resp["data"].as_array().cloned().unwrap_or_default();
+    let included = resp["included"].as_array().cloned().unwrap_or_default();
+
+    let (mut songs, mut left_out) = (Vec::new(), Vec::new());
+    let mut next_id = 0usize;
+    for item in items {
+        if item["attributes"]["item_type"].as_str() != Some("song") {
+            continue;
+        }
+        let title = item["attributes"]["title"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Untitled")
+            .to_string();
+        let arr_id = item["relationships"]["arrangement"]["data"]["id"].as_str();
+        let lyrics = arr_id
+            .and_then(|id| find_arrangement_lyrics(&included, id))
+            .unwrap_or_default();
+        if lyrics.trim().is_empty() {
+            log::info!("[PCO] skipping {title}: no arrangement lyrics on the plan item");
+            left_out.push(title);
+            continue;
+        }
+        match parse_pco_lyrics(&lyrics, &title, next_id) {
+            Ok(song) => {
+                next_id += song.slides.len();
+                songs.push(song);
+            }
+            Err(e) => {
+                log::warn!("[PCO] {title}: lyric parse failed: {e}");
+                left_out.push(title);
+            }
+        }
+    }
+    PcoImport { songs, left_out }
 }
 
 fn str_or_empty(v: &serde_json::Value) -> String {
@@ -176,7 +186,7 @@ fn find_arrangement_lyrics(included: &[serde_json::Value], id: &str) -> Option<S
 /// PCO's convention: blank lines separate slides; a line by itself matching a
 /// short section code (V1, V2, C, B1, T, P, I, O, E, M, R, F — case-insensitive,
 /// optional trailing digits or `:`) is a label and is stripped from the slide
-/// body.
+/// body. So is a section's name written out, by the text importer's rule.
 fn parse_pco_lyrics(lyrics: &str, title: &str, start_id: usize) -> Result<Song> {
     let mut blocks: Vec<Vec<&str>> = Vec::new();
     let mut current: Vec<&str> = Vec::new();
@@ -195,7 +205,7 @@ fn parse_pco_lyrics(lyrics: &str, title: &str, start_id: usize) -> Result<Song> 
 
     let mut slides: Vec<Slide> = Vec::new();
     for block in blocks {
-        let body: Vec<&str> = if !block.is_empty() && looks_like_pco_label(block[0]) {
+        let body: Vec<&str> = if looks_like_pco_label(block[0]) {
             block[1..].to_vec()
         } else {
             block
@@ -216,6 +226,9 @@ fn parse_pco_lyrics(lyrics: &str, title: &str, start_id: usize) -> Result<Song> 
 }
 
 fn looks_like_pco_label(line: &str) -> bool {
+    if section_label(line).is_some() {
+        return true;
+    }
     let mut t = line.trim().to_lowercase();
     while t.ends_with(':') {
         t.pop();
@@ -232,6 +245,13 @@ fn looks_like_pco_label(line: &str) -> bool {
         return false;
     }
     chars[1..].iter().all(|c| c.is_ascii_digit())
+}
+
+/// What a plan gave: its songs, and the titles of the ones without words.
+#[derive(Debug, Serialize)]
+pub struct PcoImport {
+    pub songs: Vec<Song>,
+    pub left_out: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -261,20 +281,82 @@ mod tests {
         assert!(looks_like_pco_label("C1:"));
         assert!(looks_like_pco_label("B"));
         assert!(looks_like_pco_label("T"));
-        assert!(!looks_like_pco_label("Verse 1"));
+        for label in ["Verse 1", "Chorus:", "Pre-Chorus", "BRIDGE 2", " Tag "] {
+            assert!(looks_like_pco_label(label), "{label}");
+        }
+        for sung in ["Chorus of zelom tarven", "Verse 1 osk velin", "Bridges"] {
+            assert!(!looks_like_pco_label(sung), "{sung}");
+        }
         assert!(!looks_like_pco_label("Amazing"));
         assert!(!looks_like_pco_label("V1 the"));
         assert!(!looks_like_pco_label("XX"));
     }
 
+    /// A plan as the service sends it: a song, a talk, a song without an arrangement, one whose
+    /// arrangement has no words, one with a label and nothing else, and a song again.
+    #[test]
+    fn a_plan_names_the_songs_it_has_no_words_for() {
+        let item = |kind: &str, title: &str, arr: Option<&str>| {
+            serde_json::json!({
+                "attributes": { "item_type": kind, "title": title },
+                "relationships": { "arrangement": { "data": arr.map(|id| serde_json::json!({ "id": id })) } }
+            })
+        };
+        let words = |id: &str, lyrics: Option<&str>| serde_json::json!({ "type": "Arrangement", "id": id, "attributes": { "lyrics": lyrics } });
+        let plan = songs_of(&serde_json::json!({
+            "data": [
+                item("song", "Lantern Song", Some("1")),
+                item("item", "A talk", None),
+                item("song", "Harbor Song", None),
+                item("song", "River Song", Some("2")),
+                item("song", "Meadow Song", Some("3")),
+                item("song", "Morning Song", Some("4")),
+            ],
+            "included": [
+                words("1", Some("Verse 1\nzeloma tarven osk\n\nChorus:\nollu vessa trane\n\nPre-Chorus\nchorus of brindel varo")),
+                words("2", None),
+                words("3", Some("Verse 1\n\n")),
+                words("4", Some("V1\ntamsel unda ravi")),
+            ],
+        }));
+        let songs: Vec<(&str, Vec<&str>)> = (plan.songs.iter())
+            .map(|s| {
+                (
+                    s.title.as_str(),
+                    s.slides.iter().map(|x| x.text.as_str()).collect(),
+                )
+            })
+            .collect();
+        let lantern = vec![
+            "zeloma tarven osk",
+            "ollu vessa trane",
+            "chorus of brindel varo",
+        ];
+        assert_eq!(
+            songs,
+            [
+                ("Lantern Song", lantern),
+                ("Morning Song", vec!["tamsel unda ravi"])
+            ]
+        );
+        assert_eq!(plan.left_out, ["Harbor Song", "River Song", "Meadow Song"]);
+        let ids: Vec<usize> = plan
+            .songs
+            .iter()
+            .flat_map(|s| &s.slides)
+            .map(|x| x.id)
+            .collect();
+        assert_eq!(ids, [0, 1, 2, 3]);
+    }
+
     #[test]
     fn parses_pco_lyrics() {
-        let lyrics = "V1\nAmazing grace, how sweet the sound\nThat saved a wretch like me\n\nC\nIt is well with my soul\nIt is well, it is well with my soul\n\nV2\nI once was lost, but now am found";
-        let song = parse_pco_lyrics(lyrics, "Amazing Grace", 0).unwrap();
-        assert_eq!(song.title, "Amazing Grace");
+        let lyrics = "V1\nIguronu ovivareko fivase jax mimeguyu eseku gefebite\nUlukodu mifatot omojopog yoyuti nidedole apodu ixe\n\nC\nUza iqa esizonisa eqeq xuj aqi ixe\nIvij avoj ziz uza iqa esizonisa eqeq, xuj aqi ixe\n\nV2\nAkoyi belileno ketez uza, bidir ugayavise ove jave";
+        let song = parse_pco_lyrics(lyrics, "Song A", 0).unwrap();
+        assert_eq!(song.title, "Song A");
         assert_eq!(song.slides.len(), 3);
-        assert!(song.slides[0].text.starts_with("Amazing grace"));
-        assert!(song.slides[1].text.starts_with("It is well"));
-        assert!(song.slides[2].text.starts_with("I once was lost"));
+        assert!(song.slides[0].text.starts_with("Iguronu ovivareko"));
+        assert!(song.slides[1].text.starts_with("Uza iqa esizonisa"));
+        assert!(song.slides[2].text.starts_with("Akoyi belileno ketez uza"));
     }
 }

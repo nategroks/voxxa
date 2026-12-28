@@ -1,0 +1,49 @@
+/* The Day theme: one
+   attribute on <html>, data-theme="day", set by main.js from the Look setting (voxxa.theme; the dark set is the default),
+   turns the whole main window to the cream-and-teal look. It only re-points the tokens v2
+   names (main.css :root keeps the dark set, which the pinned tests read), adds four names of its own, and gives the Simple
+   page's pieces their colours. Every pair meets WCAG 2.2 AA (tests/gui/day_tokens.test.mjs): text and secondary text 4.5:1
+   on every surface and on the two cards, the accent, the status colours and the strong border 3:1 on every surface and on
+   the light's well, white on the accent 4.5:1. Four values to keep: --text-dim
+   #3f4948; the light in a --surface-3 well with an ink ring; the status card's
+   focus ring in --text; no card tilt (a transformed card would trap the fixed overlays). The stage window keeps stage.css.
+   The two motions at the foot of this file run in both sets: the hero's one settle per launch and the working mark. */
+:root[data-theme="day"] {
+  --bg: #f4f2ec; --surface: #fbfaf7; --surface-2: #ebe8df; --surface-3: #ffffff;
+  --text: #1b2426; --text-dim: #3f4948; /* oklch(0.39 0.012 190): 4.81:1 on the teal card, 6.04 on the amber */
+  --border: rgba(27, 36, 38, 0.14); --border-strong: rgba(27, 36, 38, 0.5);
+  --scrim: rgba(244, 242, 236, 0.9);
+  --ok: #1b7a47; --warn: #a8560a; --danger: #c42b2b; --idle: #6b7577;
+  --on-status: #ffffff; --on-danger: #ffffff;
+  --accent: #127a72; --accent-hover: #0f6f68; --on-accent: #ffffff; --focus: var(--accent);
+  --shadow-overlay: 0 8px 24px rgba(27, 36, 38, 0.16), 0 2px 6px rgba(27, 36, 38, 0.1);
+  --card-run: #6fcabe; --card-now: #f6c98b; --circle: #d9dbd6; --r-card: 20px; /* the two cards, the grey circles, their corners */
+}
+[data-theme="day"] .fr-lockup { background: var(--surface-3); } /* the lockup is drawn on white */
+/* The hand-drawn skin: pen corners (no two alike), cut-paper shadows, ink on the switch. No tilt: a transformed card would be the
+   containing block of the fixed overlays; the pen corners carry the hand-drawn feel. The cards over the page (the
+   guide, the help file, the three Run cards, the diagnostic report) are drawn with the same pen, and their scrollbar stops at its corners. */
+[data-theme="day"] .s-status, [data-theme="day"] .s-now, [data-theme="day"] #run-card, [data-theme="day"] .fr-card, [data-theme="day"] .run-overlay .card, [data-theme="day"] .modal-card { border: 1.5px solid var(--text); border-radius: 26px 20px 24px 22px / 20px 26px 22px 24px; box-shadow: 3px 4px 0 rgba(27, 36, 38, 0.18); }
+[data-theme="day"] .fr-card::-webkit-scrollbar-track, [data-theme="day"] .run-overlay .card::-webkit-scrollbar-track, [data-theme="day"] .modal-card::-webkit-scrollbar-track { margin: 24px 0; }
+[data-theme="day"] .s-status { background: var(--card-run); color: var(--text); }
+[data-theme="day"] .s-now, [data-theme="day"] #run-card { padding: 14px 18px; background: var(--card-now); }
+[data-theme="day"] .s-circle { background: var(--circle); color: var(--text); border: 1.5px solid var(--text); border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%; }
+[data-theme="day"] .s-help { border: 1.5px solid var(--border-strong); border-radius: 14px 10px 12px 11px / 11px 13px 10px 14px; box-shadow: 2px 3px 0 rgba(27, 36, 38, 0.18); }
+[data-theme="day"] .s-help .s-circle { background: var(--card-run); }
+[data-theme="day"] .s-well { border: 1.5px solid var(--text); } /* the light's well: every status colour is 3:1 on it */
+[data-theme="day"] .s-status :focus-visible { outline-color: var(--text); } /* the accent ring is 2.68:1 on the teal card; --text is 8.19 */
+[data-theme="day"] .s-bar { background: rgba(27, 36, 38, 0.14); }
+[data-theme="day"] .s-bar-audio { border: 1.5px solid var(--text); background: var(--surface-3); }
+[data-theme="day"] .s-bar-slide .s-fill { background: var(--text); } /* the thin line, slide by slide: dark, never red */
+[data-theme="day"] .s-switch { border: 1.5px solid var(--text); border-radius: var(--r-pill); background: var(--surface-3); box-shadow: 2px 3px 0 rgba(27, 36, 38, 0.18); }
+[data-theme="day"] .s-switch button { border-radius: calc(var(--r-pill) - var(--inset) - 1px); }
+/* The page's two motions, in both sets: the hero's one settle per launch
+   (#simple.s-enter, set before the first render and removed when the last layer's animation ends), and the working mark
+   (the 20 px paper disc after the state word) bobbing while sound is heard in Listening, bounded by simple.js's sound rule
+   and 30 s. Transforms and opacity only; the rings are static (the drift went); main.css's one reduced-motion rule zeroes
+   both, their delays included. The one `infinite` here is the working mark's; tokens.test.mjs allowlists it. */
+@keyframes s-place { from { transform: translateY(16px) rotate(-3deg); opacity: 0; } }
+@keyframes s-bob { to { transform: translateY(-3px); } }
+.s-enter .s-in { animation: s-place var(--dur-settle) var(--ease-out) backwards; }
+.s-enter .s-in-2 { animation-delay: var(--stagger); } .s-enter .s-in-3 { animation-delay: calc(var(--stagger) * 2); } .s-enter .s-in-4 { animation-delay: calc(var(--stagger) * 3); }
+.s-mark-working { animation: s-bob var(--dur-loop) var(--ease-calm) infinite alternate; }

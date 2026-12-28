@@ -1,9 +1,9 @@
-/* Voxxa Stage Display — worship-leader-facing companion window.
+/* voxxa Stage Display — worship-leader-facing companion window.
    Visually distinct from the main control UI: bigger text, higher contrast,
    minimal chrome. Lives on the band's confidence monitor. */
 
 :root {
-  /* Tokens v2 (ADR-037, spec § 3.1): hex shipped, OKLCH source in the comment. No red on the stage: red is reserved
+  /* Tokens v2: hex shipped, OKLCH source in the comment. No red on the stage: red is reserved
      for stop and problems, and the stage shows neither. The constant tier does not move. */
   --stage-bg: #040607;      /* oklch(0.12 0.006 205) */
   --stage-surface: #0f1516; /* oklch(0.19 0.010 205) */
@@ -144,11 +144,11 @@ body.stage {
   color: var(--stage-dim);
   font-variant-numeric: tabular-nums;
 }
-/* V14's strip (44 § 2.4, FA-60): one state at a time, colour + symbol + two words, dark text on every chip; a state
-   change is instant (the constant tier, ADR-037). No heard words anywhere on this window. */
+/* One state at a time, colour + symbol + two words, dark text on every chip; a state
+   change is instant (the constant tier). No heard words anywhere on this window. */
 .stage-strip { display: flex; align-items: center; gap: 16px; min-height: 48px; margin-top: 6px; padding: 0 16px; background: var(--stage-surface); border-radius: 6px; font-size: 18px; }
 .stage-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px; border-radius: 999px; font-weight: 700; white-space: nowrap; }
 .stage-strip[data-state="following"] .stage-chip { background: var(--stage-ok); color: var(--stage-on); }
 .stage-strip[data-state="holding"] .stage-chip { background: var(--stage-warn); color: var(--stage-on); }
-.stage-strip[data-state="driving"] .stage-chip { background: var(--stage-dim); color: var(--stage-on); }
+.stage-strip[data-state="driving"] .stage-chip, .stage-strip[data-state="manual"] .stage-chip { background: var(--stage-dim); color: var(--stage-on); }
 .stage-pos { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

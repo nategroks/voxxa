@@ -1,9 +1,9 @@
-//! Updates only when the operator asks (ADR-020 §§ 1-2).
+//! Updates only when the operator asks.
 //!
 //! The GUI's "Check for updates" button (Advanced > Settings) calls
 //! [`check_for_update`]; its "Install and restart" calls [`install_update`].
 //! Nothing here runs at startup or on a timer, and the webview has no updater
-//! permission: these two commands are the only way in. Both refuse while Voxxa
+//! permission: these two commands are the only way in. Both refuse while voxxa
 //! is listening, before any network call. Every release is judged by
 //! [`should_update`], a pure function, never by the plugin's built-in check.
 
@@ -19,7 +19,7 @@ use crate::AppState;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Outcome {
-    /// Refused because Voxxa is listening; no network call was made.
+    /// Refused because voxxa is listening; no network call was made.
     Listening,
     /// The newest published release is not newer than this one.
     UpToDate { current: String },
@@ -41,7 +41,7 @@ pub fn should_update(installed: &str, remote: &str) -> bool {
     }
 }
 
-/// The rule that comes before any network call: while Voxxa is listening
+/// The rule that comes before any network call: while voxxa is listening
 /// (a service, or the first-run test) an update check is refused.
 pub fn refused(listening: bool) -> Option<Outcome> {
     listening.then_some(Outcome::Listening)
@@ -109,8 +109,8 @@ pub async fn check_for_update(
 
 /// "Install and restart", after the operator confirmed `version`. Checks
 /// again, installs only that exact version, and refuses again if listening
-/// started during the download. On Windows the installer closes Voxxa and
-/// starts it again; elsewhere Voxxa restarts itself.
+/// started during the download. On Windows the installer closes voxxa and
+/// starts it again; elsewhere voxxa restarts itself.
 #[tauri::command]
 pub async fn install_update(
     app: AppHandle,

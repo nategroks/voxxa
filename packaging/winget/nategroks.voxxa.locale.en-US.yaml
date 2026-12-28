@@ -1,0 +1,22 @@
+# winget default locale manifest.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: nategroks.voxxa
+PackageVersion: __VERSION__
+PackageLocale: en-US
+Publisher: nategroks
+PublisherUrl: https://github.com/nategroks
+PackageName: voxxa
+PackageUrl: https://github.com/nategroks/voxxa
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/nategroks/voxxa/blob/main/LICENSE
+ShortDescription: Listens to the singing and teaching, and changes the song slides in your presentation software. Audio never leaves the computer.
+Moniker: voxxa
+Tags:
+  - church
+  - worship
+  - lyrics
+  - slides
+  - presentation
+ReleaseNotesUrl: https://github.com/nategroks/voxxa/releases/tag/__TAG__
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

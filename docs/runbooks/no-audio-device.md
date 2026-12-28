@@ -1,16 +1,17 @@
-# Runbook: Voxxa can't hear the microphone
+# Runbook: voxxa can't hear the microphone
 
 **For** the volunteer at the slides computer (Windows). It takes about five minutes.
-Voxxa only listens while the switch is on **Songs**. It never records audio to a file.
+voxxa only listens while the switch is on **Songs**. It never records audio to a file.
 
 ## Symptoms
 
-- The light is **red** and says: "Can't hear the mic. Check the cable, then choose Songs again."
+- The light is **red** and says: "I've stopped" and "I lost the sound, so you're in charge now."
   The switch has gone back to **Off**.
-- Or you chose **Songs**, the switch went back to **Off**, and a message at the bottom of
-  the window says `No default audio input device` or `Device '<name>' not found`.
-- Or the light stays amber ("Listening. Waiting for a song from the list.") while the band
-  plays, and the slides never move.
+- Or the **Sound** row of the check is red: "No sound is reaching me, so I can't change slides."
+- Or you chose **Songs**, the switch went back to **Off**, and the window says "I can't find the
+  microphone you chose. Check its cable to this PC, then try again."
+- Or a message at the bottom of the window says `No default audio input device`.
+- Or the light stays amber and says "No sound yet" while they sing, and the slides never move.
 
 ## Steps
 
@@ -20,24 +21,25 @@ Voxxa only listens while the switch is on **Songs**. It never records audio to a
    its level bar moves when someone speaks or plays.
 3. Open Windows **Settings > Privacy & security > Microphone**. Turn on **Microphone access** and
    **Let desktop apps access your microphone**.
-4. In Voxxa, press **Advanced**, then the **Settings** tab. Under **Audio Device**, pick the input
-   that carries the music (often the sound desk's USB or line input). "Default" uses whatever
-   Windows chose.
-5. Press **Simple mode** at the top, then choose **Songs** again. The light should turn amber:
-   "Listening. Waiting for a song from the list."
-6. Still not sure Voxxa hears the band? Press **Advanced > Set-up guide** and run the
-   **20-second test** (step 4) while the band plays. "I couldn't hear anything" means no sound
-   reaches Voxxa: go back to step 1. "I hear sound but no words" means the input is too quiet or
-   too far from the speakers: turn it up at the desk.
+4. In voxxa, press **Advanced mode**, then the **Settings** tab. Under **Audio Device**, pick the
+   input that carries the music (often the sound desk's USB or line input). "Default" uses whatever
+   Windows chose, and the check then says "I may be using the wrong microphone."
+5. Press **Simple mode** at the top, then choose **Songs** again. While someone sings, the **Sound**
+   row should be green: "I can hear the sound well." Then press **Let voxxa change slides**.
+6. Still not sure voxxa hears the band? Use the set-up guide when nobody is watching, because it
+   moves your real slides: press **Advanced mode > Set-up**, go to step 4 and press **Start the
+   20-second test** while someone sings. "I didn't hear anything." means no sound reaches voxxa: go
+   back to step 1. "I heard sound but no words." means the input is too quiet or too far from the
+   speakers: turn it up at the desk.
 
-While you fix it, move the slides by hand in your presentation app.
+While you fix it, change the slides by hand in your presentation app.
 
-## When to Call for help
+## When to ask your tech lead
 
-Call for help when the light is still red after step 5, or when the input does not appear in
-step 2 or step 4.
+Ask for help when the light or the **Sound** row is still red after step 5, or when the input does
+not appear in step 2 or step 4.
 
-1. Press **Call for help** in Voxxa. It shows you every file it will save. Nothing is sent.
+1. Press **Make a help file** in voxxa. It shows you every file it will save. Nothing is sent.
 2. Press **Save to Desktop**. Your e-mail program opens with a message that says which file to
    attach, and the folder with the file opens too.
 3. Type your tech lead's address, drag the file into the message, and send it.

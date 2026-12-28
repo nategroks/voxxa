@@ -1,4 +1,4 @@
-/* The top-right flags (T-33, spec § 8): a notice like the toast (main.css), on the same theme, at the right edge under the
+/* The top-right flags: a notice like the toast (main.css), on the same theme, at the right edge under the
    visible page's anchor. flags.js sets the layer's top, and which flags fit above the first control row; the closed
    layer never scrolls. The open stack (.open) is a panel over the page that scrolls inside the window, its flags on it
    without shadows, so nothing is clipped. Nothing here cuts words: no ellipsis, no line clamp, no fixed height. */

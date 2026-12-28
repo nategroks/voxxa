@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Tauri puts these into the app's own Info.plist. Without the first one macOS ends the app when it opens a microphone. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>voxxa listens to the singing and teaching to know which song slide comes next. The sound stays on this computer.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>voxxa looks for your slides app on this network, and changes its slides.</string>
+  <!-- The service that src/discovery browses for. -->
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_pro7stagedsply._tcp</string>
+  </array>
+</dict>
+</plist>

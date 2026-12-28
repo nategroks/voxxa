@@ -1,4 +1,4 @@
-{"v":1,"t":0,"type":"status","state":"start","info":{"bias":false,"config":{"advance_margin":10.0,"evidence":{"decay":0.3,"margin":0.05,"min_dwell_ms":1500,"prior_chorus":0.8,"prior_next":0.9,"prior_other":0.4,"prior_section":0.6,"prior_stay":1.0,"threshold":0.35},"max_buffer_words":40,"min_advance_match":70.0,"min_song_dwell_secs":8.0,"min_song_match":40.0,"min_start_match":85.0,"silence_to_blank_secs":3.0,"slide_advance_debounce_ms":1500,"softmax_temperature":12.0,"song_confidence_floor":0.6,"song_second_max":0.4,"unrecognized_speech_to_blank_secs":5.0},"log":".\\session-20261119-0305.jsonl","mode":"file","model":"ggml-tiny.bin","presenter":null,"setlist":{"fnv1a":"d9164254af38a872","slides":13,"songs":3},"shadow":true,"version":"0.1.0"}}
+{"v":1,"t":0,"type":"status","state":"start","info":{"bias":false,"config":{"advance_margin":10.0,"evidence":{"decay":0.3,"margin":0.05,"min_dwell_ms":1500,"prior_chorus":0.8,"prior_next":0.9,"prior_other":0.4,"prior_section":0.6,"prior_stay":1.0,"threshold":0.35},"max_buffer_words":40,"min_advance_match":70.0,"min_song_dwell_secs":8.0,"min_song_match":40.0,"min_start_match":85.0,"silence_to_blank_secs":3.0,"slide_advance_debounce_ms":1500,"softmax_temperature":12.0,"song_confidence_floor":0.6,"song_second_max":0.4,"unrecognized_speech_to_blank_secs":5.0},"log":".\\session-20261119-0305.jsonl","mode":"file","model":"ggml-tiny.bin","presenter":null,"setlist":{"fnv1a":"a36042cdb4a6a779","slides":13,"songs":3},"shadow":true,"version":"0.1.0"}}
 {"v":1,"t":200,"type":"tick"}
 {"v":1,"t":400,"type":"tick"}
 {"v":1,"t":600,"type":"tick"}
@@ -17,7 +17,7 @@
 {"v":1,"t":2700,"type":"speech"}
 {"v":1,"t":2800,"type":"tick"}
 {"v":1,"t":2900,"type":"speech"}
-{"v":1,"t":3000,"type":"window","text":"Amazing Grace"}
+{"v":1,"t":3000,"type":"window","text":"Iguronu ovivareko"}
 {"v":1,"t":3000,"type":"tick"}
 {"v":1,"t":3100,"type":"speech"}
 {"v":1,"t":3200,"type":"tick"}
@@ -25,7 +25,7 @@
 {"v":1,"t":3400,"type":"tick"}
 {"v":1,"t":3600,"type":"tick"}
 {"v":1,"t":3800,"type":"tick"}
-{"v":1,"t":4000,"type":"window","text":"Amazing Grace. House"}
+{"v":1,"t":4000,"type":"window","text":"Iguronu ovivareko soruru"}
 {"v":1,"t":4000,"type":"tick"}
 {"v":1,"t":4100,"type":"speech"}
 {"v":1,"t":4200,"type":"tick"}
@@ -36,9 +36,9 @@
 {"v":1,"t":4700,"type":"speech"}
 {"v":1,"t":4800,"type":"tick"}
 {"v":1,"t":4900,"type":"speech"}
-{"v":1,"t":5000,"type":"window","text":"Amazing grace. How sweet the sound."}
-{"v":1,"t":5000,"type":"hypothesis","text":"Amazing Grace House sweet the sound."}
-{"v":1,"t":5000,"type":"action","action":"goto","song":0,"slide":0,"global":0,"title":"Amazing Grace"}
+{"v":1,"t":5000,"type":"window","text":"Iguronu ovivareko fivase jax mimeguyu eseku."}
+{"v":1,"t":5000,"type":"hypothesis","text":"Iguronu ovivareko soruru jax mimeguyu eseku."}
+{"v":1,"t":5000,"type":"action","action":"goto","song":0,"slide":0,"global":0,"title":"Song A"}
 {"v":1,"t":5000,"type":"tick"}
 {"v":1,"t":5000,"type":"status","state":"singing","blank":false}
 {"v":1,"t":5200,"type":"tick"}
@@ -48,7 +48,7 @@
 {"v":1,"t":5700,"type":"speech"}
 {"v":1,"t":5800,"type":"tick"}
 {"v":1,"t":5900,"type":"speech"}
-{"v":1,"t":6000,"type":"window","text":"Amazing grace! How sweet the sound? That saved the"}
+{"v":1,"t":6000,"type":"window","text":"Iguronu ovivareko fivase jax mimeguyu eseku gefebite Ulukodu mifatot aribedud"}
 {"v":1,"t":6000,"type":"tick"}
 {"v":1,"t":6100,"type":"speech"}
 {"v":1,"t":6200,"type":"tick"}
@@ -59,15 +59,15 @@
 {"v":1,"t":6700,"type":"speech"}
 {"v":1,"t":6800,"type":"tick"}
 {"v":1,"t":6900,"type":"speech"}
-{"v":1,"t":7000,"type":"window","text":"Amazing grace! How sweet the sound? That saved the wretch like me."}
-{"v":1,"t":7000,"type":"hypothesis","text":"That saved the wretch like me."}
+{"v":1,"t":7000,"type":"window","text":"Iguronu ovivareko fivase jax mimeguyu eseku gefebite Ulukodu mifatot lofinime yoyuti nidedole apodu."}
+{"v":1,"t":7000,"type":"hypothesis","text":"gefebite Ulukodu mifatot lofinime yoyuti nidedole apodu."}
 {"v":1,"t":7000,"type":"tick"}
 {"v":1,"t":7200,"type":"tick"}
 {"v":1,"t":7400,"type":"tick"}
 {"v":1,"t":7600,"type":"tick"}
 {"v":1,"t":7800,"type":"tick"}
 {"v":1,"t":7900,"type":"speech"}
-{"v":1,"t":8000,"type":"window","text":"Please, how sweet the sound, that saved the wretch like me."}
+{"v":1,"t":8000,"type":"window","text":"omiromamo fivase jax mimeguyu eseku gefebite Ulukodu mifatot lofinime yoyuti nidedole apodu."}
 {"v":1,"t":8000,"type":"tick"}
 {"v":1,"t":8100,"type":"speech"}
 {"v":1,"t":8200,"type":"tick"}
@@ -78,8 +78,8 @@
 {"v":1,"t":8700,"type":"speech"}
 {"v":1,"t":8800,"type":"tick"}
 {"v":1,"t":8900,"type":"speech"}
-{"v":1,"t":9000,"type":"window","text":"the sound, that saved the wretch like me. I once was lost."}
-{"v":1,"t":9000,"type":"hypothesis","text":"I once was lost."}
+{"v":1,"t":9000,"type":"window","text":"mimeguyu eseku gefebite Ulukodu mifatot lofinime yoyuti nidedole apodu ixe Akoyi belileno ketez uza."}
+{"v":1,"t":9000,"type":"hypothesis","text":"ixe Akoyi belileno ketez uza."}
 {"v":1,"t":9000,"type":"tick"}
 {"v":1,"t":9000,"type":"speech"}
 {"v":1,"t":9200,"type":"tick"}
@@ -88,8 +88,8 @@
 {"v":1,"t":9700,"type":"speech"}
 {"v":1,"t":9800,"type":"tick"}
 {"v":1,"t":9900,"type":"speech"}
-{"v":1,"t":10000,"type":"window","text":"That saved the wretch like me. I once was lost, but now I am"}
-{"v":1,"t":10000,"type":"hypothesis","text":"but now I am"}
+{"v":1,"t":10000,"type":"window","text":"gefebite Ulukodu mifatot lofinime yoyuti nidedole apodu ixe Akoyi belileno ketez uza, bidir ugayavise imavog ove"}
+{"v":1,"t":10000,"type":"hypothesis","text":"bidir ugayavise imavog ove"}
 {"v":1,"t":10000,"type":"tick"}
 {"v":1,"t":10100,"type":"speech"}
 {"v":1,"t":10200,"type":"tick"}
@@ -99,7 +99,7 @@
 {"v":1,"t":10600,"type":"tick"}
 {"v":1,"t":10700,"type":"speech"}
 {"v":1,"t":10800,"type":"tick"}
-{"v":1,"t":11000,"type":"window","text":"I once was lost, but now I am found."}
+{"v":1,"t":11000,"type":"window","text":"ixe Akoyi belileno ketez uza, bidir ugayavise imavog ove jave Mavivez."}
 {"v":1,"t":11000,"type":"tick"}
 {"v":1,"t":11200,"type":"tick"}
 {"v":1,"t":11300,"type":"speech"}
@@ -109,7 +109,7 @@
 {"v":1,"t":11700,"type":"speech"}
 {"v":1,"t":11800,"type":"tick"}
 {"v":1,"t":11900,"type":"speech"}
-{"v":1,"t":12000,"type":"window","text":"I once was lost, but now I am found, was blind."}
+{"v":1,"t":12000,"type":"window","text":"ixe Akoyi belileno ketez uza, bidir ugayavise imavog ove jave Mavivez ziz jax."}
 {"v":1,"t":12000,"type":"tick"}
 {"v":1,"t":12200,"type":"tick"}
 {"v":1,"t":12400,"type":"tick"}
@@ -118,8 +118,8 @@
 {"v":1,"t":12700,"type":"speech"}
 {"v":1,"t":12800,"type":"tick"}
 {"v":1,"t":12900,"type":"speech"}
-{"v":1,"t":13000,"type":"window","text":"was lost, but now I am found, was blind, but now I see."}
-{"v":1,"t":13000,"type":"hypothesis","text":"found. was blind. but now I see."}
+{"v":1,"t":13000,"type":"window","text":"ketez uza, bidir ugayavise imavog ove jave Mavivez ziz jax ove duzisulan uza, tigaf odapobub."}
+{"v":1,"t":13000,"type":"hypothesis","text":"jave Mavivez ziz jax ove duzisulan uza, tigaf odapobub."}
 {"v":1,"t":13000,"type":"tick"}
 {"v":1,"t":13100,"type":"speech"}
 {"v":1,"t":13200,"type":"tick"}
@@ -128,7 +128,7 @@
 {"v":1,"t":13400,"type":"speech"}
 {"v":1,"t":13600,"type":"tick"}
 {"v":1,"t":13800,"type":"tick"}
-{"v":1,"t":14000,"type":"window","text":"But now I am found, was blind, but now I see."}
+{"v":1,"t":14000,"type":"window","text":"bidir ugayavise imavog ove jave Mavivez ziz jax ove duzisulan uza, tigaf odapobub."}
 {"v":1,"t":14000,"type":"tick"}
 {"v":1,"t":14200,"type":"tick"}
 {"v":1,"t":14400,"type":"tick"}
@@ -147,7 +147,7 @@
 {"v":1,"t":16700,"type":"speech"}
 {"v":1,"t":16800,"type":"tick"}
 {"v":1,"t":16900,"type":"speech"}
-{"v":1,"t":17000,"type":"window","text":"but now I see."}
+{"v":1,"t":17000,"type":"window","text":"ove duzisulan uza, tigaf odapobub."}
 {"v":1,"t":17000,"type":"tick"}
 {"v":1,"t":17100,"type":"speech"}
 {"v":1,"t":17200,"type":"tick"}
@@ -161,6 +161,7 @@
 {"v":1,"t":18000,"type":"window","text":"2. 2 2 2"}
 {"v":1,"t":18000,"type":"hypothesis","text":"2. 2 2 2"}
 {"v":1,"t":18000,"type":"tick"}
+{"v":1,"t":18000,"type":"status","state":"singing","blank":false}
 {"v":1,"t":18100,"type":"speech"}
 {"v":1,"t":18200,"type":"tick"}
 {"v":1,"t":18300,"type":"speech"}
@@ -168,11 +169,10 @@
 {"v":1,"t":18500,"type":"speech"}
 {"v":1,"t":18600,"type":"tick"}
 {"v":1,"t":18800,"type":"tick"}
-{"v":1,"t":19000,"type":"window","text":"To us grace that taught my heart to fear, and"}
-{"v":1,"t":19000,"type":"hypothesis","text":"To us grace that taught my heart to fear, and"}
-{"v":1,"t":19000,"type":"action","action":"goto","song":0,"slide":1,"global":1,"title":"Amazing Grace"}
+{"v":1,"t":19000,"type":"window","text":"kuruz zelabefu nilim sekiyorok iqa umekelape iji odapobub, uqij iduketul Atipereg fupinaba"}
+{"v":1,"t":19000,"type":"hypothesis","text":"kuruz zelabefu nilim sekiyorok iqa umekelape iji odapobub, uqij iduketul Atipereg fupinaba"}
+{"v":1,"t":19000,"type":"action","action":"goto","song":0,"slide":1,"global":1,"title":"Song A"}
 {"v":1,"t":19000,"type":"tick"}
-{"v":1,"t":19000,"type":"status","state":"singing","blank":false}
 {"v":1,"t":19100,"type":"speech"}
 {"v":1,"t":19200,"type":"tick"}
 {"v":1,"t":19300,"type":"speech"}
@@ -182,8 +182,8 @@
 {"v":1,"t":19700,"type":"speech"}
 {"v":1,"t":19800,"type":"tick"}
 {"v":1,"t":19900,"type":"speech"}
-{"v":1,"t":20000,"type":"window","text":"To us grace that taught my heart to fear, and grace my fears were"}
-{"v":1,"t":20000,"type":"hypothesis","text":"grace my fears were"}
+{"v":1,"t":20000,"type":"window","text":"kuruz zelabefu nilim sekiyorok iqa umekelape iji odapobub, uqij iduketul Atipereg fupinaba odapobub vejujaz gusef balayelel, yoloz"}
+{"v":1,"t":20000,"type":"hypothesis","text":"odapobub vejujaz gusef balayelel, yoloz"}
 {"v":1,"t":20000,"type":"tick"}
 {"v":1,"t":20100,"type":"speech"}
 {"v":1,"t":20200,"type":"tick"}
@@ -193,14 +193,14 @@
 {"v":1,"t":20600,"type":"tick"}
 {"v":1,"t":20700,"type":"speech"}
 {"v":1,"t":20800,"type":"tick"}
-{"v":1,"t":21000,"type":"window","text":"It was grace that taught my heart to fear, and grace my fears relieved."}
+{"v":1,"t":21000,"type":"window","text":"upa, xe sekiyorok iqa umekelape iji odapobub, uqij iduketul Atipereg fupinaba odapobub vejujaz gusef balayelel, epufe."}
 {"v":1,"t":21000,"type":"tick"}
 {"v":1,"t":21200,"type":"tick"}
 {"v":1,"t":21400,"type":"tick"}
 {"v":1,"t":21600,"type":"tick"}
 {"v":1,"t":21800,"type":"tick"}
 {"v":1,"t":21900,"type":"speech"}
-{"v":1,"t":22000,"type":"window","text":"taught my heart to fear, and grace my fears relieved."}
+{"v":1,"t":22000,"type":"window","text":"umekelape iji odapobub, uqij iduketul Atipereg fupinaba odapobub vejujaz gusef balayelel, epufe."}
 {"v":1,"t":22000,"type":"tick"}
 {"v":1,"t":22100,"type":"speech"}
 {"v":1,"t":22200,"type":"tick"}
@@ -211,8 +211,8 @@
 {"v":1,"t":22700,"type":"speech"}
 {"v":1,"t":22800,"type":"tick"}
 {"v":1,"t":22900,"type":"speech"}
-{"v":1,"t":23000,"type":"window","text":"fear, and grace my fears relieved. How precious did that grace of"}
-{"v":1,"t":23000,"type":"hypothesis","text":"How precious did that grace of"}
+{"v":1,"t":23000,"type":"window","text":"Atipereg fupinaba odapobub vejujaz gusef balayelel, epufe ziz Erisi aketip evu aqi ojo adanu"}
+{"v":1,"t":23000,"type":"hypothesis","text":"ziz Erisi aketip evu aqi ojo adanu"}
 {"v":1,"t":23000,"type":"tick"}
 {"v":1,"t":23100,"type":"speech"}
 {"v":1,"t":23200,"type":"tick"}
@@ -222,7 +222,7 @@
 {"v":1,"t":23600,"type":"tick"}
 {"v":1,"t":23600,"type":"speech"}
 {"v":1,"t":23800,"type":"tick"}
-{"v":1,"t":24000,"type":"window","text":"grace my fears relieved. How precious did that grace appear?"}
+{"v":1,"t":24000,"type":"window","text":"odapobub vejujaz gusef balayelel, epufe ziz Erisi aketip evu aqi ojo xuj."}
 {"v":1,"t":24000,"type":"tick"}
 {"v":1,"t":24100,"type":"speech"}
 {"v":1,"t":24200,"type":"tick"}
@@ -233,8 +233,8 @@
 {"v":1,"t":24700,"type":"speech"}
 {"v":1,"t":24800,"type":"tick"}
 {"v":1,"t":24900,"type":"speech"}
-{"v":1,"t":25000,"type":"window","text":"believed. How precious did that grace appear, the hour I first"}
-{"v":1,"t":25000,"type":"hypothesis","text":"the hour I first"}
+{"v":1,"t":25000,"type":"window","text":"epafe ziz Erisi aketip evu aqi ojo xuj pigazu Tefivi fupinaba xuj uqu"}
+{"v":1,"t":25000,"type":"hypothesis","text":"pigazu Tefivi fupinaba xuj uqu"}
 {"v":1,"t":25000,"type":"tick"}
 {"v":1,"t":25100,"type":"speech"}
 {"v":1,"t":25200,"type":"tick"}
@@ -244,7 +244,7 @@
 {"v":1,"t":25600,"type":"tick"}
 {"v":1,"t":25600,"type":"speech"}
 {"v":1,"t":25800,"type":"tick"}
-{"v":1,"t":26000,"type":"window","text":"How precious did that grace appear, the hour I first believed?"}
+{"v":1,"t":26000,"type":"window","text":"ziz Erisi aketip evu aqi ojo xuj pigazu Tefivi fupinaba xuj uqu exaz xuj."}
 {"v":1,"t":26000,"type":"tick"}
 {"v":1,"t":26200,"type":"tick"}
 {"v":1,"t":26400,"type":"tick"}
@@ -275,7 +275,7 @@
 {"v":1,"t":30700,"type":"speech"}
 {"v":1,"t":30800,"type":"tick"}
 {"v":1,"t":30900,"type":"speech"}
-{"v":1,"t":31000,"type":"window","text":"Let us bow."}
+{"v":1,"t":31000,"type":"window","text":"jax ixe ufefop."}
 {"v":1,"t":31000,"type":"tick"}
 {"v":1,"t":31100,"type":"speech"}
 {"v":1,"t":31200,"type":"tick"}
@@ -286,8 +286,8 @@
 {"v":1,"t":31700,"type":"speech"}
 {"v":1,"t":31800,"type":"tick"}
 {"v":1,"t":31900,"type":"speech"}
-{"v":1,"t":32000,"type":"window","text":"Let us bow our heads and pray."}
-{"v":1,"t":32000,"type":"hypothesis","text":"Let us bow. our heads and pray."}
+{"v":1,"t":32000,"type":"window","text":"jax ixe ufefop iji iqa agobopo kozuniku."}
+{"v":1,"t":32000,"type":"hypothesis","text":"jax ixe ufefop iji iqa agobopo kozuniku."}
 {"v":1,"t":32000,"type":"tick"}
 {"v":1,"t":32100,"type":"speech"}
 {"v":1,"t":32200,"type":"tick"}
@@ -295,7 +295,7 @@
 {"v":1,"t":32400,"type":"tick"}
 {"v":1,"t":32600,"type":"tick"}
 {"v":1,"t":32800,"type":"tick"}
-{"v":1,"t":33000,"type":"window","text":"Let us power heads and pray."}
+{"v":1,"t":33000,"type":"window","text":"jax ixe ubosa iqa agobopo kozuniku."}
 {"v":1,"t":33000,"type":"tick"}
 {"v":1,"t":33200,"type":"tick"}
 {"v":1,"t":33400,"type":"tick"}
@@ -304,7 +304,7 @@
 {"v":1,"t":33700,"type":"speech"}
 {"v":1,"t":33800,"type":"tick"}
 {"v":1,"t":33800,"type":"speech"}
-{"v":1,"t":34000,"type":"window","text":"Let us bow our heads and pray."}
+{"v":1,"t":34000,"type":"window","text":"jax ixe ufefop iji iqa agobopo kozuniku."}
 {"v":1,"t":34000,"type":"tick"}
 {"v":1,"t":34200,"type":"tick"}
 {"v":1,"t":34300,"type":"speech"}
@@ -314,8 +314,8 @@
 {"v":1,"t":34700,"type":"speech"}
 {"v":1,"t":34800,"type":"tick"}
 {"v":1,"t":34900,"type":"speech"}
-{"v":1,"t":35000,"type":"window","text":"Let us bow our heads and pray. Father, we thank you for this."}
-{"v":1,"t":35000,"type":"hypothesis","text":"Father, we thank you for this."}
+{"v":1,"t":35000,"type":"window","text":"jax ixe ufefop iji iqa agobopo kozuniku iqa orijafat agajezu ufefop rafubez iji."}
+{"v":1,"t":35000,"type":"hypothesis","text":"iqa orijafat agajezu ufefop rafubez iji."}
 {"v":1,"t":35000,"type":"tick"}
 {"v":1,"t":35100,"type":"speech"}
 {"v":1,"t":35200,"type":"tick"}
@@ -326,8 +326,8 @@
 {"v":1,"t":35700,"type":"speech"}
 {"v":1,"t":35800,"type":"tick"}
 {"v":1,"t":35900,"type":"speech"}
-{"v":1,"t":36000,"type":"window","text":"our heads and pray. Father, we thank you for this morning and for every"}
-{"v":1,"t":36000,"type":"hypothesis","text":"morning and for every"}
+{"v":1,"t":36000,"type":"window","text":"iji iqa agobopo kozuniku iqa orijafat agajezu ufefop rafubez iji fagid samas ufefop ulofo"}
+{"v":1,"t":36000,"type":"hypothesis","text":"fagid samas ufefop ulofo"}
 {"v":1,"t":36000,"type":"tick"}
 {"v":1,"t":36100,"type":"speech"}
 {"v":1,"t":36200,"type":"tick"}
@@ -338,7 +338,7 @@
 {"v":1,"t":36700,"type":"speech"}
 {"v":1,"t":36800,"type":"tick"}
 {"v":1,"t":36900,"type":"speech"}
-{"v":1,"t":37000,"type":"window","text":"Father, we thank you for this morning and for everyone gathered here."}
+{"v":1,"t":37000,"type":"window","text":"iqa orijafat agajezu ufefop rafubez iji fagid samas ufefop ulifo rivud agemo."}
 {"v":1,"t":37000,"type":"tick"}
 {"v":1,"t":37100,"type":"speech"}
 {"v":1,"t":37200,"type":"tick"}
@@ -349,7 +349,7 @@
 {"v":1,"t":37700,"type":"speech"}
 {"v":1,"t":37800,"type":"tick"}
 {"v":1,"t":37800,"type":"speech"}
-{"v":1,"t":38000,"type":"window","text":"Father, we thank you for this morning and for everyone gathered here today."}
+{"v":1,"t":38000,"type":"window","text":"iqa orijafat agajezu ufefop rafubez iji fagid samas ufefop ulifo rivud agemo ofuyakum."}
 {"v":1,"t":38000,"type":"tick"}
 {"v":1,"t":38200,"type":"tick"}
 {"v":1,"t":38400,"type":"tick"}
@@ -366,7 +366,7 @@
 {"v":1,"t":40600,"type":"tick"}
 {"v":1,"t":40800,"type":"tick"}
 {"v":1,"t":40900,"type":"speech"}
-{"v":1,"t":41000,"type":"window","text":"Everyone gathered here today."}
+{"v":1,"t":41000,"type":"window","text":"ulifo rivud agemo bayes."}
 {"v":1,"t":41000,"type":"tick"}
 {"v":1,"t":41100,"type":"speech"}
 {"v":1,"t":41200,"type":"tick"}
@@ -377,9 +377,9 @@
 {"v":1,"t":41700,"type":"speech"}
 {"v":1,"t":41800,"type":"tick"}
 {"v":1,"t":41900,"type":"speech"}
-{"v":1,"t":42000,"type":"window","text":"today. Twas Grace that taught my heart."}
-{"v":1,"t":42000,"type":"hypothesis","text":"Twas Grace that taught my heart."}
-{"v":1,"t":42000,"type":"action","action":"goto","song":0,"slide":1,"global":1,"title":"Amazing Grace"}
+{"v":1,"t":42000,"type":"window","text":"izefa Ixe sekiyorok iqa umekelape iji odapobub, uqij."}
+{"v":1,"t":42000,"type":"hypothesis","text":"Ixe sekiyorok iqa umekelape iji odapobub, uqij."}
+{"v":1,"t":42000,"type":"action","action":"goto","song":0,"slide":1,"global":1,"title":"Song A"}
 {"v":1,"t":42000,"type":"tick"}
 {"v":1,"t":42000,"type":"status","state":"singing","blank":false}
 {"v":1,"t":42100,"type":"speech"}
@@ -391,7 +391,7 @@
 {"v":1,"t":42700,"type":"speech"}
 {"v":1,"t":42800,"type":"tick"}
 {"v":1,"t":42900,"type":"speech"}
-{"v":1,"t":43000,"type":"window","text":"To us grace that taught my heart to fear."}
+{"v":1,"t":43000,"type":"window","text":"jekiz vafiz sekiyorok iqa umekelape iji odapobub, uqij iduketul Atipereg."}
 {"v":1,"t":43000,"type":"tick"}
 {"v":1,"t":43200,"type":"tick"}
 {"v":1,"t":43400,"type":"tick"}
@@ -400,8 +400,8 @@
 {"v":1,"t":43700,"type":"speech"}
 {"v":1,"t":43800,"type":"tick"}
 {"v":1,"t":43900,"type":"speech"}
-{"v":1,"t":44000,"type":"window","text":"To us grace that taught my heart to fear, and grace my fear."}
-{"v":1,"t":44000,"type":"hypothesis","text":"to fear. and grace my fear."}
+{"v":1,"t":44000,"type":"window","text":"jekiz vafiz sekiyorok iqa umekelape iji odapobub, uqij iduketul Atipereg fupinaba odapobub vejujaz gusef balayel."}
+{"v":1,"t":44000,"type":"hypothesis","text":"iduketul Atipereg fupinaba odapobub vejujaz gusef balayel."}
 {"v":1,"t":44000,"type":"tick"}
 {"v":1,"t":44100,"type":"speech"}
 {"v":1,"t":44200,"type":"tick"}
@@ -412,14 +412,14 @@
 {"v":1,"t":44700,"type":"speech"}
 {"v":1,"t":44800,"type":"tick"}
 {"v":1,"t":44900,"type":"speech"}
-{"v":1,"t":45000,"type":"window","text":"To us grace that taught my heart to fear, and grace my fears relieved."}
+{"v":1,"t":45000,"type":"window","text":"jekiz vafiz sekiyorok iqa umekelape iji odapobub, uqij iduketul Atipereg fupinaba odapobub vejujaz gusef balayelel, epufe."}
 {"v":1,"t":45000,"type":"tick"}
 {"v":1,"t":45000,"type":"speech"}
 {"v":1,"t":45200,"type":"tick"}
 {"v":1,"t":45400,"type":"tick"}
 {"v":1,"t":45600,"type":"tick"}
 {"v":1,"t":45800,"type":"tick"}
-{"v":1,"t":46000,"type":"window","text":"that taught my heart to fear, and grace my fears relieved."}
+{"v":1,"t":46000,"type":"window","text":"iqa umekelape iji odapobub, uqij iduketul Atipereg fupinaba odapobub vejujaz gusef balayelel, epufe."}
 {"v":1,"t":46000,"type":"tick"}
 {"v":1,"t":46200,"type":"tick"}
 {"v":1,"t":46300,"type":"speech"}
@@ -429,8 +429,8 @@
 {"v":1,"t":46700,"type":"speech"}
 {"v":1,"t":46800,"type":"tick"}
 {"v":1,"t":46900,"type":"speech"}
-{"v":1,"t":47000,"type":"window","text":"to fear, and grace my fears relieved. How precious did that"}
-{"v":1,"t":47000,"type":"hypothesis","text":"How precious did that"}
+{"v":1,"t":47000,"type":"window","text":"iduketul Atipereg fupinaba odapobub vejujaz gusef balayelel, epufe ziz Erisi aketip evu aqi"}
+{"v":1,"t":47000,"type":"hypothesis","text":"ziz Erisi aketip evu aqi"}
 {"v":1,"t":47000,"type":"tick"}
 {"v":1,"t":47100,"type":"speech"}
 {"v":1,"t":47200,"type":"tick"}
@@ -441,7 +441,7 @@
 {"v":1,"t":47700,"type":"speech"}
 {"v":1,"t":47800,"type":"tick"}
 {"v":1,"t":47900,"type":"speech"}
-{"v":1,"t":48000,"type":"window","text":"and grace my fears relieved. How precious did that grace appear?"}
+{"v":1,"t":48000,"type":"window","text":"fupinaba odapobub vejujaz gusef balayelel, epufe ziz Erisi aketip evu aqi ojo xuj."}
 {"v":1,"t":48000,"type":"tick"}
 {"v":1,"t":48000,"type":"speech"}
 {"v":1,"t":48200,"type":"tick"}
@@ -451,8 +451,8 @@
 {"v":1,"t":48700,"type":"speech"}
 {"v":1,"t":48800,"type":"tick"}
 {"v":1,"t":48900,"type":"speech"}
-{"v":1,"t":49000,"type":"window","text":"years relieved. How precious did that grace appear, the hour I for"}
-{"v":1,"t":49000,"type":"hypothesis","text":"grace appear? the hour I for"}
+{"v":1,"t":49000,"type":"window","text":"balaselel, epufe ziz Erisi aketip evu aqi ojo xuj pigazu Tefivi fupinaba xuj karinebo"}
+{"v":1,"t":49000,"type":"hypothesis","text":"ojo xuj pigazu Tefivi fupinaba xuj karinebo"}
 {"v":1,"t":49000,"type":"tick"}
 {"v":1,"t":49100,"type":"speech"}
 {"v":1,"t":49200,"type":"tick"}
@@ -463,14 +463,14 @@
 {"v":1,"t":49700,"type":"speech"}
 {"v":1,"t":49800,"type":"tick"}
 {"v":1,"t":49900,"type":"speech"}
-{"v":1,"t":50000,"type":"window","text":"How precious did that grace appear, the hour I first believed?"}
+{"v":1,"t":50000,"type":"window","text":"ziz Erisi aketip evu aqi ojo xuj pigazu Tefivi fupinaba xuj uqu exaz xuj."}
 {"v":1,"t":50000,"type":"tick"}
 {"v":1,"t":50000,"type":"speech"}
 {"v":1,"t":50200,"type":"tick"}
 {"v":1,"t":50400,"type":"tick"}
 {"v":1,"t":50600,"type":"tick"}
 {"v":1,"t":50800,"type":"tick"}
-{"v":1,"t":51000,"type":"window","text":"precious did that grace appear? The hour I first believed."}
+{"v":1,"t":51000,"type":"window","text":"Erisi aketip evu aqi ojo xuj pigazu Tefivi fupinaba xuj uqu exaz xuj."}
 {"v":1,"t":51000,"type":"tick"}
 {"v":1,"t":51200,"type":"tick"}
 {"v":1,"t":51400,"type":"tick"}

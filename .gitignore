@@ -2,6 +2,9 @@
 src-tauri/target/
 **/*.rs.bk
 
+# The setup file that scripts/release/build_local.py makes
+/release/
+
 # Node
 node_modules/
 dist/
@@ -18,9 +21,10 @@ Thumbs.db
 *.bin
 models/
 
-# Python bytecode (scripts/release tests)
+# Python bytecode (scripts/release tests) and uv's environments
 __pycache__/
 *.pyc
+.venv/
 
 # Environment
 .env
@@ -30,9 +34,8 @@ __pycache__/
 *.tauri_signing_key
 .tauri_signing_key
 
-# Media never enters the repo (ADR-019 § 8). The 15 public-domain test recordings in
-# src-tauri/tests/fixtures/voxxad/ were tracked before this rule and stay allowed by name
-# (Q9V's media-guard test and CI step).
+# Media never enters the repo. The two spoken prayers in
+# src-tauri/tests/fixtures/voxxad/ are the only ones allowed, by name.
 *.mp4
 *.mov
 *.m4v
@@ -42,22 +45,46 @@ __pycache__/
 *.flac
 *.mp3
 *.m4a
+!src-tauri/tests/fixtures/voxxad/prayer.wav
+!src-tauri/tests/fixtures/voxxad/prayer-second-voice.wav
 fixtures/private/
 
-# Church data never enters the public repo (ADR-029 § 3; plan V5 step 4, the .gitignore half, in V5a;
-# the media-guard test and CI job follow in V5b). The kit's templates carry other names
+# Church data never enters the repository. The kit's templates carry other names
 # (`*.template.*`, `truth-v2.example.jsonl`) and stay tracked; the public fixtures' truth files and
 # the voxxad test log are re-included by path.
+# What voxxa writes from what it heard stays out too: the practice file, the framework
+# files, sets, logs and the help bundle. scripts/ci/check_no_lyrics.py refuses the
+# same names and, whatever the name, their shape.
 church-profile.json
 layout.json
 *.service.json
 songs.csv
 practice/
 sessions/
+sets/
+*framework*.json
+*framework*.jsonl
+*.framework
+**/framework/**/*.json*
+**/frameworks/**/*.json*
+*.voxxa-*
+*.setlist.json
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-????????????????.json
+session.jsonl
 session-*.jsonl
+console-*.jsonl
+observed*.jsonl
+actions*.jsonl
+words-last-2-minutes*.txt
+voxxa-help-*.zip
+sung-*.jsonl
 truth.jsonl
 *.sqlite3*
 manifests/
 reports/
+!fixtures/recordings/*/session.jsonl
 !fixtures/recordings/*/truth.jsonl
 !src-tauri/tests/fixtures/voxxad/session-*.jsonl
+# Code, not data. A `sung-*.jsonl` in it stays ignored.
+!src-tauri/src/practice/

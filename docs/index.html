@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Voxxa — Slides That Follow the Song</title>
+  <title>voxxa — Slides That Follow the Song</title>
   <link rel="icon" type="image/png" href="favicon.png" />
-  <meta name="description" content="Free, open-source slide advancer for church worship. Voxxa listens to the room and tells your presentation software when to change the lyric slide. Runs entirely on the booth computer." />
+  <meta name="description" content="Free, open-source slide advancer for church worship. voxxa listens to the singing and teaching, and tells your presentation software when to change the slide. Today it does so for the songs only. Runs entirely on the booth computer." />
   <style>
     :root {
       --bg: #09090b;
@@ -72,6 +72,8 @@
       max-width: 540px;
       margin: 0 auto 40px;
     }
+
+    [hidden] { display: none !important; }
 
     /* Download CTA */
     .download-section {
@@ -227,19 +229,20 @@
 <body>
 
   <nav>
-    <div class="logo"><img src="brand/voxxa-lockup-on-dark.png" alt="Voxxa" height="28" /></div>
+    <div class="logo"><img src="brand/voxxa-lockup-on-dark.png" alt="voxxa" height="28" /></div>
     <div class="links">
       <a href="https://github.com/nategroks/voxxa">GitHub</a>
-      <a href="https://github.com/nategroks/voxxa/releases">Releases</a>
       <a href="https://github.com/nategroks/voxxa/issues">Support</a>
     </div>
   </nav>
 
   <section class="hero">
     <h1>Lyric slides that<br/><span class="gradient">follow the song</span></h1>
-    <p>Voxxa listens to the room and tells ProPresenter, FreeShow, OpenLP or your presentation software when to change the slide. Free and open source. Audio never leaves the booth computer.</p>
+    <p>voxxa listens to the singing and teaching, and tells FreeShow, ProPresenter or your other slides app when to change the slide. Today it changes slides for the songs only: slides for the teaching are not built yet. Free and open source. Audio never leaves the booth computer.</p>
 
-    <div class="download-section">
+    <p id="no-installer">There is no installer yet. No church uses voxxa in a service yet. To try voxxa now on Windows, <a href="https://github.com/nategroks/voxxa/blob/main/docs/RELEASING.md#8-the-local-way-a-windows-setup-file-from-your-own-pc">make the setup file yourself</a>. On macOS and Linux, <a href="https://github.com/nategroks/voxxa#development">build it from the source</a>.</p>
+
+    <div id="installers" hidden><div class="download-section">
       <a class="download-btn" id="download-btn" href="https://github.com/nategroks/voxxa/releases/latest">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
@@ -268,7 +271,7 @@
           Linux (.AppImage)
         </a>
       </div>
-    </div>
+    </div></div>
   </section>
 
   <section class="features">
@@ -280,45 +283,45 @@
     <div class="feature">
       <div class="icon">&#9889;</div>
       <h3>Follows repeats and jumps</h3>
-      <p>Choruses sung twice, a bridge called early: Voxxa tracks where the band is in the song and moves the slide when the words match, never two at once.</p>
+      <p>Choruses sung twice, a bridge called early: voxxa tracks where the band is in the song and moves the slide when the words match.</p>
     </div>
     <div class="feature">
       <div class="icon">&#127760;</div>
       <h3>Works with your software</h3>
-      <p>Native integration with ProPresenter 7.9+, FreeShow and OpenLP. Keystroke fallback for EasyWorship, MediaShout, Presenter and others. Voxxa never projects lyrics.</p>
+      <p>FreeShow comes first. ProPresenter has a driver that nobody has tried in a service. For EasyWorship, MediaShout, Presenter and others, voxxa presses the keys. voxxa never projects lyrics.</p>
     </div>
     <div class="feature">
       <div class="icon">&#128293;</div>
       <h3>One screen for the volunteer</h3>
-      <p><strong>Coming soon.</strong> Off, Songs, or Songs + Scripture. A status light that is green when it is following and red with one plain sentence when it is not. A Call for help button.</p>
+      <p>One switch, Off or Songs. A status light that is green when it is following and red with one plain sentence when it is not. A button, "Make a help file", for the tech lead.</p>
     </div>
     <div class="feature">
       <div class="icon">&#127911;</div>
       <h3>Scripture, when you want it</h3>
-      <p><strong>Coming soon.</strong> Hears "Romans 8, verse 28", confirms it from the first words read, and asks your presentation software to show the verse. Optional, off by default.</p>
+      <p><strong>Not built yet.</strong> Hears "Romans 8, verse 28", confirms it from the first words read, and asks your presentation software to show the verse. Optional, off by default.</p>
     </div>
     <div class="feature">
       <div class="icon">&#128736;</div>
-      <h3>Free, open source, supported</h3>
-      <p>GPL licensed and free forever. Churches that want a person to call on Sunday morning can buy Sunday Support or a one-time Setup &amp; Calibration.</p>
+      <h3>Free and open source</h3>
+      <p>Under the GNU General Public License. You may use it, pass it on and change it.</p>
     </div>
   </section>
 
   <section class="how-it-works">
-    <h2>Ready before the first song</h2>
+    <h2>How it works</h2>
     <div class="steps">
       <div class="step">
         <div class="step-num">1</div>
         <div class="step-text">
           <h4>Install on the booth computer</h4>
-          <p>Grab the Windows installer above (macOS and Linux follow). The first-run steps pick your audio feed, find your presentation software, and download the speech model.</p>
+          <p>Windows first: nothing is measured on macOS and Linux yet. The first-run steps pick your audio feed, find your presentation software, and download the speech model.</p>
         </div>
       </div>
       <div class="step">
         <div class="step-num">2</div>
         <div class="step-text">
           <h4>Load today's setlist</h4>
-          <p>Voxxa reads the songs from your presentation software or Planning Center. Nothing to retype, and nothing leaves the computer.</p>
+          <p>voxxa loads the setlist from your song files or from a Planning Center Services plan. With FreeShow it takes the slides from your shows. The songs stay on the computer.</p>
         </div>
       </div>
       <div class="step">
@@ -364,16 +367,19 @@
       mac: 'Download for macOS',
       windows: 'Download for Windows',
       linux: 'Download for Linux',
-      unknown: 'Download Voxxa',
+      unknown: 'Download voxxa',
     };
 
     label.textContent = osLabels[os] || osLabels.unknown;
 
-    // Fetch latest release info and set direct download links
+    // The buttons show only when the latest release names a file; until then the page says how to build voxxa.
     fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
       .then(r => r.json())
       .then(release => {
-        if (!release.assets) return;
+        if (!release.assets?.length) return;
+        const installers = document.getElementById('installers');
+        installers.hidden = false;
+        document.getElementById('no-installer').hidden = true;
         versionEl.textContent = release.tag_name + ' · ';
 
         const assets = release.assets;
@@ -389,8 +395,9 @@
         // Set primary button to detected OS
         if (os === 'mac' && (dmgArm || dmgIntel)) {
           btn.href = (dmgArm || dmgIntel).browser_download_url;
-        } else if (os === 'windows' && (msi || exe)) {
-          btn.href = (msi || exe).browser_download_url;
+        } else if (os === 'windows' && (exe || msi)) {
+          // The setup file goes first: it gets Microsoft's C++ library when the PC has none, the MSI only says so.
+          btn.href = (exe || msi).browser_download_url;
         } else if (os === 'linux' && (appimage || deb)) {
           btn.href = (appimage || deb).browser_download_url;
         }
@@ -399,7 +406,7 @@
         const links = {
           'mac-arm': dmgArm,
           'mac-intel': dmgIntel,
-          'windows': msi || exe,
+          'windows': exe || msi,
           'linux-deb': deb,
           'linux-appimage': appimage,
         };
@@ -412,7 +419,7 @@
         });
       })
       .catch(() => {
-        // Fallback to releases page
+        // No answer: the page keeps saying how to build voxxa.
       });
   </script>
 </body>

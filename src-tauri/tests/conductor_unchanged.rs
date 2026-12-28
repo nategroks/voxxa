@@ -1,14 +1,14 @@
-//! ADR-016 keeps `MachineState`, blanking and `manual_step` as they were.
+//! `MachineState`, blanking and `manual_step` do not depend on how a move is decided.
 //! These scripts never sing one slide into the next, so position tracking
 //! plays no part; their expected traces were produced by the conductor
-//! before Q6 (733c7e1) and must not change. They use only API that existed
+//! before the evidence tracker and must not change. They use only API that existed
 //! then.
 
 use std::time::{Duration, Instant};
 use voxxa_lib::listen::Input;
 use voxxa_lib::{Action, Conductor, Setlist, SmartConfig};
 
-/// Amazing Grace is song 0 (public domain).
+/// Song A is song 0 (its words are made up).
 const SETLIST: &str = "../setlist.example.json";
 
 fn name(action: &Action) -> String {
@@ -53,9 +53,9 @@ fn machine_state_blanking_and_manual_step_behave_as_before() {
         ));
     };
     let prayer = [
-        "let us bow our heads and pray together now",
-        "father we thank you for this morning and everyone",
-        "quiet our hearts as we listen to your word",
+        "peguda ixe sotamir lufeko ove jadimub iji rekopag",
+        "mofidel ziz kutabom daroliv pesugam uza tolem hufadi gurobik",
+        "sedo pokil nusab ove lomidag uza fesuk dobu",
     ];
 
     let a = c.apply(&Input::Tick, at(200));

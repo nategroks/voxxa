@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<song xmlns="http://openlyrics.info/namespace/2009/song" version="0.8">
+  <properties>
+    <titles>
+      <title>Song C with a Chorus</title>
+    </titles>
+    <authors>
+      <author>A. Writer (words)</author>
+      <author>B. Composer (music)</author>
+    </authors>
+    <copyright>Public Domain</copyright>
+  </properties>
+  <!-- The words are drawn by scripts/fixtures/made_up_songs.py. -->
+  <lyrics>
+    <verse name="v1">
+      <lines>Abisa ukudo omiyo ove ronabubo azeq, ipuna zesag buteb bafevarar<br/>Qova iqa tavavi, iji jax odibadako zalojom<br/>Ilapusejo xuj imibede ojo, vavu tiyaru serobu evu jax umelo<br/>Ivij avoj ziz uza iqa esizonisa eqeq, xuj aqi ixe</lines>
+    </verse>
+    <verse name="c1">
+      <lines>Volufuv upeyajo ove sejepubeg (volufuv upeyajo ove sejepubeg)<br/>Jax ove rakiz, buteb odogubap diduzafi ugatoku tejuli<br/>Uqu uza, uqu uza volufuv upeyajo ove sejepubeg<br/>Uqu uza volufuv upeyajo ove sejepubeg</lines>
+    </verse>
+    <verse name="v2">
+      <lines>Ivadogob ekagaputi urunad fulamu azomubodu ijej igade mebum eginu<br/>Gitazuy buteb ove xuj eragu ove ixe uza<br/>Uza ebasudidu ofoyigom zokif zava tifutulin uqu vuvo axoq marifeg<br/>Godegipo lilabunu, kosadi egipiva agujer buteb jax</lines>
+    </verse>
+    <verse name="v3">
+      <lines>Zoxa xuxe jax zalojom sekena magep bafamuk xezi<br/>Xuj ufutuguk ove iqa evoz, uza ove iyurevi<br/>Odonerovi buteb bonil ovov tapovepuv jixo iqa yanek<br/>Nipip opozuju iji ukireva, jekelojok aqi iji</lines>
+    </verse>
+    <verse name="v4">
+      <lines>Egoti zisiru, anuyo zalojom ofoyigom ixe zalojom iji aqi<br/>Jax idode evu tetay iqa uza ogelosu ziz<br/>Sasiv aqi ojidube vaje unimibave fudoyiva jax xeqa ziz<br/>Ofoyigom uzoq iji akorezo ezuv pizovub kevamak</lines>
+    </verse>
+  </lyrics>
+</song>

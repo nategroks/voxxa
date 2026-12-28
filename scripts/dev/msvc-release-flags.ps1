@@ -1,4 +1,4 @@
-# #59 / ADR-021 section 1: local Windows release builds of whisper.cpp with /O2.
+# Local Windows release builds of whisper.cpp with /O2.
 # The cmake crate 0.1.58 writes the MSVC release flags without optimisation, so a release
 # build runs Whisper about 3.5 times slower. This sets both flags for THIS PowerShell window
 # only. Dot-source it in the window you build from; `powershell -File` would set them in a

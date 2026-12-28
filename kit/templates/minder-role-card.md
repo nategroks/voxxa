@@ -14,15 +14,15 @@ Sunday: __________  Minder: ______________
 **The light under voxxa's switch**
 
 - **Grey:** off. The sentence beside it says what is missing.
-- **Amber:** listening and waiting. Nothing to do. If it asks you to bring Presenter to the front or put a song live, do that one thing, then leave the keys.
-- **Green:** following the song. Nothing to do.
-- **Red:** the microphone or Presenter has a problem. Run the slides yourself.
+- **Amber:** listening and waiting. Nothing to do. If it asks you to bring Presenter to the front or put a song live, do that one thing, then leave the keys. If it says "Please take over", run the slides yourself.
+- **Green:** "I'm changing slides". Nothing to do.
+- **Red:** "You're in charge", or the microphone or Presenter has a problem. Run the slides yourself.
 
 ## During the service: three rules
 
-1. **Wrong slide?** Click the right slide in Presenter. Then take your hand off the keys. voxxa follows on from the slide you chose.
+1. **Wrong slide?** Press **Next** or **Back one** on the pedal or the Stream Deck. When the right slide is up, press **Let voxxa change slides**. voxxa cannot see a slide that you click in Presenter. If you clicked one, press **STOP** and go back to the slide that was up before it. Then press **Let voxxa change slides**.
 2. **Not sure?** Do nothing. Let the worship leader carry on. If you and voxxa both press keys, the slides jump twice.
-3. **A song added this morning** is this month's manual song. You run its slides; the tech lead leaves it out of voxxa's list. When it ends, click the next song in Presenter on its blank slide; voxxa carries on.
+3. **A song added this morning** is this month's manual song. The tech lead leaves it out of voxxa's list, and in Presenter it never stands between two of voxxa's songs. Press **STOP** before it and run its slides yourself. When it ends, go back to the slide that was up before it and press **Let voxxa change slides**.
 
 **Rule of the room:** nothing on the screen beats the wrong thing on the screen. A blank beats wrong words.
 
@@ -42,4 +42,4 @@ Tech lead (printed copy only): ______________
 
 ---
 
-*Card v1 (FreeShow, with the Run screen) comes with V14.*
+*A card for FreeShow, with the Run screen, comes later.*

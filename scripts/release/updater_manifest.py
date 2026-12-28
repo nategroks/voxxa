@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the updater's latest.json from the .sig files of a draft release (ADR-020 § 6).
+"""Write the updater's latest.json from the .sig files of a draft release.
 
 One job runs this after every platform has uploaded its installers and their updater
 signatures, so no two jobs edit latest.json at once, and the Windows signatures are

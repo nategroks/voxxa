@@ -130,19 +130,21 @@ mod tests {
     #[test]
     fn parses_basic_opensong() {
         let xml = r#"<song>
-<title>Amazing Grace</title>
+<title>Song A</title>
 <lyrics>[V1]
-Amazing grace, how sweet the sound
-That saved a wretch like me
+Iguronu ovivareko fivase jax mimeguyu eseku gefebite
+Ulukodu mifatot omojopog yoyuti nidedole apodu ixe
 
 [C]
-It is well with my soul</lyrics>
+Uza iqa esizonisa eqeq xuj aqi ixe</lyrics>
 </song>"#;
         let song = parse(xml, "fallback").unwrap();
-        assert_eq!(song.title, "Amazing Grace");
+        assert_eq!(song.title, "Song A");
         assert_eq!(song.slides.len(), 2);
-        assert!(song.slides[0].text.contains("Amazing grace"));
-        assert!(song.slides[1].text.contains("It is well with my soul"));
+        assert!(song.slides[0].text.contains("Iguronu ovivareko"));
+        assert!(song.slides[1]
+            .text
+            .contains("Uza iqa esizonisa eqeq xuj aqi ixe"));
     }
 
     #[test]
@@ -151,9 +153,9 @@ It is well with my soul</lyrics>
 <title>T</title>
 <lyrics>[V1]
 .G       D
-Amazing grace
+Iguronu ovivareko
 ;this is a comment
-how sweet the sound</lyrics>
+fivase jax mimeguyu eseku gefebite</lyrics>
 </song>"#;
         let song = parse(xml, "fallback").unwrap();
         assert_eq!(song.slides.len(), 1);

@@ -111,17 +111,17 @@ mod tests {
     #[test]
     fn strips_chord_markers() {
         assert_eq!(
-            strip_chords("Amazing [G]grace, how [D]sweet"),
-            "Amazing grace, how sweet"
+            strip_chords("Iguronu [G]ovivareko fivase, [D]jax"),
+            "Iguronu ovivareko fivase, jax"
         );
     }
 
     #[test]
     fn parses_title_and_sections() {
-        let s = "{title: Amazing Grace}\n\nAmazing [G]grace\nHow [D]sweet\n\n{start_of_chorus}\nIt is [C]well with my [G]soul\n{end_of_chorus}\n";
+        let s = "{title: Song A}\n\nIguronu [G]ovivareko\nFivase [D]jax\n\n{start_of_chorus}\nUqu uza [C]volufuv upeyajo [G]ove\n{end_of_chorus}\n";
         let song = parse(s, "fallback").unwrap();
-        assert_eq!(song.title, "Amazing Grace");
+        assert_eq!(song.title, "Song A");
         assert_eq!(song.slides.len(), 2);
-        assert!(song.slides[1].text.contains("It is well with my soul"));
+        assert!(song.slides[1].text.contains("Uqu uza volufuv upeyajo ove"));
     }
 }

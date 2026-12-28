@@ -1,24 +1,29 @@
-//! Operator hotkeys (ADR-024 § 6, ADR-034 § 1, FA-58): global keys bound only
+//! Operator hotkeys: global keys bound only
 //! while Songs is on, for a pedal or a Stream Deck that sends F-keys. F13 Next,
-//! F14 Back, F15 HOLD (toggle), F20 STOP FOLLOWING. None stops listening or
-//! turns voxxa Off. Never Escape (ADR-025 § 7, C14); never WorshipTools'
+//! F14 Back, F20 STOP. F15 is not used any more. None stops
+//! listening or turns voxxa Off. Never Escape; never WorshipTools'
 //! F6 to F12, nor Ctrl+Alt+arrows. Next and Back inject a key, so they first
 //! wait for the physical modifiers to be up (at most 300 ms) or are refused:
 //! a key sent while Shift is down reaches the slides app as Shift+Right.
 
 use crate::commands::{manual_step, set_following};
 use crate::AppState;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, ShortcutState::Pressed};
 
-pub const HOTKEYS: [&str; 4] = ["F13", "F14", "F15", "F20"];
+pub const HOTKEYS: [&str; 3] = ["F13", "F14", "F20"];
 
 const TAKEN: &str = "a hotkey is used by another program: use the buttons";
 
 /// Bind `HOTKEYS` as Songs starts. A key another program holds shows one
-/// sentence and Run goes on.
+/// sentence and Run goes on. Bound already (F20 registered), it changes nothing, so a start inside
+/// a running session leaves no instant unbound.
 pub fn bind(app: &tauri::AppHandle) {
+    if app.global_shortcut().is_registered("F20") {
+        return;
+    }
     let _ = app.global_shortcut().unregister_all();
     let bound = app.global_shortcut().on_shortcuts(HOTKEYS, |app, key, e| {
         if e.state == Pressed {
@@ -28,16 +33,54 @@ pub fn bind(app: &tauri::AppHandle) {
     let _ = bound.map_err(|_| app.emit("presenter-error", TAKEN));
 }
 
-/// Release the keys as Songs ends.
+/// Release the keys as Songs ends, unless a start is in progress ([`release`]).
 pub fn unbind(app: &tauri::AppHandle) {
-    let _ = app.global_shortcut().unregister_all();
+    release(|| {
+        let _ = app.global_shortcut().unregister_all();
+    });
+}
+
+/// A start keeps the keys bound from right after `admit` to its return.
+pub fn keep(app: &tauri::AppHandle) -> Keep {
+    hold(|| bind(app))
+}
+
+/// A start in progress: from its noted count to its return the keys stay
+/// bound, so an F20 press anywhere in it reaches STOP. One mark for the process.
+static KEPT: Mutex<bool> = Mutex::new(false);
+
+/// The mark, while a start holds it; it clears when this drops, on every path of the start.
+pub struct Keep(());
+
+impl Drop for Keep {
+    fn drop(&mut self) {
+        *KEPT.lock().unwrap_or_else(PoisonError::into_inner) = false;
+    }
+}
+
+/// Sets the mark, then runs `bind`. It waits only for a release already unregistering under the
+/// mark's lock, so no release lands after this bind.
+pub fn hold(bind: impl FnOnce()) -> Keep {
+    *KEPT.lock().unwrap_or_else(PoisonError::into_inner) = true;
+    bind();
+    Keep(())
+}
+
+/// Runs `unregister_all` under the mark's lock, only while no start holds the mark. It never
+/// waits: with the lock busy it does nothing (a command without `async` runs on the main thread,
+/// where the plugin also runs every unregister).
+pub fn release(unregister_all: impl FnOnce()) {
+    if let Ok(kept) = KEPT.try_lock() {
+        if !*kept {
+            unregister_all();
+        }
+    }
 }
 
 async fn press(app: tauri::AppHandle, key: Code) {
     let step = match key {
-        Code::F15 => return set_following(&app, 0, 0).await,
         Code::F20 => return set_following(&app, 3, 0).await,
-        // The check page binds the keys for its HOLD test; nothing moves during the check (FA-102).
+        // The check page binds the keys for its key test; nothing moves during the check.
         _ if !app.state::<AppState>().sessions.is_running() => return,
         Code::F13 => 1,
         _ => -1,

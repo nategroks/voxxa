@@ -1,4 +1,4 @@
-//! Smart-blanking state machine — the differentiator described in §4 of the plan.
+//! The state machine that follows the singing and decides when a slide moves or goes blank.
 //!
 //! Drives slide control via three inputs:
 //!   - VAD speech / silence events (per audio frame)
@@ -11,7 +11,8 @@
 
 pub mod evidence;
 
-use evidence::{EvidenceConfig, Section, Tracker};
+use evidence::reader::{Reader, ReaderConfig, Set, Why};
+use evidence::{ratio::partial_ratio, EvidenceConfig, Section, Tracker};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
@@ -19,7 +20,7 @@ use std::time::{Duration, Instant};
 pub struct Slide {
     pub id: usize,
     pub text: String,
-    /// `"credit"` on a credit slide (the `.txt` importer, spec § 4.5); absent
+    /// `"credit"` on a credit slide (the `.txt` importer); absent
     /// and then not written on every other slide, so old setlists and session
     /// logs serialise byte for byte (like `sections`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -41,7 +42,7 @@ impl Slide {
 pub struct Song {
     pub title: String,
     pub slides: Vec<Slide>,
-    /// Optional section labels (ADR-016); absent in older setlists and
+    /// Optional section labels; absent in older setlists and
     /// then not written, so their JSON and replay fingerprint are unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
@@ -52,7 +53,7 @@ pub struct Setlist {
     pub setlist: Vec<Song>,
 }
 
-/// States from §4.3.
+/// Where the follower is in the service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MachineState {
@@ -66,7 +67,7 @@ pub enum MachineState {
     BlankHold,
 }
 
-/// Tunable parameters. Defaults come from §4.4.
+/// Tunable parameters. The defaults are in `Default` below.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SmartConfig {
     pub silence_to_blank_secs: f64,
@@ -76,8 +77,8 @@ pub struct SmartConfig {
     /// Absolute minimum partial-ratio score (0–100) the top candidate must
     /// reach before we'll commit to a song. Guards against the case where
     /// softmax-relative confidence is high but every candidate is a poor
-    /// absolute match (random speech, instrumental intro, etc.). Plan §4.6:
-    /// "bad blank is better than wrong slide."
+    /// absolute match (random speech, instrumental intro, etc.): a
+    /// wrong blank is better than a wrong slide.
     pub min_song_match: f64,
     pub min_song_dwell_secs: f64,
     pub slide_advance_debounce_ms: u64,
@@ -88,11 +89,25 @@ pub struct SmartConfig {
     pub advance_margin: f64,
     pub max_buffer_words: usize,
     pub softmax_temperature: f64,
-    /// Position tracking within a song (ADR-016). `slide_advance_debounce_ms`
+    /// Position tracking within a song. `slide_advance_debounce_ms`
     /// and `advance_margin` are kept for old logs and settings but unused:
     /// `evidence.min_dwell_ms` and `evidence.margin` replace them.
     #[serde(default)]
     pub evidence: EvidenceConfig,
+    /// The reader of whole windows. None by default: today's rule alone, and a
+    /// config without a word of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader: Option<ReaderConfig>,
+}
+
+impl SmartConfig {
+    /// This config as the app may run it. The app moves slides, and the move at the end of a slide
+    /// and the quicker way back from the dark are for `voxxad`'s shadow
+    /// run alone, whatever the window has stored.
+    pub fn for_app(mut self) -> Self {
+        (self.reader.iter_mut()).for_each(|r| (r.ahead, r.warm) = (false, 0.0));
+        self
+    }
 }
 
 impl Default for SmartConfig {
@@ -111,6 +126,7 @@ impl Default for SmartConfig {
             max_buffer_words: 40,
             softmax_temperature: 12.0,
             evidence: EvidenceConfig::default(),
+            reader: None,
         }
     }
 }
@@ -138,15 +154,45 @@ pub enum Action {
     Unblank,
 }
 
+impl Action {
+    /// The words a move brings close: its slide's and the next one's.
+    pub fn around(&self) -> Option<String> {
+        let Action::Goto {
+            slide_text,
+            next_slide_text,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let next = next_slide_text.as_deref().unwrap_or_default();
+        Some(format!("{slide_text} {next}"))
+    }
+}
+
+/// One word of an [`Input::Window`]: its text and when it started, in ms of the audio stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heard {
+    pub text: String,
+    pub at: u64,
+}
+
 /// One input to the conductor. The listening loop and `voxxad --replay` both
 /// apply inputs through [`Conductor::apply`], so a session log that records
-/// every input, with its time, reproduces every action (ADR-013).
+/// every input, with its time, reproduces every action.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
     /// The periodic tick that drives time-based transitions.
     Tick,
     /// VAD says someone is speaking.
     Speech,
+    /// Every word of one decoded hop's window, before stitching; the hop's `Heard`, if it has
+    /// one, comes right after it. For the reader ([`evidence::reader`]); without one it changes
+    /// nothing.
+    Window(Vec<Heard>),
+    /// Which moment of the audio stream, by which words are timed, now is: right before each window,
+    /// for a reader that knows the pace of the songs ([`Conductor::takes`]).
+    Clock(Duration),
     /// A recogniser transcript.
     Heard(String),
 }
@@ -161,7 +207,7 @@ pub struct SongScore {
 /// Most songs a setlist may hold. Every transcript is scored against every
 /// song (about 70 ms per song in release), so a whole EasyWorship library
 /// would delay slide control by minutes. 50 songs take about 3.5 s, longer
-/// than the 1-2 s between transcripts with the hop (ADR-014): the bound then
+/// than the 1-2 s between transcripts with the hop: the bound then
 /// rests on the loop's lag gate, which counts this time and skips hops
 /// instead of queueing audio.
 pub const MAX_SETLIST_SONGS: usize = 50;
@@ -207,6 +253,11 @@ pub struct Conductor {
     buffer_words: Vec<String>,
 
     last_speech: Option<Instant>,
+    /// The voice detector has given a mark: from then on it says what a voice is, not the words.
+    marked: bool,
+    /// The operator put this slide up and none of its song's words came since: no silence
+    /// clock runs, for a band may play for a minute before anyone sings.
+    unsung: bool,
     last_advance: Option<Instant>,
     /// When the first transcript that does not match the current song came
     /// in (None after a match). Unmatched transcripts for
@@ -219,8 +270,10 @@ pub struct Conductor {
     /// call so the UI can render confidence bars in real time. Empty before
     /// the first transcript arrives.
     last_scores: Vec<SongScore>,
-    /// Where in the current song the room is (ADR-016).
+    /// Where in the current song the room is.
     tracker: Tracker,
+    /// The reader of whole windows, when `config.reader` is there.
+    reader: Option<Reader>,
 }
 
 impl Conductor {
@@ -232,6 +285,7 @@ impl Conductor {
             total += s.slides.len();
         }
         let now = Instant::now();
+        let reader = (config.reader.clone()).map(|cfg| Reader::new(None, cfg, &songs));
         Self {
             songs,
             song_offsets,
@@ -245,11 +299,14 @@ impl Conductor {
             song_started_at: None,
             buffer_words: Vec::new(),
             last_speech: None,
+            marked: false,
+            unsung: false,
             last_advance: None,
             unmatched_since: None,
             unmatched_again: false,
             last_scores: Vec::new(),
             tracker: Tracker::default(),
+            reader,
         }
     }
 
@@ -288,7 +345,7 @@ impl Conductor {
         self.current_song
             .and_then(|i| self.songs.get(i).map(|s| s.title.as_str()))
     }
-    /// FA-102: the bound a Goto must stay under: how many slides the loaded
+    /// The bound a Goto must stay under: how many slides the loaded
     /// setlist defines for its song (0 for a song outside the setlist), so
     /// `dispatch::drive` refuses any other target before a request is sent;
     /// `None` for an action with no song.
@@ -305,6 +362,8 @@ impl Conductor {
     /// operator is dialing in smart-blanking mid-rehearsal.
     pub fn set_config(&mut self, cfg: SmartConfig) {
         log::info!("[CONDUCTOR] config updated");
+        let running = self.reader.take();
+        self.reader = (cfg.reader.clone()).map(|cfg| Reader::new(running, cfg, &self.songs));
         self.config = cfg;
     }
 
@@ -320,64 +379,99 @@ impl Conductor {
         self.start_song(song_idx, 0, now)
     }
 
+    /// The song and slide at a set-global index; `None` out of range.
+    fn place(&self, global: usize) -> Option<(usize, usize)> {
+        let song = self.song_offsets.iter().rposition(|&o| o <= global)?;
+        let slide = global - self.song_offsets[song];
+        (slide < self.songs[song].slides.len()).then_some((song, slide))
+    }
+
     /// Replace one slide's text (the operator's inline edit) without moving:
     /// the current song, slide and blank state are kept. `false` when
     /// `global` is out of range.
     pub fn update_slide_text(&mut self, global: usize, text: String) -> bool {
-        let Some(song) = self.song_offsets.iter().rposition(|&o| o <= global) else {
+        let Some((song, slide)) = self.place(global) else {
             return false;
         };
-        match self.songs[song]
-            .slides
-            .get_mut(global - self.song_offsets[song])
-        {
-            Some(slide) => {
-                slide.text = text;
-                true
-            }
-            None => false,
+        self.songs[song].slides[slide].text = text;
+        if let Some(reader) = &mut self.reader {
+            reader.set = Set::new(&self.songs);
         }
+        true
     }
 
     /// Apply one [`Input`] at `now`: the only way the loop and replay drive
     /// the conductor.
     pub fn apply(&mut self, input: &Input, now: Instant) -> Action {
+        let Some(mut reader) = self.reader.take() else {
+            return self.step(input, now);
+        };
+        let action = reader.apply(self, input, now);
+        self.reader = Some(reader);
+        action
+    }
+
+    /// Why the reader moved, when the last input made it move: a trace line's numbers.
+    pub fn reader_move(&self) -> Option<Why> {
+        self.reader.as_ref()?.moved
+    }
+
+    /// One input by today's rule alone.
+    fn step(&mut self, input: &Input, now: Instant) -> Action {
         match input {
             Input::Tick => self.tick(now),
             Input::Speech => {
                 self.on_speech(now);
                 Action::Noop
             }
+            Input::Window(_) | Input::Clock(_) => Action::Noop,
             Input::Heard(text) => self.on_transcript(text, now),
         }
     }
 
     /// Notify the machine that VAD says the user is speaking.
     ///
-    /// Only records the time. `voxxad` relies on this: its session log keeps
-    /// the last `speech` before each tick or transcript and drops the rest
-    /// (ADR-013). If this ever does more, log every speech input.
+    /// Only records the time, and that a mark came. `voxxad` relies on this: its session log keeps
+    /// the last `speech` before each tick or transcript and drops the rest.
+    /// If this ever does more, log every speech input.
     pub fn on_speech(&mut self, now: Instant) {
-        self.last_speech = Some(now);
+        (self.last_speech, self.marked) = (Some(now), true);
     }
 
-    /// Off then Songs inside a song (V22): the silence and unmatched clocks start at `now`, so the
-    /// first ticks do not blank the slide off a clock that ran while listening was off.
+    /// Off then Songs inside a song: the silence and unmatched clocks start at `now`, so the
+    /// first ticks do not blank the slide off a clock that ran while listening was off. Nor is
+    /// anything due that was then, and the new stream's times are not the old one's.
     pub fn resume(&mut self, now: Instant) {
+        (self.reader.iter_mut()).for_each(|r| (r.due, r.pace.now) = ([None; 2], None));
         if matches!(
             self.state,
             MachineState::Singing | MachineState::InterVerseSilence
         ) {
-            self.last_speech = Some(now);
+            (self.last_speech, self.unsung) = (Some(now), false);
             (self.unmatched_since, self.unmatched_again) = (None, false);
         }
     }
 
+    /// The start from Manual anchors on the slide the operator left in the app.
+    /// Nothing is sent (the Goto is dropped), nothing has been heard since the hand-back (no
+    /// silence clock until words of the song), and on a cleared output the conductor counts
+    /// itself blank, so a matched line of the slide puts it back; a line of another slide shows that
+    /// one.
+    pub fn anchor(&mut self, song: usize, slide: usize, now: Instant, cleared: bool) {
+        let _ = self.start_song(song, slide, now);
+        (self.last_speech, self.is_blank, self.unsung) = (None, cleared, true);
+        // On the slide it was on already, the reader sees no move: neither the words before count,
+        // nor what was due by them, nor that voxxa may have emptied the screen first.
+        (self.reader.iter_mut()).for_each(|r| (r.since, r.due, r.own) = (r.next, [None; 2], false));
+    }
+
     /// Time-based transitions. Call regularly (~100 ms is fine).
     pub fn tick(&mut self, now: Instant) -> Action {
+        // Nothing heard yet is not silence: no silence rule runs off a clock that
+        // never started, so a slide the operator put up before any sound stays.
         let since_speech = match self.last_speech {
             Some(t) => now.saturating_duration_since(t),
-            None => Duration::from_secs(86_400),
+            None => Duration::ZERO,
         };
         // Unmatched speech goes on after a second unmatched transcript: a
         // short prayer may give no transcript 5 s after its first one.
@@ -392,6 +486,7 @@ impl Conductor {
         }
 
         match self.state {
+            _ if self.unsung => {}
             MachineState::Singing => {
                 if since_speech >= Duration::from_secs_f64(self.config.silence_to_blank_secs) {
                     self.transition(MachineState::InterVerseSilence, now);
@@ -414,10 +509,12 @@ impl Conductor {
 
     /// Process a fresh Whisper transcript.
     pub fn on_transcript(&mut self, text: &str, now: Instant) -> Action {
-        if text.trim().is_empty() {
-            return Action::Noop;
-        }
-        self.on_speech(now);
+        // The recogniser listens on for 5 s after the detector's last mark, and may write anything
+        // there: once there are marks, words are no voice, and the silence clock runs on from the
+        // last mark. They do start it where they bring the lyrics back, and
+        // for the first words since a hand-back.
+        let runs = self.marked && !self.is_blank && !self.unsung;
+        self.last_speech = self.last_speech.filter(|_| runs).or(Some(now));
         // Whisper turns music and applause into 1-3 words ("Amen."), and a
         // short string scores ~100 against any song.
         if text.split_whitespace().count() < 4 {
@@ -433,7 +530,7 @@ impl Conductor {
             self.buffer_words.drain(..drop);
         }
         // While nothing is shown, only the newest words may start a song: a
-        // prayer before it must not dilute the buffer (Q5-04, ADR-016).
+        // prayer before it must not dilute the buffer.
         let words = &self.buffer_words;
         let from = words.len().saturating_sub(text.split_whitespace().count());
         let buffer_text = words[if self.is_blank { from } else { 0 }..].join(" ");
@@ -477,13 +574,9 @@ impl Conductor {
 
         // Already in a song. Check whether the service moved on to a different song
         // (top winner differs AND min dwell satisfied).
-        let dwelled = self
-            .song_started_at
-            .map(|t| {
-                now.saturating_duration_since(t)
-                    >= Duration::from_secs_f64(self.config.min_song_dwell_secs)
-            })
-            .unwrap_or(false);
+        let dwell = Duration::from_secs_f64(self.config.min_song_dwell_secs);
+        let started = self.song_started_at;
+        let dwelled = started.is_some_and(|t| now.saturating_duration_since(t) >= dwell);
         if confident && top.song_index != current && dwelled {
             let slide = self.best_slide(top.song_index, &buffer_text);
             return self.start_song(top.song_index, slide, now);
@@ -495,15 +588,27 @@ impl Conductor {
         ) && !self.is_blank;
 
         // Follow the position within the current song. While the lyrics are
-        // off, a move re-shows them, so it needs the start bar too; the
-        // tracker scores only the newest words, so speech heard during the
-        // blank is not taken as lyrics.
-        if showing || self.matches_song(current, text, self.config.min_start_match) {
+        // off nothing moves inside it; the re-show below picks the slide.
+        if showing {
             let advance = self.follow(now);
             if !matches!(advance, Action::Noop) {
                 return advance;
             }
         }
+
+        // Keeping lyrics up needs the advance bar; re-showing them, the start
+        // bar. Sung words are often misheard, so the newest words count too,
+        // whatever texts they came in: more of them to re-show.
+        let cfg = &self.config;
+        let (text_bar, words) = if showing {
+            (cfg.min_advance_match, evidence::KEEP_WORDS)
+        } else {
+            (cfg.min_start_match, evidence::SHOW_WORDS)
+        };
+        let heard = &self.buffer_words;
+        let line = |s| evidence::line_match(heard, words, s) >= cfg.evidence.line_match;
+        let alone = self.matches_song(current, text, text_bar);
+        let fits = alone || self.songs.get(current).is_some_and(line);
 
         // Words that do not match the current song never re-show its lyrics.
         // A few seconds of them may be a shout-out or a misheard line; when
@@ -511,13 +616,7 @@ impl Conductor {
         // service moved on (prayer, sermon), so blank, even though VAD keeps
         // hearing speech: here, or on a tick after a second unmatched one.
         // Time, not a count: transcripts come every 1-3 s.
-        // Keeping lyrics up needs the advance bar; re-showing them, the start bar.
-        let bar = if showing {
-            self.config.min_advance_match
-        } else {
-            self.config.min_start_match
-        };
-        if !self.matches_song(current, text, bar) {
+        if !fits {
             self.unmatched_again = self.unmatched_since.is_some();
             let since = *self.unmatched_since.get_or_insert(now);
             let limit = Duration::from_secs_f64(self.config.unrecognized_speech_to_blank_secs);
@@ -526,17 +625,28 @@ impl Conductor {
             }
             return Action::Noop;
         }
-        self.unmatched_since = None;
+        (self.unmatched_since, self.unsung) = (None, false);
 
         // We matched the current song but didn't advance: singing again. After
-        // a blank, show the current slide; after inter-verse silence it is
-        // still up, so a goto would only show it twice.
+        // a blank, show the slide the newest words are on, for the room may
+        // have sung on: this text's when it matched alone, for the words before
+        // it may be a prayer's. After inter-verse silence the slide is still
+        // up, so a goto would only show it twice.
         if self.is_blank || self.state != MachineState::Singing {
             let was_blank = std::mem::replace(&mut self.is_blank, false);
             self.transition(MachineState::Singing, now);
             if !was_blank {
                 return Action::Noop;
             }
+            let words = match alone {
+                true => text.split_whitespace().count(),
+                false => evidence::WINDOW_WORDS,
+            };
+            let from = self.buffer_words.len().saturating_sub(words);
+            let newest = self.buffer_words[from..].join(" ");
+            let to = self.best_slide(current, &newest);
+            self.tracker.brought_back(&self.songs[current], to);
+            self.current_slide_in_song = to;
             if let Some(g) = self.goto_action_for_current() {
                 return g;
             }
@@ -549,17 +659,8 @@ impl Conductor {
     /// The transcript reads as a line of song `i` (partial_ratio >= `bar`);
     /// ordinary speech already scores 40-50 against any whole song.
     fn matches_song(&self, i: usize, text: &str, bar: f64) -> bool {
-        let Some(song) = self.songs.get(i) else {
-            return false;
-        };
-        let combined = song
-            .slides
-            .iter()
-            .map(|s| s.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase();
-        partial_ratio(&text.to_lowercase(), &combined) >= bar
+        let song = self.songs.get(i);
+        song.is_some_and(|s| partial_ratio(&text.to_lowercase(), &lyrics(s)) >= bar)
     }
 
     /// Blank the output and hold. The rolling buffer is cleared so the words
@@ -577,16 +678,7 @@ impl Conductor {
             .songs
             .iter()
             .enumerate()
-            .map(|(i, s)| {
-                let combined = s
-                    .slides
-                    .iter()
-                    .map(|sl| sl.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-                    .to_lowercase();
-                (i, partial_ratio(buffer_text, &combined))
-            })
+            .map(|(i, s)| (i, partial_ratio(buffer_text, &lyrics(s))))
             .collect();
         raw.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
@@ -606,7 +698,7 @@ impl Conductor {
             .collect()
     }
 
-    /// Ask the tracker where in the song the newest words are (ADR-016);
+    /// Ask the tracker where in the song the newest words are;
     /// a move is a goto, at most one per `evidence.min_dwell_ms`.
     fn follow(&mut self, now: Instant) -> Action {
         let Some(song) = self.current_song else {
@@ -615,12 +707,17 @@ impl Conductor {
         let (cfg, from) = (&self.config.evidence, self.current_slide_in_song);
         let dwell = Duration::from_millis(cfg.min_dwell_ms);
         let dwelled = (self.last_advance).is_none_or(|t| now.saturating_duration_since(t) >= dwell);
-        let Some(to) = (self.tracker).decide(song, &self.songs[song], from, cfg, dwelled) else {
-            return Action::Noop;
-        };
+        match (self.tracker).decide(song, &self.songs[song], from, cfg, dwelled) {
+            Some(to) => self.show(to, now),
+            None => Action::Noop,
+        }
+    }
+
+    /// Move to slide `to` of the current song, by its words.
+    fn show(&mut self, to: usize, now: Instant) -> Action {
         self.current_slide_in_song = to;
         self.buffer_words.clear();
-        self.unmatched_since = None;
+        (self.unmatched_since, self.unsung) = (None, false);
         self.last_advance = Some(now);
         self.is_blank = false;
         self.transition(MachineState::Singing, now);
@@ -629,14 +726,18 @@ impl Conductor {
 
     /// The slide of `song_idx` that best matches the recent words, so a song
     /// detected mid-way (after a restart or a dropout) starts where the room
-    /// is. Empty slides are never chosen; ties go to the earlier slide.
+    /// is. Empty slides are never chosen; ties go to the earlier slide, in the
+    /// current song to the current slide, then the next one after it.
     fn best_slide(&self, song_idx: usize, buffer_text: &str) -> usize {
-        let mut best = (0, f64::MIN);
-        for (i, slide) in self.songs[song_idx].slides.iter().enumerate() {
-            if slide.text.trim().is_empty() {
+        let here = self.current_song == Some(song_idx);
+        let from = usize::from(here) * self.current_slide_in_song;
+        let slides = &self.songs[song_idx].slides;
+        let mut best = (from, f64::MIN);
+        for i in (from..slides.len()).chain(0..from) {
+            if slides[i].text.trim().is_empty() {
                 continue;
             }
-            let score = partial_ratio(buffer_text, &slide.text.to_lowercase());
+            let score = partial_ratio(buffer_text, &slides[i].text.to_lowercase());
             if score > best.1 {
                 best = (i, score);
             }
@@ -654,7 +755,7 @@ impl Conductor {
         self.current_slide_in_song = slide;
         self.song_started_at = Some(now);
         self.buffer_words.clear();
-        self.unmatched_since = None;
+        (self.unmatched_since, self.unsung) = (None, false);
         self.last_advance = Some(now);
         self.is_blank = false;
         self.transition(MachineState::Singing, now);
@@ -685,9 +786,37 @@ impl Conductor {
     /// HTTP API /blank route). Without this the conductor's `is_blank` stays
     /// false, the on_transcript "currently blanked → unblank" branch never
     /// fires, and the audience output stays blank through the next verse
-    /// until something else triggers a Goto.
+    /// until something else triggers a Goto. The words heard before it must not
+    /// bring the lyrics back, as in `blank_hold`. The reader sees no change when
+    /// voxxa had emptied the screen already, so it is told.
     pub fn notify_external_blank(&mut self) {
         self.is_blank = true;
+        self.buffer_words.clear();
+        (self.reader.iter_mut()).for_each(|r| (r.fresh, r.own) = (r.next, false));
+    }
+
+    /// The opposite of [`Conductor::notify_external_blank`]: the
+    /// Blank this conductor emitted was refused because the app could not be read, so nothing
+    /// was cleared. It counts no blank, and waits in `InterVerseSilence` with the silence clock
+    /// restarted at `now`: the blank comes again only by its own rules, never on the next tick.
+    /// The buffer and `unmatched_since` stay cleared, as `blank_hold` left them.
+    pub fn blank_refused(&mut self, now: Instant) {
+        (self.is_blank, self.last_speech) = (false, Some(now));
+        self.transition(MachineState::InterVerseSilence, now);
+    }
+
+    /// With the reader on, a Goto or Unblank that was refused never went: back
+    /// to what is up, `global` in the set and `blank` over it. The words that asked for it still
+    /// count, and the dwell it started does not, so the next window that can sends it again. A screen
+    /// that stayed dark has been dark since it went dark.
+    pub fn goto_refused(&mut self, global: Option<usize>, blank: bool) {
+        let at = global.and_then(|global| self.place(global));
+        let Some(r) = &mut self.reader else { return };
+        self.is_blank = blank || at.is_none();
+        (r.seen, (self.last_advance, r.dark_since)) = ((at, self.is_blank), r.before);
+        self.current_song = at.map(|(song, _)| song);
+        self.current_slide_in_song = at.map_or(0, |(_, slide)| slide);
+        self.tracker.at = None;
     }
 
     /// Operator-initiated manual step within the current song. Bounded by the
@@ -699,11 +828,8 @@ impl Conductor {
         let Some(song_idx) = self.current_song else {
             return Action::Noop;
         };
-        let song_len = self
-            .songs
-            .get(song_idx)
-            .map(|s| s.slides.len() as i32)
-            .unwrap_or(0);
+        let song = self.songs.get(song_idx);
+        let song_len = song.map_or(0, |s| s.slides.len() as i32);
         if song_len == 0 {
             return Action::Noop;
         }
@@ -731,111 +857,58 @@ impl Conductor {
     }
 }
 
-/// Sliding-window character similarity (rapidfuzz-style partial ratio).
-fn partial_ratio(s1: &str, s2: &str) -> f64 {
-    if s1.is_empty() || s2.is_empty() {
-        return 0.0;
-    }
-    let (shorter, longer) = if s1.len() <= s2.len() {
-        (s1, s2)
-    } else {
-        (s2, s1)
-    };
-    let shorter_chars: Vec<char> = shorter.chars().collect();
-    let longer_chars: Vec<char> = longer.chars().collect();
-    if shorter_chars.is_empty() || longer_chars.is_empty() {
-        return 0.0;
-    }
-
-    let mut best_score: f64 = 0.0;
-    let window_len = shorter_chars.len();
-    if window_len > longer_chars.len() {
-        return simple_ratio(&shorter_chars, &longer_chars);
-    }
-    for i in 0..=(longer_chars.len() - window_len) {
-        let window = &longer_chars[i..i + window_len];
-        let score = simple_ratio(&shorter_chars, window);
-        if score > best_score {
-            best_score = score;
-        }
-        if best_score >= 100.0 {
-            return 100.0;
-        }
-    }
-    best_score
-}
-
-fn simple_ratio(a: &[char], b: &[char]) -> f64 {
-    let matches = lcs_length(a, b);
-    let total = a.len() + b.len();
-    if total == 0 {
-        return 0.0;
-    }
-    (2.0 * matches as f64 / total as f64) * 100.0
-}
-
-fn lcs_length<T: PartialEq>(a: &[T], b: &[T]) -> usize {
-    let m = a.len();
-    let n = b.len();
-    let mut prev = vec![0usize; n + 1];
-    let mut curr = vec![0usize; n + 1];
-    for i in 1..=m {
-        for j in 1..=n {
-            if a[i - 1] == b[j - 1] {
-                curr[j] = prev[j - 1] + 1;
-            } else {
-                curr[j] = curr[j - 1].max(prev[j]);
-            }
-        }
-        std::mem::swap(&mut prev, &mut curr);
-        curr.fill(0);
-    }
-    prev[n]
+/// The whole song as one lower-case text.
+fn lyrics(song: &Song) -> String {
+    let slides: Vec<&str> = song.slides.iter().map(|s| s.text.as_str()).collect();
+    slides.join(" ").to_lowercase()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    // The songs are the sample songs, whose words are drawn by a rule (scripts/fixtures/made_up_songs.py).
+    // The talk is made up too, and has the songs' small words in it, as talk in a service does.
+
     fn mk_setlist() -> Vec<Song> {
         vec![
             Song {
-                title: "Amazing Grace".into(),
+                title: "Song A".into(),
                 slides: vec![
                     Slide::new(
                         0,
-                        "Amazing grace how sweet the sound that saved a wretch like me".into(),
+                        "Iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe".into(),
                     ),
                     Slide::new(
                         1,
-                        "I once was lost but now am found was blind but now I see".into(),
+                        "Akoyi belileno ketez uza bidir ugayavise ove jave mavivez ziz jax ove duzisulan uza tigaf odapobub".into(),
                     ),
                     Slide::new(
                         2,
-                        "Twas grace that taught my heart to fear and grace my fears relieved"
+                        "Ixe sekiyorok iqa umekelape iji odapobub uqij iduketul atipereg fupinaba odapobub vejujaz gusef balayelel epufe ziz"
                             .into(),
                     ),
                 ],
                 sections: Vec::new(),
             },
             Song {
-                title: "Holy, Holy, Holy".into(),
+                title: "Song D".into(),
                 slides: vec![
-                    Slide::new(3, "Holy holy holy Lord God Almighty".into()),
-                    Slide::new(4, "Early in the morning our song shall rise to Thee".into()),
+                    Slide::new(3, "Opolov jivu ojo ufefop labef ilimabi".into()),
+                    Slide::new(4, "Uxoj ajiq yofuya turijizuk mobip esomav ixe xuj vosekulo ukozezeti".into()),
                 ],
                 sections: Vec::new(),
             },
             Song {
-                title: "Come, Thou Fount".into(),
+                title: "Song E".into(),
                 slides: vec![
                     Slide::new(
                         5,
-                        "Come Thou fount of every blessing tune my heart to sing Thy grace".into(),
+                        "Pofeye iji uqu siboy jax evu vobemo iji odapobub uqij likomo dubunole esomav".into(),
                     ),
                     Slide::new(
                         6,
-                        "Streams of mercy never ceasing call for songs of loudest praise".into(),
+                        "Ufefop zixi rimivuve utumul betura ixe siguv xuj ufefop dideyib ronogira".into(),
                     ),
                 ],
                 sections: Vec::new(),
@@ -865,7 +938,7 @@ mod tests {
         let now = Instant::now();
         // A long lyric line from song 0 should be a clear winner.
         let action = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             now,
         );
         match action {
@@ -881,7 +954,7 @@ mod tests {
         }
         assert_eq!(c.state(), MachineState::Singing);
         assert!(!c.is_blank());
-        assert_eq!(c.current_song_title(), Some("Amazing Grace"));
+        assert_eq!(c.current_song_title(), Some("Song A"));
     }
 
     #[test]
@@ -891,7 +964,7 @@ mod tests {
         // partial_ratio gate (min_song_match) must reject this even if the
         // softmax favours one candidate.
         let action = c.on_transcript(
-            "the rain in Spain falls mainly on the plain",
+            "kufoga tezumi uza lodebaf rimoga uza vopiku depogal",
             Instant::now(),
         );
         assert!(matches!(action, Action::Noop));
@@ -905,7 +978,7 @@ mod tests {
         let t0 = Instant::now();
         // Get into SINGING.
         let _ = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             t0,
         );
         assert_eq!(c.state(), MachineState::Singing);
@@ -929,18 +1002,18 @@ mod tests {
         let mut c = Conductor::new(mk_setlist(), cfg_with_dwell(8.0));
         let t0 = Instant::now();
         let _ = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             t0,
         );
-        assert_eq!(c.current_song_title(), Some("Amazing Grace"));
+        assert_eq!(c.current_song_title(), Some("Song A"));
         // Right after, sing a line of song 1.
         let _ = c.on_transcript(
-            "early in the morning our song shall rise to Thee",
+            "uxoj ajiq yofuya turijizuk mobip esomav ixe xuj vosekulo ukozezeti",
             t0 + Duration::from_millis(500),
         );
         assert_eq!(
             c.current_song_title(),
-            Some("Amazing Grace"),
+            Some("Song A"),
             "dwell window should hold us in the original song"
         );
     }
@@ -950,15 +1023,15 @@ mod tests {
         let mut c = Conductor::new(mk_setlist(), cfg_with_dwell(2.0));
         let t0 = Instant::now();
         let _ = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             t0,
         );
         // After dwell expires, a song-1 match SHOULD switch.
         let _ = c.on_transcript(
-            "early in the morning our song shall rise to Thee",
+            "uxoj ajiq yofuya turijizuk mobip esomav ixe xuj vosekulo ukozezeti",
             t0 + Duration::from_secs(5),
         );
-        assert_eq!(c.current_song_title(), Some("Holy, Holy, Holy"));
+        assert_eq!(c.current_song_title(), Some("Song D"));
     }
 
     #[test]
@@ -979,7 +1052,7 @@ mod tests {
             }
             other => panic!("expected Goto from jump_to_song, got {other:?}"),
         }
-        assert_eq!(c.current_song_title(), Some("Come, Thou Fount"));
+        assert_eq!(c.current_song_title(), Some("Song E"));
         assert_eq!(c.state(), MachineState::Singing);
         assert!(!c.is_blank());
     }
@@ -996,7 +1069,7 @@ mod tests {
     fn config_hot_swap_keeps_position() {
         let mut c = Conductor::new(mk_setlist(), SmartConfig::default());
         let _ = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             Instant::now(),
         );
         let before_song = c.current_song_title().map(String::from);
@@ -1015,7 +1088,7 @@ mod tests {
         let t0 = Instant::now();
         // Get into song 0, slide 0.
         let _ = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             t0,
         );
         assert_eq!(c.current_index(), 0);
@@ -1041,7 +1114,7 @@ mod tests {
         let mut c = Conductor::new(mk_setlist(), SmartConfig::default());
         let t0 = Instant::now();
         let _ = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             t0,
         );
         // Song 0 has 3 slides; step forward 5 times — last 3 must be clamped.
@@ -1063,7 +1136,7 @@ mod tests {
         let mut c = Conductor::new(mk_setlist(), SmartConfig::default());
         // Land on song 0 slide 0 — next slide is song 0 slide 1.
         let action = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             Instant::now(),
         );
         match action {
@@ -1071,7 +1144,7 @@ mod tests {
                 next_slide_text, ..
             } => {
                 let next = next_slide_text.expect("song 0 slide 1 exists");
-                assert!(next.contains("I once was lost"));
+                assert!(next.contains("Akoyi belileno ketez uza"));
             }
             other => panic!("expected Goto, got {other:?}"),
         }
@@ -1082,7 +1155,7 @@ mod tests {
         let mut c = Conductor::new(mk_setlist(), SmartConfig::default());
         let t0 = Instant::now();
         let _ = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             t0,
         );
         // Step to the last slide (index 2 of 3).
@@ -1107,7 +1180,7 @@ mod tests {
         let mut c = Conductor::new(mk_setlist(), SmartConfig::default());
         let t0 = Instant::now();
         let _ = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             t0,
         );
         assert!(!c.is_blank());
@@ -1118,7 +1191,7 @@ mod tests {
         // conductor must respond with either a Goto (to re-show the slide)
         // or Unblank. Either way, output should be visible after.
         let action = c.on_transcript(
-            "I once was lost but now am found was blind but now I see",
+            "Akoyi belileno ketez uza bidir ugayavise ove jave mavivez ziz jax ove duzisulan uza tigaf odapobub",
             t0 + Duration::from_secs(2),
         );
         assert!(
@@ -1136,11 +1209,11 @@ mod tests {
         serde_json::from_str::<Setlist>(json).unwrap().setlist
     }
 
-    const VERSE_1: &str = "amazing grace how sweet the sound that saved a wretch like me";
+    const VERSE_1: &str = "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe";
 
     #[test]
     fn prayer_after_blank_keeps_the_lyrics_off() {
-        // Audit 1 / Q2-02: song, 10 s of silence (blank), then a prayer.
+        // Song, 10 s of silence (blank), then a prayer.
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
         let t0 = Instant::now();
         assert!(matches!(c.on_transcript(VERSE_1, t0), Action::Goto { .. }));
@@ -1151,7 +1224,7 @@ mod tests {
         assert_eq!(blanks, 1);
         assert!(c.is_blank());
         let action = c.on_transcript(
-            "let us bow our heads and pray father we thank you for this morning",
+            "peguda ixe sotamir lufeko ove jadimub iji rekopag uza mofidel ziz kutabom daroliv pesugam",
             t0 + Duration::from_secs(11),
         );
         assert!(matches!(action, Action::Noop), "got {action:?}");
@@ -1160,20 +1233,20 @@ mod tests {
 
     #[test]
     fn words_heard_before_a_blank_cannot_bring_the_lyrics_back() {
-        // Review of q2/ponytail: two lines on slide 1 leave lyric words in the
+        // Two lines on slide 1 leave lyric words in the
         // rolling buffer; after the silence blank, a prayer must not re-show
         // the song on the strength of those old words.
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
         let t0 = Instant::now();
         assert!(matches!(c.on_transcript(VERSE_1, t0), Action::Goto { .. }));
-        let line2 = "i once was lost but now am found was blind but now i see";
+        let line2 = "akoyi belileno ketez uza bidir ugayavise ove jave mavivez ziz jax ove duzisulan uza tigaf odapobub";
         let _ = c.on_transcript(line2, t0 + Duration::from_secs(5));
         let t1 = t0 + Duration::from_secs(5);
         let blanked = (1..=60)
             .map(|i| c.tick(t1 + Duration::from_millis(200 * i)))
             .any(|a| matches!(a, Action::Blank));
         assert!(blanked && c.is_blank());
-        let prayer = "let us bow our heads and pray father we thank you for this morning";
+        let prayer = "peguda ixe sotamir lufeko ove jadimub iji rekopag uza mofidel ziz kutabom daroliv pesugam";
         let action = c.on_transcript(prayer, t1 + Duration::from_secs(13));
         assert!(matches!(action, Action::Noop), "got {action:?}");
         assert!(c.is_blank());
@@ -1181,7 +1254,7 @@ mod tests {
 
     #[test]
     fn continuous_unmatched_speech_blanks() {
-        // Audit 1 / Q2-02: the pastor talks straight after the last song. VAD
+        // The pastor talks straight after the last song. VAD
         // hears speech all the time, so the silence timer never fires.
         let cfg = SmartConfig::default();
         let limit = Duration::from_secs_f64(cfg.unrecognized_speech_to_blank_secs);
@@ -1189,9 +1262,9 @@ mod tests {
         let t0 = Instant::now();
         let _ = c.on_transcript(VERSE_1, t0);
         let sermon = [
-            "good morning church please turn in your bibles to the book of romans",
-            "and the apostle paul tells us that nothing can separate us from god",
-            "so this week i want us to think about what that means for our families",
+            "hufadi tolem jax gurobik sedo uza pokil nusab ove lomidag fesuk dobu",
+            "ixe tulem gasobi rumaf dogit uqu besalon kufo rim evu gudap iji lofet sakub",
+            "tepid ove nalogu bisek uza rofim jax dulapes ojo mukit gofa ziz sebolan",
         ];
         let tick = Duration::from_millis(200);
         let mut first_unmatched = None;
@@ -1228,7 +1301,7 @@ mod tests {
         let t0 = Instant::now();
         assert!(matches!(c.on_transcript(VERSE_1, t0), Action::Goto { .. }));
         let shout = c.on_transcript(
-            "come on church sing it out everybody",
+            "rofim ziz golut xuj pemak dobu lumotagav",
             t0 + Duration::from_secs(5),
         );
         assert!(matches!(shout, Action::Noop), "got {shout:?}");
@@ -1243,16 +1316,16 @@ mod tests {
 
     #[test]
     fn a_shout_out_shorter_than_the_blank_limit_does_not_blank() {
-        // Transcripts now come every 1-2 s (ADR-014): a 4.8 s shout-out mid
+        // Transcripts now come every 1-2 s: a 4.8 s shout-out mid
         // song is several unmatched transcripts in a row, still no blank.
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
         let t0 = Instant::now();
         assert!(matches!(c.on_transcript(VERSE_1, t0), Action::Goto { .. }));
         let shout = [
-            "come on church",
-            "sing it out",
-            "everybody now",
-            "lift it up",
+            "rofim ziz golut",
+            "xuj pemak dobu",
+            "lumotagav sel",
+            "kub ete lom",
         ];
         let shout = shout.map(|s| format!("{s} {s}"));
         for ms in [2000, 3600, 5200, 6800] {
@@ -1280,26 +1353,26 @@ mod tests {
 
     #[test]
     fn song_detected_mid_way_starts_at_the_matching_slide() {
-        // Audit 5 / Q2-07: listening (re)starts during verse 3.
+        // Listening (re)starts during verse 3.
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
-        let verse_3 = "through many dangers toils and snares i have already come \
-                       tis grace hath brought me safe thus far and grace will lead me home";
+        let verse_3 = "zamibiyo umuliru uliga opamasud voqa nikeyena varepuro obalu jax uqu yiyegut iqa iji \
+                       iji jegis ozekayo ayiyuka odapobub osivemali iqa afukay evu odapobub lebane jax velolo ikupafovo ejifoz";
         let action = c.on_transcript(verse_3, Instant::now());
         assert_eq!(slide_of(&action), Some((0, 2)));
     }
 
     #[test]
     fn inline_edit_keeps_position_and_advances_by_one() {
-        // Audit 5 / Q2-07: editing the current slide used to reload the setlist.
+        // Editing the current slide used to reload the setlist.
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
         let t0 = Instant::now();
         let _ = c.on_transcript(VERSE_1, t0);
         let _ = c.manual_step(1, t0);
-        assert!(c.update_slide_text(1, "Twas grace that taught my heart to fear".into()));
+        assert!(c.update_slide_text(1, "Ixe sekiyorok iqa umekelape iji".into()));
         assert_eq!((c.current_song(), c.current_index()), (Some(0), 1));
         assert!(!c.is_blank());
         let action = c.on_transcript(
-            "through many dangers toils and snares i have already come",
+            "zamibiyo umuliru uliga opamasud voqa nikeyena varepuro obalu jax uqu yiyegut iqa iji",
             t0 + Duration::from_secs(3),
         );
         assert_eq!(slide_of(&action), Some((0, 2)));
@@ -1308,7 +1381,7 @@ mod tests {
 
     #[test]
     fn empty_slides_are_never_matched() {
-        // Q2-05: importers keep empty slides as placeholders.
+        // Importers keep empty slides as placeholders.
         let mut songs = example_setlist();
         songs[0].slides.insert(1, Slide::new(99, String::new()));
         let mut c = Conductor::new(songs, SmartConfig::default());
@@ -1316,16 +1389,17 @@ mod tests {
         assert_eq!(slide_of(&c.on_transcript(VERSE_1, t0)), Some((0, 0)));
         // The next lyric skips the placeholder (slide 1) and lands on slide 2.
         let action = c.on_transcript(
-            "twas grace that taught my heart to fear and grace my fears relieved",
+            "ixe sekiyorok iqa umekelape iji odapobub uqij iduketul atipereg fupinaba odapobub vejujaz gusef balayelel epufe ziz",
             t0 + Duration::from_secs(3),
         );
         assert_eq!(slide_of(&action), Some((0, 2)));
-        assert_eq!(c.best_slide(0, ""), 0);
+        // No words: every slide ties, and a tie stays on the current one.
+        assert_eq!(c.best_slide(0, ""), 2);
     }
 
     #[test]
     fn whole_libraries_are_refused_as_a_setlist() {
-        // Q2-17 (audit 13): an EasyWorship import used to load every song.
+        // An EasyWorship import used to load every song.
         let song = example_setlist().remove(0);
         let at_most = vec![song.clone(); MAX_SETLIST_SONGS];
         assert_eq!(check_setlist(&at_most), Ok(()));
@@ -1336,8 +1410,8 @@ mod tests {
 
     #[test]
     fn short_transcripts_never_start_a_song() {
-        // PT2-01: partial_ratio of a 1-3 word transcript is ~100 against any song.
-        for text in ["Oh", "soul", "Amen.", "Thank you.", "God is good."] {
+        // partial_ratio of a 1-3 word transcript is ~100 against any song.
+        for text in ["Uza", "kevamak", "Rofim.", "Nudodo ziz.", "Iji ove jax."] {
             let mut c = Conductor::new(example_setlist(), SmartConfig::default());
             let action = c.on_transcript(text, Instant::now());
             assert!(matches!(action, Action::Noop), "{text}: {action:?}");
@@ -1354,7 +1428,7 @@ mod tests {
             c.tick(t0 + Duration::from_secs(11)),
             Action::Blank
         ));
-        for text in ["the", "me", "Lord"] {
+        for text in ["uza", "ixe", "Jax"] {
             let action = c.on_transcript(text, t0 + Duration::from_secs(12));
             assert!(matches!(action, Action::Noop), "{text}: {action:?}");
             assert!(c.is_blank(), "{text}");
@@ -1366,7 +1440,7 @@ mod tests {
         // One song makes softmax p = 1.0, so only the absolute gates can refuse.
         for song in example_setlist() {
             let mut c = Conductor::new(vec![song], SmartConfig::default());
-            let text = "Good morning everyone, please take your seats.";
+            let text = "Tulem sobika rumafel, dogit nusab uza pokil.";
             let action = c.on_transcript(text, Instant::now());
             assert!(matches!(action, Action::Noop), "{action:?}");
         }
@@ -1376,17 +1450,17 @@ mod tests {
     fn a_misheard_lyric_line_still_starts_the_right_slide() {
         let t0 = Instant::now();
         let mut c = Conductor::new(vec![example_setlist().remove(1)], SmartConfig::default());
-        let action = c.on_transcript("Be thou my vision, oh Lord of my heart.", t0);
+        let action = c.on_transcript("Ixe ajasa ove, hobezi alobe ideday agodej ziz.", t0);
         assert_eq!(slide_of(&action), Some((0, 0)));
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
-        let action = c.on_transcript("Though Satan should buffet, though trials should come", t0);
+        let action = c.on_transcript("Ivadogob ekagaputi urunad fulamu azomubodu ijej igade", t0);
         assert_eq!(slide_of(&action), Some((2, 2)));
     }
 
     #[test]
     fn worship_phrases_never_start_a_song_or_re_show_lyrics() {
-        // PT2-01 residual: these score 70-81 against It Is Well, real lines 94-100.
-        let phrase = "Come on, praise the Lord!";
+        // Noise like this scores 71-73 against Song C, a line of it that was misheard 96.
+        let phrase = "Rofim ziz, nipip opozuju iji!";
         let t0 = Instant::now();
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
         let action = c.on_transcript(phrase, t0);
@@ -1401,16 +1475,16 @@ mod tests {
         assert!(matches!(action, Action::Noop), "{action:?}");
         assert!(c.is_blank());
         let mut c = Conductor::new(vec![example_setlist().remove(2)], SmartConfig::default());
-        let action = c.on_transcript("Let's give the Lord praise.", t0);
+        let action = c.on_transcript("Golut pemak nipip opozuju iji.", t0);
         assert!(matches!(action, Action::Noop), "{action:?}");
     }
 
     #[test]
     fn worship_phrases_during_a_blank_never_advance_to_the_next_slide() {
-        // PT2-01 residual (§8.6): the in-song advance needs the start bar too.
+        // The in-song advance needs the start bar too.
         let t0 = Instant::now();
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
-        let line = "Though Satan should buffet, though trials should come";
+        let line = "Ivadogob ekagaputi urunad fulamu azomubodu ijej igade mebum eginu";
         assert_eq!(slide_of(&c.on_transcript(line, t0)), Some((2, 2)));
         let blanks = (1..=80)
             .map(|i| c.tick(t0 + Duration::from_millis(200 * i)))
@@ -1418,28 +1492,28 @@ mod tests {
             .count();
         assert_eq!(blanks, 1);
         let phrases = [
-            "Come on, praise the Lord!",
-            "Let's give the Lord praise.",
-            "Praise the Lord, everybody",
-            "Let's praise the Lord, praise the Lord together church",
+            "Rofim ziz, nipip opozuju iji!",
+            "Golut pemak nipip opozuju iji.",
+            "Nipip opozuju iji, lumotagav",
+            "Golut nipip opozuju iji, nipip opozuju iji sobatel rukim",
         ];
         for (s, phrase) in (17..).zip(phrases) {
             let action = c.on_transcript(phrase, t0 + Duration::from_secs(s));
             assert!(matches!(action, Action::Noop), "{phrase}: {action:?}");
             assert!(c.is_blank(), "{phrase}");
         }
-        let line = "Is nailed to the cross, and I bear it no more";
+        let line = "Odonerovi buteb bonil ovov tapovepuv jixo iqa yanek";
         let action = c.on_transcript(line, t0 + Duration::from_secs(22));
         assert_eq!(slide_of(&action), Some((2, 3)));
         assert!(!c.is_blank());
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
-        let line = "Through many dangers, toils and snares I have already come";
+        let line = "Zamibiyo umuliru, uliga opamasud voqa nikeyena varepuro Obalu jax uqu yiyegut";
         assert_eq!(slide_of(&c.on_transcript(line, t0)), Some((0, 2)));
         assert!(
             (1..=80).any(|i| matches!(c.tick(t0 + Duration::from_millis(200 * i)), Action::Blank))
         );
         let action = c.on_transcript(
-            "The Lord has promised good things to us",
+            "Aqi iji iqa uyasij golut depam uza rof",
             t0 + Duration::from_secs(17),
         );
         assert!(matches!(action, Action::Noop) && c.is_blank(), "{action:?}");
@@ -1450,10 +1524,10 @@ mod tests {
         // Keeping lyrics up uses the advance bar (70), not the start bar (85).
         let t0 = Instant::now();
         let mut c = Conductor::new(example_setlist(), SmartConfig::default());
-        let line = "When peace, like a river, attendeth my way";
+        let line = "Abisa ukudo omiyo ove ronabubo azeq, ipuna zesag buteb bafevarar";
         assert_eq!(slide_of(&c.on_transcript(line, t0)), Some((2, 0)));
         for s in [1, 2] {
-            let _ = c.on_transcript("Come on, praise the Lord!", t0 + Duration::from_secs(s));
+            let _ = c.on_transcript("Rofim ziz, nipip opozuju iji!", t0 + Duration::from_secs(s));
         }
         assert!(!c.is_blank());
     }
@@ -1463,12 +1537,12 @@ mod tests {
         let mut c = Conductor::new(mk_setlist(), SmartConfig::default());
         assert!(c.last_scores().is_empty());
         let _ = c.on_transcript(
-            "amazing grace how sweet the sound that saved a wretch like me",
+            "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog yoyuti nidedole apodu ixe",
             Instant::now(),
         );
         let scores = c.last_scores();
         assert_eq!(scores.len(), 3, "one entry per song in the setlist");
-        // The top entry must be song 0 (Amazing Grace).
+        // The top entry must be song 0 (Song A).
         assert_eq!(scores[0].song_index, 0);
         // Probabilities sum to ~1 (softmax).
         let total: f64 = scores.iter().map(|s| s.probability).sum();

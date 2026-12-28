@@ -1,5 +1,5 @@
-//! Q9 / ADR-018: Call for help. #102 (no recognised text reaches the
-//! diagnostics buffer), the bundle's files, the words window, secret
+//! “Make a help file”. No recognised text reaches the
+//! diagnostics buffer; the bundle's files, the words window, secret
 //! redaction, the zip, the e-mail draft and the runbook links. No window,
 //! microphone, network or Whisper model; placeholder words only.
 
@@ -13,7 +13,7 @@ use tokio::sync::Mutex;
 use voxxa_lib::help::{self, Storage, WORDS_FILE};
 use voxxa_lib::listen;
 use voxxa_lib::transcription::{Hypothesis, Recognizer};
-use voxxa_lib::{Conductor, SmartConfig, Song, VadEngine};
+use voxxa_lib::{logged, recent_log, Conductor, CtlError, SmartConfig, Song, VadEngine};
 
 /// The repository root (the tests run in `src-tauri/`).
 fn repo() -> PathBuf {
@@ -89,9 +89,34 @@ impl Recognizer for Hears {
         }]
     }
     fn bias(&mut self, _: &str) {}
+    fn hop(&self) -> Duration {
+        Duration::from_secs(1)
+    }
 }
 
-/// #102 (Q7-08): the listening loop logs how many words it heard, never the
+/// The window says what to do when the slides app refuses, not the app's own words: those are in
+/// the log, and the help file has the log. The search for the app asks every ten seconds, so a
+/// reason that repeats must not push everything else out.
+#[test]
+fn why_a_command_was_refused_is_in_the_log_and_once_while_it_repeats() {
+    voxxa_lib::init_logger();
+    let gone = || CtlError::Network("placeholder 401".into());
+    let lines = || {
+        let log = recent_log();
+        log.iter().filter(|l| l.contains("placeholder 401")).count()
+    };
+    assert_eq!(
+        [logged(gone()), logged(gone())],
+        ["network error: placeholder 401"; 2],
+        "the window gets the reason as before"
+    );
+    assert_eq!(lines(), 1);
+    logged("another placeholder");
+    logged(gone());
+    assert_eq!(lines(), 2, "a reason that comes back is news again");
+}
+
+/// The listening loop logs how many words it heard, never the
 /// words, so neither the ring buffer nor `generate_diagnostic_report`'s
 /// `recent_log` (the same buffer) carries a transcript.
 #[test]
@@ -106,7 +131,7 @@ fn no_recognised_text_reaches_the_diagnostics_buffer() {
     let conductor = Mutex::new(Some(Conductor::new(vec![song], SmartConfig::default())));
     let vad = Mutex::new(VadEngine::new());
     let (tx, rx) = mpsc::channel();
-    tx.send(vec![0.0f32; 1600]).unwrap();
+    tx.send(vec![0.0f32; 16000]).unwrap();
     drop(tx);
     let base = Instant::now();
     let clock = |n: u64| base + Duration::from_millis(n / 16);
@@ -182,13 +207,13 @@ fn the_operator_settings_export_holds_no_secret() {
             json!([{ "summary": "Alpha Hymn", "setlist": [{ "title": "Alpha Hymn", "slides": [{ "id": 0, "text": "alpha bravo charlie" }] }] }]),
         ),
         ("voxxa.language", json!("en")),
-        ("other.app", json!({ "note": "not from Voxxa" })),
+        ("other.app", json!({ "note": "not from voxxa" })),
     ]);
     let out = help::operator_settings(&st);
     let text = out.to_string();
     assert!(!text.contains(secret), "a secret survived: {text}");
     assert!(!text.contains("alpha bravo"), "slide text in the export");
-    assert!(!text.contains("not from Voxxa"), "only voxxa.* keys");
+    assert!(!text.contains("not from voxxa"), "only voxxa.* keys");
     assert_eq!(out["voxxa.presenterForm"]["password"], "[redacted]");
     assert_eq!(out["voxxa.pcoSecret"], "[redacted]");
     assert_eq!(out["voxxa.recentSetlists"], "[left out: whole setlists]");
@@ -317,7 +342,7 @@ fn the_words_file_holds_the_last_two_minutes_of_the_newest_log() {
 
 /// The preview is built in memory: the report, the settings and (with a log)
 /// the words file; nothing is written anywhere, before or after the log
-/// exists (the folder is listed before the first call, Q9 verifier M5c).
+/// exists (the folder is listed before the first call).
 #[test]
 fn the_preview_lists_every_file_and_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -397,7 +422,7 @@ fn the_zip_holds_what_was_shown_and_the_words_only_when_checked() {
     assert!(!nowhere.exists());
 }
 
-/// The draft has no recipient yet (ticket Q9-01), a subject, and a body that
+/// The draft has no recipient yet, a subject, and a body that
 /// names the file to attach and where it is; the second target is its folder.
 #[test]
 fn the_email_draft_names_the_file_and_has_no_recipient() {
@@ -410,7 +435,7 @@ fn the_email_draft_names_the_file_and_has_no_recipient() {
     let [mailto, folder] = help::email_targets(zip);
     let rest = mailto.strip_prefix("mailto:?subject=").expect(&mailto);
     let (subject, body) = rest.split_once("&body=").unwrap();
-    assert_eq!(unpct(subject), "Voxxa: call for help");
+    assert_eq!(unpct(subject), "voxxa: call for help");
     let body = unpct(body);
     assert!(body.contains("attach this file"), "{body}");
     assert!(body.contains(&zip.display().to_string()), "{body}");
@@ -428,7 +453,7 @@ fn the_email_draft_names_the_file_and_has_no_recipient() {
 
 /// "Links resolve": every runbook the backend opens and every runbook the
 /// status light links to is a file in the repository, and every relative
-/// link inside the Q9 docs points to a file that exists.
+/// link inside the docs of the help file and the runbooks points to a file that exists.
 #[test]
 fn every_runbook_link_resolves() {
     let runbooks = repo().join("docs/runbooks");
@@ -482,7 +507,7 @@ fn every_runbook_link_resolves() {
 }
 
 /// docs/quick-start.md fits one printed page (Letter or A4 at normal size):
-/// at most 50 lines (Q9 verifier: 58 lines printed on two pages).
+/// at most 50 lines (58 lines printed on two pages).
 #[test]
 fn the_quick_start_fits_one_printed_page() {
     let text = std::fs::read_to_string(repo().join("docs/quick-start.md")).unwrap();
@@ -493,10 +518,9 @@ fn the_quick_start_fits_one_printed_page() {
 }
 
 /// The quick-start sends no one to a download page that does not exist.
-/// User decision (Q7): no tag and no GitHub release
-/// (.10x/decisions/devops/church-autoadvance.md), so the releases page is
+/// No tag and no GitHub release, so the releases page is
 /// empty. When the first release is published, change this test with the
-/// page (Q9 verifier).
+/// page (docs/RELEASING.md § 4).
 #[test]
 fn the_quick_start_names_no_download_page_while_there_is_no_release() {
     let text = std::fs::read_to_string(repo().join("docs/quick-start.md")).unwrap();
@@ -507,7 +531,7 @@ fn the_quick_start_names_no_download_page_while_there_is_no_release() {
     assert!(text.contains("tech lead gives you the installer"));
 }
 
-/// V22: the Planning Center pair the window saves (`voxxa.pcoForm`, `appId` and `secret`) leaves
+/// The Planning Center pair the window saves (`voxxa.pcoForm`, `appId` and `secret`) leaves
 /// the help bundle redacted; the names already in the redaction list cover both.
 #[test]
 fn the_saved_planning_center_pair_is_redacted() {

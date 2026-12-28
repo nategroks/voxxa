@@ -1,4 +1,4 @@
-//! V5a (plan V5 step 9; spec § 4.5; ADR-022 § 7): the `.txt` importer keeps
+//! The `.txt` importer keeps
 //! each section label as a `sections` entry covering the slides that follow
 //! it, marks a slide whose first line starts with `Credit:` as `kind:
 //! "credit"`, and changes nothing already committed: every setlist loads and
@@ -53,7 +53,7 @@ fn txt_section_labels_fill_sections() {
             assert!(!slide.text.contains(label), "slide {}", slide.id);
         }
     }
-    // Labels map the way a setlist's `sections[].kind` is read (ADR-016):
+    // Labels map the way a setlist's `sections[].kind` is read:
     // `refrain` is a chorus and any other accepted label is `other`.
     let kinds = "T\n\nRefrain\nabc\n\nPre-Chorus\ndef\n\nTag\nghi\n\nOutro\njkl\n";
     let song = txt_parse(kinds, "fallback").unwrap();
@@ -120,7 +120,7 @@ fn action_lines(text: &str) -> Vec<&str> {
 /// A committed setlist loads into today's types and serialises to the same
 /// JSON: no `kind`, no `sections` appears that the file does not carry. The
 /// one difference that is meant to be there stays: a `refrain` section kind
-/// reads as a chorus (ADR-016) and is written back as `chorus`.
+/// reads as a chorus and is written back as `chorus`.
 fn same_json(path: &Path) -> Result<(), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut before: serde_json::Value = serde_json::from_str(&text).unwrap();

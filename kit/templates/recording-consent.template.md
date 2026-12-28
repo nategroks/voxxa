@@ -34,6 +34,7 @@ From (date): ____________  To (date, or "until I withdraw"): ____________
 
 Only to test how well voxxa follows the songs **on this church's booth computer**, and to let voxxa learn each
 song's order and pace from rehearsals. The results kept are numbers (for example, "18 of 19 slides on time").
+For each song voxxa also keeps which words of the song were heard and when, beside the church's own song text.
 Nothing is used for advertising, published, or sold.
 
 ## 3. Where it is kept
@@ -58,6 +59,9 @@ weekly backup copies are gone within 8 weeks after that date.
 Tell the person below, in writing or in person. Within **7 days** the church deletes every recording with your
 voice, every test file made from them and their backup copies. You do not have to give a reason. Numbers already
 worked out that hold no voice, no name and no words may stay.
+
+What voxxa learned about a song stays too: the church's own song text, and which of its words were heard and when. It
+holds no sound and does not say who sang.
 
 Contact for questions or withdrawal: ______________________________  (name and phone or e-mail)
 

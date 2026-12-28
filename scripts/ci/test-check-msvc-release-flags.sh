@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Proves check-msvc-release-flags.sh (#59) on release target folders made here. They hold
-# only flag lines: the two measured on 2026-11-24/25 (fixed and broken), plus made-up
+# Proves check-msvc-release-flags.sh on release target folders made here. They hold
+# only flag lines: two from real builds (fixed and broken), plus made-up
 # negative cases. A fixed build passes, and so does a fixed build beside an older broken
 # one. These fail: the broken build; only the C line broken; only the C++ line broken; -O1
 # and -Od; O2 inside a word, at either end; a broken build beside an older fixed one; a

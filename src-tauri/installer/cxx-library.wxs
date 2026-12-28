@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The MSI's look for Microsoft's C++ library: the rule of cxx-library.nsh, where the reason for 14.44 stands. An MSI cannot
+     start a second installer while it runs, so it names Microsoft's file and ends. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- Secure: Windows Installer looks once, as the person who opened the file. The half that runs as an administrator tests
+         the condition again, and gets from somebody without those rights only the properties that are marked so.
+           https://learn.microsoft.com/windows/win32/msi/appsearch-action
+           https://learn.microsoft.com/windows/win32/msi/restricted-public-properties -->
+    <Property Id="VOXXACXXLIBRARY" Secure="yes">
+      <RegistrySearch Id="VoxxaCxxLibraryVersion" Root="HKLM" Key="SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64" Name="Version" Type="raw" Win64="yes" />
+    </Property>
+    <!-- The version is a text such as v14.50.35719.00, and Windows Installer compares it letter by letter. That is right as long
+         as the second number has two digits or is 0. "Installed": taking voxxa off always works. -->
+    <Condition Message="voxxa needs a free part from Microsoft. Get it from https://aka.ms/vc14/vc_redist.x64.exe and open it. Then open this file again."><![CDATA[Installed OR VOXXACXXLIBRARY >= "v14.44"]]></Condition>
+    <!-- Empty: naming it in tauri.conf.json is what puts this file into the MSI. -->
+    <ComponentGroup Id="VoxxaCxxLibrary" />
+  </Fragment>
+</Wix>

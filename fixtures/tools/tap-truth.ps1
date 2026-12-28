@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Make a fixture's truth.jsonl by pressing Enter while its audio.wav plays
-  (Q9V, ADR-019 § 7). For a WAV made with ffmpeg, such as a private fixture:
+  Make a fixture's truth.jsonl by pressing Enter while its audio.wav plays.
+  For a WAV made with ffmpeg, such as a private fixture:
   record-session.ps1 records from a device, this one times an existing file.
 
 .DESCRIPTION
@@ -17,7 +17,7 @@
   q              stop (or let the audio end, then q)
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File fixtures\tools\tap-truth.ps1 -Wav fixtures\private\new-life\audio.wav
+  powershell -ExecutionPolicy Bypass -File fixtures\tools\tap-truth.ps1 -Wav fixtures\private\my-song\audio.wav
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Wav

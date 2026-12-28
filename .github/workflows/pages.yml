@@ -1,9 +1,7 @@
 name: Deploy Website
 
+# A person starts this by hand (Actions > Deploy Website > Run workflow). It puts the whole docs/ folder on the web.
 on:
-  push:
-    branches: [main]
-    paths: [docs/**]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +21,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Pages
         uses: actions/configure-pages@1f0c5cde4bc74cd7e1254d0cb4de8d49e9068c7d # v4

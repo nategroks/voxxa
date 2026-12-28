@@ -1,4 +1,4 @@
-//! `voxxa-eval`'s scoring (ADR-015): `voxxad`'s action lines against the
+//! `voxxa-eval`'s scoring: `voxxad`'s action lines against the
 //! operator's truth, the eval table and the baseline check. Pure, so
 //! `tests/voxxa_eval.rs` includes this file and tests it by hand-computed
 //! cases.
@@ -44,13 +44,13 @@ pub struct Metrics {
     /// unblank after `voxxad`'s blank minus that row's t_ms; `None` when
     /// `voxxad` did not blank or never showed anything again.
     pub unblank: Vec<Option<i64>>,
-    /// V2 (plan task 2, round 3): per truth slide row that is not a song
+    /// Per truth slide row that is not a song
     /// start, the signed error shown − truth in ms from [`delays`]; `None`
     /// when the slide was never shown for that row.
     pub signed: Vec<Option<i64>>,
     /// The same for each song start: a slide row whose previous truth row
     /// is not a slide of the same song (the first row, after a blank, or
-    /// another song), reported apart (spec § 2.2).
+    /// another song), reported apart.
     pub starts: Vec<Option<i64>>,
     /// Gotos to a slide that is neither the current nor the next truth row.
     pub wrong_moves: usize,
@@ -69,7 +69,7 @@ pub struct Metrics {
 /// leaves the screen as it was (a goto to the slide already shown with no
 /// blank since, or a blank on a blank screen), else a false advance.
 /// Explicit `unblank` actions are never false or double advances; they
-/// count only for unblank timing (a known gap, ADR-015 D6).
+/// count only for unblank timing (a known gap).
 pub fn score(truth: &[At], actions: &[At]) -> Metrics {
     let is_slide = |c: &Cue| matches!(c, Cue::Slide(..));
     let mut m = Metrics {
@@ -88,7 +88,7 @@ pub fn score(truth: &[At], actions: &[At]) -> Metrics {
             Cue::Blank => blanked,
             Cue::Slide(..) => {
                 m.gotos += 1;
-                // V2: a goto to neither the current nor the next truth row's slide.
+                // A goto to neither the current nor the next truth row's slide.
                 let cur = truth.iter().rposition(|r| r.t <= a.t);
                 let after = cur.map_or(0, |c| c + 1);
                 let next = truth[after..].iter().find(|r| is_slide(&r.cue));
@@ -115,11 +115,8 @@ pub fn score(truth: &[At], actions: &[At]) -> Metrics {
             shown = Some(a.cue);
         }
     }
-    for (r, row) in truth
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| r.cue == Cue::Blank)
-    {
+    let rows = truth.iter().enumerate();
+    for (r, row) in rows.filter(|(_, r)| r.cue == Cue::Blank) {
         m.blank
             .push(matched[r].map(|i| actions[i].t as i64 - row.t as i64));
         if let Some(back) = truth[r + 1..].iter().find(|x| x.cue != Cue::Blank) {
@@ -162,9 +159,8 @@ pub fn delays(truth: &[At], actions: &[At]) -> Vec<Option<i64>> {
 /// hides: a `blank` action while the truth shows a slide, lasting over 1 s
 /// (hidden mid-song). The screen's blank start and a blank carried out of a
 /// truth blank are late starts, not hides, and the truth's own blank ends a
-/// hide. shortcut: a blank after the last truth row is never a hide, since
-/// without a song-end row nobody knows whether the song was still going;
-/// read `song_end` once truth v2 lands (V6).
+/// hide. A blank after the last truth row is never a hide: the truth has no
+/// row for the end of a song, so nobody knows whether it was still going.
 pub fn screen_time(truth: &[At], actions: &[At]) -> (u64, usize) {
     let first = truth.first().map_or(0, |r| r.t);
     let last = truth.last().map_or(0, |r| r.t);
@@ -199,9 +195,8 @@ pub const NAMES: [&str; 8] = [
     "unblank_ms",
 ];
 
-/// The V2 columns (plan task 2 and the round-3 block), after [`NAMES`] in
-/// the table and never in `baseline.json`: share of non-song-start rows shown
-/// within [−1 s, +1.5 s] and within ±300 ms; rows shown over 0.3 s and over
+/// The second set of columns, after [`NAMES`] in the table and never in
+/// `baseline.json`: share of non-song-start rows shown within [−1 s, +1.5 s] and within ±300 ms; rows shown over 0.3 s and over
 /// 1 s early; wrong moves per 10 song performances; hidden mid-song count;
 /// song-start delay median and p95; wrong-slide seconds. One line, not an
 /// array: nine names cost nine lines of the row otherwise.
@@ -277,7 +272,7 @@ fn worst(values: &[Option<i64>]) -> Option<f64> {
 }
 
 /// A cell. Counts and ms print whole, shares and seconds with two decimals.
-/// With `timed` false (a screen-derived truth, FA-66: operator presses lag
+/// With `timed` false (a truth read from the screen: operator presses lag
 /// about 0.5 s) every timing cell prints `n/a`.
 fn show(name: &str, v: Option<f64>, timed: bool) -> String {
     let has = |keys: &[&str]| keys.iter().any(|k| name.contains(k));
@@ -294,24 +289,10 @@ fn show(name: &str, v: Option<f64>, timed: bool) -> String {
 /// (counts summed, ratios and latencies over all fixtures' actions); the
 /// eight names, then the [`V2`] columns.
 pub fn table(rows: &[(String, Metrics)], timed: bool) -> String {
-    let head = [
-        "fixture",
-        "slides",
-        "gotos",
-        "hits",
-        "missed",
-        "precision",
-        "recall",
-        "median ms",
-        "p95 ms",
-        "false/set",
-        "double",
-        "blank ms",
-        "unblank ms",
-    ];
+    let head = "fixture|slides|gotos|hits|missed|precision|recall|median ms|p95 ms|false/set|double|blank ms|unblank ms";
     let names = || NAMES.iter().copied().chain(V2.split(' '));
-    let mut lines = vec![head.map(String::from).to_vec()];
-    lines[0].extend(V2.split(' ').map(String::from));
+    let head = head.split('|').chain(V2.split(' ')).map(String::from);
+    let mut lines = vec![head.collect::<Vec<_>>()];
     for (name, m) in rows {
         let counts = [m.slides, m.gotos, m.hits, m.slides - m.hits];
         let mut cells = vec![name.clone()];
@@ -378,12 +359,9 @@ pub fn check(row: &str, m: &Metrics, baseline: &Value) -> Vec<String> {
 /// or slide outside it is an error naming the line.
 pub fn parse_truth(text: &str, songs: &[(String, usize)]) -> Result<Vec<At>, String> {
     let mut rows: Vec<At> = Vec::new();
-    for (n, line) in text
-        .lines()
-        .enumerate()
-        .filter(|(_, l)| !l.trim().is_empty())
-    {
-        // The line number only, here and below: a line may hold words (ADR-019 § 7).
+    let lines = text.lines().enumerate();
+    for (n, line) in lines.filter(|(_, l)| !l.trim().is_empty()) {
+        // The line number only, here and below: a line may hold words.
         let bad = || format!("truth line {}", n + 1);
         let v: Value = serde_json::from_str(line).map_err(|e| format!("{}: {e}", bad()))?;
         if v.get("event").is_some() {
@@ -417,7 +395,7 @@ pub fn parse_truth(text: &str, songs: &[(String, usize)]) -> Result<Vec<At>, Str
     Ok(rows)
 }
 
-/// The `action` lines of `voxxad`'s stdout (event schema v1, ADR-013).
+/// The `action` lines of `voxxad`'s stdout (event schema v1).
 pub fn parse_actions(stdout: &str) -> Result<Vec<At>, String> {
     let mut out = Vec::new();
     let lines = stdout.lines().enumerate();
@@ -442,12 +420,11 @@ pub fn parse_actions(stdout: &str) -> Result<Vec<At>, String> {
     Ok(out)
 }
 
-/// Truth from a session log's `trace` lines of `kind: screen` (ADR-036;
-/// FA-66: the operator's moves read back from the slides app, so
-/// operator-timed). V8c has not merged and ADR-003's table has no field list
-/// for `screen` yet, so only `t` and `slide` are read, `slide` as the slide's
-/// index in the whole setlist (`global` on action lines), and every other
-/// field is ignored: V8c's list can grow without touching this. `songs` is
+/// Truth from a session log's `trace` lines of `kind: screen` (the
+/// operator's moves read back from the slides app, so
+/// operator-timed). voxxa writes no such lines yet. Only `t` and `slide` are read, `slide` as the slide's
+/// index in the whole setlist (`global` on action lines); every other field is
+/// ignored, so such a line may get more of them. `songs` is
 /// the setlist's (title, slide count) per song; a slide past them names its
 /// line, as does a line that is not JSON.
 pub fn parse_screen(log: &str, songs: &[(String, usize)]) -> Result<Vec<At>, String> {

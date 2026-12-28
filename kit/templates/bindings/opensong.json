@@ -5,7 +5,7 @@
   "driver": "opensong",
   "app": "OpenSong",
   "app_versions": "Automation API",
-  "note": "Reference copy, written to OpenSong's published API page. Known open question W3: the current driver's paths (next, previous, black toggle) and its Basic auth value differ from the documentation. Until a live test and a driver fix land (prompt pack Q13), nothing here runs: no step has passed its contract test, so the driver turns each into a hint (ADR-024 § 5). Using screen/black and screen/normal instead of a toggle removes a class of inverted-blank bugs.",
+  "note": "Reference copy, written to OpenSong's published API page. The driver sends these addresses and the key alone, as OpenSong's own code reads them (2.1.2 to 3.0.1). screen/black is a toggle: read the status first and send it only when the mode is not B. Until a live test nothing here runs: no step has passed its contract test, so the driver turns each into a hint.",
   "transport": { "http": { "default_port": 8082, "auth": "basic_key", "timeout_ms": 750 } },
   "identity": { "http": { "method": "GET", "path": "/presentation/status", "expect": [200] } },
   "goto_scope": "set",

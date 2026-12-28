@@ -1,0 +1,22 @@
+# winget installer manifest: the per-user NSIS installer (tauri.conf.json
+# bundle.windows.nsis.installMode "currentUser"). It needs no administrator itself; Microsoft's
+# C++ library, which it gets for a PC that has none or an old one, does.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: nategroks.voxxa
+PackageVersion: __VERSION__
+InstallerLocale: en-US
+MinimumOSVersion: 10.0.19041.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+ReleaseDate: __RELEASE_DATE__
+Installers:
+  - Architecture: x64
+    InstallerUrl: __INSTALLER_URL__
+    InstallerSha256: __INSTALLER_SHA256__
+ManifestType: installer
+ManifestVersion: 1.6.0

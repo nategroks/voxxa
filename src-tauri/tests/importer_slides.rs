@@ -1,8 +1,8 @@
-//! Importers on untrusted and slide-numbering-sensitive files (Q2-01, Q2-05,
-//! Q2-06). Every slide the presentation app has must stay a slide, empty or
+//! Importers on untrusted and slide-numbering-sensitive files.
+//! Every slide the presentation app has must stay a slide, empty or
 //! not, so next/prev arithmetic and goto indices line up; and no file may
 //! panic out of an importer (a panic in a Tauri command aborts the app).
-//! The PDFs come from tests/fixtures/pdf/make_pdfs.py (public-domain text).
+//! The PDFs come from tests/fixtures/pdf/make_pdfs.py (made-up words).
 
 use std::io::{Cursor, Write};
 use std::path::PathBuf;
@@ -29,13 +29,13 @@ fn malformed_pdfs_return_an_error_instead_of_panicking() {
 
 #[test]
 fn pdf_pages_become_slides_in_order() {
-    let song = voxxa_lib::pdf_parse(&pdf("three-pages.pdf"), "Amazing Grace").unwrap();
+    let song = voxxa_lib::pdf_parse(&pdf("three-pages.pdf"), "Song A").unwrap();
     assert_eq!(
         texts(&song),
         [
-            "Amazing grace how sweet the sound",
-            "Through many dangers toils and snares",
-            "The Lord has promised good to me",
+            "Iguronu ovivareko fivase jax mimeguyu eseku gefebite",
+            "Zamibiyo umuliru uliga opamasud voqa nikeyena varepuro",
+            "Aqi iji iqa uyasij petuzeg ojo",
         ]
     );
     let song = voxxa_lib::pdf_parse(&pdf("blank-middle.pdf"), "t").unwrap();
@@ -69,11 +69,19 @@ fn pptx(slides: &[&str]) -> Vec<u8> {
 
 #[test]
 fn pptx_keeps_a_blank_middle_slide() {
-    let bytes = pptx(&["Amazing grace how sweet the sound", "", "I once was lost"]);
+    let bytes = pptx(&[
+        "Iguronu ovivareko fivase jax mimeguyu eseku gefebite",
+        "",
+        "Akoyi belileno ketez uza",
+    ]);
     let song = voxxa_lib::pptx_parse(&bytes, "t").unwrap();
     assert_eq!(
         texts(&song),
-        ["Amazing grace how sweet the sound", "", "I once was lost"]
+        [
+            "Iguronu ovivareko fivase jax mimeguyu eseku gefebite",
+            "",
+            "Akoyi belileno ketez uza"
+        ]
     );
     assert!(voxxa_lib::pptx_parse(&pptx(&["", ""]), "t").is_err());
 }
@@ -83,17 +91,20 @@ fn pro7_keeps_a_repeated_chorus() {
     let block = |t: &str| format!("{{\\rtf1 {t}\\par}}");
     let mut bytes = b"\x00header\x00".to_vec();
     for text in [
-        "When peace like a river attendeth my way",
-        "It is well it is well with my soul",
+        "Abisa ukudo omiyo ove ronabubo azeq ipuna zesag buteb bafevarar",
+        "Ivij avoj ziz uza iqa esizonisa eqeq xuj aqi ixe",
         // The stage-display copy of the same slide, stored right after it.
-        "It is well it is well with my soul",
-        "Though Satan should buffet though trials should come",
-        "It is well it is well with my soul",
+        "Ivij avoj ziz uza iqa esizonisa eqeq xuj aqi ixe",
+        "Ivadogob ekagaputi urunad fulamu azomubodu ijej igade mebum eginu",
+        "Ivij avoj ziz uza iqa esizonisa eqeq xuj aqi ixe",
     ] {
         bytes.extend_from_slice(block(text).as_bytes());
         bytes.extend_from_slice(b"\x01pad\x01");
     }
-    let song = voxxa_lib::pro7_parse(&bytes, "It Is Well").unwrap();
+    let song = voxxa_lib::pro7_parse(&bytes, "Song C").unwrap();
     assert_eq!(song.slides.len(), 4, "{:?}", texts(&song));
-    assert_eq!(song.slides[3].text, "It is well it is well with my soul");
+    assert_eq!(
+        song.slides[3].text,
+        "Ivij avoj ziz uza iqa esizonisa eqeq xuj aqi ixe"
+    );
 }

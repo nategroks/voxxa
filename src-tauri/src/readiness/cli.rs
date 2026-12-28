@@ -1,4 +1,4 @@
-//! `voxxad --check-ready` (ADR-034 § 4): the health check from the command line, every item one
+//! `voxxad --check-ready`: the health check from the command line, every item one
 //! line of `name code number colour`, then `top health can_start colour`; `--json` prints the
 //! page's shape. The canary runs voxxad on itself; the manifest is diffed, or written with
 //! `--write-manifest`. Probes only: no key is pressed, no loop starts, nothing is dispatched.
@@ -17,13 +17,13 @@ use time::{macros::format_description, Date, OffsetDateTime, UtcOffset};
 
 const USAGE: &str = "\
 usage: voxxad --check-ready --setlist <json> [options]
-  --manifest <json>         the frozen manifest to diff (ADR-034 section 5)
+  --manifest <json>         the frozen manifest to diff
   --write-manifest <json>   write what runs now (with the canary's result when it ran)
-  --device <name>           the input by name (Default is red); level and floor are sampled
+  --device <name>           the input by name (Default is a note); level and floor are sampled
   --seconds <n>             the sample's length (default 10; 0 skips the sample)
   --presenter freeshow|keystroke|none   the slides app (default none)
   --host <host> --port <port>           FreeShow's address (password: VOXXA_FS_KEY)
-  --freeshow-version <s>    the version pinned in the church profile (FA-51)
+  --freeshow-version <s>    the version pinned in the church profile
   --model <name>            the model file to hash, and the canary's model
   --canary <wav>            run voxxad on this recording in shadow, compare with the manifest
   --budget <s>              the canary's time budget (default 30)
@@ -148,7 +148,7 @@ pub fn lan_ip() -> Option<IpAddr> {
 }
 
 /// Does anything answer a TCP connect at `addr` within a second? (The loopback self-probe:
-/// FreeShow should answer only on loopback, ADR-032 § 9.)
+/// FreeShow should answer only on loopback)
 pub fn answers(addr: SocketAddr) -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_secs(1)).is_ok()
 }

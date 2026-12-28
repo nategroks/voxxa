@@ -1,10 +1,10 @@
-// The top-right flags' list (T-33, API-37): pure, so tests/gui/flags_logic.test.mjs runs it in node.
+// The top-right flags' list: pure, so tests/gui/flags_logic.test.mjs runs it in node.
 // One flag per slot; the list is newest first, and a flag in a taken slot replaces the old one in place.
-// Only a ready verdict clears itself, READY_MS after it shows (§ 5).
+// Only a ready verdict clears itself, READY_MS after it shows.
 const SLOT = { presenter_lost: "connection", presenter_back: "connection", audio_input_changed: "audio", manual: "mode", gate_verdict: "gate" };
 export const READY_MS = 6000;
-// The GUI's labels for the two actions (FD-44); flags.js runs them.
-export const ACTIONS = { listen: "Start Listening", open_check: "Open the check" };
+// The GUI's labels for the two actions; flags.js runs them.
+export const ACTIONS = { listen: "Let voxxa change slides", open_check: "Open the check" };
 const isReady = (flag) => flag.kind === "gate_verdict" && flag.cause === "ready";
 
 // What the layer draws: the newest first, at most SHOWN of them (one in a small window, as at 200 %) unless the stack
@@ -37,7 +37,7 @@ export function apply(list, event, now) {
   }
   if (event.type === "tick") return list.filter((e) => e.paused || e.until > now);
   if (event.type === "dismiss") return list.filter((e) => e.slot !== event.slot);
-  if (event.type === "session") return list.filter((e) => e.flag.kind === "presenter_lost" || isReady(e.flag));
+  if (["session", "rearm"].includes(event.type)) return list.filter((e) => isReady(e.flag)); // presenter_lost too, and a re-arm in place
   if (event.type === "pause") {
     const until = (e) => (event.paused || !isReady(e.flag) ? e.until : now + READY_MS); // leaving restarts the 6 s
     return list.map((e) => (e.slot === event.slot ? { ...e, paused: event.paused, until: until(e) } : e));

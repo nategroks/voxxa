@@ -1,11 +1,14 @@
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{SampleFormat, StreamConfig};
-use cpal::{SupportedStreamConfig, SupportedStreamConfigRange};
+use cpal::{SampleFormat, StreamConfig, SupportedStreamConfig, SupportedStreamConfigRange};
 use std::sync::mpsc;
 
 /// Audio sample rate for Whisper (16kHz mono).
 pub const SAMPLE_RATE: u32 = 16000;
+
+/// Why a start fails when the chosen input is not plugged in.
+const MIC_MISSING: &str =
+    "I can't find the microphone you chose. Check its cable to this PC, then try again.";
 
 /// Wrapper to make cpal::Stream Send+Sync (it's only used from one thread at a time).
 struct SendStream(#[allow(dead_code)] cpal::Stream);
@@ -26,35 +29,30 @@ impl AudioEngine {
 
     /// List available audio input devices.
     pub fn list_devices() -> Result<Vec<String>> {
-        let host = cpal::default_host();
-        let devices: Vec<String> = host
-            .input_devices()
-            .context("Failed to enumerate input devices")?
-            .filter_map(|d| d.name().ok())
-            .collect();
-        Ok(devices)
+        let devices = cpal::default_host().input_devices();
+        let devices = devices.context("Failed to enumerate input devices")?;
+        Ok(devices.filter_map(|d| d.name().ok()).collect())
     }
 
-    /// Select an audio input device by name.
-    pub fn select_device(&mut self, name: Option<String>) {
-        self.device_name = name;
+    /// Select an audio input device by name, plugged in or not; the one selected before comes back.
+    pub fn select_device(&mut self, name: Option<String>) -> Option<String> {
+        std::mem::replace(&mut self.device_name, name)
     }
 
     /// Start capturing audio. Returns a receiver of 16 kHz mono chunks.
     ///
     /// Whisper expects 16 kHz mono, but Windows shared-mode devices only
     /// capture at their mix rate (usually 44.1 or 48 kHz). So the device is
-    /// opened at its default config and downmixed and resampled here.
+    /// opened at its default config and downmixed and resampled here. A selected device that is not
+    /// there is an error, never a reason to listen to another one.
     pub fn start(&mut self) -> Result<mpsc::Receiver<Vec<f32>>> {
         let host = cpal::default_host();
         let device = match &self.device_name {
-            Some(name) => {
-                let name = name.clone();
-                host.input_devices()
-                    .context("Failed to enumerate input devices")?
-                    .find(|d| d.name().map(|n| n == name).unwrap_or(false))
-                    .context(format!("Device '{}' not found", name))?
-            }
+            Some(name) => host
+                .input_devices()
+                .context("Failed to enumerate input devices")?
+                .find(|d| d.name().is_ok_and(|n| n == *name))
+                .context(MIC_MISSING)?,
             None => host
                 .default_input_device()
                 .context("No default audio input device")?,
@@ -88,7 +86,7 @@ impl AudioEngine {
             SampleFormat::F32 => device.build_input_stream(
                 &config,
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                    let _ = tx.send(resampler.process(&downmix_f32(data, chans)));
+                    let _ = tx.send(resampler.process(downmix(data, chans, |s| s)));
                 },
                 on_error,
                 None,
@@ -96,8 +94,8 @@ impl AudioEngine {
             _ => device.build_input_stream(
                 &config,
                 move |data: &[i16], _: &cpal::InputCallbackInfo| {
-                    let f: Vec<f32> = data.iter().map(|&s| s as f32 / i16::MAX as f32).collect();
-                    let _ = tx.send(resampler.process(&downmix_f32(&f, chans)));
+                    let mono = downmix(data, chans, |s| s as f32 / i16::MAX as f32);
+                    let _ = tx.send(resampler.process(mono));
                 },
                 on_error,
                 None,
@@ -120,19 +118,14 @@ impl AudioEngine {
     }
 }
 
-/// Average a multi-channel interleaved buffer down to mono. For mono input
-/// (the common case) this is a near-zero-cost passthrough.
-fn downmix_f32(data: &[f32], chans: usize) -> Vec<f32> {
-    if chans <= 1 {
-        return data.to_vec();
-    }
-    let mut out = Vec::with_capacity(data.len() / chans);
-    let scale = 1.0 / chans as f32;
-    for frame in data.chunks_exact(chans) {
-        let sum: f32 = frame.iter().sum();
-        out.push(sum * scale);
-    }
-    out
+/// The mean of each frame's channels. The sound callback runs this, so it fills no buffer.
+pub fn downmix<S: Copy>(
+    data: &[S],
+    chans: usize,
+    to_f32: fn(S) -> f32,
+) -> impl ExactSizeIterator<Item = f32> + '_ {
+    let frames = data.chunks_exact(chans);
+    frames.map(move |frame| frame.iter().map(|&s| to_f32(s)).sum::<f32>() / chans as f32)
 }
 
 /// The capture format: the device default when it is 32-bit float or 16-bit,
@@ -161,39 +154,56 @@ pub fn choose_config(
         })
 }
 
-/// Linear resampler from the device rate to 16 kHz mono. It keeps its
-/// position across callbacks, so chunk edges do not jitter the pitch.
+/// Resampler from the device rate to 16 kHz mono: a low-pass, then the straight line between two samples.
+/// 16 kHz has no room over 8 kHz: without the low-pass a cymbal or an "s" from up there comes out
+/// lower, in the middle of the voice. It keeps its position and the sound it still needs across
+/// callbacks, so chunk edges do not jitter the pitch.
 pub struct Resampler {
     /// Input samples per output sample.
     step: f64,
-    /// Next read position in the current chunk; -1 is the previous chunk's last sample.
+    /// The low-pass, its sum 1. Just the 1 for a device at 16 kHz or under: that has nothing to take out.
+    taps: Vec<f32>,
+    /// The input that a later output sample still needs, silence at the start.
+    held: Vec<f32>,
+    /// Next read position in `held`.
     pos: f64,
-    last: f32,
 }
 
 impl Resampler {
     pub fn new(from_rate: u32) -> Self {
+        // A windowed sinc (Hamming) that reaches 1 ms to each side, so the sound comes 1 ms later. Half way down
+        // at 7.5 kHz: level to 6.5 kHz, and over 50 dB down from 8.4 kHz on.
+        let reach = i32::from(from_rate > SAMPLE_RATE) * (from_rate / 1000) as i32;
+        let tap = |i: i32| {
+            // Never 0, so that the middle one is no 0 / 0.
+            let x = std::f64::consts::PI * (f64::from(i) + 1e-9);
+            let window = 0.54 + 0.46 * (x / f64::from(reach.max(1))).cos();
+            window * (x * 2.0 * 7_500.0 / f64::from(from_rate)).sin() / x
+        };
+        let sum: f64 = (-reach..=reach).map(tap).sum();
         Self {
             step: from_rate as f64 / SAMPLE_RATE as f64,
+            taps: (-reach..=reach).map(|i| (tap(i) / sum) as f32).collect(),
+            held: vec![0.0; 2 * reach as usize],
             pos: 0.0,
-            last: 0.0,
         }
     }
 
-    pub fn process(&mut self, input: &[f32]) -> Vec<f32> {
-        if self.step == 1.0 || input.is_empty() {
-            return input.to_vec();
+    pub fn process(&mut self, input: impl ExactSizeIterator<Item = f32>) -> Vec<f32> {
+        if self.step == 1.0 {
+            return input.collect();
         }
-        let at = |i: isize| if i < 0 { self.last } else { input[i as usize] };
         let mut out = Vec::with_capacity((input.len() as f64 / self.step) as usize + 1);
-        while self.pos < (input.len() - 1) as f64 {
-            let i = self.pos.floor();
-            let frac = (self.pos - i) as f32;
-            out.push(at(i as isize) * (1.0 - frac) + at(i as isize + 1) * frac);
+        self.held.extend(input);
+        while self.pos as usize + self.taps.len() < self.held.len() {
+            let (near, frac) = (&self.held[self.pos as usize..], self.pos.fract() as f32);
+            let line = near.windows(2).map(|s| s[0] * (1.0 - frac) + s[1] * frac);
+            out.push(line.zip(&self.taps).map(|(s, tap)| s * tap).sum());
             self.pos += self.step;
         }
-        self.pos -= input.len() as f64;
-        self.last = input[input.len() - 1];
+        // Never past the end: the low-pass is longer than a step.
+        self.held.drain(..self.pos as usize);
+        self.pos = self.pos.fract();
         out
     }
 }

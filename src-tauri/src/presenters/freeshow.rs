@@ -1,9 +1,8 @@
-//! FreeShow driver v2 (ADR-032): the REST transport, port 5506 by default
+//! FreeShow driver v2: the REST transport, port 5506 by default
 //! (the same Express app answers on 5505, `src/electron/utils/api.ts:39-48`).
 //!
 //! Facts read in FreeShow 1.6.7 (tag `v1.6.7`, commit 436d4b6; paths under
-//! `src/`, `actions/` = `frontend/components/actions/`), verified on the
-//! booth PC on 2026-12-01:
+//! `src/`, `actions/` = `frontend/components/actions/`):
 //! - every action's fields sit at the top level of the JSON body
 //!   (`electron/utils/api.ts:141`, `:151`); a `data` key is never read;
 //! - `index` is 1-based on the wire (`actions/api.ts:451-452` subtracts one)
@@ -13,12 +12,12 @@
 //!   in the editor's show; every non-getter answers 204 whether or not it
 //!   moved anything (`electron/utils/api.ts:152-156`) and a locked output
 //!   drops it without a word (`apiHelper.ts:243`), so each move is verified
-//!   by one `get_output` re-read (Decision 7);
+//!   by one `get_output` re-read;
 //! - the API password is optional and the servers listen on every interface
 //!   (`electron/utils/api.ts:17-38`, `:54-57`, `:121`): without one every
 //!   request is accepted; with one, a request without the bearer gets a 401
 //!   (`:135-136`). The password goes only in `Authorization: Bearer`, and an
-//!   API that answers without one is refused (Decision 9, FA-55 (a));
+//!   API that answers without one is refused;
 //! - `name_select_show` only opens a show in the editor (`apiHelper.ts:45-57`),
 //!   so a song is put on the output by id (`select_presentation`);
 //! - `clear_slide` empties the output's slide layer (`output/clear.ts:122`)
@@ -29,35 +28,36 @@ use async_trait::async_trait;
 use reqwest::Client;
 use serde_json::{json, Value};
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use super::{Baseline, Here, HttpPinger, Pinger, TIMEOUT_MSG};
 use super::{
     Capabilities, CtlError, PresentationController, PresenterConfig, PresenterKind, PresenterState,
 };
-use crate::dispatch::{norm_name, title_key};
+use crate::dispatch::{norm_name, title_key, Sent};
+use crate::position::anchor::{CANT_READ, NO_SLIDE_KNOWN};
 use crate::setsource::{parse, ShowSlides};
 
 const DEFAULT_PORT: u16 = 5506;
 const SEND_TIMEOUT: Duration = Duration::from_secs(3);
-/// Decision 7: one re-read within 3 × the verify median V3e measured, at most
-/// 750 ms. No median is measured yet, so the cap.
+/// The one re-read after a move takes this long at most.
 const VERIFY_TIMEOUT: Duration = Duration::from_millis(750);
-/// Decision 9's red sentence.
+/// The red sentence when FreeShow has no password.
 pub const NO_PASSWORD: &str = "FreeShow's API has no password. Set one in Settings → Connections.";
-/// Decision 7's amber ask, after a read-back that disagrees or never comes.
+/// The amber ask after a read-back that disagrees or never comes.
 pub const DIFFERENT_SLIDE: &str = "FreeShow shows a different slide.";
-/// The ask when the output holds another show than the song voxxa selected
-/// (V3e review, ticket 2): no jump pulls the output back.
+/// The ask when the output holds another show than the song voxxa selected:
+/// no jump pulls the output back.
 pub const OTHER_SONG: &str = "FreeShow shows another song: click that song in voxxa to follow it.";
-/// FA-102: the refusal when the show on the output has fewer slides than the
+/// The refusal when the show on the output has fewer slides than the
 /// target; the numbers are in the log line.
 pub const SHORT_SHOW: &str = "FreeShow's show has no such slide.";
 /// The output has no slide, and the driver knows none to put there.
 const NO_SLIDE: &str = "FreeShow has no slide on its output";
-/// The only actions this driver sends (Decisions 4, 5 and 10; ADR-025 § 7).
-/// `get_show` joined in V17a (ADR-038): its reply goes through the parser in
-/// `setsource::parse` and is dropped (Decision 11).
+/// The only actions this driver sends.
+/// `get_show`: its reply goes through the parser in
+/// `setsource::parse` and is dropped.
 const SENT: [&str; 8] = [
     "get_output",
     "get_shows",
@@ -68,7 +68,7 @@ const SENT: [&str; 8] = [
     "previous_slide",
     "clear_slide",
 ];
-/// Never called (Decision 10; the kit binding's `refused` list): getters that
+/// Never called (the kit binding's `refused` list): getters that
 /// return slide words or a group label, and the free-text write actions.
 pub const NEVER_CALL: [&str; 8] = [
     "get_output_slide_text",
@@ -89,16 +89,20 @@ pub struct FreeShowDriver {
     client: Client,
     /// The API password, sent only as `Authorization: Bearer`; never logged.
     token: Option<String>,
-    /// `get_shows` at connect, kept as (name as `norm_name`, show id) only.
-    shows: Vec<(String, String)>,
+    /// `get_shows` at connect and by `read_shows`, kept as (name as `norm_name`, show id) only.
+    shows: Mutex<Vec<(String, String)>>,
     /// The show id `select_presentation` last put on the output.
     selected: Mutex<Option<String>>,
     /// The slide voxxa last confirmed on the output, or saw there before
     /// `blank` cleared it: `unblank` puts it back, and a jump while the
     /// output is cleared lands in its show.
     shown: Mutex<Option<Output>>,
-    /// (show id, slides in its active layout), from `get_show_layout` (FA-102).
+    /// (show id, slides in its active layout), from `get_show_layout`.
     layout: Mutex<Option<(String, usize)>>,
+    /// What voxxa last put on the output, shared with the probe's line.
+    record: Arc<Mutex<Baseline<Output>>>,
+    /// FreeShow runs on this PC (a loopback host): a request's failure is read as the probe's are.
+    local: bool,
 }
 
 impl FreeShowDriver {
@@ -110,10 +114,12 @@ impl FreeShowDriver {
                 .build()
                 .expect("reqwest client build"),
             token: None,
-            shows: Vec::new(),
+            shows: Mutex::default(),
             selected: Mutex::new(None),
             shown: Mutex::new(None),
             layout: Mutex::new(None),
+            record: Arc::default(),
+            local: true,
         }
     }
 
@@ -135,10 +141,7 @@ impl FreeShowDriver {
         if let Some(t) = token {
             req = req.bearer_auth(t);
         }
-        let res = req
-            .send()
-            .await
-            .map_err(|e| CtlError::Network(e.to_string()))?;
+        let res = req.send().await.map_err(|e| super::failed(e, self.local))?;
         match res.status().as_u16() {
             401 => Err(CtlError::AuthRequired),
             204 => Ok(Value::Null),
@@ -151,7 +154,7 @@ impl FreeShowDriver {
     }
 
     /// `{"action": …, ...fields}` with the fields at the top level and never
-    /// a `data` key (Decision 1); only an action in [`SENT`], and never one in
+    /// a `data` key; only an action in [`SENT`], and never one in
     /// [`NEVER_CALL`], leaves here.
     async fn send_action(&self, action: &str, mut fields: Value) -> Result<Value, CtlError> {
         if NEVER_CALL.contains(&action) || !SENT.contains(&action) {
@@ -167,43 +170,27 @@ impl FreeShowDriver {
             .await
     }
 
-    /// `get_output` as (show id, layout id, index) and nothing else: the rest
-    /// of the reply (a scripture slide's text items, a media path) is dropped
-    /// here, before anything is logged or stored (Decision 6). `None` while
-    /// the slide layer is cleared (`output/clear.ts:122`).
-    async fn read_output(&self) -> Result<Option<Output>, CtlError> {
-        let reply = self.send_action("get_output", json!({})).await?;
-        let slide = &reply["data"]["slide"];
-        Ok(
-            match (
-                slide["id"].as_str(),
-                slide["layout"].as_str(),
-                slide["index"].as_u64(),
-            ) {
-                (Some(id), Some(layout), Some(index)) => {
-                    Some((id.into(), layout.into(), index as u32))
-                }
-                _ => None,
-            },
-        )
-    }
-
-    /// The slide on the output, or, while `blank` has it cleared, the one it
-    /// hid (a jump then lands in that show).
-    async fn on_output(&self) -> Result<Output, CtlError> {
-        match self.read_output().await? {
-            Some(out) => Ok(out),
-            None => {
-                (self.shown.lock().unwrap().clone()).ok_or_else(|| CtlError::Other(NO_SLIDE.into()))
-            }
+    /// A move request (`index_select_slide`, `clear_slide`). One with no reply in time leaves no
+    /// baseline: FreeShow answers 204 once it accepts a request, so a stalled one is
+    /// applied when the stall ends. A refused request moved nothing and changes nothing.
+    async fn send_move(&self, action: &str, fields: Value) -> Result<Value, CtlError> {
+        let sent = self.send_action(action, fields).await;
+        if matches!(&sent, Err(CtlError::Network(e)) if e == TIMEOUT_MSG) {
+            self.record.lock().unwrap().forget();
         }
+        sent
     }
 
-    /// FA-102: how many slides the show's active layout has. `get_show_layout`
+    /// `get_output` through [`output`]: ids and the index only.
+    async fn read_output(&self) -> Result<Option<Output>, CtlError> {
+        Ok(output(&self.send_action("get_output", json!({})).await?))
+    }
+
+    /// How many slides the show's active layout has. `get_show_layout`
     /// answers layout refs (ids, indices and flags, no text:
     /// `actions/apiGet.ts:21-24`, `types/Show.ts:180-194`, `:372-388`); only
     /// their count is kept, per show, since a followed song's layout does not
-    /// change during a service (FA-56).
+    /// change during a service.
     async fn layout_len(&self, show: &str) -> Result<usize, CtlError> {
         let known = self.layout.lock().unwrap().clone();
         if let Some((_, n)) = known.filter(|(s, _)| s == show) {
@@ -218,8 +205,8 @@ impl FreeShowDriver {
         Ok(n)
     }
 
-    /// Decision 7: one re-read, compared with the target; a mismatch or no
-    /// reply is `Unverified`, never retried (ADR-025 § 6). One log line,
+    /// One re-read, compared with the target; a mismatch or no
+    /// reply is `Unverified`, never retried. One log line,
     /// numbers only: `result` 0 verified, 1 mismatch, 2 no reply; `show_ix`
     /// and `layout_ix` 0 as sent, 1 other, -1 no reply or no slide; `index`
     /// as read back.
@@ -243,27 +230,33 @@ impl FreeShowDriver {
         match result {
             0 => {
                 *self.shown.lock().unwrap() = Some(target.clone());
+                self.record.lock().unwrap().adopt(Some(target.clone()));
                 Ok(())
             }
-            _ => Err(CtlError::Unverified(DIFFERENT_SLIDE)),
+            _ => {
+                self.record.lock().unwrap().unconfirmed();
+                Err(CtlError::Unverified(DIFFERENT_SLIDE))
+            }
         }
     }
 
-    /// Decisions 2, 3 and 7: `index_select_slide` naming the show and layout,
+    /// `index_select_slide` naming the show and layout,
     /// `index + 1` on the wire, then one read-back.
     async fn jump(&self, target: &Output) -> Result<(), CtlError> {
+        let _sending = Baseline::sending(&self.record);
         let t_sent = crate::commands::now_ms();
         let fields = json!({ "showId": target.0, "layoutId": target.1, "index": target.2 + 1 });
-        self.send_action("index_select_slide", fields).await?;
+        self.send_move("index_select_slide", fields).await?;
         self.verify(target, t_sent).await
     }
 
-    /// The show a setlist title names (Decision 5, FA-102): the show named as
+    /// The show a setlist title names: the show named as
     /// the title wins, then the one named as the title without its bracket;
     /// else the title must name one show, or `None`, never a guess.
     fn find_show(&self, title: &str) -> Option<String> {
         let (full, want) = (norm_name(title), title_key(title));
-        let hits: Vec<&(String, String)> = (self.shows.iter())
+        let shows = self.shows.lock().unwrap();
+        let hits: Vec<&(String, String)> = (shows.iter())
             .filter(|(name, _)| !want.is_empty() && name.contains(&want))
             .collect();
         let found = (hits.iter().find(|(name, _)| *name == full))
@@ -273,9 +266,19 @@ impl FreeShowDriver {
     }
 }
 
+/// `get_output`'s reply as (show id, layout id, index) and nothing else: the rest of the reply (a
+/// scripture slide's text items, a media path) is dropped here, before anything is logged or
+/// stored. `None` while the slide layer is cleared (`output/clear.ts:122`). The driver's
+/// reads and the probe's line both go through it.
+fn output(reply: &Value) -> Option<Output> {
+    let slide = &reply["data"]["slide"];
+    let (id, layout) = (slide["id"].as_str()?, slide["layout"].as_str()?);
+    Some((id.into(), layout.into(), slide["index"].as_u64()? as u32))
+}
+
 /// `get_shows`' reply as (name as compared, show id), nothing else kept: the
 /// reply is the show index (`actions/apiGet.ts:12-14`, `types/Show.ts:69-81`),
-/// read through this one parser (Decision 11).
+/// read through this one parser.
 fn show_list(reply: &Value) -> Vec<(String, String)> {
     let shows = reply["data"].as_object();
     (shows.into_iter().flatten())
@@ -303,17 +306,22 @@ impl PresentationController for FreeShowDriver {
             .filter(|h| !h.trim().is_empty())
             .unwrap_or_else(|| Ipv4Addr::LOCALHOST.to_string());
         let base = format!("http://{host}:{}/", cfg.port.unwrap_or(DEFAULT_PORT));
-        // ADR-025 § 6: on another machine the password crosses the network in
+        // On another machine the password crosses the network in
         // clear; the amber warning is a log line (connect has no amber channel).
-        let loopback = host
-            .parse::<IpAddr>()
-            .map_or(host == "localhost", |ip| ip.is_loopback());
+        let ip = host.parse::<IpAddr>().ok();
+        let loopback = ip.map_or(host == "localhost", |ip| ip.is_loopback());
+        self.local = loopback;
+        // On this PC a closed port is a refusal, not a request with no reply in time. A
+        // name keeps the default client: "localhost" may try IPv6 first, which a cap would cut.
+        if ip.is_some_and(|ip| ip.is_loopback()) {
+            self.client = super::local_client();
+        }
         if !loopback {
             log::warn!(
                 "[FREESHOW] {host} is not this PC: the password crosses the network unencrypted"
             );
         }
-        // Decision 9 (FA-55 (a)): one request without the bearer. Only a 401
+        // One request without the bearer. Only a 401
         // proves the API has a password; any answer is refused unless the
         // setting allows an open API.
         let probe = json!({ "action": "get_output" });
@@ -328,20 +336,22 @@ impl PresentationController for FreeShowDriver {
         let reply = self
             .post(&base, &shows, token.as_deref(), SEND_TIMEOUT)
             .await?;
-        self.shows = show_list(&reply);
-        log::info!("[FREESHOW] connected to {base}: {} shows", self.shows.len());
+        let shows = show_list(&reply);
+        log::info!("[FREESHOW] connected to {base}: {} shows", shows.len());
+        *self.shows.lock().unwrap() = shows;
         self.token = token;
         self.base_url = Some(base);
         *self.selected.lock().unwrap() = None;
         *self.layout.lock().unwrap() = None;
         *self.shown.lock().unwrap() = None;
+        *self.record.lock().unwrap() = Baseline::default();
         Ok(())
     }
 
     async fn disconnect(&mut self) -> Result<(), CtlError> {
         self.base_url = None;
         self.token = None;
-        self.shows.clear();
+        self.shows.lock().unwrap().clear();
         *self.selected.lock().unwrap() = None;
         Ok(())
     }
@@ -361,11 +371,16 @@ impl PresentationController for FreeShowDriver {
     async fn blank(&self) -> Result<(), CtlError> {
         // `clear_slide` only blanks the slide layer; `clear_all` would also wipe
         // background/audio. Slide-layer-only matches the operator's expectation.
-        // What it hides is kept for `unblank`.
-        if let Ok(Some(out)) = self.read_output().await {
-            *self.shown.lock().unwrap() = Some(out);
+        // What it hides is kept for `unblank`. A hand move its read sees is latched for the probe:
+        // the operator's Blank still clears, and voxxa goes to Manual at the next ask.
+        let _sending = Baseline::sending(&self.record);
+        if let Ok(read) = self.read_output().await {
+            self.record.lock().unwrap().catch(&read);
+            let mut shown = self.shown.lock().unwrap();
+            *shown = read.or(shown.take());
         }
-        self.send_action("clear_slide", json!({})).await?;
+        self.send_move("clear_slide", json!({})).await?;
+        self.record.lock().unwrap().store(None);
         log::info!("[FREESHOW] blank");
         Ok(())
     }
@@ -385,15 +400,25 @@ impl PresentationController for FreeShowDriver {
         Ok(())
     }
 
-    /// Decisions 2, 3 and 7 (`jump`) in the show and layout on the output
-    /// now, or the ones `blank` hid. The output is read before the jump (V3e
-    /// review, ticket 2): after the operator changed the show, the jump asks
+    /// One `jump` in the show and layout on the output
+    /// now, or the ones `blank` hid. The output is read before the jump:
+    /// after the operator changed the show, the jump asks
     /// instead of pulling it back.
-    /// FA-102: a target past the show's last slide is refused before any
+    /// A target past the show's last slide is refused before any
     /// request, with the numbers, and `dispatch` holds (`Unverified`). Nothing
     /// here moves on its own: no timer, no auto-advance, only `dispatch`'s call.
+    /// The backstop: a read that differs from voxxa's record, or a
+    /// move already latched, is a hand move: `Moved`, and no jump. The whole
+    /// body is one voxxa send, its read included.
     async fn goto_slide(&self, index: u32) -> Result<(), CtlError> {
-        let (show, layout, _) = self.on_output().await?;
+        let _sending = Baseline::sending(&self.record);
+        let read = self.read_output().await?;
+        if self.record.lock().unwrap().catch(&read) {
+            return Err(CtlError::Moved);
+        }
+        // A cleared output (the record's own clear): the show `blank` hid, as before.
+        let on = read.or_else(|| self.shown.lock().unwrap().clone());
+        let (show, layout, _) = on.ok_or_else(|| CtlError::Other(NO_SLIDE.into()))?;
         let other = (self.selected.lock().unwrap().as_ref()).is_some_and(|s| *s != show);
         if other {
             return Err(CtlError::Other(OTHER_SONG.into()));
@@ -410,53 +435,116 @@ impl PresentationController for FreeShowDriver {
         self.jump(&(show, layout, index)).await
     }
 
-    /// Decision 5 on 1.6.7: `name_select_show` never touches the output, so
+    /// On 1.6.7 `name_select_show` never touches the output, so
     /// the song is put there by id with `index_select_slide {showId, index: 1}`
     /// (its first slide, on the show's active layout, `apiHelper.ts:197-209`,
     /// `:245-248`), and confirmed by `get_output`. The id is the one
-    /// `get_shows` gave for the title at connect; the title is the setlist's
+    /// `get_shows` last gave for the title; the title is the setlist's
     /// own string and is never logged. A read-back that fails is `Ok(false)`:
     /// `dispatch` then blanks and asks.
-    async fn select_presentation(&self, title: &str) -> Result<bool, CtlError> {
-        // FA-102: a title that names no one show is asked for, never guessed.
+    async fn select_presentation(&self, title: &str, conductor: bool) -> Result<bool, CtlError> {
+        self.refuse_if_moved(conductor).await?;
+        // A title that names no one show is asked for, never guessed.
         let Some(id) = self.find_show(title) else {
             *self.selected.lock().unwrap() = None;
             return Ok(false);
         };
+        let _sending = Baseline::sending(&self.record);
         let fields = json!({ "showId": id, "index": 1 });
-        self.send_action("index_select_slide", fields).await?;
+        self.send_move("index_select_slide", fields).await?;
         let out = self.read_output().await.ok().flatten();
         let on = out.as_ref().is_some_and(|o| o.0 == id);
         *self.selected.lock().unwrap() = on.then(|| id.clone());
+        // The confirmed selection is voxxa's own move; one that did not confirm leaves no
+        // baseline, so `blank`'s read after it latches nothing.
+        let mut record = self.record.lock().unwrap();
+        record.unconfirmed();
         if on {
-            *self.shown.lock().unwrap() = out;
+            *self.shown.lock().unwrap() = out.clone();
+            record.adopt(out);
         }
         log::info!("[FREESHOW] select_presentation {on}");
         Ok(on)
     }
 
-    /// Decision 6: ids and the 0-based index only.
+    /// The check: before a conductor's song change,
+    /// blank or unblank, one read of the output, compared with voxxa's record
+    /// as one voxxa send (a probe ask that overlaps it is discarded). An
+    /// operator's call reads nothing: the operator's action wins.
+    async fn refuse_if_moved(&self, conductor: bool) -> Result<(), CtlError> {
+        if !conductor {
+            return Ok(());
+        }
+        let sending = Baseline::sending(&self.record);
+        let read = self.read_output().await;
+        // Ended before the record's lock below: the guard takes that lock as it drops.
+        drop(sending);
+        self.record.lock().unwrap().check(read)
+    }
+
+    /// The mark count the probe's clean read may lift.
+    fn unread(&self, sent: &Sent) {
+        self.record.lock().unwrap().mark(sent);
+    }
+
+    /// A move made in FreeShow while no session ran is not voxxa's to report; a
+    /// hand-back anchored on the output keeps that baseline.
+    fn new_session(&self, anchored: bool) {
+        self.record.lock().unwrap().restart(anchored);
+    }
+
+    /// `get_output` adopted into the record as the re-arm's anchor. `shown` and
+    /// `selected` take the anchored slide, so a jump, an unblank and the other-song test after it
+    /// work from the operator's slide, not voxxa's last.
+    async fn anchor_here(&self) -> Result<Option<Here>, CtlError> {
+        let anchored = Baseline::anchor(&self.record, self.read_output()).await;
+        let anchored = anchored.map_err(|_| CtlError::Other(CANT_READ.into()))?;
+        let (out, cleared) = anchored.ok_or_else(|| CtlError::Other(NO_SLIDE_KNOWN.into()))?;
+        *self.shown.lock().unwrap() = Some(out.clone());
+        *self.selected.lock().unwrap() = Some(out.0.clone());
+        Ok(Some(Here(out.0, out.2, cleared)))
+    }
+
+    /// Ids and the 0-based index only. A slide on the output is an answer, so not blank.
     async fn current_state(&self) -> Result<PresenterState, CtlError> {
         let (id, _, index) =
             (self.read_output().await?).ok_or_else(|| CtlError::Other(NO_SLIDE.into()))?;
         Ok(PresenterState {
             slide_index: Some(index),
             presentation_id: Some(id),
+            is_blank: Some(false),
             ..Default::default()
         })
     }
 
-    /// ADR-038: the show behind `title` through `get_show` and the parser
-    /// (Decision 11); the reply is dropped here. Its slide count is the show's
+    /// The shows by the names they have now. No answer, or one without a list, keeps the
+    /// list from before.
+    async fn read_shows(&self) {
+        match self.send_action("get_shows", json!({})).await {
+            Ok(reply) if reply["data"].is_object() => {
+                *self.shows.lock().unwrap() = show_list(&reply);
+            }
+            _ => log::warn!("[FREESHOW] the list of shows was not read again"),
+        }
+    }
+
+    /// The show behind `title` through `get_show` and the parser;
+    /// the reply is dropped here. Its slide count is the show's
     /// layout length (the same array `get_show_layout` answers). Counts only in
-    /// the log.
+    /// the log. An `Err` is a FreeShow that did not send the show; an answer with no
+    /// slides to read is `None`, as with no show of that name.
     async fn show_slides(&self, title: &str) -> Result<Option<ShowSlides>, CtlError> {
         let Some(id) = self.find_show(title) else {
             return Ok(None);
         };
         let reply = self.send_action("get_show", json!({ "id": id })).await?;
-        let shows = parse::show_slides(&id, &reply)
-            .map_err(|e| CtlError::Other(format!("FreeShow's show has {e}")))?;
+        let shows = match parse::show_slides(&id, &reply) {
+            Ok(shows) => shows,
+            Err(e) => {
+                log::warn!("[FREESHOW] show_slides: the show has {e}");
+                return Ok(None);
+            }
+        };
         *self.layout.lock().unwrap() = Some((id, shows.slides.len()));
         log::info!("[FREESHOW] show_slides {} slides", shows.slides.len());
         Ok(Some(shows))
@@ -465,5 +553,18 @@ impl PresentationController for FreeShowDriver {
     /// The health check's probe: `get_output` answered, cleared or not.
     async fn answers(&self) -> bool {
         self.read_output().await.is_ok()
+    }
+
+    /// The probe line: `get_output` with the read-back timeout (750 ms), the
+    /// password in the header only, asked outside the presenter lock.
+    fn pinger(&self) -> Option<Arc<dyn Pinger>> {
+        let mut ask = self.client.post(self.base_url.as_deref()?);
+        if let Some(t) = &self.token {
+            ask = ask.bearer_auth(t);
+        }
+        let body = json!({ "action": "get_output" });
+        let ask = ask.timeout(VERIFY_TIMEOUT).json(&body).build().ok()?;
+        let (record, read) = (self.record.clone(), output);
+        Some(Arc::new(HttpPinger { ask, record, read }))
     }
 }

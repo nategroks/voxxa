@@ -1,4 +1,4 @@
-//! V3b task 6 / ADR-030 amendment 1: the input chain (gain, 100 Hz high-pass,
+//! The input chain (gain, 100 Hz high-pass,
 //! level and hum numbers, the `degraded` flag) and the 300-4,000 Hz energy
 //! gate in `vad/`. Every signal is made up in memory (sines and hiss); no
 //! recording is read. Run with `cargo test --features cli`.
@@ -131,7 +131,7 @@ fn a_level_line_reports_the_feed_once_per_second() {
 #[test]
 fn degraded_flag_from_hum_share_and_floor() {
     let second = |audio: Vec<f32>| through(InputConfig::default(), &audio).1[1];
-    // A quiet room (the booth's floor, -60 dBFS) is not degraded.
+    // A quiet room (-60 dBFS) is not degraded.
     let clean = second(hiss(-60.0, 2.0));
     assert!(!clean.degraded && clean.why == 0, "{clean:?}");
     // Hum with a low floor: the share, not the level, flags it (reason 2).
@@ -151,17 +151,17 @@ fn degraded_flag_from_hum_share_and_floor() {
         muted[2..].iter().all(|l| l.degraded && l.why == 1),
         "{muted:?}"
     );
-    // The limits are the booth's numbers.
+    // The limits, as the guide for a degraded feed gives them.
     assert_eq!(
         (InputConfig::FLOOR_LIMIT_DB, InputConfig::HUM_LIMIT),
         (-50.0, 0.5)
     );
 }
 
-/// The onset module does not exist on main yet (V11 builds it under `aligner/onset/`). What it will read is
-/// `InputChain::degraded()`: true while any reason holds, so the trigger does not arm and words move the slide.
+/// `InputChain::degraded()` is for a trigger that is not built yet, one that hears where a line begins: true
+/// while any reason holds, so the trigger does not arm and words move the slide.
 /// This pins that contract: the flag follows the feed second by second and the third reason (band energy in
-/// the 200 ms before an onset candidate, noted by the onset module) holds until the next level line.
+/// the 200 ms before a line begins, which that trigger will note) holds until the next level line.
 #[test]
 fn onset_disarmed_while_degraded() {
     let armed = |chain: &InputChain, words_armed: bool| words_armed && !chain.degraded();
@@ -196,7 +196,7 @@ fn onset_disarmed_while_degraded() {
 }
 
 fn speaking(vad: &mut VadEngine, audio: &[f32]) -> bool {
-    audio.chunks(1600).for_each(|c| _ = vad.process(c));
+    audio.chunks(1600).for_each(|c| vad.process(c));
     vad.is_in_speech()
 }
 
@@ -209,7 +209,14 @@ fn energy_gate_or_silero_opens_on_band_energy() {
         speaking(&mut vad, &tone(&[400.0, 800.0, 1200.0], -35.0, 1.0)),
         "the gate did not open"
     );
-    // Silence closes it again, and hum alone (the booth's four frequencies at -60 dBFS) never opens it.
+    // One broken sample does not shut it for the rest of the session.
+    vad.process(&[f32::NAN; 512]);
+    assert!(!speaking(&mut vad, &[0.0; 16000]));
+    assert!(
+        speaking(&mut vad, &tone(&[400.0, 800.0, 1200.0], -35.0, 1.0)),
+        "a NaN shut the gate"
+    );
+    // Silence closes it again, and hum alone (mains hum at 60, 180, 300 and 420 Hz, -60 dBFS) never opens it.
     assert!(!speaking(&mut vad, &[0.0; 16000 * 2]));
     let mut vad = VadEngine::new();
     vad.set_band_gate(Some(-45.0));
@@ -262,7 +269,7 @@ impl Decode for Hears {
 }
 
 fn songs() -> Vec<Song> {
-    let text = std::fs::read_to_string("tests/fixtures/voxxad/pd-hymns-setlist.json").unwrap();
+    let text = std::fs::read_to_string("tests/fixtures/voxxad/three-songs-setlist.json").unwrap();
     serde_json::from_str::<Setlist>(&text).unwrap().setlist
 }
 
@@ -308,7 +315,7 @@ fn outputs(line: &&str) -> bool {
 }
 
 fn replays_the_same_outputs(log: &str) {
-    let again: Vec<String> = (replay(log, songs()).unwrap().iter())
+    let again: Vec<String> = (replay(log, songs(), None).unwrap().iter())
         .map(Line::to_json)
         .collect();
     let again: Vec<&str> = again.iter().map(String::as_str).filter(outputs).collect();
@@ -330,7 +337,7 @@ fn bursts() -> Vec<f32> {
 
 #[test]
 fn input_chain_off_replays_byte_identical() {
-    // No config: the loop never touches a sample and writes no trace line, so a log is what it was before V3b.
+    // No config: the loop never touches a sample and writes no trace line, so a log is what it was without the chain.
     let (log, _) = session(&bursts(), None);
     assert!(
         !log.contains(r#""type":"trace""#),

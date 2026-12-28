@@ -1,37 +1,45 @@
-/* The health check page (ADR-034 § 4; src/health/). Every colour is a main.css token (ADR-037, tokens v2);
+/* The health check page (src/health/). Every colour is a main.css token (tokens v2);
    the amber band takes dark text like every hold; nothing here transitions or animates. */
-#simple { position: relative; }
-#health { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 14px; padding: 20px 16px; background: var(--bg); overflow-y: auto; scrollbar-gutter: stable; }
+#simple, #app { position: relative; } /* the page mounts on whichever is in front */
+#health { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 14px; padding: 20px 10px; background: var(--bg); overflow-y: auto; scrollbar-gutter: stable; }
 .h-top { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-surface); background: var(--surface); color: var(--text); font-size: var(--fs-title); font-weight: 700; text-wrap: balance; }
 .h-top-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--idle); }
 .h-top[data-colour="green"] { background: var(--ok); border-color: var(--ok); color: var(--on-status); }
 .h-top[data-colour="amber"] { background: var(--warn); border-color: var(--warn); color: var(--on-status); }
-.h-top[data-colour="red"] { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
-.h-top[data-colour] .h-top-dot { background: currentColor; }
+.h-top[data-colour="red"] { background: var(--danger); border-color: var(--danger); color: var(--on-status); }
+.h-top:not([data-colour="idle"]) .h-top-dot { background: currentColor; }
 .h-rows, #h-hidden { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.h-rows li, #h-hidden li { display: grid; grid-template-columns: 14px 86px 1fr; gap: 8px; align-items: start; font-size: var(--fs-small); line-height: 1.45; }
+.h-rows > li, #h-hidden li { display: grid; grid-template-columns: 14px 86px 1fr; gap: 2px 8px; align-items: start; font-size: var(--fs-small); line-height: 1.45; }
 .h-dot { width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; background: var(--idle); }
 .h-dot[data-colour="green"] { background: var(--ok); }
 .h-dot[data-colour="amber"] { background: var(--warn); }
 .h-dot[data-colour="red"] { background: var(--danger); }
 /* The six rows are the page's reading text, so body size; the tech lead's rows stay small. */
-.h-rows li { grid-template-columns: 14px 96px 1fr; font-size: var(--fs-body); }
+.h-rows > li { grid-template-columns: 14px 108px 1fr; column-gap: 6px; font-size: var(--fs-body); } /* the longest name, Understanding, is 107.8 px wide; at 420 its sentence has 260 px, and the longest needs 258 for four lines */
 .h-rows .h-dot { margin-top: 5px; }
-/* At 200 % (210 CSS px) the sentence goes under the name instead of a 90 px column. */
-@media (max-width: 300px) { .h-rows li, #h-hidden li { grid-template-columns: 14px 1fr; } .h-text { grid-column: 2; } }
+/* In a window narrower than its own 420 px the sentence goes under the name, so the longest stays at four lines; at 200 %
+   (210 CSS px) the band also leaves its longest word room. */
+@media (max-width: 415px) { .h-rows > li, #h-hidden li { grid-template-columns: 14px 1fr; } .h-text { grid-column: 2; } }
+@media (max-width: 300px) { .h-top { gap: 8px; padding: 12px; } .h-top-dot { width: 16px; height: 16px; } }
 .h-name { font-weight: 600; }
 .h-text { font-variant-numeric: tabular-nums; text-wrap: pretty; }
-.h-link { display: inline; min-height: 0; padding: 0; font-size: inherit; }
-.h-today { margin: 0; color: var(--text-dim); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
-/* The last session's pass p95 (V21): dim when fine, danger when over the slow threshold. */
+.h-link { display: inline; min-height: 0; padding: 0; font-size: inherit; text-align: left; }
+/* The titles of the songs a sentence means, under it: small, one an item, a word wider than the column broken. */
+.h-songs { grid-column: -2; display: flex; flex-direction: column; gap: 4px; list-style: none; margin: 0; padding: 0; color: var(--text-dim); font-size: var(--fs-small); overflow-wrap: anywhere; }
+/* The last session's pass p95: small and dim when fine, a note like a row's when the PC is slow. */
 .h-pass { margin: 0; color: var(--text-dim); font-size: var(--fs-small); font-variant-numeric: tabular-nums; text-wrap: pretty; }
-.h-pass[data-colour="red"] { color: var(--danger); font-weight: 600; }
+.h-pass[data-colour="amber"] { padding-left: 22px; color: var(--text); font-size: var(--fs-body); }
+.h-pass[data-colour="amber"]::before { content: ""; float: left; width: 14px; height: 14px; margin: 5px 0 0 -22px; border-radius: 50%; background: var(--warn); }
 .h-tech { font-size: var(--fs-small); color: var(--text-dim); }
 .h-tech summary { cursor: pointer; padding: 6px 0; }
 .h-tech ul { margin-top: 8px; }
 .h-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
 .h-actions button { min-height: 48px; padding: 12px; border-radius: var(--r-surface); font-size: var(--fs-body); font-weight: 600; cursor: pointer; touch-action: manipulation; }
 .h-start { background: var(--accent); border: 1px solid var(--accent); color: var(--on-accent); }
-.h-start:disabled { opacity: 0.4; cursor: not-allowed; }
+.h-start:disabled, .h-again[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
 .h-again { background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); }
 .h-close { min-height: 44px; }
+#h-why { grid-column: 1 / -1; color: var(--text); } /* over both buttons, and with them at the page's foot */
+/* Many new songs make the page longer than the window: the buttons stay at its foot, and a control with the focus stays above
+   them. A window lower than 500 px (200 %) has no room for that: there they scroll with the page. */
+@media (min-height: 500px) { #health { scroll-padding-bottom: 140px; } .h-actions { position: sticky; bottom: -20px; padding: 8px 0; background: var(--bg); } body:has(#health:not([hidden])) #toast-container { bottom: 172px; } } /* a notice stands above them, never on them */

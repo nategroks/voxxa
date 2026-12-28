@@ -1,12 +1,12 @@
-//! Optional section labels on a song (`sections[].kind`, setlist.json v1;
-//! ADR-016 Decision 1). A setlist without them loads and serialises exactly
+//! Optional section labels on a song (`sections[].kind`, setlist.json v1).
+//! A setlist without them loads and serialises exactly
 //! as before.
 
 use crate::aligner::Song;
 use serde::{Deserialize, Serialize};
 
 /// What a section is. `refrain` reads as `Chorus`; any other unknown string
-/// reads as `Other`, so a newer writer never breaks an older Voxxa.
+/// reads as `Other`, so a newer writer never breaks an older voxxa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SectionKind {

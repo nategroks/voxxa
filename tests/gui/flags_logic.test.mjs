@@ -1,4 +1,4 @@
-// T-33 (TS-33-2): the top-right flags' list (src/flags/logic.js), apply(list, event, now) -> list. The words are
+// The top-right flags' list (src/flags/logic.js), apply(list, event, now) -> list. The words are
 // placeholders: the backend owns them (flags.rs), so nothing here asserts them beyond passing them through whole.
 // Run: node --test tests/gui/flags_logic.test.mjs
 import test from "node:test";
@@ -71,7 +71,13 @@ test("a session start clears presenter_back, manual, the audio flag and a verdic
   let list = [];
   for (const flag of [back, audio, { kind: "manual", cause: "moved", text: "Papa." }, notReady]) list = show(list, flag);
   assert.deepEqual(kinds(session(list)), []);
-  assert.deepEqual(kinds(session(show(show([], lost), ready))), ["gate_verdict", "presenter_lost"]);
+});
+
+test("a session start clears presenter_lost too and keeps only a ready verdict", () => {
+  // voxxa follows again in the new session, so a flag saying it stopped moving slides must go; an app still lost
+  // is flagged again by the new session's probe.
+  const session = (list) => apply(list, { type: "session" }, 0);
+  assert.deepEqual(kinds(session(show(show([], lost), ready))), ["gate_verdict"]);
 });
 
 test("dismiss removes that slot's flag only", () => {

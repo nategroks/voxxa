@@ -1,14 +1,16 @@
-//! The set source (ADR-038) against the in-process FreeShow stub: the re-slice of
+//! The set source against the in-process FreeShow stub: the re-slice of
 //! the loaded order from FreeShow's flattened layouts, the sections from the groups,
 //! the set file's round trip, the readiness check's three counts, and the words
 //! staying out of the log. Nothing here can reach a real install.
 
 use serde_json::Value;
 use std::path::PathBuf;
+use tokio::sync::Mutex;
 use voxxa_lib::evidence::SectionKind;
+use voxxa_lib::gate::Following;
 use voxxa_lib::setsource::{
-    at_songs, check, check_slot, may_refresh, read_set, rebuild_into, sections_of, to_json,
-    today_set, write_set, BuiltSet, SetCheck, ShowSlide, Slot, MAX_LINES,
+    at_songs, check, check_slot, may_refresh, read_set, rebuild_for, rebuild_into, sections_of,
+    to_json, today_set, write_set, BuiltSet, SetCheck, ShowSlide, Slot, MAX_LINES,
 };
 use voxxa_lib::{
     init_logger, make_controller, recent_log, Conductor, PresentationController, PresenterConfig,
@@ -18,12 +20,12 @@ use voxxa_lib::{
 #[allow(dead_code)]
 #[path = "common/freeshow_stub.rs"]
 mod stub;
-use stub::{State, Stub, LAYOUT_B, LAYOUT_C, SENTINEL, SHOW_B, SHOW_C, STAMP};
+use stub::{State, Stub, LAYOUT_B, LAYOUT_C, SENTINEL, SHOW_A, SHOW_B, SHOW_C, STAMP};
 
-const PASSWORD: &str = "stub-password-v17a";
+const PASSWORD: &str = "stub-password";
 const SETLIST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../setlist.example.json");
 
-/// The example setlist (public-domain titles: the stub's show names), 4 + 4 + 5 slides.
+/// The example setlist (its titles are the stub's show names), 4 + 4 + 5 slides.
 fn songs() -> Vec<Song> {
     let setlist: Setlist =
         serde_json::from_str(&std::fs::read_to_string(SETLIST).unwrap()).unwrap();
@@ -36,13 +38,16 @@ fn songs_with_strays() -> Vec<Song> {
     let mut stray = songs[0].clone();
     stray.title = "Not In FreeShow".into();
     let mut ambiguous = songs[2].clone();
-    ambiguous.title = "It Is Well".into();
+    ambiguous.title = "Song C".into();
     songs.push(stray);
     songs.push(ambiguous);
     songs
 }
 
-async fn connected(stub: &Stub) -> Box<dyn PresentationController> {
+/// The slides app as voxxa keeps it: the check asks for it song by song.
+type Presenter = Mutex<Box<dyn PresentationController>>;
+
+async fn connected(stub: &Stub) -> Presenter {
     let mut d = make_controller(PresenterKind::FreeShow);
     let cfg = PresenterConfig {
         host: Some(stub.host()),
@@ -51,7 +56,12 @@ async fn connected(stub: &Stub) -> Box<dyn PresentationController> {
         ..Default::default()
     };
     d.connect(cfg).await.unwrap();
-    d
+    Mutex::new(d)
+}
+
+/// `songs` as a load or Refresh puts them in, with none known from before.
+async fn refresh(d: &dyn PresentationController, songs: Vec<Song>) -> BuiltSet {
+    rebuild_for(d, &std::sync::Mutex::new(None), songs, None).await
 }
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -68,7 +78,7 @@ fn kinds(song: &Song) -> Vec<(SectionKind, Vec<usize>)> {
 
 #[tokio::test]
 async fn the_set_is_resliced_from_freeshows_slides() {
-    // ADR-038 § 1: one voxxa slide per entry of the flattened active layout, the
+    // One voxxa slide per entry of the flattened active layout, the
     // children in their places, the sections from the groups, `app` per song; a
     // title with no show, or two, keeps its slides with `app: None`; the ids run
     // on across songs; the conductor takes the result.
@@ -76,14 +86,14 @@ async fn the_set_is_resliced_from_freeshows_slides() {
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
     let dir = temp_dir("reslice");
-    let set = rebuild_into(d.as_ref(), songs_with_strays(), Some(&dir)).await;
+    let set = rebuild_into(d.lock().await.as_ref(), songs_with_strays(), Some(&dir)).await;
     assert_eq!(set.songs.len(), 5);
     let b = &set.songs[1];
-    assert_eq!(b.title, "Be Thou My Vision");
+    assert_eq!(b.title, "Song B");
     assert_eq!(b.slides.len(), 4);
     assert_eq!(
         b.slides[1].text.lines().next(),
-        Some("Thou my best Thought, by day or by night,"),
+        Some("Aqi iji, xuj uza ove zurema lakoves amepej nudodo ziz dakakama"),
         "the child slide's text sits where FreeShow counts it"
     );
     assert_eq!(
@@ -137,12 +147,12 @@ async fn the_set_is_resliced_from_freeshows_slides() {
     assert!(dir.join(file).is_file());
     // Every song in the order was asked of FreeShow once, by title.
     let gets = stub.actions().iter().filter(|a| *a == "get_show").count();
-    assert_eq!(gets, 3, "the two strays send nothing (FA-102)");
+    assert_eq!(gets, 3, "the two strays send nothing");
     // The conductor takes the re-sliced set (its checker accepts the sections).
     voxxa_lib::listen::check_setlist(&set.songs).unwrap();
     let conductor = Conductor::new(set.songs.clone(), SmartConfig::default());
     assert_eq!(conductor.total_slides(), 22);
-    // Counts and a file name in the log; no hymn line, no title, no sentinel, no id.
+    // Counts and a file name in the log; no line of a song, no title, no sentinel, no id.
     let log = recent_log().join("\n");
     assert!(log.contains("[SETSOURCE] set rebuilt from FreeShow: 3 of 5 songs, 22 slides"));
     assert!(log.contains(file), "the file name may be logged");
@@ -180,12 +190,12 @@ async fn the_set_is_resliced_from_freeshows_slides() {
 
 #[tokio::test]
 async fn the_set_file_round_trips() {
-    // ADR-038 § 4 (FA-122): `{v, built_at, presenter, songs: [{title, app, slides:
+    // `{v, built_at, presenter, songs: [{title, app, slides:
     // [{app_index, text}], sections}]}` under `<date>-<fnv1a>.json`; read back, the
     // songs, their apps and the fingerprint are the ones written.
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
-    let set = rebuild_into(d.as_ref(), songs_with_strays(), None).await;
+    let set = rebuild_into(d.lock().await.as_ref(), songs_with_strays(), None).await;
     assert!(set.file.is_none(), "no folder, no file");
     let dir = temp_dir("roundtrip");
     let path = write_set(&set, &dir).unwrap();
@@ -231,69 +241,113 @@ async fn the_set_file_round_trips() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The set file and its reader take a slide of any length: how many lines a slide has is
+/// the check's note, never a reason to refuse or to change a set.
 #[tokio::test]
-async fn the_set_check_counts_missing_changed_and_long() {
-    // ADR-034 § 4 as amended: at check time every song is asked again; a missing or
-    // ambiguous show, a fingerprint that differs from the set's, and a slide over 3
-    // lines are counted; `None` unless FreeShow is the connected presenter.
+async fn the_set_file_takes_slides_of_any_length() {
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
-    let set = rebuild_into(d.as_ref(), songs_with_strays(), None).await;
-    let c = check(d.as_ref(), &set).await.unwrap();
+    // The stub's third song holds a 4-line slide; every line of it reaches the set.
+    let built = rebuild_into(d.lock().await.as_ref(), songs(), None).await;
+    let lines =
+        |s: &Song| -> Vec<usize> { (s.slides.iter()).map(|x| x.text.lines().count()).collect() };
+    assert_eq!(lines(&built.songs[2]).iter().max(), Some(&4));
+    // One slide each of 1, 3, 4, 9 and 30 lines, made up.
+    let mut song = songs()[0].clone();
+    song.sections.clear();
+    song.slides.truncate(1);
+    let slide = song.slides[0].clone();
+    song.slides = ([1, 3, 4, 9, 30].iter().enumerate())
+        .map(|(id, &n)| {
+            let mut s = slide.clone();
+            s.id = id;
+            s.text = vec!["alpha bravo"; n].join("\n");
+            s
+        })
+        .collect();
+    let dir = temp_dir("anylength");
+    for set in [built, BuiltSet::plain(vec![song])] {
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = write_set(&set, &dir).unwrap();
+        assert_eq!(read_set(&path).unwrap().songs, set.songs);
+        let today = today_set(&dir, &set.built_at[..10]).expect("the launch reads it");
+        assert_eq!(today.songs, set.songs);
+        let conductor = Conductor::new(set.songs.clone(), SmartConfig::default());
+        assert_eq!(
+            conductor.total_slides(),
+            set.songs.iter().map(|s| s.slides.len()).sum::<usize>()
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn the_set_check_counts_missing_changed_and_long() {
+    // At check time every song is asked again; a missing or
+    // ambiguous show, a fingerprint that differs from the set's, and a slide over 3
+    // lines are counted, a missing one by its place; `None` unless FreeShow is the connected presenter.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let set = rebuild_into(d.lock().await.as_ref(), songs_with_strays(), None).await;
+    let c = check(&d, &set).await.unwrap();
     assert_eq!(
         c,
         SetCheck {
-            missing: 2,
+            missing: vec![3, 4],
             changed: 0,
-            long: 1
+            long: 1,
+            ..SetCheck::default()
         },
-        "the 4-line slide of the hymn"
+        "the places of the two songs without a show, and the 4-line slide of the second song"
     );
     assert_eq!(MAX_LINES, 3);
     // FreeShow edited a show after the build: its fingerprint differs.
     stub.state.lock().unwrap().extra_line = Some(SHOW_B.into());
-    let c = check(d.as_ref(), &set).await.unwrap();
+    let c = check(&d, &set).await.unwrap();
     assert_eq!(
         c,
         SetCheck {
-            missing: 2,
+            missing: vec![3, 4],
             changed: 1,
-            long: 1
+            long: 1,
+            ..SetCheck::default()
         }
     );
     // The edited show was a 2-line slide; one more line keeps it at 3, not long.
     stub.state.lock().unwrap().extra_line = Some(SHOW_C.into());
-    let c = check(d.as_ref(), &set).await.unwrap();
+    let c = check(&d, &set).await.unwrap();
     assert_eq!(
         c,
         SetCheck {
-            missing: 2,
+            missing: vec![3, 4],
             changed: 1,
-            long: 1
+            long: 1,
+            ..SetCheck::default()
         }
     );
     stub.state.lock().unwrap().extra_line = None;
     // A set built with no FreeShow: every song it now finds reads as changed.
     let plain = BuiltSet::plain(songs());
-    let c = check(d.as_ref(), &plain).await.unwrap();
+    let c = check(&d, &plain).await.unwrap();
     assert_eq!(
         c,
         SetCheck {
-            missing: 0,
+            missing: vec![],
             changed: 3,
-            long: 1
+            long: 1,
+            ..SetCheck::default()
         }
     );
     // Not FreeShow: no check.
-    let keys = make_controller(PresenterKind::Keystroke);
-    assert_eq!(check(keys.as_ref(), &set).await, None);
-    let unconnected = make_controller(PresenterKind::FreeShow);
-    assert_eq!(check(unconnected.as_ref(), &set).await, None);
+    let keys = Mutex::new(make_controller(PresenterKind::Keystroke));
+    assert_eq!(check(&keys, &set).await, None);
+    let unconnected = Mutex::new(make_controller(PresenterKind::FreeShow));
+    assert_eq!(check(&unconnected, &set).await, None);
 }
 
 #[test]
 fn sections_follow_the_groups_first_word() {
-    // ADR-038 § 1: runs of equal group, the kind by the first word, case-insensitive;
+    // Runs of equal group, the kind by the first word, case-insensitive;
     // "Pre Chorus" is other; a slide without a group is in no section.
     let groups = [
         Some("Verse 1"),
@@ -334,7 +388,7 @@ fn sections_follow_the_groups_first_word() {
     assert!(sections_of(&[]).is_empty());
 }
 
-/// One slide of the review's every-case show: (id, group, the lines of its first text
+/// One slide of a show that has every case: (id, group, the lines of its first text
 /// item as `text[]` runs, children, a media item first, a second text box after).
 type CaseSlide = (
     &'static str,
@@ -442,7 +496,7 @@ fn every_case_show() -> Value {
         slides.insert(id.into(), slide);
     }
     serde_json::json!({
-        "name": "Be Thou My Vision",
+        "name": "Song B",
         "settings": { "activeLayout": LAYOUT_B },
         "meta": {},
         "slides": slides,
@@ -469,7 +523,7 @@ fn every_case_show() -> Value {
 /// order: the array `index_select_slide` subscripts once `triggerAction` takes 1 off the
 /// wire index (`api.ts:452`, `apiHelper.ts:197-206`). The first `ref()` after a load also
 /// splices a missing parent out of the array it walks, so that one call skips the entry
-/// after it; the cache is clean from then on (the review record's ticket).
+/// after it; the cache is clean from then on.
 fn freeshow_ref(show: &Value) -> Vec<String> {
     let slide = |id: &Value| (id.as_str().map(|id| &show["slides"][id])).filter(|s| !s.is_null());
     let layout = show["settings"]["activeLayout"].as_str().unwrap();
@@ -498,19 +552,19 @@ fn freeshow_ref(show: &Value) -> Vec<String> {
 
 #[tokio::test]
 async fn the_order_is_freeshows_ref_and_each_index_lands_on_its_slide() {
-    // The V17a review, lens 1: the parser's `app_index` order is `ref()`'s for every case
+    // The parser's `app_index` order is `ref()`'s for every case
     // it handles, the text and the flags are the slide's, and voxxa slide k goes out as
     // k + 1 and lands on the FreeShow slide it was read from. An off-by-one here is the
     // wrong words on the screen.
     let show = every_case_show();
     let order = freeshow_ref(&show);
     let ids: Vec<&str> = EVERY_CASE.iter().map(|e| e.0).collect();
-    assert_eq!(order, ids, "the port reads `ref()` as the review does");
+    assert_eq!(order, ids, "the port reads `ref()` as FreeShow does");
     let mut st = State::with_password(PASSWORD);
     st.show = Some(show);
     let stub = Stub::start(st);
-    let d = connected(&stub).await;
-    let got = d.show_slides("Be Thou My Vision").await.unwrap().unwrap();
+    let d = connected(&stub).await.into_inner();
+    let got = d.show_slides("Song B").await.unwrap().unwrap();
     assert_eq!(
         got.layout_id, LAYOUT_B,
         "the active layout, not the first one"
@@ -523,10 +577,10 @@ async fn the_order_is_freeshows_ref_and_each_index_lands_on_its_slide() {
         .collect();
     assert_eq!(read, want);
     // The same show read twice is the same fingerprint (the readiness row 7 compares them).
-    let again = d.show_slides("Be Thou My Vision").await.unwrap().unwrap();
+    let again = d.show_slides("Song B").await.unwrap().unwrap();
     assert_eq!(again.fingerprint, got.fingerprint);
     // The wire: every slot, in order, through the driver's jump.
-    assert!(d.select_presentation("Be Thou My Vision").await.unwrap());
+    assert!(d.select_presentation("Song B", false).await.unwrap());
     for k in 0..order.len() as u32 {
         d.goto_slide(k).await.unwrap();
     }
@@ -560,8 +614,135 @@ async fn the_order_is_freeshows_ref_and_each_index_lands_on_its_slide() {
 }
 
 #[tokio::test]
+async fn a_show_added_in_freeshow_after_the_connect_is_found_by_the_check_and_by_refresh() {
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut titles = songs();
+    titles[1].title = "Added Later".into();
+    titles[2].title = "Added Too".into();
+    let built = rebuild_into(d.lock().await.as_ref(), titles.clone(), None).await;
+    let lists = || stub.actions().iter().filter(|a| *a == "get_shows").count();
+    let missing = |c: Option<SetCheck>| c.unwrap().missing;
+    let before = lists();
+    assert_eq!(missing(check(&d, &built).await), [1, 2]);
+    assert_eq!(
+        lists(),
+        before + 1,
+        "one look at the list for all that is missing"
+    );
+    stub.state.lock().unwrap().names = vec![("f6a7b8c9d0e", "Added Later")];
+    assert_eq!(missing(check(&d, &built).await), [2], "found");
+    stub.state
+        .lock()
+        .unwrap()
+        .names
+        .push(("a7b8c9d0e1f", "Added Too"));
+    let again = refresh(d.lock().await.as_ref(), titles).await;
+    assert!(again.apps.iter().all(Option::is_some), "Refresh");
+    let before = lists();
+    let agreed = check(&d, &again).await.unwrap();
+    assert_eq!((agreed.missing.len(), agreed.changed), (0, 0));
+    assert_eq!(lists(), before, "nothing missing, no list");
+}
+
+#[tokio::test]
+async fn a_show_renamed_after_the_connect_is_found_and_a_list_that_is_not_read_leaves_the_old_one()
+{
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    stub.state.lock().unwrap().names = vec![(SHOW_B, "Another Name")];
+    // The request for the list fails: the names from before still find their shows.
+    stub.state.lock().unwrap().misses = vec!["get_shows"];
+    let old = refresh(d.lock().await.as_ref(), songs()).await;
+    assert!(stub.state.lock().unwrap().misses.is_empty(), "it was asked");
+    assert!(old.apps.iter().all(Option::is_some));
+    // The check finds each by those names; the start right after it loses none of them.
+    let agreed = check(&d, &old).await.unwrap();
+    assert_eq!((agreed.missing.len(), agreed.changed), (0, 0));
+    let slot: Slot = std::sync::Mutex::new(Some(old));
+    let armed = at_songs(d.lock().await.as_ref(), &slot, None)
+        .await
+        .unwrap();
+    assert!(armed.apps.iter().all(Option::is_some), "as voxxa starts");
+    let mut titles = songs();
+    titles[1].title = "Another Name".into();
+    let built = refresh(d.lock().await.as_ref(), titles).await;
+    let shows: Vec<_> = (built.apps.iter().flatten())
+        .map(|a| a.show_id.as_str())
+        .collect();
+    assert_eq!(shows, [SHOW_A, SHOW_B, SHOW_C]);
+    // The old name is no show's any more.
+    let old = refresh(d.lock().await.as_ref(), songs()).await;
+    assert!(old.apps[1].is_none());
+}
+
+#[tokio::test]
+async fn when_the_check_reads_the_list_again_every_song_is_looked_up_by_the_new_names() {
+    // A song that comes before the missing one was found by a name that is gone now: voxxa could not
+    // put it up any more, so the check may not count it as found.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let mut titles = songs();
+    titles[2].title = "Added Later".into();
+    let built = rebuild_into(d.lock().await.as_ref(), titles, None).await;
+    stub.state.lock().unwrap().names =
+        vec![(SHOW_B, "Another Name"), ("f6a7b8c9d0e", "Added Later")];
+    assert_eq!(check(&d, &built).await.unwrap().missing, [1]);
+}
+
+#[tokio::test]
+async fn a_song_freeshow_did_not_answer_for_is_not_missing_and_not_green() {
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let built = rebuild_into(d.lock().await.as_ref(), songs(), None).await;
+    let miss = |n: usize| stub.state.lock().unwrap().misses = vec!["get_show"; n];
+    // One answer missed: the song is asked for once more. The four-line slide is all there is to say.
+    miss(1);
+    let c = check(&d, &built).await.unwrap();
+    assert_eq!((c.missing.len(), c.worst()), (0, Some((8, 1))));
+    // Missed again: a line of its own, before the changed songs and after the missing ones.
+    miss(2);
+    stub.state.lock().unwrap().extra_line = Some(SHOW_B.into());
+    let c = check(&d, &built).await.unwrap();
+    assert_eq!((c.missing.len(), c.worst()), (0, Some((9, 1))));
+    let mut titles = songs();
+    titles[2].title = "Not In FreeShow".into();
+    let built = rebuild_into(d.lock().await.as_ref(), titles, None).await;
+    miss(2);
+    let c = check(&d, &built).await.unwrap();
+    assert_eq!((c.missing.as_slice(), c.worst()), (&[2][..], Some((6, 1))));
+}
+
+#[tokio::test]
+async fn a_show_without_words_counts_as_one_that_is_not_there() {
+    // No slide yet; a slide with a picture and an empty line; and no show behind the id any more.
+    let show = |slides: Value| {
+        serde_json::json!({ "settings": { "activeLayout": "l" }, "layouts": { "l": { "slides": slides } },
+            "slides": { "p": { "group": "Verse", "items": [{ "type": "media", "src": "a.png" },
+                { "lines": [{ "text": [{ "value": " " }] }] }] } } })
+    };
+    let picture = serde_json::json!([{ "id": "p" }]);
+    for empty in [show(serde_json::json!([])), show(picture), Value::Null] {
+        let stub = Stub::start(State::with_password(PASSWORD));
+        let d = connected(&stub).await;
+        let built = rebuild_into(d.lock().await.as_ref(), songs(), None).await;
+        stub.state.lock().unwrap().show = Some(empty);
+        let none = |c: Option<SetCheck>| {
+            let c = c.unwrap();
+            (c.changed, c.worst()) == (0, Some((6, 3)))
+        };
+        assert!(none(check(&d, &built).await));
+        // Refresh cannot mend that, so afterwards the check may not ask for it. The words stay.
+        let again = refresh(d.lock().await.as_ref(), built.songs.clone()).await;
+        assert!(again.apps.iter().all(Option::is_none));
+        assert_eq!(again.songs, built.songs);
+        assert!(none(check(&d, &again).await));
+    }
+}
+
+#[tokio::test]
 async fn a_closed_freeshow_leaves_the_set_and_its_file_alone() {
-    // The V17a review, lens 3: FreeShow closed after connect is the Slides-app row's red,
+    // FreeShow closed after connect is the Slides-app row's red,
     // not "I can't find 3 of your songs", and a load or a refresh then writes no set file
     // over the one FreeShow built (the same songs on the same day are the same name).
     let stub = Stub::start(State::with_password(PASSWORD));
@@ -569,7 +750,7 @@ async fn a_closed_freeshow_leaves_the_set_and_its_file_alone() {
     let dir = temp_dir("closed");
     // A cleared output is an open FreeShow: the set is built from it (the probe fix).
     stub.state.lock().unwrap().out = None;
-    let built = rebuild_into(d.as_ref(), songs(), Some(&dir)).await;
+    let built = rebuild_into(d.lock().await.as_ref(), songs(), Some(&dir)).await;
     assert!(
         built.apps.iter().all(Option::is_some),
         "built with the output cleared"
@@ -577,13 +758,10 @@ async fn a_closed_freeshow_leaves_the_set_and_its_file_alone() {
     let file = dir.join(built.file.as_deref().unwrap());
     let good = std::fs::read_to_string(&file).unwrap();
     stub.state.lock().unwrap().down = true;
-    assert!(!d.answers().await);
-    assert_eq!(
-        check(d.as_ref(), &built).await,
-        None,
-        "no song counted missing"
-    );
-    let again = rebuild_into(d.as_ref(), built.songs.clone(), Some(&dir)).await;
+    assert!(!d.lock().await.answers().await);
+    let c = check(&d, &built).await.unwrap();
+    assert_eq!((c.late, c.missing.len()), (3, 0), "no song counted missing");
+    let again = rebuild_into(d.lock().await.as_ref(), built.songs.clone(), Some(&dir)).await;
     assert_eq!(again.file, None, "no set file from a closed FreeShow");
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
@@ -597,42 +775,48 @@ async fn a_closed_freeshow_leaves_the_set_and_its_file_alone() {
 }
 
 #[tokio::test]
-async fn nothing_is_pulled_or_rebuilt_while_a_session_runs() {
-    // The V17a review, lens 3: the Run card's Check opens the health page while Songs runs
-    // (V14). Then no `get_show` may hold the presenter a slide change waits on, and the
+async fn nothing_is_pulled_or_rebuilt_while_voxxa_follows() {
+    // The Run card's Check opens the health page while Songs runs.
+    // Then no `get_show` may hold the presenter a slide change waits on, and the
     // Refresh link may not rebuild the conductor under the singer; between services both
-    // run, and a closed FreeShow refuses the refresh so the set keeps its `app`s.
+    // run, and a closed FreeShow refuses the refresh so the set keeps its `app`s. In Manual
+    // both run too: `tests/setsource_manual.rs`.
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
-    let built = rebuild_into(d.as_ref(), songs(), None).await;
+    let built = rebuild_into(d.lock().await.as_ref(), songs(), None).await;
     let slot: Slot = std::sync::Mutex::new(Some(built));
     let gets = || stub.actions().iter().filter(|a| *a == "get_show").count();
     assert_eq!(gets(), 3);
-    assert_eq!(check_slot(d.as_ref(), &slot, true).await, None);
+    assert_eq!(check_slot(&d, &slot, Following::On).await, None);
     assert_eq!(
-        may_refresh(d.as_ref(), true).await,
+        may_refresh(d.lock().await.as_ref(), Following::On).await,
         Err("Songs is running, so I kept the set as it was.".into())
     );
-    assert_eq!(gets(), 3, "nothing asked of FreeShow while a session runs");
-    let between = check_slot(d.as_ref(), &slot, false).await;
+    assert_eq!(gets(), 3, "nothing asked of FreeShow while voxxa follows");
+    let between = check_slot(&d, &slot, Following::Off).await;
     let agreed = SetCheck {
-        missing: 0,
+        missing: vec![],
         changed: 0,
         long: 1,
+        ..SetCheck::default()
     };
     assert_eq!(between, Some(agreed), "between services the check runs");
     assert_eq!(gets(), 6);
-    assert_eq!(may_refresh(d.as_ref(), false).await, Ok(()));
+    assert_eq!(
+        may_refresh(d.lock().await.as_ref(), Following::Off).await,
+        Ok(())
+    );
     stub.state.lock().unwrap().down = true;
     assert_eq!(
-        may_refresh(d.as_ref(), false).await,
+        may_refresh(d.lock().await.as_ref(), Following::Off).await,
         Err("FreeShow isn't answering, so I kept the set as it was.".into())
     );
-    assert_eq!(check_slot(d.as_ref(), &slot, false).await, None);
+    let closed = check_slot(&d, &slot, Following::Off).await;
+    assert_eq!(closed.and_then(|c| c.worst()), Some((9, 3)));
     assert_eq!(gets(), 6, "a closed FreeShow is not asked for shows");
     let empty: Slot = std::sync::Mutex::new(None);
     assert_eq!(
-        check_slot(d.as_ref(), &empty, false).await,
+        check_slot(&d, &empty, Following::Off).await,
         None,
         "no set, no check"
     );
@@ -640,17 +824,19 @@ async fn nothing_is_pulled_or_rebuilt_while_a_session_runs() {
 
 #[tokio::test]
 async fn songs_armed_reslices_a_changed_slide_and_keeps_the_set_otherwise() {
-    // V22 (ADR-038 amendment 1): Songs runs Refresh's rebuild before the microphone opens. A show
+    // Songs runs Refresh's rebuild before the microphone opens. A show
     // FreeShow edited since the build is re-sliced and the check then agrees; with no set, another
-    // presenter or a closed FreeShow the set stays as loaded (never `plain` over a built set: D8).
+    // presenter or a closed FreeShow the set stays as loaded (never `plain` over a built set).
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
     let dir = temp_dir("armed");
-    let built = rebuild_into(d.as_ref(), songs(), None).await;
+    let built = rebuild_into(d.lock().await.as_ref(), songs(), None).await;
     let slot: Slot = std::sync::Mutex::new(Some(built.clone()));
     stub.state.lock().unwrap().extra_line = Some(SHOW_B.into());
-    assert_eq!(check(d.as_ref(), &built).await.unwrap().changed, 1);
-    let armed = at_songs(d.as_ref(), &slot, Some(&dir)).await.unwrap();
+    assert_eq!(check(&d, &built).await.unwrap().changed, 1);
+    let armed = at_songs(d.lock().await.as_ref(), &slot, Some(&dir))
+        .await
+        .unwrap();
     assert_ne!(armed.songs[1], built.songs[1], "the edited show re-sliced");
     assert_eq!(
         (&armed.songs[0], &armed.songs[2]),
@@ -661,14 +847,14 @@ async fn songs_armed_reslices_a_changed_slide_and_keeps_the_set_otherwise() {
         armed.file.is_some(),
         "the set file written as Refresh writes it"
     );
-    assert_eq!(check(d.as_ref(), &armed).await.unwrap().changed, 0);
+    assert_eq!(check(&d, &armed).await.unwrap().changed, 0);
     let keys = make_controller(PresenterKind::Keystroke);
     assert_eq!(at_songs(keys.as_ref(), &slot, None).await, None);
     let empty: Slot = std::sync::Mutex::new(None);
-    assert_eq!(at_songs(d.as_ref(), &empty, None).await, None);
+    assert_eq!(at_songs(d.lock().await.as_ref(), &empty, None).await, None);
     stub.state.lock().unwrap().down = true;
     assert_eq!(
-        at_songs(d.as_ref(), &slot, None).await,
+        at_songs(d.lock().await.as_ref(), &slot, None).await,
         None,
         "closed: kept"
     );
@@ -682,7 +868,7 @@ async fn songs_armed_reslices_a_changed_slide_and_keeps_the_set_otherwise() {
 
 #[test]
 fn todays_newest_set_file_loads_and_another_days_is_ignored() {
-    // V22 (ADR-038 amendment 1): at launch the newest `sets/<today>-*.json` is read back; a newer
+    // At launch the newest `sets/<today>-*.json` is read back; a newer
     // file of another day is not looked at; no file, or one that is not a set, loads nothing.
     let dir = temp_dir("today");
     let at = |set: &BuiltSet, day: &str, age_s: u64| {
@@ -719,19 +905,22 @@ fn todays_newest_set_file_loads_and_another_days_is_ignored() {
 
 #[tokio::test]
 async fn songs_armed_finding_no_show_keeps_the_set_file_it_built() {
-    // The V22 review (ADR-038 D8 at Songs): FreeShow answers but none of the set's shows reads
+    // At Songs: FreeShow answers but none of the set's shows reads
     // (every layout empty here). The set stays as loaded, and its file is not rewritten with
     // `app: null`: the same songs on the same day are the same file name, and the launch load
     // (`today_set`) reads that file back after a restart.
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
     let dir = temp_dir("armed-none");
-    let built = rebuild_into(d.as_ref(), songs(), Some(&dir)).await;
+    let built = rebuild_into(d.lock().await.as_ref(), songs(), Some(&dir)).await;
     let path = dir.join(built.file.clone().unwrap());
     assert!(built.apps.iter().all(Option::is_some));
     let slot: Slot = std::sync::Mutex::new(Some(built.clone()));
     stub.state.lock().unwrap().layout_len = Some(0);
-    assert_eq!(at_songs(d.as_ref(), &slot, Some(&dir)).await, None);
+    assert_eq!(
+        at_songs(d.lock().await.as_ref(), &slot, Some(&dir)).await,
+        None
+    );
     let kept = read_set(&path).unwrap();
     assert!(
         kept.apps.iter().all(Option::is_some),

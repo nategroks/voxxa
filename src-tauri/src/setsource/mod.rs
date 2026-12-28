@@ -1,8 +1,8 @@
-//! The set source (ADR-038; its own row, ADR-028 amendment 5): FreeShow holds the
+//! The set source: FreeShow holds the
 //! slides and voxxa's set is derived from them. `parse` turns a `get_show` reply
 //! into ids, indices, groups and text; [`rebuild`] re-slices the loaded order from
-//! it and writes the set file (FA-122's JSON and metadata per set); [`check`] is
-//! what the health check's Songs row reads (ADR-034 § 4 as amended). Words stay on
+//! it and writes the set file (the JSON and metadata per set); [`check`] is
+//! what the health check's Songs row reads. Words stay on
 //! this PC as every setlist's do: the log gets counts and a file name, never text.
 
 pub mod parse;
@@ -11,18 +11,24 @@ pub use parse::{ShowSlide, ShowSlides};
 
 use crate::aligner::evidence::{Section, SectionKind};
 use crate::aligner::{check_setlist, Conductor, MachineState};
+use crate::gate::Following;
 use crate::presenters::{PresentationController, PresenterKind};
 use crate::session::{fingerprint, Session};
 use crate::{Slide, Song};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
-/// The founder's standard (FA-119): a slide voxxa keeps up with has at most this
-/// many lines; a longer one is the health check's row 8.
+/// A slide voxxa keeps up with has at most this many lines; a longer one is the health check's row 8.
 pub const MAX_LINES: usize = 3;
+
+/// How long [`check`] goes on asking a FreeShow that does not send every song. One that is late with all
+/// of them, 3 s each, is left after about 9 s, so that the 10 s of sound still fit into
+/// `gate::CHECK_TIMEOUT`: past that nobody hears what is wrong.
+const PATIENCE: Duration = Duration::from_secs(7);
 
 /// What FreeShow holds for one song of the set: ids and counts, never words.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,7 +38,7 @@ pub struct SongApp {
     pub slide_count: usize,
     /// voxxa's SHA-256 over the slides it follows (`parse::fingerprint`).
     pub fingerprint: String,
-    /// The formatter's stamp hash when the show carries one (W7).
+    /// The formatter's stamp hash when the show carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub formatted: Option<String>,
 }
@@ -61,6 +67,12 @@ pub struct BuiltSet {
     pub built_at: String,
     /// The set file's basename when one was written.
     pub file: Option<String>,
+    /// These are FreeShow's shows, as far as they were last compared ([`check_slot`]). A set that
+    /// goes in has yet to be.
+    pub agrees: bool,
+    /// How many times another app took the place of the one before while this set was in: a check
+    /// that began before the last of them says nothing about the app that is connected now.
+    pub changes: u32,
 }
 
 /// The app's slot for the built set: a std mutex, never held across an await.
@@ -75,6 +87,8 @@ impl BuiltSet {
             built_at: now_local(),
             songs,
             file: None,
+            agrees: false,
+            changes: 0,
         }
     }
 }
@@ -97,13 +111,14 @@ pub fn sets_dir() -> Option<PathBuf> {
     dirs::data_dir().map(|d| d.join("voxxa").join("sets"))
 }
 
-/// Re-slice `songs` from FreeShow when `p` is a connected FreeShow (ADR-038 § 1): one
+/// Re-slice `songs` from FreeShow when `p` is a connected FreeShow: one
 /// voxxa slide per entry of each show's flattened active layout, the sections from the
 /// groups, `app` filled; a song whose show is missing, ambiguous, empty or unreadable
 /// keeps its slides with `app: None`. Then the set file is written into [`sets_dir`].
 /// With any other presenter, or a FreeShow that does not answer, the set is returned as
-/// loaded and no file is written (the same songs on the same day are the same file name,
-/// so a closed FreeShow must not write `app: null` over the set it built: the V17a review).
+/// loaded and no file is written here: [`keep`] files it when it goes in, and never writes
+/// `app: null` over the set FreeShow built (the same songs on the same day are the same file
+/// name).
 pub async fn rebuild(p: &dyn PresentationController, songs: Vec<Song>) -> BuiltSet {
     rebuild_into(p, songs, sets_dir().as_deref()).await
 }
@@ -114,8 +129,34 @@ pub async fn rebuild_into(
     songs: Vec<Song>,
     dir: Option<&Path>,
 ) -> BuiltSet {
+    rebuild_from(p, songs, &[], dir, false).await
+}
+
+/// `song` as a set of `known` holds it, from this very show: FreeShow's words, or the ones put right
+/// over them. `None` when no set does, or when the show has changed since (its words are newer).
+fn kept(known: &[BuiltSet], song: &Song, app: &SongApp) -> Option<Song> {
+    let same = |s: &Song| {
+        let (ours, theirs) = (song.slides.iter(), s.slides.iter());
+        s.title == song.title && ours.map(|x| &x.text).eq(theirs.map(|x| &x.text))
+    };
+    let mut held = known.iter().flat_map(|k| k.songs.iter().zip(&k.apps));
+    held.find_map(|(s, a)| (a.as_ref() == Some(app) && same(s)).then(|| s.clone()))
+}
+
+/// [`rebuild_into`], but a song that is in a set of `known` as it stands keeps its words ([`kept`]).
+/// With `names` FreeShow's list of shows is read first: one may be new, or have another name.
+async fn rebuild_from(
+    p: &dyn PresentationController,
+    songs: Vec<Song>,
+    known: &[BuiltSet],
+    dir: Option<&Path>,
+    names: bool,
+) -> BuiltSet {
     if p.kind() != PresenterKind::FreeShow || !p.is_connected() || !p.answers().await {
         return BuiltSet::plain(songs);
+    }
+    if names {
+        p.read_shows().await;
     }
     let (mut out, mut apps, mut next_id) = (Vec::new(), Vec::new(), 0);
     for song in songs {
@@ -123,10 +164,11 @@ pub async fn rebuild_into(
         if let Err(e) = &read {
             log::warn!("[SETSOURCE] a song's show could not be read: {e}");
         }
-        let shows = read.ok().flatten().filter(|s| !s.slides.is_empty());
-        let song = match &shows {
-            Some(shows) => resliced(&song.title, shows, next_id),
-            None => renumbered(song, next_id),
+        let shows = read.ok().flatten().filter(ShowSlides::has_words);
+        let ours = (shows.as_ref()).and_then(|s| kept(known, &song, &SongApp::of(s)));
+        let song = match (&shows, ours) {
+            (Some(shows), None) => resliced(&song.title, shows, next_id),
+            (_, ours) => renumbered(ours.unwrap_or(song), next_id),
         };
         next_id += song.slides.len();
         apps.push(shows.as_ref().map(SongApp::of));
@@ -139,6 +181,8 @@ pub async fn rebuild_into(
         songs: out,
         apps,
         file: None,
+        agrees: false,
+        changes: 0,
     };
     file_into(&mut set, dir);
     log::info!(
@@ -204,33 +248,53 @@ fn kind_of(group: &str) -> SectionKind {
     }
 }
 
-/// The set file's body (ADR-038 § 4, FA-122): `{v, built_at, presenter, songs: [{title,
-/// app, slides: [{app_index, text}], sections}]}`. The words are in it, as in every
-/// setlist file; it stays in the app's own folder on this PC.
+/// The set file's body: `{v, built_at, presenter, songs: [{title,
+/// app, slides: [{app_index, text}], sections}]}`; `presenter` is null when no song has a show,
+/// and a credit slide keeps its `kind`. The words are in it, as in every setlist file; it stays
+/// in the app's own folder on this PC.
 pub fn to_json(set: &BuiltSet) -> Value {
     let songs: Vec<Value> = (set.songs.iter().zip(&set.apps))
         .map(|(song, app)| {
             let slides: Vec<Value> = (song.slides.iter().enumerate())
-                .map(|(i, s)| json!({ "app_index": i, "text": s.text }))
+                .map(|(i, s)| match &s.kind {
+                    Some(kind) => json!({ "app_index": i, "text": s.text, "kind": kind }),
+                    None => json!({ "app_index": i, "text": s.text }),
+                })
                 .collect();
             json!({ "title": song.title, "app": app, "slides": slides, "sections": song.sections })
         })
         .collect();
-    json!({ "v": 1, "built_at": set.built_at, "presenter": "freeshow", "songs": songs })
+    let presenter = found(set).then_some("freeshow");
+    json!({ "v": 1, "built_at": set.built_at, "presenter": presenter, "songs": songs })
+}
+
+/// Did FreeShow hold a show for any song of the set?
+fn found(set: &BuiltSet) -> bool {
+    set.apps.iter().any(Option::is_some)
 }
 
 /// Writes `<dir>/<YYYY-MM-DD>-<fnv1a>.json` and returns its path (a path may be logged,
-/// the words never).
+/// the words never). The file is then the folder's newest, the one [`today_set`] reads. The same
+/// name is the same songs: a set without a show never takes the place of a file that has them,
+/// and a write that stops half way leaves the old file whole (no song words are ever lost here).
 pub fn write_set(set: &BuiltSet, dir: &Path) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let day = set.built_at.get(..10).unwrap_or("undated");
     let path = dir.join(format!("{day}-{}.json", set.fnv1a));
-    let text = serde_json::to_string_pretty(&to_json(set)).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let write = || -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        if found(set) || !read_set(&path).is_ok_and(|old| found(&old)) {
+            let part = path.with_extension("part");
+            std::fs::write(&part, serde_json::to_string_pretty(&to_json(set))?)?;
+            std::fs::rename(&part, &path)?;
+        }
+        let file = std::fs::File::options().write(true).open(&path)?;
+        file.set_modified(SystemTime::now())
+    };
+    write().map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path)
 }
 
-/// A set file read back (ADR-038 D7): the songs as the conductor takes them, with
+/// A set file read back: the songs as the conductor takes them, with
 /// their `app`s; the `fnv1a` is recomputed, so a file edited by hand reads as another set.
 pub fn read_set(path: &Path) -> Result<BuiltSet, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -242,7 +306,10 @@ pub fn read_set(path: &Path) -> Result<BuiltSet, String> {
     for s in v["songs"].as_array().into_iter().flatten() {
         let text = |x: &Value| x["text"].as_str().unwrap_or_default().to_string();
         let slides: Vec<Slide> = (s["slides"].as_array().into_iter().flatten().enumerate())
-            .map(|(i, x)| Slide::new(next + i, text(x)))
+            .map(|(i, x)| Slide {
+                kind: x["kind"].as_str().map(str::to_string),
+                ..Slide::new(next + i, text(x))
+            })
             .collect();
         next += slides.len();
         songs.push(Song {
@@ -258,115 +325,169 @@ pub fn read_set(path: &Path) -> Result<BuiltSet, String> {
         songs,
         apps,
         file: path.file_name().map(|f| f.to_string_lossy().into_owned()),
+        agrees: false,
+        changes: 0,
     })
 }
 
-/// What the health check's Songs row reads (ADR-034 § 4 as amended): per song of the
+/// What the health check's Songs row reads: per song of the
 /// built set, FreeShow asked again now.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SetCheck {
-    /// Songs whose show is missing, ambiguous or unreadable now.
-    pub missing: usize,
+    /// Songs with no show of their name now, or with one that has no words, by their place in the set.
+    pub missing: Vec<usize>,
+    /// Songs FreeShow sent no answer for: nobody knows yet whether they are as they were.
+    pub late: usize,
     /// Songs whose fingerprint differs from the set's (a song the set never matched
     /// counts once its show is found).
     pub changed: usize,
-    /// Slides over [`MAX_LINES`] in the shows as they are now.
+    /// Slides over [`MAX_LINES`] in the shows as they are now: a note, never a reason to refuse.
     pub long: usize,
 }
 
 impl SetCheck {
-    /// The Songs row's code and count (ADR-034 § 4 as amended): 6 missing before 7 changed
-    /// before 8 long; `None` when the set agrees with FreeShow.
-    pub fn worst(self) -> Option<(u8, usize)> {
-        [(6, self.missing), (7, self.changed), (8, self.long)]
+    /// The Songs row's code and count: 6 missing before 9 not answered
+    /// before 7 changed before 8 long; `None` when the set agrees with FreeShow.
+    pub fn worst(&self) -> Option<(u8, usize)> {
+        let (missing, late) = ((6, self.missing.len()), (9, self.late));
+        [missing, late, (7, self.changed), (8, self.long)]
             .into_iter()
             .find(|&(_, n)| n > 0)
     }
 }
 
-/// The health page's set check in the app (ADR-034 § 4 as amended): the app's presenter,
-/// its built set, and whether a session runs.
+/// The health page's set check in the app: the app's presenter,
+/// its built set, and where voxxa stands.
 pub async fn check_app(state: &crate::AppState) -> Option<SetCheck> {
-    let running = state.sessions.is_running();
-    check_slot(
-        state.presenter.lock().await.as_ref(),
-        &state.sessions.set,
-        running,
-    )
-    .await
+    let now = crate::gate::following(state).await;
+    check_slot(&state.presenter, &state.sessions.set, now).await
 }
 
 /// The health page's "Refresh from FreeShow" in the app: [`may_refresh`] on its presenter.
 pub async fn may_refresh_app(state: &crate::AppState) -> Result<(), String> {
-    let running = state.sessions.is_running();
-    may_refresh(state.presenter.lock().await.as_ref(), running).await
+    let now = crate::gate::following(state).await;
+    may_refresh(state.presenter.lock().await.as_ref(), now).await
 }
 
-/// Whether a refresh may rebuild the set now (the V17a review): never while a session runs
-/// (it rebuilds the conductor and clears what was sent), and only from a FreeShow that
-/// answers, so a closed one leaves the set, its `app`s and its file as they were.
-pub async fn may_refresh(p: &dyn PresentationController, running: bool) -> Result<(), String> {
-    if running {
+/// Whether a refresh may rebuild the set now: never while voxxa follows
+/// (it rebuilds the conductor and clears what was sent; in Manual the place is kept, as with a
+/// load), and only from a FreeShow that answers, so a closed one leaves the set, its `app`s and its
+/// file as they were.
+pub async fn may_refresh(p: &dyn PresentationController, now: Following) -> Result<(), String> {
+    if now == Following::On {
         return Err("Songs is running, so I kept the set as it was.".into());
     }
-    match p.answers().await {
+    match p.kind() == PresenterKind::FreeShow && p.answers().await {
         true => Ok(()),
         false => Err("FreeShow isn't answering, so I kept the set as it was.".into()),
     }
 }
 
 /// [`check`] of the set in `slot`, if any, against `p`; the slot is read and released
-/// before FreeShow is asked. `None` while a session runs (the Run card's Check opens the
-/// page then, V14): no `get_show` may hold the presenter a slide change waits on.
+/// before FreeShow is asked. `None` while voxxa follows (the Run card's Check opens the
+/// page then): no `get_show` may hold the presenter a slide change waits on. In Manual the
+/// hand-back waits for this check, so it asks only about a set that went in since the last one, or
+/// in which the last one found something to mend; long slides are no such thing.
 pub async fn check_slot(
-    p: &dyn PresentationController,
+    pres: &tokio::sync::Mutex<Box<dyn PresentationController>>,
     slot: &Slot,
-    running: bool,
+    now: Following,
 ) -> Option<SetCheck> {
-    if running {
+    let built = lock(slot).clone()?;
+    if now == Following::On || (now == Following::Manual && built.agrees) {
         return None;
     }
-    let built = slot
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    match &built {
-        Some(set) => check(p, set).await,
-        None => None,
+    let found = check(pres, &built).await?;
+    if let Some(set) = lock(slot).as_mut().filter(|set| **set == built) {
+        set.agrees = found.missing.is_empty() && found.late + found.changed == 0;
     }
+    Some(found)
 }
 
-/// [`SetCheck`] for `set` against `p`; `None` unless `p` is a connected FreeShow that
-/// answers (a closed one is the Slides-app row's red, never "I can't find" every song).
-pub async fn check(p: &dyn PresentationController, set: &BuiltSet) -> Option<SetCheck> {
-    if p.kind() != PresenterKind::FreeShow || !p.is_connected() || !p.answers().await {
+/// `new` is the app that voxxa moves from here on, in place of the one before. The set was compared
+/// with that one, so it is compared again, also when both are the same FreeShow.
+pub async fn change_app<'a>(
+    pres: &'a tokio::sync::Mutex<Box<dyn PresentationController>>,
+    slot: &Slot,
+    new: Box<dyn PresentationController>,
+) -> tokio::sync::MutexGuard<'a, Box<dyn PresentationController>> {
+    let mut active = pres.lock().await;
+    let _ = active.disconnect().await;
+    *active = new;
+    if let Some(set) = lock(slot).as_mut() {
+        (set.agrees, set.changes) = (false, set.changes + 1);
+    }
+    active
+}
+
+/// [`SetCheck`] for `set` against `p`; `None` unless `p` is a connected FreeShow. One that does not
+/// answer is asked for no song: all of them are late (closed, it is the Slides-app row's red alone,
+/// `readiness::check`). When a song has no show, or no answer came for it, the list of shows is read
+/// again, once, and every song looked up by it: its show may have been added or renamed just now, and
+/// so may another's. A song without an answer after [`PATIENCE`] is the last one asked for: the rest are
+/// late too. The app's presenter is let go between two songs, so Next and Back one wait for one of them,
+/// never for the set.
+pub async fn check(
+    pres: &tokio::sync::Mutex<Box<dyn PresentationController>>,
+    set: &BuiltSet,
+) -> Option<SetCheck> {
+    let p = pres.lock().await;
+    if p.kind() != PresenterKind::FreeShow || !p.is_connected() {
         return None;
     }
-    let mut c = SetCheck::default();
-    for (song, app) in set.songs.iter().zip(&set.apps) {
-        match p.show_slides(&song.title).await {
-            Ok(Some(now)) => {
-                let same = app
-                    .as_ref()
-                    .is_some_and(|a| a.fingerprint == now.fingerprint);
-                c.changed += usize::from(!same);
-                c.long += (now.slides.iter())
-                    .filter(|s| parse::line_count(&s.text) > MAX_LINES)
-                    .count();
-            }
-            _ => c.missing += 1,
-        }
+    if !p.answers().await {
+        let late = set.songs.len();
+        return Some(SetCheck {
+            late,
+            ..SetCheck::default()
+        });
     }
+    drop(p);
+    let (mut names_read, began) = (false, Instant::now());
+    let c = 'songs: loop {
+        let mut c = SetCheck::default();
+        for (place, (song, app)) in set.songs.iter().zip(&set.apps).enumerate() {
+            // On a line of its own: in the `match` the lock would last through its arms, and one of
+            // them takes it again.
+            let read = pres.lock().await.show_slides(&song.title).await;
+            match read {
+                Ok(Some(now)) if now.has_words() => {
+                    // The id too: a show that was put into FreeShow again has a new one, and the
+                    // hand-back knows the slide that is up by it.
+                    let same = app.as_ref().is_some_and(|a| {
+                        (&a.show_id, &a.fingerprint) == (&now.show_id, &now.fingerprint)
+                    });
+                    c.changed += usize::from(!same);
+                    c.long += (now.slides.iter())
+                        .filter(|s| parse::line_count(&s.text) > MAX_LINES)
+                        .count();
+                }
+                Err(_) if began.elapsed() > PATIENCE => {
+                    c.late += set.songs.len() - place;
+                    break;
+                }
+                _ if !names_read => {
+                    names_read = true;
+                    pres.lock().await.read_shows().await;
+                    continue 'songs;
+                }
+                Ok(_) => c.missing.push(place),
+                Err(_) => c.late += 1,
+            }
+        }
+        break c;
+    };
     log::info!(
-        "[SETSOURCE] check: {} missing, {} changed, {} long",
-        c.missing,
+        "[SETSOURCE] check: {} missing, {} not answered, {} changed, {} long",
+        c.missing.len(),
+        c.late,
         c.changed,
         c.long
     );
     Some(c)
 }
 
-/// The session log's `start` line fields (ADR-038 § 4): the set's `setlist` fingerprint
+/// The session log's `start` line fields: the set's `setlist` fingerprint
 /// as voxxad writes it, and `set_file` when one was written; both `Null` with no set.
 pub fn start_info(slot: &Slot) -> (Value, Value) {
     let set = slot
@@ -378,20 +499,113 @@ pub fn start_info(slot: &Slot) -> (Value, Value) {
     }
 }
 
-/// One Songs start, Refresh or launch load at a time (V22): each holds this from its checks to its
+/// One Songs start, Refresh or launch load at a time: each holds this from its checks to its
 /// install or the microphone's start, so no set is installed under a session that has begun.
 pub static ARMING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// `built` becomes the app's set (ADR-038): kept in the set slot, the conductor built from its songs
-/// so its offsets are FreeShow's indices, and what was sent cleared (a new set numbers slides afresh;
-/// the blank state is the presenter's). The songs go back for the window.
-pub async fn install_app(state: &crate::AppState, built: BuiltSet) -> Vec<Song> {
+/// The operator's inline slide edit: the words go into the running conductor without a
+/// reload (place and blank state stay), into the set, and into a set file of their own, so a restart
+/// brings them back. The file with the old words stays.
+pub async fn edit_on(
+    (slot, conductor): (&Slot, &tokio::sync::Mutex<Option<Conductor>>),
+    global: usize,
+    text: String,
+    dir: Option<&Path>,
+) -> Result<(), String> {
+    let mut c = conductor.lock().await;
+    let c = c.as_mut().ok_or("No setlist loaded")?;
+    if !c.update_slide_text(global, text.clone()) {
+        return Err(format!("No slide {global} in the setlist"));
+    }
+    if let Some(set) = lock(slot).as_mut() {
+        let mut slides = set.songs.iter_mut().flat_map(|s| &mut s.slides);
+        if let Some(slide) = slides.nth(global) {
+            slide.text = text;
+        }
+        (set.fnv1a, set.built_at, set.file) = (fnv(&set.songs), now_local(), None);
+        keep(set, dir);
+    }
+    Ok(())
+}
+
+/// [`rebuild_into`] for a set that goes into the app: a song keeps the words put right in it by hand
+/// while its show is as it was then. The words are known from the set in `slot`, or after a restart
+/// from the file in `dir` that these songs were kept in.
+pub async fn rebuild_for(
+    p: &dyn PresentationController,
+    slot: &Slot,
+    songs: Vec<Song>,
+    dir: Option<&Path>,
+) -> BuiltSet {
+    let name = format!("-{}.json", fnv(&songs));
+    let mut known = Vec::from_iter(lock(slot).clone());
+    known.extend(dir.and_then(|d| read_set(&newest(d, |n| n.ends_with(&name))?).ok()));
+    rebuild_from(p, songs, &known, dir, true).await
+}
+
+/// `songs` becomes the app's set, for a load or a Refresh: re-sliced from FreeShow when it is the
+/// connected presenter ([`rebuild_for`]), then [`install_app`].
+pub async fn load_app(state: &crate::AppState, songs: Vec<Song>) -> Vec<Song> {
+    let p = state.presenter.lock().await;
+    let set = &state.sessions.set;
+    let built = rebuild_for(p.as_ref(), set, songs, sets_dir().as_deref()).await;
+    drop(p);
+    install_app(state, built).await
+}
+
+/// Where `global`, a slide of `old`, stands in `new`: the same words at the same place of a song
+/// with the same title, looked for at the song's own turn first (a set may hold a song twice).
+fn place(old: &[Song], global: i64, new: &[Song]) -> Option<(usize, usize)> {
+    let mut slides = (old.iter().enumerate())
+        .flat_map(|(i, s)| s.slides.iter().enumerate().map(move |(j, x)| (i, j, s, x)));
+    let (turn, slide, song, up) = slides.nth(usize::try_from(global).ok()?)?;
+    let same = |i: &usize| {
+        let there = new.get(*i).filter(|s| s.title == song.title);
+        there.is_some_and(|s| s.slides.get(slide).is_some_and(|x| x.text == up.text))
+    };
+    let at = std::iter::once(turn).chain(0..new.len()).find(same)?;
+    Some((at, slide))
+}
+
+/// `built` into the parts: the slot, a conductor of its songs, and what was sent cleared (a new set
+/// numbers its slides afresh; the blank state is the presenter's). While a session runs (`running`:
+/// voxxa is in Manual then) the slide on screen keeps its place when it is in the new set
+/// too, as a re-anchor puts it. Nothing is sent.
+pub async fn install_on(
+    slot: &Slot,
+    (conductor, sent): (
+        &tokio::sync::Mutex<Option<Conductor>>,
+        &tokio::sync::Mutex<crate::Sent>,
+    ),
+    built: BuiltSet,
+    cfg: crate::SmartConfig,
+    running: bool,
+) -> Vec<Song> {
     let songs = built.songs.clone();
-    *lock(&state.sessions.set) = Some(built);
+    let mut next = Conductor::new(songs.clone(), cfg);
+    let mut c = conductor.lock().await;
+    let mut sent = sent.lock().await;
+    let old = lock(slot).replace(built).filter(|_| running);
+    let at = (old.zip(sent.global)).and_then(|(old, g)| place(&old.songs, g, &songs));
+    if let Some((song, slide)) = at {
+        next.anchor(song, slide, Instant::now(), sent.blank);
+    }
+    sent.global = at.map(|_| next.current_index() as i64);
+    sent.song = at.map(|(song, _)| song);
+    *c = Some(next);
+    songs
+}
+
+/// `built` becomes the app's set, by [`install_on`]. It has a set file from here on
+/// ([`keep`]). The songs go back for the window.
+pub async fn install_app(state: &crate::AppState, mut built: BuiltSet) -> Vec<Song> {
+    keep(&mut built, sets_dir().as_deref());
     let cfg = state.smart_config.lock().await.clone();
-    *state.conductor.lock().await = Some(Conductor::new(songs.clone(), cfg));
-    let mut sent = state.sent.lock().await;
-    (sent.global, sent.song) = (None, None);
+    let (parts, running) = (
+        (&*state.conductor, &*state.sent),
+        state.sessions.is_running(),
+    );
+    let songs = install_on(&state.sessions.set, parts, built, cfg, running).await;
     log::info!("Loaded setlist with {} songs", songs.len());
     songs
 }
@@ -401,23 +615,34 @@ fn lock(slot: &Slot) -> std::sync::MutexGuard<'_, Option<BuiltSet>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Songs armed (V22, ADR-038 amendment 1): the set in `slot` re-sliced from `p` as Refresh does.
+/// Songs armed: the set in `slot` re-sliced from `p` as Refresh does.
 /// `None` keeps the set as loaded: no set, `p` not a connected FreeShow that answers, or a rebuild
-/// that found no show at all (never `plain` over a built set: D8). The set file is written only
+/// that found no show at all (never `plain` over a built set). The set file is written only
 /// for a set that is kept, so a rebuild that found nothing never writes `app: null` over the file
-/// the loaded set was built into (same songs, same day, same name: the V22 review).
+/// the loaded set was built into (same songs, same day, same name). The check that
+/// let voxxa start was of these songs, so with a show for each they are not compared again; and each
+/// is looked up by the names that check knew, or a show renamed since would be lost as voxxa starts.
 pub async fn at_songs(
     p: &dyn PresentationController,
     slot: &Slot,
     dir: Option<&Path>,
 ) -> Option<BuiltSet> {
-    let songs = lock(slot).as_ref()?.songs.clone();
-    let mut built = rebuild_into(p, songs, None).await;
-    if !built.apps.iter().any(Option::is_some) {
+    let set = lock(slot).clone()?;
+    let mut built = rebuild_from(p, set.songs.clone(), &[set], None, false).await;
+    if !found(&built) {
         return None;
     }
     file_into(&mut built, dir);
+    built.agrees = built.apps.iter().all(Option::is_some);
     Some(built)
+}
+
+/// A set that goes in has a file, with FreeShow or without: a restart then brings the
+/// songs put in last, never the set before them. One that [`rebuild_into`] has filed is left.
+pub fn keep(set: &mut BuiltSet, dir: Option<&Path>) {
+    if set.file.is_none() {
+        file_into(set, dir);
+    }
 }
 
 /// Writes `set`'s file into `dir` (`None` writes none) and names it in `set.file`.
@@ -449,14 +674,20 @@ pub async fn at_songs_app(state: &crate::AppState) -> Option<Vec<Song>> {
     Some(install_app(state, built?).await)
 }
 
-/// The newest set file built on `day` (`YYYY-MM-DD`) in `dir`, read back and checked (V22): files of
+/// The file of `dir` written last, of those whose name is `ours`.
+fn newest(dir: &Path, ours: impl Fn(&str) -> bool) -> Option<PathBuf> {
+    let files = (std::fs::read_dir(dir).ok()?.flatten())
+        .filter(|e| e.file_name().to_str().is_some_and(&ours));
+    let last = files.max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+    last.map(|e| e.path())
+}
+
+/// The newest set file built on `day` (`YYYY-MM-DD`) in `dir`, read back and checked: files of
 /// another day are not looked at; `None` when there is none or it does not read as a set.
 pub fn today_set(dir: &Path, day: &str) -> Option<BuiltSet> {
-    let ours = |n: &str| n.starts_with(&format!("{day}-")) && n.ends_with(".json");
-    let newest = (std::fs::read_dir(dir).ok()?.flatten())
-        .filter(|e| e.file_name().to_str().is_some_and(ours))
-        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
-    match read_set(&newest.path()) {
+    let today = format!("{day}-");
+    let file = newest(dir, |n| n.starts_with(&today) && n.ends_with(".json"))?;
+    match read_set(&file) {
         Ok(set) if check_setlist(&set.songs).is_ok() => Some(set),
         _ => {
             log::warn!("[SETSOURCE] today's set file does not read as a set");
@@ -465,11 +696,11 @@ pub fn today_set(dir: &Path, day: &str) -> Option<BuiltSet> {
     }
 }
 
-/// Today's set at launch (V22, ADR-038 amendment 1): the newest set file built today becomes the set
+/// Today's set at launch: the newest set file built today becomes the set
 /// without asking FreeShow (a closed one must keep the `app`s); nothing is sent. No songs when a set
 /// is already loaded, a session runs, or no file was built today.
 pub async fn today_app(state: &crate::AppState) -> Vec<Song> {
-    let _one = ARMING.lock().await;
+    let _one = state.readiness.gate.changing().await;
     if lock(&state.sessions.set).is_some() || state.sessions.is_running() {
         return Vec::new();
     }

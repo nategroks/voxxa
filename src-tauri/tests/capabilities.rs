@@ -1,8 +1,8 @@
-//! Q2-09 (audit 7): without a capability file Tauri rejects every
+//! Without a capability file Tauri rejects every
 //! `event.listen`, so the operator view, Stage Display, download progress and
 //! the device-loss notice never update. The file grants exactly the event API
 //! to both windows and nothing broader. The stage window config is checked
-//! here too (Q2-04).
+//! here too.
 
 #[test]
 fn both_windows_may_listen_to_events_and_nothing_more() {
@@ -25,8 +25,8 @@ fn both_windows_may_listen_to_events_and_nothing_more() {
 
 /// Tauri loads every file under capabilities/, and any capability inlined in
 /// tauri.conf.json. A second file granting, say, "updater:default" would give
-/// the webview the updater plugin directly, past Voxxa's comparator and the
-/// listening rule (ADR-020 § 3). So default.json is the only grant there is.
+/// the webview the updater plugin directly, past voxxa's comparator and the
+/// listening rule. So default.json is the only grant there is.
 #[test]
 fn default_json_is_the_only_capability() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities");
@@ -42,7 +42,7 @@ fn default_json_is_the_only_capability() {
     assert!(inline.is_null(), "app.security.capabilities: {inline}");
 }
 
-/// Q2-04 (audit 3): the Stage Display is view-only and must never take the
+/// The Stage Display is view-only and must never take the
 /// keyboard from the presentation app, where the keystroke driver types.
 /// Showing it goes through `commands::show_stage` (no activation).
 #[test]

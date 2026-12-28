@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Fill the winget manifest template in packaging/winget/ for one release (ADR-020 § 6).
+"""Fill the winget manifest template in packaging/winget/ for one release.
 
   python scripts/release/winget_manifest.py --version 0.1.0 --tag v0.1.0 \
-      --installer <path to Voxxa_0.1.0_x64-setup.exe> --out <folder> [--repo nategroks/voxxa]
+      --installer <path to voxxa_0.1.0_x64-setup.exe> --out <folder> [--repo nategroks/voxxa]
 
 The installer URL is the release's download URL for the installer's file name, and its
 SHA-256 is computed from the file given, so run it on the final (signed) installer.
-The build workflow keeps the result as an artifact; winget.yml submits it only after the
-founder publishes a full release. Standard library only.
+The build workflow keeps the result as an artifact; winget.yml submits it only after a
+maintainer publishes a full release. Standard library only.
 """
 import argparse
 import datetime

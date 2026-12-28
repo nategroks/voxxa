@@ -1,11 +1,11 @@
-// V19b slice 1 (ADR-037, spec § 3.3 items 1-7): the shipped :root (src/styles/main.css), the stage's (src/styles/stage.css)
-// and Simple mode's rules (src/simple/simple.css) carry tokens v2 with the ring teal (FA-81). The same checks as
-// overhaul_tokens.test.mjs, pinned to the shipped numbers: every colour ships as hex and matches its OKLCH source comment;
-// every text, field, ring, chip and light pair meets WCAG 2.2 AA with the spec's numbers (§ 3.1, § 3.2); the accent is not
+// The shipped :root (src/styles/main.css), the stage's (src/styles/stage.css)
+// and Simple mode's rules (src/simple/simple.css) carry tokens v2 with the ring teal. The checks of the
+// drawing they come from, pinned to the shipped numbers: every colour ships as hex and matches its OKLCH source comment;
+// every text, field, ring, chip and light pair meets WCAG 2.2 AA with the numbers below; the accent is not
 // red and keeps its distances from --danger and --ok under protanopia and deuteranopia (Machado 2009, severity 1); borders
 // are alpha; the switch's corners are concentric; controls inherit the font; user-select is on buttons only; the focus ring
-// has its :focus fallback; red is reserved for stop and problems (T-05); secondary text is a colour, never opacity (T-06);
-// the constant tier has no motion, the occasional tier uses the tokens, and one reduced-motion rule covers the rest (T-02).
+// has its :focus fallback; red is reserved for stop and problems; secondary text is a colour, never opacity;
+// the constant tier has no motion, the occasional tier uses the tokens, and one reduced-motion rule covers the rest.
 // Runs on all three CI systems (no browser).
 // Run: node --test tests/gui/tokens.test.mjs
 import test from "node:test";
@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8").split("\r\n").join("\n");
-const main = read("../../src/styles/main.css"), stage = read("../../src/styles/stage.css"), simple = read("../../src/simple/simple.css");
+const main = read("../../src/styles/main.css"), stage = read("../../src/styles/stage.css"), simple = read("../../src/simple/simple.css"), day = read("../../src/styles/day.css");
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 const block = (s, sel) => { const m = strip(s).match(new RegExp("(?:^|\\n)" + sel.replace(/[[\]"=().+*?^$|\\]/g, "\\$&") + "\\s*\\{([^}]*)\\}")); assert.ok(m, `rule ${sel}`); return m[1]; };
 const decls = (body) => Object.fromEntries([...strip(body).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
@@ -42,7 +42,7 @@ const dists = (a, b) => [dE(a, b), dE(cvd(a, "protan"), cvd(b, "protan")), dE(cv
 
 const SURFACES = ["--bg", "--surface", "--surface-2", "--surface-3"];
 
-test("every colour token ships as hex and matches its OKLCH source comment (override 8); no oklch(), color-mix(), text-wrap or indigo ships", () => {
+test("every colour token ships as hex and matches its OKLCH source comment; no oklch(), color-mix(), text-wrap or indigo ships", () => {
   const lines = [...(main + stage).matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6});\s*\/\*\s*oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/g)];
   assert.equal(lines.length, 17, "OKLCH-commented tokens: 12 in main.css, 5 in stage.css");
   for (const [, name, shipped, L, C, H] of lines) {
@@ -52,15 +52,17 @@ test("every colour token ships as hex and matches its OKLCH source comment (over
   }
   for (const [name, css] of [["main.css", main], ["stage.css", stage], ["simple.css", simple]]) {
     assert.doesNotMatch(strip(css), /oklch\(|color-mix\(|oklab|text-wrap/, `${name}: nothing the oldest WebKit lacks`);
-    assert.doesNotMatch(css, /#6366f1|#818cf8|#5457e8|99, 102, 241|--accent-glow|--accent-strong|--field-border|--success|--radius\b/i, `${name}: no indigo, no V10 token name`);
+    assert.doesNotMatch(css, /#6366f1|#818cf8|#5457e8|99, 102, 241|--accent-glow|--accent-strong|--field-border|--success|--radius\b/i, `${name}: no indigo, no old token name`);
   }
-  // The spec's names, the two kept ones included (§ 3.3 item 1), and the type, radius and motion tokens.
-  for (const k of ["--bg", "--surface", "--surface-2", "--surface-3", "--text", "--text-dim", "--border", "--border-strong", "--scrim", "--ok", "--warn", "--danger", "--idle", "--on-status", "--on-danger", "--accent", "--accent-hover", "--on-accent", "--focus", "--r-control", "--r-surface", "--r-pill", "--inset", "--dur-fast", "--dur-base", "--dur-slow", "--ease-out", "--ease-in", "--fs-small", "--fs-body", "--fs-status", "--fs-title", "--shadow-overlay"]) assert.ok(root[k], k);
+  // The names of the colours, and the type, radius and motion tokens.
+  for (const k of ["--bg", "--surface", "--surface-2", "--surface-3", "--text", "--text-dim", "--border", "--border-strong", "--scrim", "--ok", "--warn", "--danger", "--idle", "--on-status", "--on-danger", "--accent", "--accent-hover", "--on-accent", "--focus", "--r-control", "--r-surface", "--r-pill", "--inset", "--dur-fast", "--dur-base", "--dur-slow", "--ease-out", "--ease-in", "--fs-small", "--fs-body", "--fs-status", "--fs-title", "--fs-state", "--dur-loop", "--ease-calm", "--stagger", "--dur-settle", "--shadow-overlay"]) assert.ok(root[k], k);
   assert.deepEqual([root["--r-control"], root["--r-surface"], root["--r-pill"], root["--inset"]], ["8px", "12px", "999px", "4px"]);
   assert.deepEqual([root["--fs-small"], root["--fs-body"], root["--fs-status"], root["--fs-title"]], ["14px", "16px", "17px", "20px"]);
+  // The state word and the two motions of the UI overhaul: the loop's values and the settle.
+  assert.deepEqual([root["--fs-state"], root["--dur-loop"], root["--ease-calm"], root["--stagger"], root["--dur-settle"]], ["26px", "1100ms", "cubic-bezier(0.45, 0, 0.55, 1)", "140ms", "500ms"]);
 });
 
-test("text on every surface, the field border, the focus ring and the danger text: the spec's numbers, all AA", () => {
+test("text on every surface, the field border, the focus ring and the danger text: their numbers, all AA", () => {
   const want = { "--text": [16.46, 15.52, 14.42, 12.88], "--text-dim": [8.565, 8.077, 7.502, 6.701] };
   for (const [fg, nums] of Object.entries(want)) SURFACES.forEach((s, i) => { assert.equal(ratio(root[fg], root[s]), nums[i], `${fg} on ${s}`); assert.ok(nums[i] >= 4.5); });
   const field = [3.799, 3.841, 3.783, 3.655];
@@ -75,19 +77,19 @@ test("text on every surface, the field border, the focus ring and the danger tex
   assert.ok(danger.slice(0, 3).every((n) => n >= 4.5));
 });
 
-test("the accent is the ring teal (FA-81): dark text on it, not red, apart from --danger and --ok under every vision", () => {
+test("the accent is the ring teal: dark text on it, not red, apart from --danger and --ok under every vision", () => {
   assert.deepEqual([root["--accent"], root["--accent-hover"], root["--on-accent"]], ["#09c2c7", "#06adb2", "#080d0e"]);
   assert.equal(ratio(root["--on-accent"], root["--accent"]), 8.893);
   assert.equal(ratio(root["--on-accent"], root["--accent-hover"]), 7.101);
   const h = hue(root["--accent"]);
   assert.ok(h > 45 && h < 330, `accent hue ${h.toFixed(1)} is not red`);
-  // OKLab distance: normal vision, protanopia, deuteranopia (spec § 3.2's row for B; the accent never marks status).
+  // OKLab distance: normal vision, protanopia, deuteranopia (the accent never marks status).
   assert.deepEqual(dists(root["--accent"], root["--danger"]), [0.347, 0.267, 0.173]);
   assert.deepEqual(dists(root["--accent"], root["--ok"]), [0.145, 0.141, 0.135]);
   assert.ok(dE(root["--accent"], root["--danger"]) >= 0.3);
 });
 
-test("status chips and lights: V10's values on the v2 surfaces, dark text on ok and warn, white only on danger and idle", () => {
+test("status chips and lights: their values on the surfaces, dark text on ok and warn, white only on danger and idle", () => {
   assert.deepEqual([root["--ok"], root["--warn"], root["--danger"], root["--idle"]], ["#22c55e", "#f59e0b", "#ef4444", "#6b7280"]);
   assert.equal(root["--on-status"], root["--bg"]);
   assert.equal(ratio(root["--on-status"], root["--ok"]), 8.579);
@@ -120,7 +122,7 @@ test("the stage: tokens v2, no red at all, chips with dark text, a static high-c
   for (const m of strip(stage).matchAll(/font-size:\s*(\d+)px/g)) assert.ok(Number(m[1]) >= 14, `stage font size ${m[1]}px`);
 });
 
-test("borders are alpha, fields use --border-strong, corners are concentric, overlays sit on the scrim (T-01, T-13)", () => {
+test("borders are alpha, fields use --border-strong, corners are concentric, overlays sit on the scrim", () => {
   assert.match(root["--border"], /^rgba\(255, 255, 255, 0\.\d+\)$/);
   assert.match(root["--border-strong"], /^rgba\(255, 255, 255, 0\.\d+\)$/);
   assert.equal(root["--scrim"], "rgba(8, 13, 14, 0.92)");
@@ -135,7 +137,7 @@ test("borders are alpha, fields use --border-strong, corners are concentric, ove
   assert.match(block(main, ".toast"), /background: var\(--surface-3\)/);
 });
 
-test("controls inherit the font, user-select is on buttons only, the 2 px ring has its :focus fallback (T-11, T-14)", () => {
+test("controls inherit the font, user-select is on buttons only, the 2 px ring has its :focus fallback", () => {
   assert.match(main, /\nbutton, input, select, textarea \{ font: inherit; \}\n/);
   assert.match(main, /\nbutton \{ user-select: none; -webkit-user-select: none; \}\n/);
   assert.doesNotMatch(block(main, "body"), /user-select/);
@@ -145,28 +147,28 @@ test("controls inherit the font, user-select is on buttons only, the 2 px ring h
   assert.equal((main.match(/outline:\s*(none|0)\b/g) || []).length, 1, "outline: none only in the :focus-visible fallback");
   assert.doesNotMatch(stage + simple, /outline:\s*(none|0)\b/);
   // Text on the accent is --on-accent everywhere; no white literal outside the token block.
-  for (const sel of [".tab.active", ".file-btn", ".primary-btn", ".song-chip.active", ".status-badge.listening", ".listen-btn.active"]) assert.match(block(main, sel), /var\(--on-accent\)/, sel);
+  for (const sel of [".tab.active", ".file-btn", ".primary-btn", ".song-chip.active", ".status-badge.listening"]) assert.match(block(main, sel), /var\(--on-accent\)/, sel);
   assert.match(block(simple, '.s-switch button[aria-checked="true"]'), /background: var\(--accent\); color: var\(--on-accent\)/);
   for (const [name, css] of [["main.css", strip(main).replace(block(main, ":root"), "")], ["stage.css", strip(stage).replace(block(stage, ":root"), "")], ["simple.css", strip(simple)]]) assert.doesNotMatch(css, /:\s*white\b|#fff\b|#ffffff|#fecaca/, `${name}: no white or tint literal`);
 });
 
-test("red is reserved for stop and problems (T-05): the only rules that paint --danger; Listening and Call for help are not red", () => {
-  assert.deepEqual(selectorsWith(main, /var\(--danger\)/), ["#update-text.update-error", ".import-error", ".pco-status.err", ".presenter-status.err", ".toast-error"]);
+test("red is reserved for stop and problems: the only rules that paint --danger; Listening and Call for help are not red", () => {
+  assert.deepEqual(selectorsWith(main, /var\(--danger\)/), ["#update-text.update-error", ".import-error", ".listen-btn.active", ".pco-status.err", ".presenter-status.err", ".toast-error"]);
   assert.deepEqual(selectorsWith(simple, /var\(--danger\)/), [".s-light.red"]);
   assert.deepEqual(selectorsWith(stage, /var\(--(stage-)?danger\)|#ef4444/), []);
   assert.match(block(main, ".status-badge.listening"), /background: var\(--accent\); color: var\(--on-accent\); border-color: var\(--accent\)/);
-  assert.match(block(main, ".listen-btn.active"), /background: var\(--accent\); color: var\(--on-accent\)/);
+  assert.match(block(main, ".listen-btn.active"), /background: var\(--danger\); border-color: var\(--danger\); color: var\(--on-danger\)/); // the control is STOP while following
   assert.doesNotMatch(block(main, ".listen-btn:hover"), /--accent|--on-accent/, "hover must not paint the listening look before the click");
   const help = block(simple, ".s-help");
   assert.match(help, /border: 1px solid var\(--border-strong\); border-radius: var\(--r-surface\); background: var\(--surface\)/);
   assert.doesNotMatch(help, /--danger/);
-  // The mic meter carries meaning in two stops, ok to warn, never through red or the accent (C-08).
+  // The mic meter carries meaning in two stops, ok to warn, never through red or the accent.
   assert.match(block(main, ".mic-meter-fill"), /linear-gradient\(to right, var\(--ok\), var\(--warn\)\)/);
 });
 
-test("secondary text is a colour, never opacity (T-06): opacity only on disabled controls, the edit hint and the toast keyframes", () => {
-  // V19b slice 4: the four disabled looks share one grouped rule under the button base, so the list carries it as one string.
-  assert.deepEqual(selectorsWith(main, /opacity:/), ["#update-text", ".edit-hint", ".primary-btn:disabled, .secondary-btn:disabled, .file-btn:disabled, .listen-btn:disabled", ".slide-card:hover .edit-hint", "from", "to"]);
+test("secondary text is a colour, never opacity: opacity only on disabled controls, the edit hint and the toast keyframes", () => {
+  // The disabled looks share one grouped rule under the button base, so the list carries it as one string.
+  assert.deepEqual(selectorsWith(main, /opacity:/), ["#update-text", ".edit-hint", ".primary-btn:disabled, .secondary-btn:disabled, .file-btn:disabled, .listen-btn:disabled, .recent-row:disabled", ".slide-card:hover .edit-hint", "from", "to"]);
   assert.deepEqual(selectorsWith(simple, /opacity:/), [".s-switch button:disabled"]);
   assert.deepEqual(selectorsWith(stage, /opacity:/), []);
   assert.match(block(main, ".helper-sub"), /color: var\(--text-dim\)/);
@@ -175,7 +177,7 @@ test("secondary text is a colour, never opacity (T-06): opacity only on disabled
   assert.match(block(simple, ".help-files .off details"), /color: var\(--text-dim\)/);
 });
 
-test("motion: the constant tier has none, the occasional tier uses the tokens, one reduced-motion rule (T-02, spec § 7)", () => {
+test("motion: the constant tier has none, the occasional tier uses the tokens, one reduced-motion rule", () => {
   assert.doesNotMatch(strip(simple), /transition|animation|@keyframes/, "Simple mode, the first run and Call for help do not animate");
   assert.doesNotMatch(strip(stage), /transition|animation|@keyframes/, "the stage window does not animate");
   const motion = [...strip(main).matchAll(/(?:^|[{;])\s*(transition|animation):\s*([^;]+);/gm)].map((m) => m[2]);
@@ -187,25 +189,35 @@ test("motion: the constant tier has none, the occasional tier uses the tokens, o
   assert.match(block(main, ".toast.fading"), /animation: toast-out var\(--dur-base\) var\(--ease-in\) forwards/); // main.js removes the toast after 300 ms
   assert.deepEqual([root["--dur-fast"], root["--dur-base"], root["--dur-slow"]], ["120ms", "200ms", "300ms"]);
   assert.deepEqual([root["--ease-out"], root["--ease-in"]], ["cubic-bezier(0.22, 1, 0.36, 1)", "cubic-bezier(0.32, 0, 0.67, 0)"]);
-  assert.match(main, /@media \(prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after \{ animation-duration: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; \} \}/);
+  // One rule; it zeroes animation-delay too, so the hero's staggered layers never hold their hidden pose and pop in.
+  assert.match(main, /@media \(prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after \{ animation-duration: 0s !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: 0s !important; \} \}/);
+  // day.css (the Day set and the Simple page's two motions): the one infinite animation is the working mark, in both sets (the loading marks join this list when they land);
+  // the rings are static; the settle runs on the tokens; no catch-all.
+  const dayInfinite = [...strip(day).matchAll(/([^{}]+)\{[^{}]*\binfinite\b[^{}]*\}/g)].map((m) => m[1].trim());
+  assert.deepEqual(dayInfinite, [".s-mark-working"], `infinite in day.css: ${dayInfinite.join(" | ")}`);
+  assert.doesNotMatch(strip(day), /\.s-ring[^{]*\{[^}]*animation/, "the rings do not move");
+  assert.match(strip(day), /s-place var\(--dur-settle\) var\(--ease-out\)/, "the settle on the tokens");
+  assert.doesNotMatch(strip(day), /transition:\s*all/, "no catch-all transition");
 });
 
-test("V19b slice 3 (T-15, Simple share): nothing a volunteer reads in Simple mode, the first run or Call for help is under 14 px", () => {
+test("nothing a volunteer reads in Simple mode, the first run or Call for help is under 14 px", () => {
   for (const m of strip(simple).matchAll(/font-size:\s*(\d+)px/g)) assert.ok(Number(m[1]) >= 14, `simple.css font size ${m[1]}px`);
   assert.match(block(simple, ".s-status"), /font-size: var\(--fs-status\)/);
   assert.match(block(simple, ".s-link"), /font-size: var\(--fs-small\)/);
   assert.match(block(simple, ".fr-card"), /font-size: var\(--fs-body\)/);
+  assert.match(block(simple, ".fr-card h2"), /font-size: var\(--fs-title\)/); // not the browser's 24 px
+  for (const row of [".discovered-row", ".recent-row"]) assert.match(block(main, row), /border: 1px solid var\(--border-strong\)/, row); // a button's edge, 3:1 (1.4.11)
 });
 
-test("V19b slice 4 (T-04, T-13, T-15, V19B1-01, V19B1-08): one button base, every hover in one (hover: hover) block, the type and radius tokens, the shadow token", () => {
-  // 4a: the base is one grouped rule at column 0 with the five classes, 44 px, no transition; each look its own rule; the states after the block.
+test("one button base, every hover in one (hover: hover) block, the type and radius tokens, the shadow token", () => {
+  // The base is one grouped rule at column 0 with the five classes, 44 px, no transition; each look its own rule; the states after the block.
   const base = block(main, ".primary-btn, .secondary-btn, .file-btn, .listen-btn, .download-btn");
   assert.match(base, /min-height: 44px;[^}]*border-radius: var\(--r-control\);[^}]*font-size: var\(--fs-body\);[^}]*touch-action: manipulation/);
   assert.doesNotMatch(base, /transition/);
   for (const sel of [".secondary-btn", ".listen-btn", ".download-btn", ".download-btn.downloaded", ".listen-btn.active", ".primary-btn:active, .file-btn:active", ".secondary-btn:active, .listen-btn:active, .download-btn:active"]) block(main, sel);
   assert.match(block(main, ".secondary-btn"), /background: var\(--surface-2\); color: var\(--text\); border-color: var\(--border-strong\)/);
   assert.match(block(main, ".listen-btn"), /border-radius: var\(--r-pill\); background: var\(--surface\); color: var\(--accent\)/);
-  // 4b: every :hover in main.css sits inside the one @media (hover: hover) block (a touch screen keeps no hover).
+  // Every :hover in main.css sits inside the one @media (hover: hover) block (a touch screen keeps no hover).
   const [before, rest] = strip(main).split("@media (hover: hover) {");
   assert.ok(rest, "one @media (hover: hover) block");
   const [inside, after] = rest.split("\n}\n");
@@ -213,15 +225,15 @@ test("V19b slice 4 (T-04, T-13, T-15, V19B1-01, V19B1-08): one button base, ever
   assert.ok((inside.match(/:hover/g) || []).length >= 14);
   assert.ok(inside.indexOf(".listen-btn:hover") < strip(main).indexOf(".listen-btn.active {"), "the active Listen beats its hover by source order");
   assert.ok(inside.indexOf(".download-btn:hover") < strip(main).indexOf(".download-btn.downloaded {"), "the downloaded model beats its hover by source order");
-  // 4f (T-15): the one size under 14 px in main.css is the diagnostic report's 11 px monospace.
+  // The one size under 14 px in main.css is the diagnostic report's 11 px monospace.
   const small = [...strip(main).matchAll(/font-size:\s*(\d+)px/g)].map((m) => Number(m[1])).filter((n) => n < 14);
   assert.deepEqual(small, [11]);
   assert.match(block(main, ".modal-text"), /font-size: 11px/);
-  // 4g (T-13): literal radii only for the bars (half their height) and the round buttons; everything else a token.
+  // Literal radii only for the bars (half their height) and the round buttons; everything else a token.
   const literal = [...strip(main).matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--r-/.test(v)).sort();
-  assert.deepEqual(literal, ["2px", "3px", "3px", "4px", "50%"]);
-  assert.deepEqual([...strip(simple).matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--r-/.test(v) && !/^calc\(var\(--r-/.test(v)), ["50%"]);
-  // 4i (V19B1-08): the shadow token, two layers of --bg's rgb, on the toast, the modal card and the first-run card; no other box-shadow.
+  assert.deepEqual(literal, ["2px", "3px", "3px", "4px"]);
+  assert.deepEqual([...strip(simple).matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--r-/.test(v) && !/^calc\(var\(--r-/.test(v)), ["50%", "50%"]); // the light and its well are circles
+  // The shadow token, two layers of --bg's rgb, on the toast, the modal card and the first-run card; no other box-shadow.
   assert.match(root["--shadow-overlay"], /^0 8px 24px rgba\(8, 13, 14, 0\.5\), 0 2px 6px rgba\(8, 13, 14, 0\.35\)$/);
   assert.deepEqual(selectorsWith(main, /box-shadow:/), [".modal-card", ".toast"]);
   for (const sel of [".modal-card", ".toast"]) assert.match(block(main, sel), /box-shadow: var\(--shadow-overlay\)/);

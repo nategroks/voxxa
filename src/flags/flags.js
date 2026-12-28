@@ -1,4 +1,4 @@
-// The top-right flags (T-33, API-37, spec § 8): one layer on every page of the main window, fed by the backend's `flag`
+// The top-right flags: one layer on every page of the main window, fed by the backend's `flag`
 // event. A flag never takes focus and calls no window API, so FreeShow keeps the keyboard; the list rules are logic.js's.
 import "./flags.css";
 import { apply, view, malformed, ACTIONS } from "./logic.js";
@@ -14,12 +14,12 @@ const [shut, more, polite, loud] = layer.children;
 const els = new Map(), opened = new Set(); // slot -> its element (a replacement changes in place); slots whose Details is open
 let list = [], all = false, extra = 0, before = null, lost = null, mine = false, frame = 0; // `before`: where focus was when it entered the flags
 
-// The two actions run the window's own controls: Start Listening is the button between ◀ and ▶ (Simple mode's Songs
-// presses it too), and the check is Songs' check page, or the Run card's Check link while a session runs.
-const running = () => $("listen-btn").classList.contains("active");
+// The two actions run the window's own paths, never a click on a control: the big button is main.js's
+// (`voxxa-listen`: Off, the check page; Manual, the re-arm without it), and Open the check is the check page on the page
+// in front (`voxxa-open-check`). The big button does nothing while voxxa follows: main.js reads that from the backend.
 const ACT = {
-  listen: () => $("listen-btn").click(),
-  open_check: () => { if ($("simple").hidden) $("s-simple").click(); (running() ? $("run-check") : document.querySelector('#simple [data-mode="songs"]')).click(); },
+  listen: () => document.dispatchEvent(new CustomEvent("voxxa-listen")),
+  open_check: () => document.dispatchEvent(new CustomEvent("voxxa-open-check")),
 };
 
 function update(event) {
@@ -38,9 +38,9 @@ function make(slot) {
   details.onclick = () => { if (!opened.delete(slot)) opened.add(slot); draw(); };
   // A pointer press acts on the flag it went down on: a replacement in the slot before the click ends it (a keyboard
   // press, event.detail 0, has no such gap). aria-disabled, not disabled, until the start ends: a disabled button drops
-  // its focus. Start Listening only ever starts: once voxxa runs, a press does nothing (#listen-btn toggles).
+  // its focus. The big button only ever starts: while voxxa follows, a press does nothing.
   const press = (b, go) => { let on = null; b.onpointerdown = () => { on = now(); }; b.onclick = (e) => { const was = e.detail ? on : null; if (!was || was === now()) go(); }; };
-  press(act, () => { const a = now()?.action; if (!a || act.getAttribute("aria-disabled") === "true" || (a === "listen" && running())) return; if (a === "listen") act.setAttribute("aria-disabled", "true"); ACT[a](); });
+  press(act, () => { const a = now()?.action; if (!a || act.getAttribute("aria-disabled") === "true") return; if (a === "listen") act.setAttribute("aria-disabled", "true"); ACT[a](); });
   press(el.querySelector(".flag-x"), () => dismiss(slot));
   // Hovered, or focused while the window has focus, holds a ready verdict; the window losing focus lets it go.
   el.pause = () => setTimeout(() => update({ type: "pause", slot, paused: el.matches(":hover") || (el.contains(document.activeElement) && document.hasFocus()) }));
@@ -48,7 +48,7 @@ function make(slot) {
   return el;
 }
 
-// Only the operator's own act moves focus (spec § 4), and only while the window has focus; never to an anchor. A
+// Only the operator's own act moves focus, and only while the window has focus; never to an anchor. A
 // dismissed flag that held it hands it to the next shown flag's ×, else the one before it; any other clear (a session,
 // the 6 s, a flag pushed out of the view) and a dismiss with no flag left drop it to body. A replacement keeps it, and
 // a focused flag folded under "+N more" loses it as any hidden control does.
@@ -130,7 +130,7 @@ shut.onclick = close;
 layer.addEventListener("focusin", (e) => { if (!layer.contains(e.relatedTarget)) before = e.relatedTarget; });
 // Esc closes the open stack; on a flag in the closed layer it dismisses that flag.
 layer.addEventListener("keydown", (e) => { const el = e.target.closest(".flag"); if (e.key !== "Escape" || !(all || el)) return; e.stopPropagation(); if (all) close(); else dismiss(el.dataset.slot); });
-// A refused start ends in the window's refused toast and a status badge write (main.js setListeningState): press again.
+// Every press of the big button ends in a status badge write (main.js showState, refused or not): press again.
 new MutationObserver(() => { for (const b of layer.querySelectorAll(".flag-act")) b.removeAttribute("aria-disabled"); }).observe($("status-badge"), { attributes: true, attributeFilter: ["class"] });
 addEventListener("resize", draw);
 addEventListener("blur", () => { for (const el of els.values()) el.pause(); }); // the window losing focus lets a ready verdict go
@@ -142,6 +142,10 @@ window.__TAURI__.event.listen("flag", (e) => {
   else update({ type: "flag", flag: e.payload });
 });
 
-// A session starts (Simple mode's status poll sees is_running turn true): presenter_back, manual, audio and a verdict
-// that is not ready clear.
-export const sessionStarted = () => update({ type: "session" });
+// A session starts: every flag but a ready verdict clears, presenter_lost included (voxxa follows again,
+// and the new session's probe flags an app still lost). The probe sends `session-started` itself before its first ask,
+// so the clear never drops a flag it raised; a status poll could see the session only after that flag.
+window.__TAURI__.event.listen("session-started", () => update({ type: "session" }));
+// A re-arm in place from Manual (Simple mode's poll sees `following` leave 2 in the same session): the
+// kinds a session start clears go too, so a `manual` flag is not left up while voxxa follows.
+export const rearmed = () => update({ type: "rearm" });

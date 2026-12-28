@@ -1,4 +1,4 @@
-# cargo-deny configuration (ADR-005): GPL-compatible, commercially usable licences only.
+# cargo-deny configuration: GPL-compatible, commercially usable licences only.
 [graph]
 all-features = false
 
@@ -21,6 +21,11 @@ yanked = "warn"
 # Only direct dependencies count as "unmaintained": the unic-*, fxhash and proc-macro-error
 # findings are transitive through tauri and have no upgrade; they are upstream's to fix.
 unmaintained = "workspace"
+# One notice is let through by its number, because there is nothing to upgrade to yet:
+# zbus is repaired from 6.9.0 on, and tauri-plugin-single-instance 2.5.5, its only user here, asks for 5.
+# On Linux only: another program of the same user can stop a second start of voxxa from finding the first.
+# Take the line out as soon as the plugin takes zbus 6.
+ignore = [{ id = "RUSTSEC-2026-0724", reason = "Linux only; no tauri-plugin-single-instance with zbus 6 yet" }]
 
 [bans]
 multiple-versions = "allow"

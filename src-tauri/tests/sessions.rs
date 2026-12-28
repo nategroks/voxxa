@@ -1,4 +1,4 @@
-//! Q2-11 (audit 9): the listening session's running state.
+//! The listening session's running state.
 
 use std::sync::atomic::Ordering;
 use voxxa_lib::Sessions;

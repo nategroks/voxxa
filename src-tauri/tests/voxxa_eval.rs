@@ -1,4 +1,4 @@
-//! Q5 / ADR-015: `voxxa-eval`'s metrics on hand-computed cases, the audio
+//! `voxxa-eval`'s metrics on hand-computed cases, the audio
 //! recipe, and the CI gate (replay of the committed fixture logs against
 //! `fixtures/baseline.json`). No Whisper model or audio device is needed.
 
@@ -156,7 +156,7 @@ fn the_span_boundaries_are_exact_to_the_millisecond() {
         (m.hits, m.false_advances, m.latency.clone()),
         (1, 0, vec![-1000])
     );
-    // More than 1 s before the first row (an opening prayer, Q5-04) belongs
+    // More than 1 s before the first row (an opening prayer) belongs
     // to no row: it is a false advance, never a hit with negative latency.
     let m = score(&[slide(2100, 0)], &[slide(1000, 0)]);
     assert_eq!((m.hits, m.false_advances), (0, 1));
@@ -195,7 +195,7 @@ fn a_blank_before_anything_is_shown_is_a_double_advance() {
 
 #[test]
 fn an_unblank_during_a_prayer_is_neither_false_nor_double() {
-    // Known gap (ADR-015 D6): the unblank at 30 s shows verse 2 again in
+    // Known gap: the unblank at 30 s shows verse 2 again in
     // the middle of the prayer, yet it only counts as an early unblank.
     let t = [truth(), vec![slide(40000, 1)]].concat();
     let unblank = At {
@@ -418,16 +418,13 @@ fn the_baseline_check_names_each_worse_metric_and_refuses_unknown_names() {
 
 #[test]
 fn truth_reads_indices_titles_and_blanks_and_skips_recorder_metadata() {
-    let text = r#"{"t_ms":0,"event":"start","device":"x","song":"Amazing Grace"}
-{"t_ms":1000,"song":"amazing grace","slide":0}
+    let text = r#"{"t_ms":0,"event":"start","device":"x","song":"Song A"}
+{"t_ms":1000,"song":"song a","slide":0}
 {"t_ms":2000,"song":1,"slide":3}
 
 {"t_ms":3000,"blank":true}
 {"t_ms":4000,"event":"stop"}"#;
-    let songs = [
-        ("Be Thou My Vision".to_string(), 4),
-        ("Amazing Grace".into(), 4),
-    ];
+    let songs = [("Song B".to_string(), 4), ("Song A".into(), 4)];
     let rows = parse_truth(text, &songs).unwrap();
     let want = [
         At {
@@ -453,7 +450,7 @@ fn truth_reads_indices_titles_and_blanks_and_skips_recorder_metadata() {
 
 #[test]
 fn a_truth_row_outside_the_setlist_is_an_error_naming_its_line() {
-    let songs = [("Amazing Grace".to_string(), 4)];
+    let songs = [("Song A".to_string(), 4)];
     for (bad, want) in [
         (
             "{\"t_ms\":1,\"song\":0,\"slide\":0}\n{\"t_ms\":2,\"song\":0,\"slide\":4}",
@@ -466,15 +463,15 @@ fn a_truth_row_outside_the_setlist_is_an_error_naming_its_line() {
     ] {
         let e = parse_truth(bad, &songs).unwrap_err();
         assert!(e.contains(want), "{e}");
-        // The number, not the line (ADR-019 § 7, Q9V).
+        // The number, not the line.
         assert!(!e.contains("t_ms"), "{e}");
     }
 }
 
 #[test]
 fn actions_are_read_from_voxxad_stdout_and_other_lines_are_skipped() {
-    let out = r#"{"v":1,"t":5000,"type":"hypothesis","text":"Amazing grace"}
-{"v":1,"t":5000,"type":"action","action":"goto","song":0,"slide":0,"global":0,"title":"Amazing Grace"}
+    let out = r#"{"v":1,"t":5000,"type":"hypothesis","text":"Iguronu ovivareko"}
+{"v":1,"t":5000,"type":"action","action":"goto","song":0,"slide":0,"global":0,"title":"Song A"}
 {"v":1,"t":30600,"type":"action","action":"blank"}
 {"v":1,"t":30600,"type":"status","state":"blank_hold","blank":true}
 {"v":1,"t":31000,"type":"action","action":"unblank"}"#;
@@ -488,7 +485,7 @@ fn actions_are_read_from_voxxad_stdout_and_other_lines_are_skipped() {
     // An action kind the scorer does not know is an error, not silently dropped.
     assert!(parse_actions(r#"{"v":1,"t":1,"type":"action","action":"bogus"}"#).is_err());
     // A bad line is named by its number, never quoted: in --full, voxxad's
-    // lines carry what Whisper heard (ADR-019 § 7, Q9V).
+    // lines carry what Whisper heard.
     let e = parse_actions("\n{\"v\":1}\nalpha bravo").unwrap_err();
     assert!(e.starts_with("voxxad line 3"), "{e}");
     assert!(!e.contains("alpha"), "{e}");
@@ -497,16 +494,16 @@ fn actions_are_read_from_voxxad_stdout_and_other_lines_are_skipped() {
 #[test]
 fn the_audio_recipe_joins_committed_wavs_and_silences() {
     let dir = std::path::Path::new("tests/fixtures/voxxad");
-    let verse = audio::pcm16(&dir.join("amazing-grace-v1.wav")).unwrap();
-    let recipe = r#"[{"silence_ms":250},{"wav":"amazing-grace-v1.wav"}]"#;
+    let prayer = audio::pcm16(&dir.join("prayer.wav")).unwrap();
+    let recipe = r#"[{"silence_ms":250},{"wav":"prayer.wav"}]"#;
     let wav = audio::build(dir, recipe).unwrap();
     let out = tempfile::tempdir().unwrap();
     std::fs::write(out.path().join("a.wav"), &wav).unwrap();
     let pcm = audio::pcm16(&out.path().join("a.wav")).unwrap();
-    assert_eq!(pcm.len(), 250 * 32 + verse.len());
+    assert_eq!(pcm.len(), 250 * 32 + prayer.len());
     assert!(pcm[..250 * 32].iter().all(|&b| b == 0));
-    assert_eq!(&pcm[250 * 32..], &verse[..]);
-    assert!(audio::build(dir, r#"[{"wav":"pd-hymns-setlist.json"}]"#).is_err());
+    assert_eq!(&pcm[250 * 32..], &prayer[..]);
+    assert!(audio::build(dir, r#"[{"wav":"three-songs-setlist.json"}]"#).is_err());
     assert!(audio::build(dir, r#"[{"silence":1}]"#).is_err());
     // The header says 16000 Hz, 32000 bytes/s, 2-byte frames, 16 bits.
     assert_eq!(&wav[24..28], &16_000u32.to_le_bytes());
@@ -571,18 +568,18 @@ fn replay_of_the_committed_fixtures_passes_the_baseline() {
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("mode: replay"), "{out}");
     for row in [
-        "jump-be-thou-my-vision",
+        "jump",
         "prayer-before-first-song",
         "prayer-between-songs",
         "prayer-then-reprise",
         "prayer-without-pause",
-        "refrain-it-is-well",
+        "refrain",
         "total",
     ] {
         assert!(out.lines().any(|l| l.starts_with(row)), "{row}: {out}");
     }
     // The total row adds up every fixture (slides 4 + 2 + 4 + 3 + 2 + 6,
-    // and since ADR-016 every slide is shown once: gotos and hits are the
+    // and every slide is shown once: gotos and hits are the
     // same sums) and takes the worst blank and unblank (7280 and 2490 ms,
     // both from prayer-between-songs).
     let total: Vec<&str> = out
@@ -593,20 +590,18 @@ fn replay_of_the_committed_fixtures_passes_the_baseline() {
         .collect();
     assert_eq!(total[1..4], ["21", "21", "21"], "{out}");
     assert_eq!(total[11..13], ["7280", "2490"], "{out}");
-    // V2 (plan task 5): an old truth file scores identically on the eight
-    // names (cells 2 to 13, measured at 8df5893 before the V2 columns
-    // existed), and the nine columns per fixture follow the comparator's
-    // ruling (reviews/2026-11-28-v2-comparator.md section 2: a song start is
+    // An old truth file scores the same in cells 2 to 13 as before the nine
+    // columns after them existed. Those nine follow one rule (a song start is
     // the first row, the row after a blank or a new song; on_time_1500 and
     // tight_300 divide by the other rows, `-` with none). A re-recorded log
     // (fixtures/README.md) updates its row.
     let rows = [
-        "jump-be-thou-my-vision 4 4 4 0 1.00 1.00 1200 5850 0 0 - - 0.33 0.00 0 0 0.00 0 900 900 10.35",
+        "jump 4 4 4 0 1.00 1.00 1200 5850 0 0 - - 0.33 0.00 0 0 0.00 0 900 900 10.35",
         "prayer-before-first-song 2 2 2 0 1.00 1.00 1710 2800 0 0 6800 1710 - - 0 0 0.00 0 1710 2800 11.30",
         "prayer-between-songs 4 4 4 0 1.00 1.00 2490 4870 0 0 7280 2490 0.00 0.00 0 0 0.00 0 2490 3900 20.65",
         "prayer-then-reprise 3 3 3 0 1.00 1.00 2900 2900 0 0 200 1500 0.00 0.00 0 0 0.00 0 1500 2900 7.50",
         "prayer-without-pause 2 2 2 0 1.00 1.00 1900 2900 0 0 6600 - 0.00 0.00 0 0 0.00 0 2900 2900 11.40",
-        "refrain-it-is-well 6 6 6 0 1.00 1.00 2120 3900 0 0 - - 0.40 0.00 0 0 0.00 0 3900 3900 13.10",
+        "refrain 6 6 6 0 1.00 1.00 2120 3900 0 0 - - 0.40 0.00 0 0 0.00 0 3900 3900 13.10",
         "total 21 21 21 0 1.00 1.00 2310 4870 0 0 7280 2490 0.25 0.00 0 0 0.00 0 2800 3900 74.30",
     ];
     for want in rows {
@@ -638,7 +633,7 @@ fn a_broken_per_fixture_threshold_fails_the_gate_while_total_passes() {
     // Each fixture row is checked on its own: a fixture that regresses
     // while staying under the looser total thresholds still fails.
     // Measured: prayer-then-reprise blank 200 ms, prayer-without-pause p95
-    // 2900 ms (8900 before ADR-016); total allows 7500 and 5000.
+    // 2900 ms; total allows 7500 and 5000.
     let text = std::fs::read_to_string("../fixtures/baseline.json").unwrap();
     let mut limits: serde_json::Value = serde_json::from_str(&text).unwrap();
     limits["prayer-then-reprise"]["blank_ms"] = json!(100);
@@ -681,7 +676,7 @@ fn a_session_log_recorded_with_another_setlist_is_an_error_not_a_score() {
     assert!(!String::from_utf8_lossy(&out.stdout).contains("mode:"));
 }
 
-// V2 (plan task 5): the new columns on made-up truth and action lists. The
+// The new columns on made-up truth and action lists. The
 // v2() order: on_time_1500, tight_300, early_300, early_1000,
 // wrong_per_10_songs, hidden_mid_song, song_start_median_ms,
 // song_start_p95_ms, wrong_slide_s.
@@ -855,8 +850,8 @@ fn hidden_mid_song_counts_blanks_over_1_s_that_start_while_a_slide_is_sung() {
     let t = [song(1000, 0, 0), blank(10000), song(20000, 1, 0)];
     let acts = [song(1000, 0, 0), blank(10000), song(23000, 1, 0)];
     assert_eq!(screen_time(&t, &acts), (3000, 0));
-    // A blank after the last truth row: the song may have ended (no song-end
-    // row until truth v2, V6), so not hidden, but still wrong-slide time.
+    // A blank after the last truth row: the song may have ended (the truth has
+    // no row for a song's end), so not hidden, but still wrong-slide time.
     assert_eq!(
         screen_time(&[slide(1000, 0)], &[slide(1000, 0), blank(5000)]),
         (6000, 0)
@@ -936,8 +931,8 @@ fn an_actions_file_is_scored_like_voxxad_output_and_a_bad_line_names_the_file() 
 
 #[test]
 fn a_screen_truth_scores_the_correct_bar_and_prints_n_a_for_timing() {
-    // A made-up log (plan task 7, FA-66): two read-back positions as `screen`
-    // trace lines carrying extra fields V8c may add, and voxxad's two moves,
+    // A made-up log: two read-back positions as `screen`
+    // trace lines carrying extra fields that may come, and voxxad's two moves,
     // 0.5 and 0.2 s after them. The setlist beside it has 4, 4 and 5 slides.
     let dir = tempfile::tempdir().unwrap();
     let from = Path::new("../fixtures/recordings/prayer-then-reprise");
@@ -992,8 +987,7 @@ fn a_screen_truth_scores_the_correct_bar_and_prints_n_a_for_timing() {
     assert_eq!(parse_screen(other, &songs).unwrap(), []);
 }
 
-// V2 grafts from the 10x lane (v2/10x 5c9ef45, tests/voxxa_eval_v2.rs) on its
-// two-song truth: A (slides 0, 1, 2) at 2, 10 and 18 s, a prayer blanked at
+// V2, on a two-song truth: A (slides 0, 1, 2) at 2, 10 and 18 s, a prayer blanked at
 // 26 s, B (slides 0, 1) at 34 and 42 s. Two song starts, three other rows.
 fn two_songs() -> Vec<At> {
     vec![
@@ -1132,7 +1126,7 @@ fn wrong_slide_seconds_on_two_songs_and_the_total_row_pools_the_nine_columns() {
 #[test]
 fn an_old_truth_file_scores_identically_on_the_eight_names() {
     // The committed fixture's truth (indices and a blank) through today's
-    // parser and scorer with made-up moves: the eight values of ADR-015.
+    // parser and scorer with made-up moves: all eight values.
     let text =
         fs::read_to_string("../fixtures/recordings/prayer-then-reprise/truth.jsonl").unwrap();
     let songs = [
@@ -1153,7 +1147,7 @@ fn an_old_truth_file_scores_identically_on_the_eight_names() {
     assert_eq!(v[2..6], [Some(2000.0), Some(2900.0), Some(0.0), Some(0.0)]);
     assert_eq!(v[6..], [Some(200.0), Some(2000.0)]);
     assert_eq!((m.slides, m.gotos, m.hits), (3, 3, 3));
-    // The ruling: the reprise after the prayer is a song start (+2,000), so
+    // The reprise after the prayer is a song start (+2,000), so
     // the one other row (+1,900) is late, not on time.
     assert_eq!(m.starts, [Some(2900), Some(2000)]);
     assert_eq!(m.signed, [Some(1900)]);

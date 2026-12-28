@@ -1,4 +1,4 @@
-//! The system checks (ADR-034 § 6): a remote desktop session on the console and Windows
+//! The system checks: a remote desktop session on the console and Windows
 //! Update's pending reboot. Win32 in `keystroke.rs`'s style, stubs off Windows; the tests inject
 //! the values and never open a remote session.
 

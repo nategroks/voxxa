@@ -58,7 +58,7 @@
   "heldout_looks": [
     {
       "date": "2027-01-08",
-      "milestone": "V6",
+      "milestone": "first",
       "voxxa_commit": "1a2b3c4",
       "hashes_checked": true,
       "report": "eval-2027-01-08-1a2b3c4.json"

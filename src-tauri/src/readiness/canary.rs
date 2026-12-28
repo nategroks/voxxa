@@ -1,7 +1,7 @@
-//! The canary (ADR-034 § 4): `voxxad` runs itself in shadow mode on one recording through the
+//! The canary: `voxxad` runs itself in shadow mode on one recording through the
 //! live build and the follower, inside a time budget, and the check compares its action list and
 //! its pass time with the manifest's. Indices and milliseconds only; the recording is whatever
-//! path the tech lead names (the committed public one, on the booth).
+//! path the tech lead names.
 
 use serde_json::Value;
 use std::path::Path;

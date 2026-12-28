@@ -5,10 +5,10 @@
 //!   - Otherwise a blank line ends the current slide.
 //!   - A leading line that looks like a section label (Verse 1, Chorus, Bridge…)
 //!     is stripped — it's not meant to go on the slide. It names the section
-//!     (`sections`, ADR-016) of the slides that follow it, up to the next
+//!     (`sections`) of the slides that follow it, up to the next
 //!     label; a label with no slide after it is dropped.
 //!   - A slide whose first line starts with `Credit:` is the credit slide
-//!     (`kind: "credit"`, spec § 4.5) and belongs to no section.
+//!     (`kind: "credit"`) and belongs to no section.
 //!   - If the very first non-empty block is a single short line, it's treated
 //!     as the song title; otherwise the caller's `fallback_title` is used.
 
@@ -93,9 +93,9 @@ pub fn parse(text: &str, fallback_title: &str) -> Result<Song> {
 }
 
 /// The section a label line names ("Verse 2", "Chorus:", "Pre-Chorus"), read
-/// the way a setlist's `sections[].kind` is (ADR-016: `refrain` is a chorus,
+/// the way a setlist's `sections[].kind` is (`refrain` is a chorus,
 /// every other accepted label is `Other`); `None` for a lyric line.
-fn section_label(line: &str) -> Option<SectionKind> {
+pub(crate) fn section_label(line: &str) -> Option<SectionKind> {
     let t = line.trim().to_lowercase();
     let t = t.trim_end_matches(':');
     // Strip trailing digits and spaces ("Verse 2" → "verse", "Chorus 1:" → "chorus").
@@ -118,16 +118,16 @@ mod tests {
 
     #[test]
     fn parses_title_and_blocks() {
-        let s = "Amazing Grace\n\nAmazing grace, how sweet the sound\nThat saved a wretch like me\n\nI once was lost, but now am found";
+        let s = "Song A\n\nIguronu ovivareko fivase jax mimeguyu eseku gefebite\nUlukodu mifatot omojopog yoyuti nidedole apodu ixe\n\nAkoyi belileno ketez uza, bidir ugayavise ove jave";
         let song = parse(s, "fallback").unwrap();
-        assert_eq!(song.title, "Amazing Grace");
+        assert_eq!(song.title, "Song A");
         assert_eq!(song.slides.len(), 2);
-        assert!(song.slides[0].text.starts_with("Amazing grace"));
+        assert!(song.slides[0].text.starts_with("Iguronu ovivareko"));
     }
 
     #[test]
     fn strips_section_labels() {
-        let s = "It Is Well\n\nVerse 1\nWhen peace like a river attendeth my way\n\nChorus:\nIt is well with my soul";
+        let s = "Song C\n\nVerse 1\nAbisa ukudo omiyo ove ronabubo azeq ipuna zesag buteb bafevarar\n\nChorus:\nUza iqa esizonisa eqeq xuj aqi ixe";
         let song = parse(s, "fallback").unwrap();
         assert_eq!(song.slides.len(), 2);
         assert!(!song.slides[0].text.contains("Verse"));

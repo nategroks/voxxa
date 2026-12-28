@@ -17,7 +17,7 @@
 //! In practice the column names vary across EW6 minor versions — some installs
 //! have `words`, others `lyrics`, others `song_words`. We probe the available
 //! columns and pick whichever lyric-bearing one exists. Each song row in the
-//! file becomes one Voxxa Song; we split the lyric text on blank lines for
+//! file becomes one voxxa Song; we split the lyric text on blank lines for
 //! slide boundaries (same convention as the .txt importer).
 
 use crate::aligner::{Slide, Song};
@@ -200,8 +200,8 @@ mod tests {
         conn.execute_batch(
             "CREATE TABLE song(rowid INTEGER PRIMARY KEY, title TEXT, words TEXT);
              INSERT INTO song(title, words) VALUES
-               ('Amazing Grace', 'Amazing grace, how sweet the sound\nThat saved a wretch like me\n\nI once was lost, but now am found'),
-               ('It Is Well', 'V1\nWhen peace like a river attendeth my way\n\nC\nIt is well with my soul');",
+               ('Song A', 'Iguronu ovivareko fivase jax mimeguyu eseku gefebite\nUlukodu mifatot omojopog yoyuti nidedole apodu ixe\n\nAkoyi belileno ketez uza, bidir ugayavise ove jave'),
+               ('Song C', 'V1\nAbisa ukudo omiyo ove ronabubo azeq ipuna zesag buteb bafevarar\n\nC\nUza iqa esizonisa eqeq xuj aqi ixe');",
         )
         .unwrap();
         drop(conn);
@@ -214,8 +214,8 @@ mod tests {
         let bytes = std::fs::read(f.path()).unwrap();
         let songs = parse_database(&bytes).unwrap();
         assert_eq!(songs.len(), 2);
-        assert_eq!(songs[0].title, "Amazing Grace");
+        assert_eq!(songs[0].title, "Song A");
         assert_eq!(songs[0].slides.len(), 2);
-        assert!(songs[0].slides[0].text.starts_with("Amazing grace"));
+        assert!(songs[0].slides[0].text.starts_with("Iguronu ovivareko"));
     }
 }

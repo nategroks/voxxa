@@ -2,7 +2,9 @@
 //! Uses only `voxxa_lib`, so `tests/voxxad_events.rs` includes this file
 //! and tests the wiring without a Whisper model.
 
+use serde_json::{json, Value};
 use std::str::FromStr;
+use voxxa_lib::evidence::reader::ReaderConfig;
 use voxxa_lib::input::InputConfig;
 use voxxa_lib::transcription::{Decode, DecoderSettings, Rolling};
 
@@ -23,7 +25,11 @@ pub struct Args {
     pub bias: bool,
     pub decoder: DecoderSettings,
     pub input: Option<InputConfig>,
-    /// ADR-038: the order re-sliced from FreeShow's slides before the loop runs.
+    /// The reader's settings and the folder of the memory, when it is not
+    /// this PC's own.
+    pub reader: Option<ReaderConfig>,
+    pub framework: Option<String>,
+    /// The order re-sliced from FreeShow's slides before the loop runs.
     pub set_from_freeshow: bool,
     pub help: bool,
 }
@@ -32,6 +38,21 @@ pub struct Args {
 fn num<T: FromStr>(flag: &str, text: String, ok: fn(&T) -> bool) -> Result<Option<T>, String> {
     let n = text.parse().ok().filter(ok);
     n.map(Some).ok_or(format!("{flag}: not a valid value"))
+}
+
+/// The reader's settings as typed. A session log may hold a name this build does not know, and is
+/// read all the same; here it is a slip, and the run would start with the default value. So is the
+/// pace without the move it is for: it would do nothing.
+fn reader(text: &str) -> Result<ReaderConfig, String> {
+    let given: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let known = json!(ReaderConfig::default());
+    let mut names = given.as_object().into_iter().flat_map(|given| given.keys());
+    let alone = given["pace"] == true && given["ahead"] != true;
+    match names.find(|name| known.get(name).is_none()) {
+        Some(name) => Err(format!("no setting is called {name}")),
+        None if alone => Err("\"pace\" needs \"ahead\"".into()),
+        None => serde_json::from_value(given).map_err(|e| e.to_string()),
+    }
 }
 
 pub fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -67,6 +88,8 @@ pub fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> 
                 a.input =
                     Some(serde_json::from_str(&value()?).map_err(|e| format!("--input: {e}"))?)
             }
+            "--reader" => a.reader = Some(reader(&value()?).map_err(|e| format!("--reader: {e}"))?),
+            "--framework" => a.framework = Some(value()?),
             "--list-devices" => a.list_devices = true,
             "--help" | "-h" => a.help = true,
             _ => return Err(format!("unknown argument {flag}; see voxxad --help")),
@@ -75,7 +98,7 @@ pub fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> 
     Ok(a)
 }
 
-/// The hop recogniser over `decode`, biased only with `--bias` (ADR-014).
+/// The hop recogniser over `decode`, biased only with `--bias`.
 pub fn recognizer<D: Decode>(args: &Args, decode: D) -> Rolling<D> {
     let mut recognizer = Rolling::new(decode);
     recognizer.bias_enabled = args.bias;

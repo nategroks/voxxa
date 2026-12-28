@@ -1,4 +1,4 @@
-//! Call for help (ADR-018): a bundle the volunteer reviews first, then saves
+//! “Make a help file”: a bundle the volunteer reviews first, then saves
 //! as one zip on the Desktop and attaches to an e-mail draft. Nothing is
 //! written before the user confirms, and nothing goes over the network.
 
@@ -11,16 +11,16 @@ use tauri::{AppHandle, State};
 use time::{macros::format_description, OffsetDateTime};
 use zip::{result::ZipResult, write::SimpleFileOptions, CompressionMethod::Deflated};
 
-/// The support address. Empty until the project has one (ticket Q9-01): the
+/// The support address. Empty until the project has one: the
 /// draft then opens with no recipient.
 pub const SUPPORT_EMAIL: &str = "";
 /// The runbooks a link next to the status light or on the health page may
-/// open (ADR-018 § 7, ADR-034 § 9), each `docs/runbooks/<name>.md`.
+/// open, each `docs/runbooks/<name>.md`.
 pub const RUNBOOKS: &str =
     "no-audio-device presentation-app-not-reachable model-missing sunday-window watchdog-tripped panic-pressed";
 pub const WORDS_FILE: &str = "words-last-2-minutes.txt";
 const WORDS_MS: u64 = 120_000;
-/// QA override (ADR-018 § 6): write the zip here, read session logs from
+/// QA override: write the zip here, read session logs from
 /// `<dir>/sessions`, and open nothing.
 pub const QA_DIR: &str = "VOXXA_HELP_DIR";
 
@@ -42,7 +42,7 @@ const SECRET_IN: &str =
     "token secret pass pwd credential authoriz appid applicationid clientid bearer key";
 const SECRET_END: &str = "auth pat";
 
-/// A property name that reads as a secret (ADR-018 § 4), compared
+/// A property name that reads as a secret, compared
 /// lower-cased with everything but letters and digits removed; `keystroke`
 /// (the keystroke presenter's profile) is the one harmless `key` name.
 pub fn is_secret(name: &str) -> bool {
@@ -107,7 +107,7 @@ pub fn recent_words(dir: &Path) -> Option<String> {
         .collect();
     let none = "(no words in that time)\n".to_string();
     let words = Some(words).filter(|w| !w.is_empty()).unwrap_or(none);
-    let head = format!("Words Voxxa heard in the last 2 minutes of {name}");
+    let head = format!("Words voxxa heard in the last 2 minutes of {name}");
     Some(format!("{head}, in seconds from its start.\n\n{words}"))
 }
 
@@ -156,8 +156,8 @@ fn pct(s: &str) -> String {
 /// file, so the body says which one) and the zip's folder.
 pub fn email_targets(zip: &Path) -> [String; 2] {
     let name = zip.file_name().unwrap_or_default().to_string_lossy();
-    let body = pct(&format!("Hello,\r\n\r\nVoxxa needs help. Please attach this file to this e-mail before you send it:\r\n\r\n{}\r\n\r\nIts folder has just opened: drag {name} into this e-mail.\r\n\r\nWhat happened:\r\n\r\n", zip.display()));
-    let subject = pct("Voxxa: call for help");
+    let body = pct(&format!("Hello,\r\n\r\nvoxxa needs help. Please attach this file to this e-mail before you send it:\r\n\r\n{}\r\n\r\nIts folder has just opened: drag {name} into this e-mail.\r\n\r\nWhat happened:\r\n\r\n", zip.display()));
+    let subject = pct("voxxa: call for help");
     let mailto = format!("mailto:{SUPPORT_EMAIL}?subject={subject}&body={body}");
     [mailto, zip.parent().unwrap_or(zip).display().to_string()]
 }
@@ -166,7 +166,7 @@ fn qa_dir() -> Option<PathBuf> {
     std::env::var_os(QA_DIR).map(PathBuf::from)
 }
 
-#[allow(deprecated)] // the shell plugin's open: no new crate, no webview capability (ADR-018)
+#[allow(deprecated)] // the shell plugin's open: no new crate, no webview capability
 fn open(app: &AppHandle, target: &str) -> Result<(), String> {
     use tauri_plugin_shell::ShellExt;
     app.shell().open(target, None).map_err(|e| e.to_string())
@@ -201,7 +201,7 @@ pub fn preview(
 #[tauri::command]
 pub async fn write_help_bundle(include_words: bool) -> Result<String, String> {
     let mut pending = lock(&PENDING);
-    let files = pending.as_ref().ok_or("Press Call for help again")?;
+    let files = pending.as_ref().ok_or("Press “Make a help file” again")?;
     let dir = qa_dir().or_else(dirs::desktop_dir);
     let dir = dir.ok_or("No Desktop folder")?;
     let stamp = format_description!("[year][month][day]-[hour][minute][second]");

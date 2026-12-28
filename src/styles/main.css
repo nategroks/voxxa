@@ -1,12 +1,12 @@
 :root {
-  /* Tokens v2 (ADR-037, spec § 3.1): each colour ships as hex; its OKLCH source is the comment on its line
+  /* Tokens v2: each colour ships as hex; its OKLCH source is the comment on its line
      (the oldest WebKit the macOS installer allows has no oklch()). Depth is lightness: --bg, then three surfaces. */
   --bg: #080d0e;        /* oklch(0.155 0.008 205): the window */
-  --surface: #0f1516;   /* oklch(0.19 0.010 205): in-flow boxes (the spec's surface-1) */
+  --surface: #0f1516;   /* oklch(0.19 0.010 205): in-flow boxes */
   --surface-2: #151d1e; /* oklch(0.225 0.012 205): controls, fields */
   --surface-3: #1d2728; /* oklch(0.265 0.014 205): overlay cards, pressed */
   --text: #e5edee;      /* oklch(0.94 0.008 205) */
-  --text-dim: #9dafb1;  /* oklch(0.74 0.020 205): secondary text, never opacity (the spec's text-muted) */
+  --text-dim: #9dafb1;  /* oklch(0.74 0.020 205): secondary text, never opacity */
   --border: rgba(255, 255, 255, 0.12);        /* separation only */
   --border-strong: rgba(255, 255, 255, 0.40); /* fields and live buttons, 3:1 (WCAG 1.4.11) */
   --scrim: rgba(8, 13, 14, 0.92);
@@ -15,18 +15,20 @@
   --danger: #ef4444;    /* oklch(0.6368 0.2078 25.33): stop and problems only */
   --idle: #6b7280;      /* oklch(0.551 0.0234 264.36) */
   --on-status: #080d0e; --on-danger: #ffffff;
-  --accent: #09c2c7;       /* oklch(0.74 0.13 198): the ring teal of the circle logo (FA-81) */
+  --accent: #09c2c7;       /* oklch(0.74 0.13 198): the ring teal of the circle logo */
   --accent-hover: #06adb2; /* oklch(0.68 0.13 198) */
   --on-accent: #080d0e; --focus: var(--accent);
-  --r-control: 8px; --r-surface: 12px; --r-pill: 999px; --inset: 4px; --z-flags: 950; /* T-33: over the check page (5), the Run overlay (6) and the report (900), under the cards (1000) and the toast (1100) */
+  --r-control: 8px; --r-surface: 12px; --r-pill: 999px; --inset: 4px; --z-flags: 950; /* over the check page (5), the Run overlay (6) and the report (900), under the cards (1000) and the toast (1100) */
   --dur-fast: 120ms; --dur-base: 200ms; --dur-slow: 300ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-in: cubic-bezier(0.32, 0, 0.67, 0);
-  --fs-small: 14px; --fs-body: 16px; --fs-status: 17px; --fs-title: 20px;
-  --shadow-overlay: 0 8px 24px rgba(8, 13, 14, 0.5), 0 2px 6px rgba(8, 13, 14, 0.35); /* overlay cards and toasts: two soft layers of --bg's own rgb (P11) */
+  --font-mono: ui-monospace, Consolas, monospace; /* the console */
+  --fs-small: 14px; --fs-body: 16px; --fs-status: 17px; --fs-title: 20px; --fs-state: 26px; /* the state word beside the light */
+  --dur-loop: 1100ms; --ease-calm: cubic-bezier(0.45, 0, 0.55, 1); --stagger: 140ms; --dur-settle: 500ms; /* the working mark's loop and the hero's one settle */
+  --shadow-overlay: 0 8px 24px rgba(8, 13, 14, 0.5), 0 2px 6px rgba(8, 13, 14, 0.35); /* overlay cards and toasts: two soft layers of --bg's own rgb */
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: 0s !important; } }
 button, input, select, textarea { font: inherit; }
 button { user-select: none; -webkit-user-select: none; }
 :focus { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -44,18 +46,22 @@ body {
   flex-direction: column;
   height: 100vh;
   padding: 16px;
-  gap: 12px;
+  gap: 8px;
 }
 
-/* Buttons (V19b slice 4; spec § 5): one base, five looks, one line each. Every hover sits in the one @media (hover: hover)
+/* Buttons: one base, five looks, one line each. Every hover sits in the one @media (hover: hover)
    block, before the state rules that must beat it (the active Listen, the downloaded model, pressed), so a press always shows
    and a touch screen keeps no hover. Press and hover are instant colour changes: no transition (the constant tier). */
 .primary-btn, .secondary-btn, .file-btn, .listen-btn, .download-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid transparent; border-radius: var(--r-control); font-size: var(--fs-body); font-weight: 600; cursor: pointer; touch-action: manipulation; }
 .primary-btn { background: var(--accent); color: var(--on-accent); }
 .file-btn { background: var(--accent); color: var(--on-accent); }
 .secondary-btn { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
-.listen-btn { padding: 12px 28px; border-width: 2px; border-color: var(--accent); border-radius: var(--r-pill); background: var(--surface); color: var(--accent); }
+.listen-btn { display: inline-grid; padding: 12px 28px; border-width: 2px; border-color: var(--accent); border-radius: var(--r-pill); background: var(--surface); color: var(--accent); }
+.listen-btn .face { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.listen-btn:not(.active) .face-stop, .listen-btn.active .face-start { visibility: hidden; }
+.listen-btn .face-stop { gap: 4px; font-size: var(--fs-title); font-weight: 700; } /* the Run card's STOP (run.css .run-stop) */
 .listen-btn .mic-icon { width: 20px; height: 20px; }
+@media (max-width: 639px) { .listen-btn { padding-inline: 10px; } .listen-btn .mic-icon { display: none; } } /* the name alone, so that ◀ and ▶ stay beside it in the window's own size */
 .download-btn { padding: 4px 12px; border-color: var(--accent); background: none; color: var(--accent); }
 @media (hover: hover) {
 .tab:hover { color: var(--text); }
@@ -68,17 +74,19 @@ body {
 .discovered-row:hover, .recent-row:hover { border-color: var(--accent); }
 .link-btn:hover { color: var(--accent); }
 .modal-close:hover { color: var(--text); }
-.song-chip:hover { color: var(--text); border-color: var(--accent); }
+.song-chip:hover { color: var(--text); }
+.song-chip:hover::before { border-color: var(--accent); }
 .slide-card:hover .edit-hint { opacity: 1; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
 }
-.listen-btn.active { background: var(--accent); color: var(--on-accent); }
+.listen-btn.active { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 .download-btn.downloaded { border-color: var(--ok); color: var(--ok); cursor: default; }
-.primary-btn:disabled, .secondary-btn:disabled, .file-btn:disabled, .listen-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.primary-btn:disabled, .secondary-btn:disabled, .file-btn:disabled, .listen-btn:disabled, .recent-row:disabled { opacity: 0.5; cursor: not-allowed; }
 .primary-btn:active, .file-btn:active { background: var(--accent-hover); }
 .secondary-btn:active, .listen-btn:active, .download-btn:active { background: var(--surface-3); color: var(--text); }
 
-/* Header: the links wrap under the name and the badge at 200 % (T-03); the badge never breaks its words (V19B1-06). */
+/* Header: the links keep a row of their own under the name and the badge, so a longer badge never adds one and moves the page;
+   the badge never breaks its words. */
 .header {
   display: flex; flex-wrap: wrap; gap: 8px 12px;
   align-items: center;
@@ -98,7 +106,7 @@ body {
 .status-badge.listening { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .status-badge.hold { background: var(--warn); color: var(--on-status); border-color: var(--warn); }
 
-/* Tabs: they wrap at 200 % rather than push Settings off the window (T-03, review). */
+/* Tabs: they wrap at 200 % rather than push Settings off the window. */
 .tabs {
   display: flex; flex-wrap: wrap;
   gap: 4px;
@@ -124,7 +132,7 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 0; overflow-y: auto; /* the loader with its details open is taller than the window: it scrolls here, the header stays (V19b slice 4) */
+  min-height: 0; overflow-y: auto; scrollbar-gutter: stable; margin-right: -6px; /* a scrollbar has its own 6 px in the page's padding, so it never moves the controls sideways; the loader with its details open is taller than the window: it scrolls here, the header stays */
 }
 
 /* Setlist Loader */
@@ -139,23 +147,28 @@ body {
   border-radius: var(--r-surface);
   padding: 40px 24px;
 }
-.helper-text { font-size: 16px; color: var(--text-dim); }
+.slide-view:not([hidden]) + .setlist-loader { margin-top: 24px; } /* under the slides, while the songs are being changed */
+.loader-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; }
+.loader-head h2 { font-size: 16px; font-weight: 600; }
+.loader-head .link-btn { margin: 0; }
 .helper-sub { font-size: var(--fs-small); color: var(--text-dim); }
+.secondary-btn + .helper-sub { margin-top: 4px; }
+.helper-sub + .secondary-btn { margin-top: 16px; }
 
-/* Slide View */
+/* Slide View. From the song to Blank / Stage / ? is the first screen: every row keeps its height whatever the slide or the
+   state, so the control never moves. The driving line and Detection come after it and scroll. */
 .slide-view {
-  flex: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-height: 0;
+  gap: 8px;
 }
 
 .song-title {
   font-size: 14px;
   color: var(--text-dim);
   font-weight: 500;
-  text-align: center;
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; /* one line: a long title never moves the page */
 }
 
 /* Slide Cards */
@@ -163,27 +176,26 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-surface);
-  padding: 14px;
+  padding: 12px;
 }
-.slide-card.current {
-  border-color: var(--accent);
-  flex: 1;
-  min-height: 105px; /* T-07: the label row (23) + two lines of the 18 px text at 1.5 (54) + the padding (28); the meter and detection rows shrink first */
-  overflow-y: auto;
-}
+.slide-card.current { border-color: var(--accent); }
 .slide-card.next .slide-text { color: var(--text-dim); }
 .slide-label {
   font-size: var(--fs-small);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--text-dim);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
+/* A longer slide scrolls in its card. The window's height sets the room, the slide never does: at 600 px, two lines of the
+   current slide and one of the next (546 px is the rest of the page); a taller window adds to the current one first. */
 .slide-text {
+  height: clamp(24px, 100vh - 657px, 72px); overflow-y: auto;
   font-size: 16px;
   line-height: 1.5;
 }
-.slide-card.current .slide-text { font-size: 18px; }
+.slide-card.current .slide-text { height: clamp(54px, 100vh - 546px, 135px); font-size: 18px; }
+@media (max-height: 680px) { .slide-card.next .slide-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } } /* room for one line: its start */
 
 /* Progress */
 .slide-progress {
@@ -208,11 +220,11 @@ body {
 
 /* Heard section */
 .heard-section {
-  display: flex; min-height: 0; overflow: hidden;
+  display: flex;
   gap: 8px;
   align-items: baseline;
   font-size: var(--fs-small);
-  padding: 8px 10px;
+  padding: 4px 12px;
   background: var(--surface);
   border-radius: var(--r-control);
 }
@@ -224,7 +236,7 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Controls: the rows wrap at 200 % so Next stays in the Slides panel at its 44 px, never behind a sideways scroll (review). */
+/* Controls: the rows wrap at 200 % so Next stays in the Slides panel at its 44 px, never behind a sideways scroll. */
 .controls {
   display: flex; flex-wrap: wrap;
   align-items: center;
@@ -233,10 +245,11 @@ body {
   padding: 0;
 }
 
+/* ◀ and ▶ stand as tall as the control between them; the key each one answers to sits under its arrow. */
 .ctrl-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  flex-direction: column; gap: 4px;
+  min-width: 56px; min-height: 56px; padding: 4px 8px;
+  border-radius: var(--r-control);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-dim);
@@ -246,6 +259,17 @@ body {
   align-items: center;
   justify-content: center;
 }
+
+/* Manual: who moves the slides, under the controls so nothing above it moves. */
+.drive-line { padding: 8px 12px; border-left: 3px solid var(--warn); border-radius: var(--r-control); background: var(--surface-2); font-size: var(--fs-body); }
+
+/* What follows the first screen on the Slides tab, titled as the slide cards are. */
+.tool-block { margin-top: 24px; }
+.tool-block h2 { margin-bottom: 8px; color: var(--text-dim); font-size: var(--fs-small); font-weight: 400; letter-spacing: 0.5px; text-transform: uppercase; }
+#keys-list dt { font-size: var(--fs-small); color: var(--text-dim); }
+#keys-list dd { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 12px; font-size: var(--fs-body); }
+#keys-list span { white-space: nowrap; }
+#keys-list kbd { margin: 0 4px 0 0; }
 
 /* Panels */
 .panel {
@@ -322,11 +346,11 @@ body {
 }
 
 /* Scrollbar */
-::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
-/* Connection panel (Phase 1: presenter trait wiring) */
+/* Connection panel */
 .connection-group {
   padding: 12px;
   background: var(--surface-2);
@@ -364,8 +388,10 @@ body {
   display: flex;
   justify-content: center;
 }
+.ctrl-btn kbd { margin-left: 0; }
 .ctrl-btn.wide {
-  width: auto; min-width: 44px; padding: 8px 24px;
+  flex-direction: row; gap: 8px;
+  min-width: 44px; min-height: 44px; padding: 8px 20px;
   border-radius: var(--r-control);
   background: var(--surface-2);
   color: var(--text);
@@ -395,7 +421,7 @@ body {
 .discovered-row {
   text-align: left;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-control);
   padding: 8px 10px; min-height: 44px;
   cursor: pointer;
@@ -456,7 +482,7 @@ body {
   border-top: 1px dashed var(--border);
 }
 
-/* Privacy counter card — Voxxa's "0 outbound requests" promise made visible. */
+/* Privacy counter card — voxxa's "0 outbound requests" promise made visible. */
 .privacy-card {
   margin-top: 16px;
   padding: 12px;
@@ -492,10 +518,12 @@ body {
 
 .song-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 24px 8px; /* a button that goes under the title keeps its 44 px box off the row above */
 }
+.song-title-row .song-title { flex: 1 1 100px; }
+.song-title-row .link-btn { flex: none; }
 .link-btn {
   background: none;
   border: none;
@@ -503,7 +531,7 @@ body {
   font-size: var(--fs-small);
   cursor: pointer;
   text-decoration: underline;
-  padding: 0 8px; min-height: 44px; margin: -12px 0; /* a 44 px box that keeps the row's height (T-04) */
+  padding: 0 8px; min-height: 44px; margin: -12px 0; /* a 44 px box that keeps the row's height */
 }
 
 /* Inline slide editing — double-click to edit, blur or Enter to save. */
@@ -519,7 +547,8 @@ body {
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
-.slide-text.editing {
+.slide-card .slide-text.editing {
+  height: auto; max-height: 50vh; overflow-y: auto; white-space: pre-wrap; /* read back with its lines */
   outline: 2px solid var(--accent);
   outline-offset: 4px;
   border-radius: var(--r-control);
@@ -540,6 +569,7 @@ body {
   padding: 16px;
 }
 .modal-card {
+  max-height: 100%; overflow-y: auto; /* inside the window at 210 × 300 */
   background: var(--surface-3);
   border: 1px solid var(--border);
   border-radius: var(--r-surface);
@@ -621,9 +651,8 @@ body {
 }
 .mic-meter {
   position: relative;
-  flex: 1;
+  flex: 0 0 64px;
   height: 8px;
-  max-width: 160px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -644,7 +673,7 @@ body {
 }
 
 .ctrl-btn.small {
-  padding: 6px 12px;
+  min-width: 44px; min-height: 44px; padding: 6px 12px;
   border-radius: var(--r-control);
   background: var(--surface-2);
   color: var(--text-dim);
@@ -655,20 +684,19 @@ body {
 }
 
 /* Song nav strip — one chip per song in the setlist; 44 px chips in the row's old height (the strip's negative margins).
-   It never shrinks under its chips: a scroller's minimum height is 0, so the Slides stack squeezed it to 1 px (review). */
+   It never shrinks under its chips: a scroller's minimum height is 0, so the Slides stack squeezed it to 1 px. */
 .song-strip {
   display: flex;
-  gap: 6px;
+  gap: 2px;
   overflow-x: auto;
-  padding: 0; margin: -12px 0; flex-shrink: 0;
-  scrollbar-width: thin;
+  padding: 0; margin: -12px 0 -4px; flex-shrink: 0;
 }
 .song-chip {
   flex-shrink: 0;
-  padding: 4px 10px; min-height: 44px;
-  background: var(--surface-2);
+  position: relative; isolation: isolate;
+  padding: 4px 16px; min-height: 44px;
+  background: none; border: none;
   color: var(--text-dim);
-  border: 1px solid var(--border);
   border-radius: var(--r-pill);
   font-size: var(--fs-small);
   font-weight: 500;
@@ -678,11 +706,10 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.song-chip.active {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
-}
+/* The pill the eye sees: 32 px inside the 44 px the finger gets, so a chip covers neither the title nor the card. */
+.song-chip::before { content: ""; position: absolute; inset: 6px 3px; z-index: -1; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface-2); }
+.song-chip.active { color: var(--on-accent); }
+.song-chip.active::before { background: var(--accent); border-color: var(--accent); }
 
 .hymnary-row {
   display: flex;
@@ -715,11 +742,15 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px; /* room for the focus ring */
 }
 .recent-row {
+  flex: none;
   text-align: left;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-control);
   padding: 8px 10px; min-height: 44px;
   cursor: pointer;
@@ -730,8 +761,7 @@ body {
 
 /* Detection confidence bars — top 3 conductor candidates with softmax %. */
 .detect-section {
-  min-height: 0; overflow: hidden;
-  padding: 10px;
+  padding: 12px;
   background: var(--surface-2);
   border-radius: var(--r-control);
   border: 1px solid var(--border);
@@ -782,7 +812,7 @@ body {
 /* Toast notifications — non-blocking error / info messages. */
 #toast-container {
   position: fixed;
-  bottom: 16px;
+  bottom: calc(var(--group-h, 0px) + 16px); /* above the Simple page's sticky group while it shows (run.js sets --group-h), so a toast never takes STOP's click */
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -790,6 +820,7 @@ body {
   gap: 6px;
   z-index: 1100;
   pointer-events: none;
+  width: max-content; /* from the middle of the window only half of it is free: without this a sentence wraps at 210 px */
   max-width: calc(100vw - 32px);
 }
 .toast {
@@ -803,6 +834,7 @@ body {
   box-shadow: var(--shadow-overlay);
   cursor: pointer;
   max-width: 480px;
+  max-height: calc(100vh - var(--group-h, 0px) - 24px); overflow-y: auto; /* in the smallest window a long one scrolls: its first words stay in sight */
   word-wrap: break-word;
   animation: toast-in var(--dur-base) var(--ease-out);
 }
@@ -817,7 +849,7 @@ body {
   to { transform: translateY(8px); opacity: 0; }
 }
 
-/* Updates (ADR-020 § 1): the sentence is the state; full opacity so it reads. */
+/* Updates: the sentence is the state; full opacity so it reads. */
 #update-text { opacity: 1; margin: 4px 0 8px; }
 #update-text.update-ok { color: var(--ok); }
 #update-text.update-error { color: var(--danger); }

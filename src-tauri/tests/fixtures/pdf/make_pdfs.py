@@ -1,5 +1,5 @@
 """Write the small PDFs the importer tests read. Run: python make_pdfs.py
-Text is public-domain hymn text (Amazing Grace, John Newton, 1779).
+The words are those of a sample song (scripts/fixtures/made_up_songs.py).
 Two files are deliberately malformed: pdf-extract 0.12 panics on them."""
 import os
 
@@ -38,9 +38,9 @@ def pdf(pages, font_name="F1", mediabox="0 0 612 792"):
 
 
 LINES = [
-    "Amazing grace how sweet the sound",
-    "Through many dangers toils and snares",
-    "The Lord has promised good to me",
+    "Iguronu ovivareko fivase jax mimeguyu eseku gefebite",
+    "Zamibiyo umuliru uliga opamasud voqa nikeyena varepuro",
+    "Aqi iji iqa uyasij petuzeg ojo",
 ]
 FILES = {
     "three-pages.pdf": pdf(LINES),

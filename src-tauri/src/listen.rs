@@ -1,13 +1,14 @@
-//! The listening loop: audio → VAD → recogniser → conductor (ADR-013,
-//! ADR-014). One function for the GUI (`commands::start_listening_with_state`)
+//! The listening loop: audio → VAD → recogniser → conductor.
+//! One function for the GUI (`commands::start_listening_with_state`)
 //! and for `voxxad`; each passes its own clock, recogniser and event sink.
 
-pub use crate::aligner::{check_setlist, Input};
+pub use crate::aligner::{check_setlist, Heard, Input};
 use crate::aligner::{Action, Conductor, MachineState};
-use crate::transcription::{Recognizer, Stitcher};
+pub use crate::session::Trace;
+use crate::transcription::recognizer::{Recognizer, Stitcher, RATE, WINDOW};
 use crate::vad::VadEngine;
-use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
+use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, RecvTimeoutError::*};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
@@ -16,7 +17,7 @@ use tokio::sync::Mutex;
 pub struct MicLevel {
     /// Peak amplitude in this window, 0.0–1.0. Clipped to 1.0 if the mic is hot.
     pub peak: f32,
-    /// RMS energy in the same window — what the VAD effectively sees.
+    /// RMS energy in the same window, before the VAD's own levelling (`vad/level.rs`).
     pub rms: f32,
 }
 
@@ -43,44 +44,23 @@ pub enum Event {
     Detection(Vec<DetectionRow>),
     /// The recogniser failed on one hop; the loop goes on.
     Error(String),
-    /// The whole text of one decoded hop's window, before stitching. Not a
-    /// conductor input: the stitched `Input::Heard` that may follow is.
-    Window(String),
-    /// A `trace` line (ADR-003 amendment 1): numbers only, session log only.
+    /// A `trace` line: numbers only, session log only.
     Trace(Trace),
-}
-
-/// The `trace` kinds, one variant each, its numbers in the emitting module's struct (ADR-003 amendment 1).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Trace {
-    Level(crate::input::Level),
-    Watchdog(crate::readiness::watchdog::Change),
-    /// The operator's HOLD, STOP FOLLOWING, move or confirm (V14; the app's session log).
-    Operator(crate::session::Operator),
-    /// The fate of one conductor move after dispatch (V21; numbers only): `result` 1 sent,
-    /// 0 refused; `reason_code` 0 sent, 1 held, 2 position uncertain, 3 other.
-    Dispatch {
-        result: u8,
-        reason_code: u8,
-    },
 }
 
 const TICK_EVERY: Duration = Duration::from_millis(200);
 // ~33 Hz UI updates — fast enough to look live, cheap enough to ignore.
 const MIC_EMIT_EVERY: Duration = Duration::from_millis(33);
-/// The recogniser decodes only after speech within this much audio, and not
-/// while the loop is more than this far behind the audio (ADR-014).
-const HOP: Duration = Duration::from_secs(1);
-/// `Rolling`'s window: after this much silence no window holds a word from
-/// before it.
-const WINDOW: Duration = Duration::from_secs(5);
+/// The recogniser listens on for this much audio after the detector's last mark, at any hop: the
+/// detector misses singing over a band. It is `Rolling`'s
+/// window, so after it no window holds a word from before that mark.
+const SPOKE: Duration = WINDOW;
 
 /// Run until `run` clears (a stop: returns false) or the audio channel closes
 /// while `run` is still set (device loss or end of file: returns true).
 /// `clock` maps the number of 16 kHz samples received so far to the time the
 /// conductor sees; `recognizer` gets every chunk and hands back hypotheses.
-/// `input` is the input chain's config (V3b): `None` leaves every sample alone.
+/// `input` is the input chain's config: `None` leaves every sample alone.
 #[allow(clippy::too_many_arguments)] // one more than clippy's 7; the callers name each
 pub fn run(
     rx: Receiver<Vec<f32>>,
@@ -98,31 +78,54 @@ pub fn run(
     let (mut last_tick, mut last_mic_emit) = (start, start);
     // Audio received at the last speech, and the lag behind the audio the
     // last time the queue was empty (device latency, dropped samples).
-    let (mut spoke_at, mut caught_up) = (None, Duration::ZERO);
+    // Then nothing captured waits, so that tells too when the stream was at
+    // 0 ms, by this clock. Sound the device still holds makes it a little
+    // late. Sound it loses while the loop is behind makes it early by that
+    // much, until the queue is next empty. Not from `caught_up`: that is 0
+    // where sound waited before the loop began.
+    let (mut spoke_at, mut caught_up, mut zero) = (None, Duration::ZERO, start);
     // Windows overlap: the conductor hears only what each hop adds.
     let mut stitcher = Stitcher::default();
+    // The pass due at the last whole second was skipped: the loop was behind.
+    let mut late = false;
     // The input chain (gain, 100 Hz high-pass, level lines) and the VAD's band gate, only when configured.
     let mut chain = crate::input::InputChain::start(input, &mut vad.blocking_lock());
     let (mut peak_window, mut sumsq_window, mut samples_window) = (0.0f32, 0.0f64, 0usize);
-    // Apply one input under the conductor lock; `extra` reads more state
+    // Apply one input under the conductor lock, only while this loop's run is on, read under that
+    // lock (Off, or the hand-back's anchor, ends it there). The input is logged inside,
+    // so one the run check discards never reaches the log. `extra` reads more state
     // under the same lock (the detection rows).
-    let apply = |input: Input, now, extra: &mut dyn FnMut(&Conductor)| {
+    let apply = |input: Input,
+                 now,
+                 sink: &mut dyn FnMut(Instant, Event),
+                 extra: &mut dyn FnMut(&Conductor)| {
         let mut cl = conductor.blocking_lock();
-        cl.as_mut().map_or((Action::Noop, None), |c| {
+        let live = cl.as_mut().filter(|c| run.load(SeqCst) && c.takes(&input));
+        live.map_or((Action::Noop, None), |c| {
             let action = c.apply(&input, now);
+            sink(now, Event::Input(input));
+            if let Some(why) = c.reader_move() {
+                sink(now, Event::Trace(Trace::Reader(why)));
+            }
             extra(c);
             (action, Some(c.total_slides()))
         })
     };
 
-    while run.load(Ordering::SeqCst) {
+    while run.load(SeqCst) {
         let now = clock(received);
+        // How far the loop is behind the audio. On a sample clock this is
+        // always 0, so a file-speed run never skips a hop.
+        let stream = Duration::from_millis(received / 16);
+        let lag = (now - start).saturating_sub(stream);
+        let behind = lag.saturating_sub(caught_up) > recognizer.hop();
 
-        // Periodic tick — drives time-based transitions (silence → blank).
-        if now.duration_since(last_tick) >= TICK_EVERY {
+        // Periodic tick — drives time-based transitions (silence → blank). While the loop is
+        // behind there may be a voice in the sound that waits: a slow pass is no silence.
+        if now.duration_since(last_tick) >= TICK_EVERY && !behind {
             last_tick = now;
-            sink(now, Event::Input(Input::Tick));
-            let (action, total) = apply(Input::Tick, now, &mut |_| {});
+            let (action, total) = apply(Input::Tick, now, &mut sink, &mut |_| {});
+            (action.around().iter()).for_each(|text| recognizer.bias(text));
             sink(now, Event::Action(action, total));
             let snap = conductor
                 .blocking_lock()
@@ -134,11 +137,8 @@ pub fn run(
             }
         }
 
-        // How far the loop is behind the audio. On a sample clock this is
-        // always 0, so a file-speed run never skips a hop.
-        let lag = (now - start).saturating_sub(Duration::from_millis(received / 16));
         let next = rx.try_recv().or_else(|_| {
-            caught_up = lag;
+            (caught_up, zero) = (lag, now.checked_sub(stream).unwrap_or(start));
             rx.recv_timeout(Duration::from_millis(100))
         });
         let mut samples = match next {
@@ -147,7 +147,7 @@ pub fn run(
             Err(Disconnected) => {
                 // Stop also closes the channel; only a loss while this
                 // session should still run is a device loss.
-                let disconnected = run.load(Ordering::SeqCst);
+                let disconnected = run.load(SeqCst);
                 log::warn!("[AUDIO] capture channel closed (device lost: {disconnected})");
                 return disconnected;
             }
@@ -177,21 +177,21 @@ pub fn run(
         };
         if speaking {
             spoke_at = Some(received);
-            sink(now, Event::Input(Input::Speech));
-            apply(Input::Speech, now, &mut |_| {});
+            apply(Input::Speech, now, &mut sink, &mut |_| {});
         }
         // Stamped at the second's end, so after this chunk's speech: the log's `t` never goes back.
         if let Some(level) = level {
             sink(clock(received), Event::Trace(Trace::Level(level)));
         }
-        // Decode only after speech in the last hop, and skip hops (never
-        // catch up) while more than a hop behind.
+        // Decode only while speech is recent, and skip hops (never catch up) while more than a
+        // hop behind. The stitcher hears of the silence: it says which words are forgotten.
         let silent = Duration::from_millis((received - spoke_at.unwrap_or(0)) / 16);
-        let recent = spoke_at.is_some() && silent < HOP;
-        if !recent {
-            stitcher.pause(spoke_at.is_none() || silent >= WINDOW);
-        }
-        recognizer.gate(recent && lag.saturating_sub(caught_up) <= HOP);
+        let recent = spoke_at.is_some() && silent < SPOKE;
+        stitcher.silence(silent);
+        let open = recent && lag.saturating_sub(caught_up) <= recognizer.hop();
+        recognizer.gate(open);
+        let whole = received / RATE > (received - samples.len() as u64) / RATE;
+        late = if whole { recent && !open } else { late };
         for hypothesis in recognizer.feed(&samples) {
             // The end of the hop's audio; on a wall clock, when its text is ready.
             let now = clock(received);
@@ -200,19 +200,33 @@ pub fn run(
                 sink(now, Event::Error(e));
                 continue;
             }
-            // One line per decoded hop, whatever the stitcher holds back.
-            sink(now, Event::Window(hypothesis.text()));
+            // The words are timed in the stream, and the sound went on while they were decoded.
+            apply(Input::Clock(now - zero), now, &mut sink, &mut |_| {});
+            // One window per decoded hop, whatever the stitcher holds back. Its answer is a move
+            // of the reader or nothing.
+            let (window, mut dark) = (Input::Window(hypothesis.heard()), false);
+            let (action, total) = apply(window, now, &mut sink, &mut |c| dark = c.is_blank());
+            if let Some(text) = action.around() {
+                recognizer.bias(&text);
+                sink(now, Event::Action(action, total));
+            }
+            // While the screen is dark the conductor hears what it would at one pass a second: only
+            // the newest text may start a song then, and a shorter one passes the start bar by
+            // chance more often, in talk too (its note on talk). A half second
+            // counts when the whole one before it was skipped, or a slow card might start nothing.
+            if dark && !whole && !late {
+                continue;
+            }
             // What this hop adds; this text is logged and applied, so
             // replay needs no recogniser.
-            let Some(text) = stitcher.next(&hypothesis.words) else {
+            let Some(text) = stitcher.next(&hypothesis.words, hypothesis.end) else {
                 continue;
             };
             // A count, never the words, at any level: the log is the
-            // diagnostics report's ring buffer (#102, ADR-018).
+            // diagnostics report's ring buffer.
             log::info!("Heard {} words", text.split_whitespace().count());
-            sink(now, Event::Input(Input::Heard(text.clone())));
             let mut rows = Vec::new();
-            let (action, total) = apply(Input::Heard(text), now, &mut |c| {
+            let (action, total) = apply(Input::Heard(text), now, &mut sink, &mut |c| {
                 let titles = c.song_titles();
                 // Top 5 candidates is enough — beyond that the UI bars get noisy.
                 rows = (c.last_scores().iter().take(5))
@@ -228,15 +242,7 @@ pub fn run(
                 sink(now, Event::Detection(rows));
             }
             // Bias the next decodes towards the slides around this one.
-            if let Action::Goto {
-                slide_text,
-                next_slide_text,
-                ..
-            } = &action
-            {
-                let next = next_slide_text.as_deref().unwrap_or_default();
-                recognizer.bias(&format!("{slide_text} {next}"));
-            }
+            (action.around().iter()).for_each(|text| recognizer.bias(text));
             sink(now, Event::Action(action, total));
         }
     }

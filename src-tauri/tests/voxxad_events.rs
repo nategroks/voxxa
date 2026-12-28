@@ -1,5 +1,5 @@
-//! Q3 / ADR-013: `voxxad`'s event schema v1, the session recorder, replay
-//! determinism and the shared listening loop's clock; Q4 / ADR-014: the
+//! `voxxad`'s event schema v1, the session recorder, replay
+//! determinism and the shared listening loop's clock; the
 //! loop's streaming hop. None of these needs a Whisper model or an audio
 //! device (the recogniser's decoder is faked), so they run in CI.
 
@@ -10,19 +10,26 @@ mod cli;
 #[path = "../src/cli/voxxad/events.rs"]
 mod events;
 
-use events::{expired, fingerprint, replay, status, Act, Kind, Line, Recorder};
+use events::{expired, fingerprint, memory, status, Act, Kind, Line, Recorder};
 use serde_json::json;
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 use time::{Date, Month};
 use tokio::sync::Mutex;
+use voxxa_lib::evidence::reader::{pace::PACE, ReaderConfig, Why, END, FAR, NEXT};
 use voxxa_lib::input::Level;
 use voxxa_lib::listen::{self, Event, Input, Trace};
-use voxxa_lib::session::Operator;
+use voxxa_lib::practice::{learn::Learner, store::Store};
+use voxxa_lib::session::{windows, Operator};
+use voxxa_lib::transcription::recognizer::hop_for;
 use voxxa_lib::transcription::{Decode, DecoderSettings, Hypothesis, Recognizer, Rolling, Word};
-use voxxa_lib::{Action, Conductor, MachineState, Setlist, SmartConfig, Song, VadEngine};
+use voxxa_lib::{
+    Action, Conductor, MachineState, Setlist, SmartConfig, Song, TranscriptionEngine, VadEngine,
+    WhisperModel,
+};
 
 /// The binary is built only with `--features cli`. Cargo sets `CARGO_BIN_EXE_voxxad`
 /// even when it skips the binary, and the path may hold a stale build,
@@ -34,14 +41,20 @@ fn voxxad_exe() -> &'static str {
     env!("CARGO_BIN_EXE_voxxad")
 }
 
-const SETLIST: &str = "tests/fixtures/voxxad/pd-hymns-setlist.json";
+const SETLIST: &str = "tests/fixtures/voxxad/three-songs-setlist.json";
 /// A real `voxxad --stdin-audio … --shadow` session (Whisper Tiny on
-/// synthetic speech of public-domain hymn text, then a spoken prayer).
-const SESSION: &str = "tests/fixtures/voxxad/session-pd-hymns.jsonl";
+/// a computer voice, four verses and then a spoken prayer), in made-up words
+/// as the set is.
+const SESSION: &str = "tests/fixtures/voxxad/session-three-songs.jsonl";
 
 fn songs() -> Vec<Song> {
     let text = std::fs::read_to_string(SETLIST).unwrap();
     serde_json::from_str::<Setlist>(&text).unwrap().setlist
+}
+
+/// A replay without a memory.
+fn replay(log: &str, songs: Vec<Song>) -> Result<Vec<Line>, String> {
+    events::replay(log, songs, None)
 }
 
 fn action_lines(jsonl: &str) -> Vec<&str> {
@@ -50,12 +63,12 @@ fn action_lines(jsonl: &str) -> Vec<&str> {
         .collect()
 }
 
-fn amazing_grace(slide: usize) -> Act {
+fn song_a(slide: usize) -> Act {
     Act::Goto {
         song: 0,
         slide,
         global: slide,
-        title: "Amazing Grace".into(),
+        title: "Song A".into(),
     }
 }
 
@@ -64,8 +77,8 @@ fn every_event_type_serialises_as_documented_and_round_trips() {
     let start = json!({ "mode": "file", "config": SmartConfig::default() });
     let cases = [
         (
-            Line::new(1200, Kind::Action(amazing_grace(1))),
-            r#"{"v":1,"t":1200,"type":"action","action":"goto","song":0,"slide":1,"global":1,"title":"Amazing Grace"}"#,
+            Line::new(1200, Kind::Action(song_a(1))),
+            r#"{"v":1,"t":1200,"type":"action","action":"goto","song":0,"slide":1,"global":1,"title":"Song A"}"#,
         ),
         (
             Line::new(5000, Kind::Action(Act::Blank)),
@@ -79,10 +92,10 @@ fn every_event_type_serialises_as_documented_and_round_trips() {
             Line::new(
                 900,
                 Kind::Hypothesis {
-                    text: "Amazing grace, how \"sweet\" the sound".into(),
+                    text: "Iguronu ovivareko, fivase \"jax\" mimeguyu".into(),
                 },
             ),
-            r#"{"v":1,"t":900,"type":"hypothesis","text":"Amazing grace, how \"sweet\" the sound"}"#,
+            r#"{"v":1,"t":900,"type":"hypothesis","text":"Iguronu ovivareko, fivase \"jax\" mimeguyu"}"#,
         ),
         (
             Line::new(
@@ -123,10 +136,21 @@ fn every_event_type_serialises_as_documented_and_round_trips() {
             Line::new(
                 3000,
                 Kind::Window {
-                    text: "Amazing grace how sweet".into(),
+                    text: "Iguronu ovivareko fivase jax".into(),
+                    at: None,
                 },
             ),
-            r#"{"v":1,"t":3000,"type":"window","text":"Amazing grace how sweet"}"#,
+            r#"{"v":1,"t":3000,"type":"window","text":"Iguronu ovivareko fivase jax"}"#,
+        ),
+        (
+            Line::new(
+                9000,
+                Kind::Window {
+                    text: "Iguronu ovivareko, fivase".into(),
+                    at: Some(vec![4120, 4120, 8990]),
+                },
+            ),
+            r#"{"v":1,"t":9000,"type":"window","text":"Iguronu ovivareko, fivase","at":[4120,4120,8990]}"#,
         ),
         (
             Line::new(1000, Kind::Trace(Trace::Level(level_sample()))),
@@ -141,6 +165,17 @@ fn every_event_type_serialises_as_documented_and_round_trips() {
                 })),
             ),
             r#"{"v":1,"t":2000,"type":"trace","kind":"operator","kind_code":1,"source":2}"#,
+        ),
+        (
+            Line::new(
+                3000,
+                Kind::Trace(Trace::Reader(Why {
+                    rule: NEXT,
+                    right: 4,
+                    score: 6.5,
+                })),
+            ),
+            r#"{"v":1,"t":3000,"type":"trace","kind":"reader","rule":1,"right":4,"score":6.5}"#,
         ),
     ];
     for (line, wire) in cases {
@@ -168,7 +203,7 @@ fn level_sample() -> Level {
     }
 }
 
-/// One sample per `trace` kind with every field set (ADR-003 amendment 1, point 5); each later kind adds its own.
+/// One sample per `trace` kind with every field set (point 5); each later kind adds its own.
 fn trace_samples() -> Vec<Line> {
     vec![
         Line::new(1000, Kind::Trace(Trace::Level(level_sample()))),
@@ -177,6 +212,14 @@ fn trace_samples() -> Vec<Line> {
             Kind::Trace(Trace::Operator(Operator {
                 kind_code: 1,
                 source: 2,
+            })),
+        ),
+        Line::new(
+            3000,
+            Kind::Trace(Trace::Reader(Why {
+                rule: NEXT,
+                right: 4,
+                score: 6.6,
             })),
         ),
     ]
@@ -218,8 +261,8 @@ fn a_trace_line_carries_numbers_only() {
 fn only_tick_speech_and_window_stay_out_of_stdout() {
     assert!(!Line::new(0, Kind::Tick).on_stdout());
     assert!(!Line::new(0, Kind::Speech).on_stdout());
-    let text = "amazing grace".to_string();
-    assert!(!Line::new(0, Kind::Window { text }).on_stdout());
+    let text = "iguronu ovivareko".to_string();
+    assert!(!Line::new(0, Kind::Window { text, at: None }).on_stdout());
     assert!(Line::new(0, Kind::Action(Act::Blank)).on_stdout());
     assert!(Line::new(0, status("start", None)).on_stdout());
     let text = "x".to_string();
@@ -234,15 +277,15 @@ fn a_conductor_action_maps_to_the_wire_without_slide_text_and_noop_is_dropped() 
         song_index: 2,
         slide_in_song: 1,
         global_index: 9,
-        slide_text: "It is well (it is well)".into(),
+        slide_text: "Volufuv upeyajo (volufuv upeyajo)".into(),
         next_slide_text: None,
-        song_title: "It Is Well with My Soul".into(),
+        song_title: "Song C with a Chorus".into(),
     };
     let act = Act::from_action(&goto).unwrap();
     let wire = Line::new(0, Kind::Action(act)).to_json();
     assert_eq!(
         wire,
-        r#"{"v":1,"t":0,"type":"action","action":"goto","song":2,"slide":1,"global":9,"title":"It Is Well with My Soul"}"#
+        r#"{"v":1,"t":0,"type":"action","action":"goto","song":2,"slide":1,"global":9,"title":"Song C with a Chorus"}"#
     );
 }
 
@@ -259,7 +302,7 @@ fn the_recorder_keeps_the_last_speech_before_each_tick_or_transcript() {
         (200, Event::Action(Action::Noop, Some(13))),
         (300, Event::Input(Input::Tick)),
         (350, Event::Input(Input::Speech)),
-        (400, Event::Input(Input::Heard("amazing grace".into()))),
+        (400, Event::Input(Input::Heard("iguronu ovivareko".into()))),
         (400, Event::Action(Action::Blank, Some(13))),
         (400, Event::State(MachineState::BlankHold, true)),
         (450, Event::Error("whisper failed".into())),
@@ -275,7 +318,7 @@ fn the_recorder_keeps_the_last_speech_before_each_tick_or_transcript() {
             r#"{"v":1,"t":200,"type":"tick"}"#,
             r#"{"v":1,"t":300,"type":"tick"}"#,
             r#"{"v":1,"t":350,"type":"speech"}"#,
-            r#"{"v":1,"t":400,"type":"hypothesis","text":"amazing grace"}"#,
+            r#"{"v":1,"t":400,"type":"hypothesis","text":"iguronu ovivareko"}"#,
             r#"{"v":1,"t":400,"type":"action","action":"blank"}"#,
             r#"{"v":1,"t":400,"type":"status","state":"blank_hold","blank":true}"#,
             r#"{"v":1,"t":450,"type":"error","message":"whisper failed"}"#,
@@ -284,21 +327,25 @@ fn the_recorder_keeps_the_last_speech_before_each_tick_or_transcript() {
     assert_eq!(r.last_t, 450);
 }
 
-/// Verifier round 2: with `--realtime` a hop's lines are timed after its
-/// inference, later than the speech heard before it (rt3: window t=7096,
-/// then speech t=1987). The pending speech is written before a window or
+/// With `--realtime` a hop's lines are timed after its
+/// inference, later than the speech heard before it (a window at 7,096 ms,
+/// then speech at 1,987 ms). The pending speech is written before a window or
 /// an error line too, so `t` never goes back in the session log.
 #[test]
 fn the_session_log_t_never_goes_back_across_a_window_or_error_line() {
     let base = Instant::now();
     let at = |ms| base + Duration::from_millis(ms);
     let mut r = Recorder::new(base);
+    let window = ["iguronu", "ovivareko", "fivase", "jax"].map(|w| listen::Heard {
+        text: w.into(),
+        at: 1900,
+    });
     let events = [
         (1987, Event::Input(Input::Speech)),
-        (7096, Event::Window("amazing grace how sweet".into())),
+        (7096, Event::Input(Input::Window(window.into()))),
         (
             7096,
-            Event::Input(Input::Heard("amazing grace how sweet".into())),
+            Event::Input(Input::Heard("iguronu ovivareko fivase jax".into())),
         ),
         (7096, Event::Action(Action::Noop, Some(13))),
         (7150, Event::Input(Input::Speech)),
@@ -362,18 +409,29 @@ fn replay_recomputes_the_actions_instead_of_copying_them() {
 fn a_changed_transcript_changes_the_replayed_actions() {
     let log = std::fs::read_to_string(SESSION).unwrap();
     // Every transcript becomes a line of prayer: no slide may be shown.
+    // (The prayer is made up, with the set's small words in it.)
     let prayed: String = (log.lines())
         .map(|l| {
             let mut line: Line = serde_json::from_str(l).unwrap();
             if let Kind::Hypothesis { text } = &mut line.kind {
-                *text = "Father we thank you for this morning and for everyone here".into();
+                *text = "Peguda ixe sotamir lufeko ove jadimub iji rekopag uza mofidel ziz".into();
             }
             format!("{}\n", line.to_json())
         })
         .collect();
-    let replayed = replay(&prayed, songs()).unwrap();
-    let shows = |l: &Line| matches!(l.kind, Kind::Action(Act::Goto { .. }));
-    assert!(!replayed.iter().any(shows));
+    let shows_a_slide = |log: &str| {
+        (replay(log, songs()).unwrap().iter())
+            .any(|l| matches!(l.kind, Kind::Action(Act::Goto { .. })))
+    };
+    assert!(!shows_a_slide(&prayed));
+    // It is the bars that hold it back: with these two down, a slide shows.
+    let low = prayed
+        .replace(r#""min_start_match":85.0"#, r#""min_start_match":40.0"#)
+        .replace(
+            r#""song_confidence_floor":0.6"#,
+            r#""song_confidence_floor":0.0"#,
+        );
+    assert!(shows_a_slide(&low));
 }
 
 #[test]
@@ -553,12 +611,10 @@ fn a_stop_that_closes_the_channel_mid_loop_is_not_a_device_loss() {
     assert!(!lost, "a stop was reported as a device loss");
 }
 
-/// Public-domain text (Amazing Grace, verse 1) read by the Windows SAPI
-/// voice, 16 kHz mono 16-bit PCM, 12 s. Real speech for the real VAD; the
-/// recogniser is faked, so no Whisper model is needed.
-const SPEECH_WAV: &str = "tests/fixtures/voxxad/amazing-grace-v1.wav";
-/// Verse 2 the same way (10.3 s).
-const SPEECH_WAV_2: &str = "tests/fixtures/voxxad/amazing-grace-v2.wav";
+/// A prayer written for voxxa, read by a computer voice, 16 kHz mono
+/// 16-bit PCM, 15.3 s. Real speech for the real VAD; what was said is
+/// scripted, so no Whisper model is needed.
+const SPEECH_WAV: &str = "tests/fixtures/voxxad/prayer-second-voice.wav";
 
 fn wav_16k_mono(path: &str) -> Vec<f32> {
     let bytes = std::fs::read(path).unwrap();
@@ -638,6 +694,9 @@ impl<R: Recognizer> Recognizer for Spy<'_, R> {
     fn bias(&mut self, text: &str) {
         self.inner.bias(text)
     }
+    fn hop(&self) -> Duration {
+        self.inner.hop()
+    }
     fn gate(&mut self, open: bool) {
         self.inner.gate(open)
     }
@@ -690,6 +749,34 @@ fn listen_with_recognizer(
     setlist: Vec<Song>,
     audio: &[f32],
     recognizer: &mut impl Recognizer,
+    operator: impl FnMut(&Mutex<Option<Conductor>>, &Event),
+) -> Run {
+    let plain = (SmartConfig::default(), None);
+    listen_configured(plain, setlist, audio, recognizer, operator)
+}
+
+/// The time, past that of every file that is made up to now.
+fn soon() -> u64 {
+    let since = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap();
+    since.as_millis() as u64 + 1
+}
+
+/// Learn from this log, as `voxxa-eval learn` does.
+fn learn(log: &str, set: &[Song], folder: &Path, day: &str) {
+    let (start, windows, _) = windows(log, set).unwrap();
+    let mut learner = Learner::new(set, &start, day, Store::new(folder.into())).unwrap();
+    for (t, text) in windows {
+        learner.window(t, &text);
+    }
+    learner.end().unwrap();
+}
+
+/// With this config and the memory in this folder, as `voxxad` runs them.
+fn listen_configured(
+    (config, folder): (SmartConfig, Option<&str>),
+    setlist: Vec<Song>,
+    audio: &[f32],
+    recognizer: &mut impl Recognizer,
     mut operator: impl FnMut(&Mutex<Option<Conductor>>, &Event),
 ) -> Run {
     let (tx, rx) = mpsc::channel();
@@ -699,8 +786,9 @@ fn listen_with_recognizer(
     drop(tx);
     let base = Instant::now();
     let clock = |samples: u64| base + Duration::from_millis(samples / 16);
-    let start = json!({ "config": SmartConfig::default(), "setlist": fingerprint(&setlist) });
-    let conductor = Mutex::new(Some(Conductor::new(setlist, SmartConfig::default())));
+    let (known, mark, _) = memory(folder.map(Path::new), &setlist, soon());
+    let start = json!({ "config": config, "setlist": fingerprint(&setlist), "framework": mark });
+    let conductor = Mutex::new(Some(events::conductor(setlist, config, known)));
     let vad = Mutex::new(VadEngine::new());
     let mut log = format!("{}\n", Line::new(0, status("start", Some(start))).to_json());
     let (mut recorder, mut events) = (Recorder::new(base), Vec::new());
@@ -720,7 +808,7 @@ fn listen_with_recognizer(
     (events, log, lost)
 }
 
-/// The lines of Amazing Grace, slide by slide: what the fake recogniser hears.
+/// The lines of Song A, slide by slide: what the fake recogniser hears.
 fn verses() -> Vec<String> {
     songs()[0].slides.iter().map(|s| s.text.clone()).collect()
 }
@@ -737,13 +825,13 @@ fn vad_speech_ms(audio: &[f32]) -> Vec<u64> {
         .collect()
 }
 
-/// The hop times the gate opens for: every whole second of audio with VAD
-/// speech in the second before it.
-fn hops_with_speech(audio: &[f32]) -> Vec<u64> {
+/// The hop times the gate opens for: every multiple of `hop_ms` with VAD speech
+/// in the 5 s before it (it was one second). They do not follow the hop.
+fn hops_with_speech(audio: &[f32], hop_ms: u64) -> Vec<u64> {
     let speech = vad_speech_ms(audio);
-    (1..=audio.len() as u64 / 16000)
-        .map(|s| s * 1000)
-        .filter(|&t| speech.iter().any(|&at| at <= t && t - at < 1000))
+    (1..=audio.len() as u64 / (16 * hop_ms))
+        .map(|n| n * hop_ms)
+        .filter(|&t| speech.iter().any(|&at| at <= t && t - at < 5000))
         .collect()
 }
 
@@ -766,9 +854,9 @@ fn the_shared_loop_on_real_speech_agrees_with_a_replay_of_its_inputs() {
     assert!(speech > 20, "{speech} speech inputs");
 
     // The recogniser is asked at every whole second of audio with speech in
-    // the second before it, and only then (silence is never decoded), over
-    // the last 5 s of audio or all of it if there is less.
-    let hops = hops_with_speech(&audio);
+    // the 5 s before it, and only then (a longer silence is never decoded),
+    // over the last 5 s of audio or all of it if there is less.
+    let hops = hops_with_speech(&audio, 1000);
     assert!(hops.len() >= 15, "{hops:?}");
     let windows: Vec<usize> = (hops.iter())
         .map(|&t| (t as usize * 16).min(80000))
@@ -908,7 +996,7 @@ fn a_blank_without_a_state_change_still_reaches_the_gui() {
     );
 }
 
-/// The PD hymns and three more songs that nobody sings: six candidates.
+/// The set and three more songs that nobody sings: six candidates.
 fn six_songs() -> Vec<Song> {
     let mut six = songs();
     for n in 4..=6 {
@@ -993,6 +1081,38 @@ impl Decode for Scripted {
     }
 }
 
+/// [`Scripted`], but the word its window's end cuts is misheard, as Whisper does. A word lasts
+/// `lasts` seconds.
+struct Cut {
+    script: Scripted,
+    lasts: f32,
+}
+
+impl Decode for Cut {
+    fn decode(&mut self, window: &[f32], prompt: Option<&str>) -> anyhow::Result<Vec<Word>> {
+        let mut words = self.script.decode(window, prompt)?;
+        let end = window.len() as f32 / 16000.0;
+        if let Some(word) = words.last_mut().filter(|w| w.1 + self.lasts > end) {
+            word.0 = word.0.chars().take(2).collect();
+        }
+        Ok(words)
+    }
+}
+
+/// [`Scripted`], but a window's first word is timed at the window's start, as Whisper does when quiet
+/// comes before it.
+struct Early(Scripted);
+
+impl Decode for Early {
+    fn decode(&mut self, window: &[f32], prompt: Option<&str>) -> anyhow::Result<Vec<Word>> {
+        let mut words = self.0.decode(window, prompt)?;
+        if let Some(word) = words.first_mut() {
+            word.1 = word.1.min(0.1);
+        }
+        Ok(words)
+    }
+}
+
 /// Counts the samples fed before handing them on, for [`Scripted`].
 struct Clocked<R> {
     inner: R,
@@ -1006,6 +1126,9 @@ impl<R: Recognizer> Recognizer for Clocked<R> {
     }
     fn bias(&mut self, text: &str) {
         self.inner.bias(text)
+    }
+    fn hop(&self) -> Duration {
+        self.inner.hop()
     }
     fn gate(&mut self, open: bool) {
         self.inner.gate(open)
@@ -1021,7 +1144,7 @@ fn spread(text: &str, from: f32, to: f32) -> Vec<(String, f32)> {
         .collect()
 }
 
-/// ADR-014: the conductor now hears the last 5 s again every second. On a
+/// The conductor now hears the last 5 s again every second. On a
 /// service of verse 1, verse 2 and a spoken prayer, each slide is shown
 /// once, never twice in a row and never out of order, the prayer blanks,
 /// and nothing is shown during the prayer.
@@ -1043,8 +1166,9 @@ fn overlapping_windows_show_each_slide_once_and_the_prayer_nothing() {
     .concat();
     let (v1, v2) = (1.0, 2.0 + secs);
     let prayer = 5.0 + 2.0 * secs;
-    let pray = "Let us bow our heads and pray. Father, we thank you for this morning \
-                and for everyone gathered here today. Be with us as we listen.";
+    // (The prayer is made up, with the set's small words in it.)
+    let pray = "Peguda ixe sotamir lufeko ove jadimub. Rekopag, uza mofidel ziz kutabom daroliv \
+                ove tolem hufadi gurobik iji sedo pokil. Nusab uqu lomidag ziz fesuk.";
     let verses = verses();
     let mut words = spread(&verses[0], v1 + 0.5, v1 + secs - 0.5);
     words.extend(spread(&verses[1], v2 + 0.5, v2 + secs - 0.5));
@@ -1083,10 +1207,10 @@ fn overlapping_windows_show_each_slide_once_and_the_prayer_nothing() {
     replay_agrees(&log, songs());
 }
 
-/// Verifier round 2 on `q4/base`, the conductor alone (Whisper Tiny on
-/// verse 2, a 2 s pause and the prayer): the prayer's transcripts came at
-/// 16, 18, 19 and 20 s, at most 4 s after the first, while the VAD heard
-/// it until 22 s. No transcript came 5 s after the first unmatched one; a
+/// The conductor alone. Verse 2, a 2 s pause and a prayer, with the times at which
+/// Whisper Tiny gives such text: the prayer's transcripts come at
+/// 16, 18, 19 and 20 s, at most 4 s after the first, while the VAD hears
+/// it until 22 s. No transcript comes 5 s after the first unmatched one; a
 /// tick 5 s after it, with speech going on, blanks.
 #[test]
 fn a_short_prayer_blanks_on_a_tick_while_it_is_spoken() {
@@ -1096,10 +1220,10 @@ fn a_short_prayer_blanks_on_a_tick_while_it_is_spoken() {
     let verse = c.on_transcript(&verses()[1], at(4000));
     assert!(matches!(verse, Action::Goto { .. }), "{verse:?}");
     let prayer = [
-        (16000, "left. Let us bow our heads and pray."),
-        (18000, "Let us bow our heads and pray."),
-        (19000, "Father, we thank you for this"),
-        (20000, "morning and for everything."),
+        (16000, "delk. Peguda ixe sotamir lufeko ove jadimub."),
+        (18000, "Peguda ixe sotamir lufeko ove jadimub."),
+        (19000, "Rekopag, uza mofidel ziz kutabom"),
+        (20000, "daroliv ove tolem lumotagav."),
     ];
     let mut blanked = None;
     for ms in (4200..=25000).step_by(200) {
@@ -1116,7 +1240,7 @@ fn a_short_prayer_blanks_on_a_tick_while_it_is_spoken() {
     assert_eq!(blanked, Some(21000));
 }
 
-/// Verifier round 2: after inter-verse silence the slide is still up, so
+/// After inter-verse silence the slide is still up, so
 /// the next line of it sings on without a second goto to the same slide
 /// (that would be a re-shown slide on the action lines). After a blank it
 /// is shown again.
@@ -1143,23 +1267,22 @@ fn singing_on_after_inter_verse_silence_does_not_show_the_slide_again() {
     assert!(matches!(back, Action::Goto { .. }), "{back:?}");
 }
 
-/// A spoken prayer (written for Q2, not a song) read by the Windows SAPI
-/// voice the same way: 8.1 s, about 7 s of speech with a 1 s pause after
+/// A spoken prayer (written for this test, not a song) read by another computer
+/// voice the same way: 7.8 s, about 7 s of speech with a 1 s pause after
 /// its first sentence.
 const PRAYER_WAV: &str = "tests/fixtures/voxxad/prayer.wav";
 
-/// Verifier round 2 on `q4/base`, Whisper Tiny on verse 2, a 2 s pause and
-/// this prayer: the stitched transcripts of the prayer spanned only 4 s
-/// (16000 to 20000 ms), so none came 5 s after the first unmatched one and
-/// slide 1 stayed up for the whole prayer; and the first window after the
-/// pause still held the verse's last words, which sent goto 0/1 again. The
+/// Verse 2, a 2 s pause and this prayer. The stitched transcripts of the prayer
+/// span only 4 s (16000 to 20000 ms), so none comes 5 s after the first unmatched
+/// one, and slide 1 must not stay up for the whole prayer; and the first window
+/// after the pause still holds the verse's last words, which must not send goto 0/1 again. The
 /// script hears verse 2 and the words Whisper made out in the prayer's
 /// first 4.5 s; the VAD hears the whole prayer. After a 2 s or a 4 s pause
 /// (neither long enough for the silence blank), the prayer blanks while it
 /// is spoken, and no slide is shown twice or during the prayer.
 #[test]
 fn a_short_prayer_after_a_pause_blanks_and_no_slide_is_shown_twice() {
-    let (verse, prayer) = (wav_16k_mono(SPEECH_WAV_2), wav_16k_mono(PRAYER_WAV));
+    let (verse, prayer) = (speech(10.3), wav_16k_mono(PRAYER_WAV));
     for gap in [2, 4] {
         let audio = [
             quiet(1),
@@ -1172,8 +1295,12 @@ fn a_short_prayer_after_a_pause_blanks_and_no_slide_is_shown_twice() {
         // The prayer's speech, in stream seconds.
         let p = 1.0 + verse.len() as f32 / 16000.0 + gap as f32;
         let mut words = spread(&verses()[1], 1.2, 10.2);
-        words.extend(spread("Let us bow our heads and pray.", p + 0.1, p + 1.8));
-        words.extend(spread("Father, we thank you for this", p + 2.9, p + 4.5));
+        words.extend(spread(
+            "Peguda ixe sotamir lufeko ove jadimub.",
+            p + 0.1,
+            p + 1.8,
+        ));
+        words.extend(spread("Rekopag, uza mofidel ziz kutabom", p + 2.9, p + 4.5));
         let key = |w: &str| w.to_lowercase().replace(['.', ','], "");
         let said: Vec<String> = words.iter().map(|(w, _)| key(w)).collect();
         let fed = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -1208,6 +1335,355 @@ fn a_short_prayer_after_a_pause_blanks_and_no_slide_is_shown_twice() {
     }
 }
 
+/// These words are said at these seconds while this sound comes in, a pass every `hop_ms`.
+/// The sound tells the detector when there is a voice; the words are heard whether it marks them or
+/// not, as Whisper hears singing that the detector takes for the band. A replay agrees.
+fn heard_over(
+    audio: &[f32],
+    words: Vec<(String, f32)>,
+    hop_ms: u64,
+    how: (Vec<Song>, SmartConfig),
+) -> Vec<(u64, Event)> {
+    heard_as(|script| script, audio, words, hop_ms, how)
+}
+
+/// [`heard_over`] with these words written the way `writes` does it.
+fn heard_as<D: Decode>(
+    writes: impl Fn(Scripted) -> D,
+    audio: &[f32],
+    words: Vec<(String, f32)>,
+    hop_ms: u64,
+    (setlist, config): (Vec<Song>, SmartConfig),
+) -> Vec<(u64, Event)> {
+    let fed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let scripted = Scripted {
+        words,
+        fed: fed.clone(),
+    };
+    let mut recognizer = Clocked {
+        inner: Rolling::new(writes(scripted)),
+        fed,
+    };
+    recognizer.inner.hop_ms = hop_ms;
+    let (how, set) = ((config, None), setlist.clone());
+    let (events, log, _) = listen_configured(how, set, audio, &mut recognizer, |_, _| {});
+    replay_agrees(&log, setlist);
+    events
+}
+
+/// The words the conductor was given, text by text.
+fn handed_on(events: &[(u64, Event)]) -> Vec<String> {
+    (events.iter())
+        .filter_map(|(_, e)| match e {
+            Event::Input(Input::Heard(text)) => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Today's rule with the three songs, and the reader with the made-up set.
+fn both_deciders() -> [(Vec<Song>, SmartConfig); 2] {
+    let reader = SmartConfig {
+        reader: Some(ReaderConfig::default()),
+        ..SmartConfig::default()
+    };
+    [(songs(), SmartConfig::default()), (one_part(), reader)]
+}
+
+/// Whisper reads on for 5 s after the detector's last mark, as long as a window still holds
+/// sound from before it, and then no more. Before the first mark of a session it reads nothing.
+#[test]
+fn a_pass_is_made_up_to_5_s_after_the_last_mark_and_none_before_the_first() {
+    let audio = [quiet(7), speech(4.0), quiet(9), speech(3.0), quiet(7)].concat();
+    let marks = vad_speech_ms(&audio);
+    // Where the detector was silent for more than 5 s: the first voice ends and the second begins.
+    let gap = marks.windows(2).find(|m| m[1] - m[0] > 5000).unwrap();
+    let voices = [[marks[0], gap[0]], [gap[1], marks[marks.len() - 1]]];
+    for hop_ms in [1000, 500] {
+        let fed = std::rc::Rc::new(std::cell::Cell::new(0));
+        let times = Times {
+            fed: fed.clone(),
+            at: Vec::new(),
+        };
+        let mut recognizer = Clocked {
+            inner: Rolling::new(times),
+            fed,
+        };
+        recognizer.inner.hop_ms = hop_ms;
+        listen_with_recognizer(songs(), &audio, &mut recognizer, |_, _| {});
+        let due = |t: &u64| voices.iter().any(|v| v[0] <= *t && *t < v[1] + 5000);
+        let all = (1..=audio.len() as u64 / 16 / hop_ms).map(|n| n * hop_ms);
+        let want: Vec<u64> = all.filter(due).collect();
+        assert_eq!(recognizer.inner.decoder().at, want, "{voices:?}");
+    }
+}
+
+/// A voice the detector does not mark for 3 s, as over a loud band, is read all the same. The
+/// next slide is sung there and comes up before the detector marks a voice again.
+#[test]
+fn words_sung_while_the_detector_marks_nothing_for_3_s_still_move_the_slide() {
+    for (set, config) in both_deciders() {
+        let text = |slide: usize| set[0].slides[slide].text.clone();
+        let audio = [quiet(1), speech(9.0), quiet(4), speech(6.0), quiet(7)].concat();
+        let marks = vad_speech_ms(&audio);
+        let missed = marks.windows(2).find(|m| m[1] - m[0] > 3000).unwrap();
+        let begins = missed[0] as f32 / 1000.0;
+        let words = [
+            spread(&text(0), 1.2, begins),
+            spread(&text(1), begins, 16.0),
+        ]
+        .concat();
+        let actions = actions_of(&heard_over(&audio, words, 500, (set, config)));
+        let next = actions.iter().find(|a| a.1 == "goto 0/1").unwrap();
+        assert!(
+            missed[0] < next.0 && next.0 < missed[1],
+            "{missed:?}: {actions:?}"
+        );
+    }
+}
+
+/// The passes go on in a pause of 2 s and of 4 s, and their windows still hold the words from
+/// before it. The voice sings on: no word is handed on twice, none is lost but the three at most that
+/// waited for a fourth when the pause came, and each slide is shown once.
+#[test]
+fn after_a_pause_of_2_or_4_s_no_slide_is_shown_and_no_word_handed_on_twice() {
+    for (set, config) in both_deciders() {
+        for (gap, hop_ms) in [(2, 1000), (2, 500), (4, 1000), (4, 500)] {
+            let (mut audio, mut words) = (quiet(1), Vec::new());
+            let slides = &set[0].slides[..3];
+            // The recording has a voice up to there: a cut at one of its rests makes the pause longer.
+            let secs = 10.0;
+            for slide in slides {
+                let from = audio.len() as f32 / 16000.0;
+                audio.extend([speech(secs), quiet(gap)].concat());
+                words.extend(spread(&slide.text, from, from + secs));
+            }
+            audio.extend(quiet(6));
+            let events = heard_over(&audio, words, hop_ms, (set.clone(), config.clone()));
+            let heard = handed_on(&events).join(" ");
+            let mut heard = heard.split_whitespace().peekable();
+            let how = format!("a pause of {gap} s, a pass every {hop_ms} ms");
+            for slide in slides {
+                let sung = slide.text.split_whitespace();
+                let lost = sung.filter(|w| heard.next_if_eq(w).is_none()).count();
+                assert!(lost <= 3, "{how}: {lost}");
+            }
+            assert_eq!(heard.next(), None, "{how}");
+            let actions = actions_of(&events);
+            let names: Vec<&str> = actions.iter().map(|(_, a)| a.as_str()).collect();
+            let want = ["goto 0/0", "goto 0/1", "goto 0/2", "blank"];
+            assert_eq!(names, want, "{how}: {actions:?}");
+        }
+    }
+}
+
+/// Pauses of so many seconds, a pass every so many ms, where the passes fall (ms), and the most the next
+/// slide may take from the first mark after it (ms).
+const PAUSES: [(usize, u64, usize, u64); 4] = [
+    (2, 500, 375, 1500),
+    (4, 500, 250, 1500),
+    (2, 1000, 250, 2000),
+    (3, 1000, 375, 2000),
+];
+
+/// A pause of 2 to 4 s, and then the next slide. Up to three words from before it wait for a
+/// fourth: they are the old slide's, and mixed with the first words of the next they hold it up. The
+/// next slide comes as soon after the pause as it did when Whisper stopped reading in one.
+#[test]
+fn after_a_pause_the_words_from_before_it_do_not_hold_up_the_next_slide() {
+    let mut late = Vec::new();
+    for (set, config) in both_deciders() {
+        for (gap, hop_ms, phase, most) in PAUSES {
+            let text = |slide: usize| set[0].slides[slide].text.clone();
+            let secs = |text: &str| text.split_whitespace().count() as f32 / 2.5;
+            let (one, two) = (text(0), text(1));
+            let lead = quiet(2)[..16000 + 16 * phase].to_vec();
+            let from = lead.len() as f32 / 16000.0;
+            let again = from + secs(&one) + gap as f32;
+            let sound = [lead, speech(secs(&one)), quiet(gap), speech(secs(&two))];
+            let audio = [sound.concat(), quiet(1)].concat();
+            let words = [
+                spread(&one, from + 0.2, from + secs(&one)),
+                spread(&two, again + 0.2, again + secs(&two)),
+            ];
+            let marks = vad_speech_ms(&audio);
+            let first = marks.iter().find(|&&t| t as f32 > again * 1000.0).unwrap();
+            let events = heard_over(
+                &audio,
+                words.concat(),
+                hop_ms,
+                (set.clone(), config.clone()),
+            );
+            let actions = actions_of(&events);
+            let next = actions.iter().find(|a| a.1 == "goto 0/1").unwrap();
+            // A soft first word: the slide can come before the detector's first mark, never before the words.
+            let words_from = ((again + 0.2) * 1000.0) as u64;
+            assert!(next.0 > words_from, "{gap} s: {actions:?}");
+            let took = next.0.saturating_sub(*first);
+            if took > most {
+                late.push(format!("{gap} s, every {hop_ms} ms, {phase} ms: {took} ms"));
+            }
+        }
+    }
+    assert!(late.is_empty(), "{late:#?}");
+}
+
+/// Gaps of the marks (ms), a pass every so many ms, and how far into the gap the slide changes (s).
+const GAPS: [(usize, u64, f32); 4] = [
+    (5500, 500, 3.75),
+    (5500, 500, 4.0),
+    (5500, 1000, 3.5),
+    (7000, 1000, 2.0),
+];
+
+/// The room sings on, and the detector marks nothing for longer than 5 s. When it marks a voice
+/// again, the window still holds words that were handed on a moment ago: they are not handed on
+/// again, and the slide that they left does not come back.
+#[test]
+fn words_sung_in_a_gap_of_the_marks_of_more_than_5_s_are_handed_on_once() {
+    for (set, config) in both_deciders() {
+        for (gap, hop_ms, into) in GAPS {
+            let silence = quiet(8)[..16 * gap].to_vec();
+            let audio = [quiet(1), speech(8.0), silence, speech(5.0), quiet(1)].concat();
+            let marks = vad_speech_ms(&audio);
+            let missed = marks.windows(2).max_by_key(|m| m[1] - m[0]).unwrap();
+            // Slide 0 up to this far into the gap, and on from there.
+            let mut words = Vec::new();
+            let change = missed[0] as f32 / 1000.0 + into;
+            let secs =
+                |slide: usize| set[0].slides[slide].text.split_whitespace().count() as f32 / 2.5;
+            let mut from = change - secs(0);
+            for slide in 0..3 {
+                words.extend(spread(&set[0].slides[slide].text, from, from + secs(slide)));
+                from += secs(slide);
+            }
+            // What is sung in the last second may wait for a pass that never comes.
+            let ends = audio.len() as f32 / 16000.0 - 1.0;
+            words.retain(|(_, at)| *at > 0.5 && *at < ends);
+            let said: Vec<String> = words.iter().map(|(word, _)| word.clone()).collect();
+            let events = heard_over(&audio, words, hop_ms, (set.clone(), config.clone()));
+            let how = format!("a gap of {gap} ms, a pass every {hop_ms} ms");
+            let heard = handed_on(&events).join(" ");
+            let heard: Vec<&str> = heard.split_whitespace().collect();
+            assert!(said.len() - heard.len() <= 3, "{how}: words lost");
+            assert_eq!(heard, said[..heard.len()], "{how}: twice, or lost");
+            let actions = actions_of(&events);
+            let next = actions.iter().position(|a| a.1 == "goto 0/1").unwrap();
+            let back = actions[next..].iter().any(|a| a.1 == "goto 0/0");
+            assert!(!back, "{how}: {actions:?}");
+        }
+    }
+}
+
+/// The room rests for so many seconds after the detector's last mark, and then sings on in a gap of the
+/// marks of so many ms, a pass every so many ms.
+const RESTS: [(f32, usize, u64); 5] = [
+    (2.0, 6000, 1000),
+    (2.5, 6500, 1000),
+    (3.0, 7000, 1000),
+    (2.0, 6000, 500),
+    (3.0, 7000, 500),
+];
+
+/// The first word after the rest is timed at the window's start, a rest too early. The words of
+/// the window are known all the same when the detector marks a voice again: none is handed on twice, and
+/// none is lost but the three at most that waited when the rest came.
+#[test]
+fn words_sung_after_a_rest_in_a_gap_of_the_marks_are_handed_on_once() {
+    for (set, config) in both_deciders() {
+        for (rest, gap, hop_ms) in RESTS {
+            let silence = quiet(8)[..16 * gap].to_vec();
+            let audio = [quiet(1), speech(8.0), silence, speech(5.0), quiet(1)].concat();
+            let marks = vad_speech_ms(&audio);
+            let missed = marks.windows(2).max_by_key(|m| m[1] - m[0]).unwrap();
+            let rests = missed[0] as f32 / 1000.0;
+            let line = |slide: usize| {
+                let text = &set[0].slides[slide].text;
+                (text, text.split_whitespace().count() as f32 / 2.5)
+            };
+            let (text, secs) = line(0);
+            let mut words = spread(text, rests - secs, rests);
+            let mut from = rests + rest;
+            for slide in 1..3 {
+                let (text, secs) = line(slide);
+                words.extend(spread(text, from, from + secs));
+                from += secs;
+            }
+            words.retain(|(_, at)| *at > 0.5);
+            let said: Vec<String> = words.iter().map(|(word, _)| word.clone()).collect();
+            let how = (set.clone(), config.clone());
+            let events = heard_as(Early, &audio, words, hop_ms, how);
+            let how = format!("a rest of {rest} s in a gap of {gap} ms, a pass every {hop_ms} ms");
+            let heard = handed_on(&events).join(" ");
+            let mut left = said.iter();
+            let mut lost = 0;
+            for word in heard.split_whitespace() {
+                let skipped = left.by_ref().position(|s| s == word);
+                lost += skipped.unwrap_or_else(|| panic!("{how}: {word} again"));
+            }
+            assert!(lost <= 3, "{how}: {lost} words lost");
+            let actions = actions_of(&events);
+            let next = actions.iter().position(|a| a.1 == "goto 0/1").unwrap();
+            let back = actions[next..].iter().any(|a| a.1 == "goto 0/0");
+            assert!(!back, "{how}: {actions:?}");
+        }
+    }
+}
+
+/// After more than 5 s without a mark no window holds a word from before, and all of it is forgotten:
+/// the three words that waited for a fourth, and which words were handed on, so the same line sung
+/// again is new.
+#[test]
+fn after_more_than_5_s_without_a_mark_everything_before_is_forgotten() {
+    let line = "brolka nim tessaro uv klent ragoos hibba dwey";
+    for hop_ms in [1000, 500] {
+        let audio = [quiet(1), speech(5.0), quiet(7), speech(4.0), quiet(7)].concat();
+        // Four new words a whole second, for the screen is dark; then three more.
+        let words = [
+            spread(line, 2.05, 3.95),
+            spread("marnoc ist feluvi", 4.2, 4.9),
+            spread(line, 14.05, 15.95),
+        ];
+        let how = (songs(), SmartConfig::default());
+        let texts = handed_on(&heard_over(&audio, words.concat(), hop_ms, how));
+        assert_eq!(texts.join(" "), format!("{line} {line}"), "{hop_ms} ms");
+    }
+}
+
+/// Whisper reads on in the quiet and may write anything there: the end of the line, or words
+/// that are in no song. Only the detector's marks are a voice, so the screen goes empty 5 s after the
+/// last one (`unrecognized_speech_to_blank_secs`), at most two ticks later, whatever is written.
+#[test]
+fn the_screen_goes_empty_5_s_after_the_last_mark_whatever_is_written_in_the_quiet() {
+    let mut wrong = Vec::new();
+    for (set, config) in both_deciders() {
+        for hop_ms in [1000, 500] {
+            let text = set[0].slides[0].text.clone();
+            let audio = [quiet(1), speech(9.0), quiet(12)].concat();
+            let last = *vad_speech_ms(&audio).last().unwrap();
+            let end = last as f32 / 1000.0;
+            let sung = spread(&text, 1.2, end);
+            let quiet = [
+                ("nothing", vec![]),
+                ("words of no song", spread(TALK, end, end + 6.0)),
+                ("the slide again", spread(&text, end, end + 6.0)),
+            ];
+            for (what, written) in quiet {
+                let words = [sung.clone(), written].concat();
+                let events = heard_over(&audio, words, hop_ms, (set.clone(), config.clone()));
+                let actions = actions_of(&events);
+                let blanks: Vec<u64> = (actions.iter().filter(|a| a.1 == "blank"))
+                    .map(|a| a.0 - last)
+                    .collect();
+                if !matches!(blanks[..], [5000..=5400]) {
+                    wrong.push(format!("{what}, every {hop_ms} ms: {blanks:?} ms"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The conductor's actions, with their audio times (ms), as "goto
 /// song/slide", "blank" or "unblank".
 fn actions_of(events: &[(u64, Event)]) -> Vec<(u64, String)> {
@@ -1230,49 +1706,55 @@ fn actions_of(events: &[(u64, Event)]) -> Vec<(u64, String)> {
 
 /// Replay of a session log computes the same outputs from its inputs.
 fn replay_agrees(log: &str, setlist: Vec<Song>) {
+    replay_agrees_with(log, setlist, None)
+}
+
+fn replay_agrees_with(log: &str, setlist: Vec<Song>, folder: Option<&str>) {
     let live: Vec<&str> = log.lines().filter(outputs).collect();
-    let again: Vec<String> = (replay(log, setlist).unwrap().iter())
+    let again: Vec<String> = (events::replay(log, setlist, folder).unwrap().iter())
         .map(Line::to_json)
         .filter(|l| outputs(&l.as_str()))
         .collect();
     assert_eq!(again, live);
 }
 
-/// Real speech for the VAD, `secs` long: the two verse fixtures back to
+/// Real speech for the VAD, `secs` long: the two spoken prayers back to
 /// back, repeated. What was said is scripted separately.
 fn speech(secs: f32) -> Vec<f32> {
-    let two = [wav_16k_mono(SPEECH_WAV), wav_16k_mono(SPEECH_WAV_2)].concat();
+    let two = [wav_16k_mono(SPEECH_WAV), wav_16k_mono(PRAYER_WAV)].concat();
     let len = (secs * 16000.0) as usize;
     two.iter().cycle().take(len).copied().collect()
 }
 
-/// `slides` sung straight through at `rate` words a second over real
-/// speech, heard by Whisper-like overlapping windows; then 8 s of silence.
-/// Returns the conductor's actions, after checking that replay agrees.
-fn sing(setlist: Vec<Song>, slides: &[String], rate: f32) -> Vec<(u64, String)> {
-    let text = slides.join(" ");
+/// `text` said or sung straight through at `rate` words a second over real
+/// speech, heard by Whisper-like overlapping windows, one every `hop_ms`;
+/// then 8 s of silence. Checks that replay agrees.
+fn said(setlist: Vec<Song>, text: &str, rate: f32, hop_ms: u64) -> Run {
     let secs = text.split_whitespace().count() as f32 / rate;
     let audio = [quiet(1), speech(secs + 1.0), quiet(8)].concat();
     let fed = std::rc::Rc::new(std::cell::Cell::new(0));
-    let scripted = Scripted {
-        words: spread(&text, 1.0, 1.0 + secs),
+    let script = Scripted {
+        words: spread(text, 1.0, 1.0 + secs),
         fed: fed.clone(),
     };
+    let lasts = 0.8 / rate;
     let mut recognizer = Clocked {
-        inner: Rolling::new(scripted),
+        inner: Rolling::new(Cut { script, lasts }),
         fed,
     };
+    recognizer.inner.hop_ms = hop_ms;
     let run = listen_with_recognizer(setlist.clone(), &audio, &mut recognizer, |_, _| {});
     replay_agrees(&run.1, setlist);
-    actions_of(&run.0)
+    run
 }
 
-/// ADR-014 Decision 7 (the stitcher): each hop hands the conductor only
-/// the words its window adds, padded to the conductor's 4-word floor. It
-/// Is Well arranged V1 C V2 C V3 C (the chorus three times) and the four
-/// verses of Amazing Grace, sung at 2, 2.5 and 3 words a second: every
-/// slide is shown once, in order, with no skip, no repeat and no blank
-/// before the last one.
+/// The stitcher: each hop hands the conductor only
+/// the words its window adds, padded to the conductor's 4-word floor.
+/// Song C arranged V1 C V2 C V3 C (the chorus three times) and the four
+/// verses of Song A, sung at 2, 2.5 and 3 words a second and heard
+/// once and twice a second, the last word of a window cut short: every slide
+/// is shown once, in order, with no skip, no repeat and no blank before the
+/// last one.
 #[test]
 fn stitched_hops_show_every_slide_once_in_order_at_any_singing_speed() {
     let mut setlist = songs();
@@ -1282,7 +1764,7 @@ fn stitched_hops_show_every_slide_once_in_order_at_any_singing_speed() {
         .enumerate()
         .map(|(id, &v)| json!({ "id": 20 + id, "text": well[v].text }))
         .collect();
-    let song = json!({ "title": "It Is Well (V1 C V2 C V3 C)", "slides": arranged });
+    let song = json!({ "title": "Song C (V1 C V2 C V3 C)", "slides": arranged });
     setlist[2] = serde_json::from_value(song).unwrap();
     let text = |song: usize| -> Vec<String> {
         (setlist[song].slides.iter())
@@ -1293,27 +1775,64 @@ fn stitched_hops_show_every_slide_once_in_order_at_any_singing_speed() {
     std::thread::scope(|scope| {
         let runs: Vec<_> = (songs.iter())
             .flat_map(|song| [2.0, 2.5, 3.0].map(|rate| (song, rate)))
-            .map(|((song, slides), rate)| {
+            .flat_map(|(song, rate)| [1000, 500].map(|hop| (song, rate, hop)))
+            .map(|((song, slides), rate, hop)| {
                 let setlist = setlist.clone();
-                let run = scope.spawn(move || sing(setlist, slides, rate));
-                (*song, slides.len(), rate, run)
+                let run = scope.spawn(move || said(setlist, &slides.join(" "), rate, hop));
+                (
+                    *song,
+                    slides.len(),
+                    format!("{rate} words/s, {hop} ms"),
+                    run,
+                )
             })
             .collect();
         for (song, slides, rate, run) in runs {
-            let actions = run.join().unwrap();
+            let actions = actions_of(&run.join().unwrap().0);
             let names: Vec<&str> = actions.iter().map(|(_, a)| a.as_str()).collect();
             let gotos: Vec<&str> = (names.iter().copied())
                 .filter(|a| a.starts_with("goto"))
                 .collect();
             let want: Vec<String> = (0..slides).map(|i| format!("goto {song}/{i}")).collect();
-            assert_eq!(gotos, want, "song {song} at {rate} words/s: {actions:?}");
+            assert_eq!(gotos, want, "song {song} at {rate}: {actions:?}");
             let last = names.iter().rposition(|a| a.starts_with("goto")).unwrap();
             assert!(
                 !names[..last].contains(&"blank"),
-                "song {song} at {rate} words/s: {actions:?}"
+                "song {song} at {rate}: {actions:?}"
             );
         }
     });
+}
+
+/// Made-up talk.
+const TALK: &str =
+    "brolka nim tessaro uv klent ragoos hibba dwey marnoc ist feluvi togg zamtor ulib neska \
+    fovvi lurda oppit gren sahuul skarn wex ilodda pumret vy choss andrulka befitt zor \
+    quillam nedge ossk tibrem ollow jask perrin dofe muxal rin bantock";
+
+/// While the screen is dark the conductor scores only the newest text against the start
+/// bar, and a shorter one passes by chance more easily. So talk reaches it as it does at one pass a
+/// second: the same texts at the same times, up to the song's start. With lyrics up, every pass counts.
+#[test]
+fn while_dark_the_conductor_hears_the_same_at_one_and_at_two_passes_a_second() {
+    let text = [&[TALK.to_string()], &verses()[..2]].concat().join(" ");
+    for rate in [1.5, 2.5, 3.5] {
+        let [one, two] = [1000, 500].map(|hop_ms| {
+            let (events, ..) = said(songs(), &text, rate, hop_ms);
+            let start = actions_of(&events).remove(0);
+            let heard = events.into_iter().filter_map(|(t, e)| match e {
+                Event::Input(Input::Heard(text)) => Some((t, text)),
+                _ => None,
+            });
+            let (dark, lit): (Vec<_>, Vec<_>) = heard.partition(|h| h.0 <= start.0);
+            assert_eq!(start.1, "goto 0/0", "{rate} words/s, {hop_ms} ms");
+            assert!(dark.len() > 5, "{} texts in the talk", dark.len());
+            let halves = lit.iter().filter(|h| h.0 % 1000 == 500).count();
+            assert_eq!(halves > 0, hop_ms == 500, "{rate} words/s, {hop_ms} ms");
+            (start, dark)
+        });
+        assert!(one == two, "{rate} words/s: {:?} and {:?}", one.0, two.0);
+    }
 }
 
 /// A decoder that keeps the loop busy for `cost` of wall time on
@@ -1327,6 +1846,7 @@ struct Slow<'a> {
     seen: &'a std::cell::Cell<u64>,
     fed: std::rc::Rc<std::cell::Cell<u64>>,
     decodes: Vec<(u64, Duration)>,
+    hears: &'a [String],
 }
 
 impl Decode for Slow<'_> {
@@ -1335,8 +1855,7 @@ impl Decode for Slow<'_> {
         let wall = audio.max(self.busy.get());
         self.decodes.push((self.fed.get() / 16, wall - audio));
         self.busy.set(wall + self.cost);
-        let verses = verses();
-        let text = &verses[self.decodes.len() % verses.len()];
+        let text = &self.hears[self.decodes.len() % self.hears.len()];
         Ok((text.split_whitespace().enumerate())
             .map(|(i, w)| (w.to_string(), i as f32 * 0.3, 0.9))
             .collect())
@@ -1350,13 +1869,28 @@ struct SlowRun {
     /// How far behind the audio the loop was when the audio ended.
     behind_at_end: Duration,
     actions: usize,
+    /// Stream time (ms) of each text the conductor got.
+    texts: Vec<u64>,
+    /// Stream time (ms) of each fall into inter-verse silence or the blank.
+    silences: Vec<u64>,
 }
 
 /// The shared loop on a wall clock (the GUI, `--realtime`): audio arrives
 /// in real time and a backlog drains at once, so wall time is the later of
 /// the audio received and the time the loop is busy until. Each decode
 /// keeps the loop busy for `cost`, each dispatched action for `dispatch`.
-fn slow_run(audio: &[f32], cost: Duration, dispatch: Duration) -> SlowRun {
+fn slow_run(audio: &[f32], hop_ms: u64, cost: Duration, dispatch: Duration) -> SlowRun {
+    slow_run_hearing(&verses(), audio, hop_ms, cost, dispatch)
+}
+
+/// [`slow_run`] with a decoder that hears `hears` in turn.
+fn slow_run_hearing(
+    hears: &[String],
+    audio: &[f32],
+    hop_ms: u64,
+    cost: Duration,
+    dispatch: Duration,
+) -> SlowRun {
     let (tx, rx) = mpsc::channel();
     for chunk in audio.chunks(1600) {
         tx.send(chunk.to_vec()).unwrap();
@@ -1378,6 +1912,7 @@ fn slow_run(audio: &[f32], cost: Duration, dispatch: Duration) -> SlowRun {
         seen: &seen,
         fed: fed_count.clone(),
         decodes: Vec::new(),
+        hears,
     };
     let mut fed = Vec::new();
     let mut spy = Spy {
@@ -1387,14 +1922,18 @@ fn slow_run(audio: &[f32], cost: Duration, dispatch: Duration) -> SlowRun {
         },
         fed: &mut fed,
     };
-    let mut actions = 0;
-    let sink = |now: Instant, event: Event| {
-        if let Event::Action(action, _) = event {
-            if !matches!(action, Action::Noop) {
-                actions += 1;
-                busy.set(now.duration_since(base) + dispatch);
-            }
+    spy.inner.inner.hop_ms = hop_ms;
+    let (mut actions, mut texts, mut silences) = (0, Vec::new(), Vec::new());
+    let sink = |now: Instant, event: Event| match event {
+        Event::Input(Input::Heard(_)) => texts.push(seen.get() / 16),
+        Event::State(MachineState::InterVerseSilence | MachineState::BlankHold, _) => {
+            silences.push(seen.get() / 16)
         }
+        Event::Action(action, _) if !matches!(action, Action::Noop) => {
+            actions += 1;
+            busy.set(now.duration_since(base) + dispatch);
+        }
+        _ => {}
     };
     let conductor = Mutex::new(Some(Conductor::new(songs(), SmartConfig::default())));
     let vad = Mutex::new(VadEngine::new());
@@ -1408,10 +1947,12 @@ fn slow_run(audio: &[f32], cost: Duration, dispatch: Duration) -> SlowRun {
         fed,
         behind_at_end: busy.get().saturating_sub(end),
         actions,
+        texts,
+        silences,
     }
 }
 
-/// ADR-014 Decision 5 (Q3-06): a recogniser slower than real time must not
+/// A recogniser slower than real time must not
 /// let audio queue up without bound on a wall clock. The loop decodes only
 /// while it is at most one hop behind and skips the hops in between, so a
 /// 2.5 s decode gives about one decode per 2.5 s of speech, never one a
@@ -1421,19 +1962,19 @@ fn slow_run(audio: &[f32], cost: Duration, dispatch: Duration) -> SlowRun {
 #[test]
 fn a_slow_recogniser_skips_hops_and_the_lag_stays_bounded() {
     let audio = service();
-    let hops = hops_with_speech(&audio);
+    let hops = hops_with_speech(&audio, 1000);
     let (hop, decode) = (Duration::from_secs(1), Duration::from_millis(2500));
 
     // File speed: one decode at every whole second with recent speech, and
     // the loop is never behind.
-    let fast = slow_run(&audio, Duration::ZERO, Duration::ZERO);
+    let fast = slow_run(&audio, 1000, Duration::ZERO, Duration::ZERO);
     let at: Vec<u64> = fast.decodes.iter().map(|d| d.0).collect();
     assert_eq!(at, hops);
     assert!(fast.decodes.iter().all(|d| d.1.is_zero()));
 
     // 2.5 s a decode, then also 700 ms per dispatched action.
-    let slow = slow_run(&audio, decode, Duration::ZERO);
-    let dispatching = slow_run(&audio, decode, Duration::from_millis(700));
+    let slow = slow_run(&audio, 1000, decode, Duration::ZERO);
+    let dispatching = slow_run(&audio, 1000, decode, Duration::from_millis(700));
     assert!(dispatching.actions >= 2, "{} actions", dispatching.actions);
     for run in [&slow, &dispatching] {
         assert!(run.fed == audio, "{} of {}", run.fed.len(), audio.len());
@@ -1448,6 +1989,75 @@ fn a_slow_recogniser_skips_hops_and_the_lag_stays_bounded() {
         assert!(run.behind_at_end < decode + hop, "{:?}", run.behind_at_end);
     }
     assert!(dispatching.decodes.len() <= slow.decodes.len());
+}
+
+/// Words are no voice, so a pass that takes longer than the 3 s of inter-verse silence must
+/// not look like one. The voice may go on in the sound that waits: the tick comes after that sound,
+/// and the song is one song at any pass, from its first slide to after its last mark (2 s after it here:
+/// the times are the stream's, and the loop's clock runs ahead of it).
+#[test]
+fn a_slow_pass_is_no_silence_while_the_voice_goes_on() {
+    let audio = [quiet(1), speech(40.0), quiet(12)].concat();
+    let last = *vad_speech_ms(&audio).last().unwrap();
+    for cost in [2500, 3500, 4500, 5500] {
+        let run = slow_run(&audio, 1000, Duration::from_millis(cost), Duration::ZERO);
+        assert!(run.actions >= 2, "{} actions", run.actions);
+        let early = run.silences.iter().filter(|&&t| t < last + 2000);
+        assert_eq!(early.count(), 0, "{cost} ms a pass: {:?}", run.silences);
+        assert_eq!(run.silences.len(), 2, "{cost} ms a pass");
+    }
+}
+
+/// A card that takes 270 ms a pass decodes every half second with
+/// speech in the 5 s before it, and one that takes 700 ms every whole one; neither skips a hop.
+/// Behind the audio, half a second is the most the loop starts a pass with.
+#[test]
+fn no_hop_is_skipped_at_the_rate_the_timed_pass_gives() {
+    let audio = service();
+    let run = |hop_ms, cost| slow_run(&audio, hop_ms, Duration::from_millis(cost), Duration::ZERO);
+    for (cost, hop_ms) in [(270, 500), (700, 1000)] {
+        assert_eq!(hop_for(Some(cost.into())), hop_ms);
+        let run = run(hop_ms, cost);
+        let at: Vec<u64> = run.decodes.iter().map(|d| d.0).collect();
+        assert_eq!(at, hops_with_speech(&audio, hop_ms), "{cost} ms a pass");
+        assert!(run.fed == audio);
+    }
+    let behind = run(500, 2500).decodes;
+    let half = Duration::from_millis(500);
+    assert!(behind.iter().all(|d| d.1 <= half), "{behind:?}");
+    assert!(behind.iter().any(|d| d.1 > Duration::ZERO), "{behind:?}");
+}
+
+/// A card that slowed down after its timed pass skips passes at a hop of half a second, and at a
+/// second a pass it can be the one at every whole second. While the screen is dark a half second
+/// counts then, and only then: a pass gives the conductor a text when it ends on a whole second, or
+/// when the whole second before it was due and had no pass.
+#[test]
+fn a_slow_card_gives_a_text_a_second_while_dark_whatever_second_its_passes_end_on() {
+    let audio = [quiet(1)[..8000].to_vec(), service()].concat();
+    // Four new words a pass.
+    let talk: Vec<String> = (0..100)
+        .map(|i| format!("zor{i} quillam{i} nedge{i} ossk{i}"))
+        .collect();
+    let due = hops_with_speech(&audio, 1000);
+    let mut instead = 0;
+    for cost in [270, 700, 900, 1000, 1200] {
+        let run = slow_run_hearing(
+            &talk,
+            &audio,
+            500,
+            Duration::from_millis(cost),
+            Duration::ZERO,
+        );
+        assert_eq!(run.actions, 0, "the talk starts nothing");
+        let passed = |t| run.decodes.iter().any(|d| d.0 == t);
+        let want: Vec<u64> = (run.decodes.iter().map(|d| d.0))
+            .filter(|t| t % 1000 == 0 || due.contains(&(t - 500)) && !passed(t - 500))
+            .collect();
+        assert_eq!(run.texts, want, "{cost} ms a pass");
+        instead += want.iter().filter(|&t| t % 1000 == 500).count();
+    }
+    assert!(instead >= 10, "{instead} half seconds counted");
 }
 
 /// The GUI's only mic-signal meter: peak and RMS over each window of at
@@ -1509,27 +2119,90 @@ fn the_voxxad_binary_replays_the_session_with_identical_action_lines() {
     }
 }
 
+/// A mono 16-bit WAV in `dir` with two samples at `rate`.
+fn two_samples(dir: &std::path::Path, rate: u32) -> String {
+    let mut bytes = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+    bytes.extend(16u32.to_le_bytes());
+    bytes.extend([1, 0, 1, 0]);
+    bytes.extend(rate.to_le_bytes());
+    bytes.extend((rate * 2).to_le_bytes());
+    bytes.extend([2, 0, 16, 0]);
+    bytes.extend(b"data");
+    bytes.extend(4u32.to_le_bytes());
+    bytes.extend([0, 0, 0, 0]);
+    let path = dir.join(format!("{rate}.wav"));
+    std::fs::write(&path, bytes).unwrap();
+    path.to_str().unwrap().to_string()
+}
+
+/// The start line names the hop the loop runs at. On the processor no pass is timed, so
+/// it is 1,000 ms. Skips without the Tiny model (CI has none); run locally.
+#[test]
+fn the_start_line_names_the_hop() {
+    if !TranscriptionEngine::new().is_model_downloaded(&WhisperModel::Tiny) {
+        eprintln!("skipped: ggml-tiny.bin is not on this PC");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (wav, logs) = (two_samples(dir.path(), 16000), dir.path().to_str().unwrap());
+    let files = [
+        "--stdin-audio",
+        &wav,
+        "--setlist",
+        SETLIST,
+        "--log-dir",
+        logs,
+    ];
+    let (stdout, ok) = voxxad(&[&files[..], &["--shadow", "--model", "tiny"]].concat());
+    assert!(ok, "{stdout}");
+    let start: serde_json::Value = serde_json::from_str(stdout.lines().next().unwrap()).unwrap();
+    let info = &start["info"];
+    let card = info["backend"] == "vulkan" && info["hop_ms"] == 500;
+    assert!(card || info["hop_ms"] == 1000, "{start}");
+}
+
 #[test]
 fn voxxad_reports_bad_input_as_one_error_line() {
     let dir = tempfile::tempdir().unwrap();
-    // A mono 16-bit WAV with two samples at `rate`.
-    let wav = |rate: u32| {
-        let mut bytes = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
-        bytes.extend(16u32.to_le_bytes());
-        bytes.extend([1, 0, 1, 0]);
-        bytes.extend(rate.to_le_bytes());
-        bytes.extend((rate * 2).to_le_bytes());
-        bytes.extend([2, 0, 16, 0]);
-        bytes.extend(b"data");
-        bytes.extend(4u32.to_le_bytes());
-        bytes.extend([0, 0, 0, 0]);
-        let path = dir.path().join(format!("{rate}.wav"));
-        std::fs::write(&path, bytes).unwrap();
-        path.to_str().unwrap().to_string()
-    };
-    let (k8, k16) = (wav(8000), wav(16000));
+    let [k8, k16] = [8000, 16000].map(|rate| two_samples(dir.path(), rate));
     // Every case fails before a model is loaded or audio is opened.
-    let cases: [(&[&str], &str); 9] = [
+    let reader = ["--stdin-audio", &k16, "--setlist", SETLIST, "--reader"];
+    let ahead = [&reader[..], &[r#"{"ahead":true}"#]].concat();
+    let warm = [&reader[..], &[r#"{"warm":25,"skip":2}"#]].concat();
+    let typed_wrong = [&reader[..], &["{ahead"]].concat();
+    let misspelt = [&reader[..], &[r#"{"far":3,"tial_ms":400}"#, "--shadow"]].concat();
+    let paced = [&reader[..], &[r#"{"ahead":true,"pace":true}"#]].concat();
+    let alone = [&reader[..], &[r#"{"pace":true}"#, "--shadow"]].concat();
+    let cases: [(&[&str], &str); 18] = [
+        // No run that moves slides starts with the move at the end of a slide on.
+        (&ahead, "need --shadow"),
+        // Nor with the pace, which is for that move and does nothing without it.
+        (&paced, "need --shadow"),
+        // Nor with the quicker way back from the dark.
+        (&warm, r#"--reader: "ahead" and "warm" need --shadow"#),
+        (&alone, r#"--reader: "pace" needs "ahead""#),
+        (&typed_wrong, "--reader: "),
+        // Else the run starts with the default value, and nobody sees it.
+        (&misspelt, "--reader: no setting is called tial_ms"),
+        (
+            &["--setlist", SETLIST, "--framework", "x"],
+            "--framework needs --reader",
+        ),
+        (
+            &["--replay", SESSION, "--setlist", SETLIST, "--reader", "{}"],
+            "--replay takes only",
+        ),
+        (
+            &[
+                "--replay",
+                SESSION,
+                "--setlist",
+                SETLIST,
+                "--framework",
+                "x",
+            ],
+            "--framework",
+        ),
         (&["--stdin-audio", &k8, "--setlist", SETLIST], "16 kHz mono"),
         (
             &["--replay", SESSION, "--setlist", SETLIST, "--shadow"],
@@ -1586,7 +2259,7 @@ fn voxxad_reports_bad_input_as_one_error_line() {
     assert!(stderr(&["--shadow"]).is_empty());
 }
 
-/// Q3-01: `--shadow` must never reach the presenter. Deleting the shadow
+/// `--shadow` must never reach the presenter. Deleting the shadow
 /// guard in `connect_presenter` used to pass every gate. The presenter is
 /// built before the model is picked, so an unknown model ends both runs
 /// without needing Whisper, after the presenter step.
@@ -1625,31 +2298,140 @@ fn shadow_never_connects_to_the_presenter() {
     assert!(hang_up.join().unwrap());
 }
 
-/// ADR-014 exit criterion: the session log has one `window` line per
+/// With `ahead` or `warm` a run without `--shadow` ends before anything
+/// connects; with it the run goes on, here to the model it cannot find.
+#[test]
+fn ahead_and_warm_start_only_in_a_shadow_run() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let told = |reader: &str, shadow: bool| {
+        let mut args = vec!["--stdin-audio", SPEECH_WAV, "--setlist", SETLIST];
+        args.extend(["--presenter", "propresenter7_rest", "--host", "127.0.0.1"]);
+        args.extend(["--port", &port, "--model", "nonexistent"]);
+        args.extend(["--reader", reader]);
+        args.extend(shadow.then_some("--shadow"));
+        let (stdout, ok) = voxxad(&args);
+        assert!(!ok && stdout.lines().count() == 1, "{stdout}");
+        stdout
+    };
+    for reader in [
+        r#"{"ahead":true}"#,
+        r#"{"ahead":true,"pace":true}"#,
+        r#"{"warm":25,"skip":2}"#,
+        // All reader settings together.
+        r#"{"ahead":true,"cold":60,"pace":true,"warm":25,"skip":2}"#,
+    ] {
+        assert!(told(reader, false).contains("need --shadow"), "{reader}");
+        let pending = listener.accept().map(|_| ()).map_err(|e| e.kind());
+        assert_eq!(pending, Err(std::io::ErrorKind::WouldBlock), "{reader}");
+        assert!(told(reader, true).contains("unknown model"), "{reader}");
+    }
+    assert!(told("{}", true).contains("unknown model"));
+}
+
+/// The reader's settings and the memory on the start line, and one error line
+/// for the lines that cannot be read; the run goes on. Its log replays with the same memory. A
+/// recording adds nothing to it: it was not sung today. Skips without the Tiny model (CI has none);
+/// run locally.
+#[test]
+fn a_run_with_the_reader_names_its_settings_and_its_memory() {
+    if !TranscriptionEngine::new().is_model_downloaded(&WhisperModel::Tiny) {
+        eprintln!("skipped: ggml-tiny.bin is not on this PC");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let (wav, files) = (two_samples(dir.path(), 16000), path("files"));
+    let heard = listen_to(&service(), &verses(), |_, _| {});
+    learn(&heard.log, &songs(), Path::new(&files), "2026-10-04");
+    std::fs::write(dir.path().join("files/sung-2026-10-04-1.jsonl"), "iguronu").unwrap();
+    let mut args = vec!["--stdin-audio", &wav, "--setlist", SETLIST, "--shadow"];
+    let logs = path("logs");
+    args.extend(["--log-dir", &logs, "--model", "tiny", "--framework", &files]);
+    args.extend(["--reader", r#"{"ahead":true}"#]);
+    let (stdout, ok) = voxxad(&args);
+    assert!(ok, "{stdout}");
+    let lines: Vec<serde_json::Value> = (stdout.lines())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let info = &lines[0]["info"];
+    let reader = ReaderConfig {
+        ahead: true,
+        ..ReaderConfig::default()
+    };
+    assert_eq!(
+        info["config"]["reader"],
+        serde_json::to_value(reader).unwrap()
+    );
+    let (_, mark, _) = memory(Some(Path::new(&files)), &songs(), soon());
+    assert_eq!(info["framework"]["fnv1a"], mark["fnv1a"]);
+    assert_eq!(info["framework"]["runs"], 1);
+    let errors: Vec<_> = lines.iter().filter(|l| l["type"] == "error").collect();
+    let why = errors[0]["message"].as_str().unwrap();
+    assert!(errors.len() == 1 && why.contains("sung-2026-10-04-1.jsonl, line 1"));
+    let log = info["log"].as_str().unwrap();
+    let text = std::fs::read_to_string(log).unwrap();
+    assert!(text.contains("the memory: cannot read") && !text.contains("iguronu"));
+    assert_eq!(std::fs::read_dir(&files).unwrap().count(), 2);
+    let again = ["--replay", log, "--setlist", SETLIST];
+    assert!(voxxad(&[&again[..], &["--framework", &files]].concat()).1);
+    let (stdout, ok) = voxxad(&again);
+    assert!(!ok && stdout.contains("--framework"), "{stdout}");
+}
+
+/// The disk is full, or the log cannot be opened: the run goes on and says so once.
+/// Skips without the Tiny model (CI has none); run locally.
+#[test]
+fn a_run_goes_on_when_its_log_cannot_be_opened() {
+    if !TranscriptionEngine::new().is_model_downloaded(&WhisperModel::Tiny) {
+        eprintln!("skipped: ggml-tiny.bin is not on this PC");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let blocked = dir.path().join("a file");
+    std::fs::write(&blocked, "").unwrap();
+    let wav = two_samples(dir.path(), 16000);
+    let mut args = vec!["--stdin-audio", &wav, "--setlist", SETLIST, "--shadow"];
+    args.extend(["--model", "tiny", "--log-dir", blocked.to_str().unwrap()]);
+    let (stdout, ok) = voxxad(&args);
+    assert!(ok, "{stdout}");
+    let of = |kind: &str| Vec::from_iter(stdout.lines().filter(|line| line.contains(kind)));
+    let (errors, stop) = (of(r#""type":"error""#), of(r#""state":"stop""#));
+    assert!(
+        errors.len() == 1 && errors[0].contains("no session log"),
+        "{stdout}"
+    );
+    assert_eq!(stop.len(), 1, "{stdout}");
+}
+
+/// The session log has one `window` line per
 /// decoded hop, at the hop's time, so the log shows what the recogniser
-/// heard every second of speech even while the stitcher holds words back.
-/// Window lines are not conductor inputs: replay gives the same outputs
-/// with or without them.
+/// heard every second, up to 5 s after speech, even while the stitcher holds words back.
+/// The conductor gets every window too and, with no reader,
+/// does nothing with it: replay gives the same outputs with or without them.
 #[test]
 fn every_decoded_hop_is_one_window_line_in_the_session_log() {
     // The service, its 12 s of silence, then a third verse.
     let audio = [service(), wav_16k_mono(SPEECH_WAV)].concat();
-    let hops = hops_with_speech(&audio);
-    // Every window hears the same words, so the stitcher hands them on
-    // twice: at the first hop, and after the silence longer than a window
-    // (it forgets what it heard). Across the shorter pauses it keeps them.
-    let same = "Amazing grace how sweet the sound";
+    let hops = hops_with_speech(&audio, 1000);
+    // Every window hears the same words, so they are handed on twice: at the
+    // first hop, and after the silence longer than a window, when the loop
+    // forgets what was heard. Across the shorter pauses it does not.
+    let same = "Iguronu ovivareko fivase jax mimeguyu eseku";
     let heard = listen_with(songs(), &audio, |_| Ok(same.into()), |_, _| {});
     assert_eq!(heard.windows.len(), hops.len());
     let lines: Vec<Line> = (heard.log.lines())
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
     let window_at: Vec<u64> = (lines.iter())
-        .filter(|l| matches!(&l.kind, Kind::Window { text } if text == same))
+        .filter(|l| matches!(&l.kind, Kind::Window { text, .. } if text == same))
         .map(|l| l.t)
         .collect();
-    // That is every whole second of audio with VAD speech in the second
-    // before it: 1000 ms apart while the VAD hears speech.
+    // That is every whole second of audio with VAD speech in the 5 s before
+    // it: 1000 ms apart, over the pauses in and between the verses too, and
+    // one gap, in the 12 s of silence (each pause was a gap when
+    // one second counted).
     assert_eq!(window_at, hops);
     assert!(hops.len() >= 15, "{hops:?}");
     let hypotheses = (lines.iter())
@@ -1657,7 +2439,7 @@ fn every_decoded_hop_is_one_window_line_in_the_session_log() {
         .count();
     let long = window_at.windows(2).filter(|w| w[1] - w[0] > 5000).count();
     let short = window_at.windows(2).filter(|w| w[1] - w[0] > 1000).count();
-    assert!(long == 1 && short > long, "{window_at:?}");
+    assert_eq!((long, short), (1, 1), "{window_at:?}");
     assert_eq!(hypotheses, 1 + long, "{window_at:?}");
 
     let without: String = (heard.log.lines())
@@ -1667,6 +2449,385 @@ fn every_decoded_hop_is_one_window_line_in_the_session_log() {
     let out = |log: &str| replay(log, songs()).unwrap();
     assert_eq!(out(&heard.log), out(&without));
     replay_agrees(&heard.log, songs());
+}
+
+/// A script of one made-up word every half second over real speech, no word twice,
+/// run through the shared loop: the script and the run.
+fn a_word_every_half_second() -> (Vec<String>, Run) {
+    let audio = speech(20.0);
+    let made_up = ["iguronu", "ovivareko", "fivase", "jax", "mimeguyu", "eseku"];
+    let words: Vec<(String, f32)> = (0..40)
+        .map(|i| (format!("{}{i}", made_up[i % 6]), i as f32 * 0.5))
+        .collect();
+    let fed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let scripted = Scripted {
+        words: words.clone(),
+        fed: fed.clone(),
+    };
+    let mut recognizer = Clocked {
+        inner: Rolling::new(scripted),
+        fed,
+    };
+    let run = listen_with_recognizer(songs(), &audio, &mut recognizer, |_, _| {});
+    (words.into_iter().map(|(word, _)| word).collect(), run)
+}
+
+/// The reader in the shared loop. A song of made-up words is sung once through, two
+/// words a second, over real speech. Today's rule starts it, the reader does the rest. Each of the
+/// reader's moves is one `reader` trace line right after its input and right before its action, the
+/// next decodes are told the new slide's words, and a replay of the log makes the same moves.
+#[test]
+fn the_readers_moves_go_out_are_traced_and_replay() {
+    let rules = readers_moves(ReaderConfig::default());
+    assert_eq!(rules, [NEXT; 3]);
+    // The move at the end of a slide comes on a tick.
+    let ahead = ReaderConfig {
+        ahead: true,
+        ..ReaderConfig::default()
+    };
+    assert!(readers_moves(ahead).contains(&END));
+}
+
+/// Which returns the quicker way back made is counted by replaying the same log
+/// with `warm` 0 in its start line; the right words of a move do not tell. Here two slides are sung,
+/// the band plays until the screen is dark, and three words of the third bring it up.
+#[test]
+fn a_log_replays_without_the_quicker_way_back_once_its_start_line_says_so() {
+    let set = one_part();
+    let text = |slide: usize| set[0].slides[slide].text.as_str();
+    let sung = format!("{} {}", text(0), text(1));
+    let secs = sung.split_whitespace().count() as f32 / 2.0;
+    let three = Vec::from_iter(text(2).split_whitespace().take(3)).join(" ");
+    let back = secs + 9.0;
+    let audio = [quiet(1), speech(secs), quiet(8), speech(2.0), quiet(2)].concat();
+    let fed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let words = [
+        spread(&sung, 1.0, 1.0 + secs),
+        spread(&three, back, back + 1.5),
+    ]
+    .concat();
+    let mut recognizer = Clocked {
+        inner: Rolling::new(Scripted {
+            words,
+            fed: fed.clone(),
+        }),
+        fed,
+    };
+    let config = SmartConfig {
+        reader: serde_json::from_str(r#"{"warm":25}"#).unwrap(),
+        ..SmartConfig::default()
+    };
+    let how = (config, None);
+    let (_, log, _) = listen_configured(how, set.clone(), &audio, &mut recognizer, |_, _| {});
+    replay_agrees(&log, set.clone());
+    let slides = |log: &str| -> Vec<u64> {
+        let lines = events::replay(log, set.clone(), None).unwrap();
+        (lines.iter())
+            .map(|l| serde_json::from_str::<serde_json::Value>(&l.to_json()).unwrap())
+            .filter_map(|l| l["slide"].as_u64())
+            .collect()
+    };
+    assert_eq!(slides(&log), [0, 1, 2]);
+    assert_eq!(log.matches(r#""warm":25.0"#).count(), 1);
+    let without = log.replace(r#""warm":25.0"#, r#""warm":0.0"#);
+    assert_eq!(slides(&without), [0, 1]);
+}
+
+/// The first song is one part.
+fn one_part() -> Vec<Song> {
+    let whole = json!([{ "kind": "verse", "slides": [0, 1, 2, 3] }]);
+    let mut set = made_up_set();
+    set[0].sections = serde_json::from_value(whole).unwrap();
+    set
+}
+
+fn readers_moves(reader: ReaderConfig) -> Vec<u8> {
+    let set = one_part();
+    let (rules, log) = sung(&set, reader, None, &[0, 1, 2, 3]);
+    replay_agrees(&log, set);
+    rules
+}
+
+fn made_up_set() -> Vec<Song> {
+    let set = include_str!("fixtures/made-up-set.json");
+    serde_json::from_str::<Setlist>(set).unwrap().setlist
+}
+
+/// These slides of the first song are sung, with the reader on: the rules of its moves and the log.
+fn sung(
+    set: &[Song],
+    reader: ReaderConfig,
+    folder: Option<&str>,
+    order: &[usize],
+) -> (Vec<u8>, String) {
+    let text = (order.iter())
+        .map(|&i| set[0].slides[i].text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let secs = text.split_whitespace().count() as f32 / 2.0;
+    let audio = [quiet(1), speech(secs + 1.0), quiet(8)].concat();
+    let fed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let scripted = Scripted {
+        words: spread(&text, 1.0, 1.0 + secs),
+        fed: fed.clone(),
+    };
+    let mut told = Vec::new();
+    let mut recognizer = Told {
+        inner: Clocked {
+            inner: Rolling::new(scripted),
+            fed,
+        },
+        told: &mut told,
+    };
+    let config = SmartConfig {
+        reader: Some(reader),
+        ..SmartConfig::default()
+    };
+    let how = (config, folder);
+    let run = listen_configured(how, set.to_vec(), &audio, &mut recognizer, |_, _| {});
+    let (events, log, _) = run;
+    let events: Vec<&Event> = events.iter().map(|(_, e)| e).collect();
+    let (mut rules, mut slides) = (Vec::new(), Vec::new());
+    for around in events.windows(3) {
+        if let Event::Trace(Trace::Reader(why)) = around[1] {
+            assert!(
+                matches!(around[0], Event::Input(Input::Window(_) | Input::Tick)),
+                "its input comes first"
+            );
+            let Event::Action(Action::Goto { slide_in_song, .. }, Some(13)) = around[2] else {
+                panic!("its action comes next");
+            };
+            rules.push(why.rule);
+            slides.push(*slide_in_song);
+        }
+    }
+    assert_eq!(slides, order[1..]);
+    let gotos = |e: &&&Event| matches!(e, Event::Action(Action::Goto { .. }, _));
+    let count = events.iter().filter(gotos).count();
+    assert_eq!(count, order.len(), "no move twice");
+    let next = |i: usize| set[0].slides.get(i + 1).map_or("", |s| &s.text);
+    let around: Vec<String> = (order.iter())
+        .map(|&i| format!("{} {}", set[0].slides[i].text, next(i)))
+        .collect();
+    assert!(told == around, "each move once, with the slide after it");
+    assert_eq!(log.matches(r#""kind":"reader""#).count(), order.len() - 1);
+    (rules, log)
+}
+
+/// Two Sundays leave out the second slide, so the third expects that: the slide after
+/// it comes with two words, not with three. A replay takes the memory the service ran with and makes
+/// the same moves, also when it has grown since; without it, or with another, it is refused.
+#[test]
+fn a_replay_takes_the_memory_of_its_service() {
+    let set = made_up_set();
+    let [files, before] = [(); 2].map(|_| tempfile::tempdir().unwrap());
+    let [files, before] = [&files, &before].map(|dir| dir.path());
+    let service = |folder: &Path| {
+        let folder = folder.to_str();
+        sung(&set, ReaderConfig::default(), folder, &[0, 2, 3])
+    };
+    let (rules, first) = service(files);
+    assert_eq!(rules, [FAR, NEXT]);
+    replay_agrees_with(&first, set.clone(), files.to_str());
+    for day in ["2026-10-04", "2026-10-11"] {
+        learn(&first, &set, files, day);
+    }
+    // Newer files lie beside it now. It ran without them.
+    replay_agrees_with(&first, set.clone(), files.to_str());
+    learn(&first, &set, before, "2026-10-04");
+    let older = Vec::from_iter(std::fs::read_dir(files).unwrap().map(|x| x.unwrap().path()));
+    let (rules, log) = service(files);
+    assert_eq!(rules, [NEXT, NEXT]);
+    replay_agrees_with(&log, set.clone(), files.to_str());
+    learn(&log, &set, files, "2026-10-18");
+    assert_eq!(std::fs::read_dir(files).unwrap().count(), older.len() + 1);
+    replay_agrees_with(&log, set.clone(), files.to_str());
+    let refused = |log: &str, folder: Option<&Path>| {
+        let folder = folder.and_then(|f| f.to_str());
+        let error = events::replay(log, set.clone(), folder).unwrap_err();
+        assert!(error.contains("--framework"), "{error}");
+    };
+    refused(&log, None);
+    refused(&log, Some(before));
+    // One of the older files says something else.
+    let text = std::fs::read_to_string(&older[0]).unwrap();
+    std::fs::write(&older[0], text.replace("2026-10-", "2026-09-")).unwrap();
+    refused(&log, Some(files));
+    // A log from before the reader knows of no memory.
+    let old = std::fs::read_to_string(SESSION).unwrap();
+    let error = events::replay(&old, songs(), files.to_str()).unwrap_err();
+    assert!(error.contains("--framework"), "{error}");
+}
+
+/// What `voxxad` learns while it listens is what `voxxa-eval learn` takes from its log, byte
+/// for byte.
+#[test]
+fn a_live_run_and_its_log_teach_the_same() {
+    let (set, day) = (made_up_set(), "2026-10-04");
+    let [live, late] = [(); 2].map(|_| tempfile::tempdir().unwrap());
+    let (_, log) = sung(&set, ReaderConfig::default(), None, &[0, 2, 3]);
+    learn(&log, &set, late.path(), day);
+    let start = windows(&log, &set).unwrap().0;
+    let learner = Learner::new(&set, &start, day, Store::new(live.path().into())).unwrap();
+    // Each line as the sink of `voxxad` hands it on.
+    let (heard, learning) = events::learning(learner);
+    for line in log.lines() {
+        let line: Line = serde_json::from_str(line).unwrap();
+        heard.send((line.t, line.window().into())).unwrap();
+    }
+    drop(heard);
+    learning.join().unwrap().unwrap();
+    let text = |folder: &Path| {
+        let files = std::fs::read_dir(folder).unwrap();
+        let read = |file: std::io::Result<std::fs::DirEntry>| std::fs::read(file.unwrap().path());
+        Vec::from_iter(files.map(|file| read(file).unwrap()))
+    };
+    assert_eq!(text(live.path()), text(late.path()));
+    assert_eq!(text(live.path()).len(), 1);
+}
+
+/// What the start line says of the memory: the time up to which files count, how many runs they hold,
+/// and a mark that changes with them. Lines that cannot be read are named and count as none.
+#[test]
+fn the_start_line_marks_the_memory() {
+    let set = made_up_set();
+    let folder = tempfile::tempdir().unwrap();
+    let known = |before| memory(Some(folder.path()), &set, before);
+    let (orders, none, bad) = memory(None, &set, soon());
+    assert!(orders.is_empty() && none.is_null() && bad.is_none());
+    let (orders, empty, bad) = known(7);
+    assert_eq!((orders.len(), &empty["runs"]), (set.len(), &json!(0)));
+    assert_eq!(empty["before"], 7);
+    assert!(bad.is_none(), "a church that never sang is no error");
+    let (_, log) = sung(&set, ReaderConfig::default(), None, &[0, 2, 3]);
+    learn(&log, &set, folder.path(), "2026-10-04");
+    let later = soon();
+    let one = known(later).1;
+    assert_eq!(one["runs"], 1);
+    assert_ne!(one["fnv1a"], empty["fnv1a"]);
+    assert_eq!(known(later).1, one, "the same files, the same mark");
+    assert_eq!(known(7).1, empty, "the file is younger");
+    learn(&log, &set, folder.path(), "2026-10-11");
+    let two = known(soon()).1;
+    assert_ne!(two["fnv1a"], one["fnv1a"]);
+    let bad = "{\"sung\": \"iguronu\"}\niguronu\n";
+    std::fs::write(folder.path().join("sung-2026-10-11-5.jsonl"), bad).unwrap();
+    let (orders, broken, bad) = known(soon());
+    assert_eq!((orders.len(), &broken["fnv1a"]), (set.len(), &two["fnv1a"]));
+    let bad = bad.unwrap();
+    assert!(
+        bad.contains("sung-2026-10-11-5.jsonl, line 1 (2 in all)"),
+        "{bad}"
+    );
+    assert!(!bad.contains("iguronu"), "it may be a heard word");
+}
+
+/// A recogniser that keeps what it is told of the slides around the shown one.
+struct Told<'a, R> {
+    inner: R,
+    told: &'a mut Vec<String>,
+}
+
+impl<R: Recognizer> Recognizer for Told<'_, R> {
+    fn feed(&mut self, pcm16k: &[f32]) -> Vec<Hypothesis> {
+        self.inner.feed(pcm16k)
+    }
+    fn bias(&mut self, text: &str) {
+        self.told.push(text.into());
+        self.inner.bias(text)
+    }
+    fn hop(&self) -> Duration {
+        self.inner.hop()
+    }
+    fn gate(&mut self, open: bool) {
+        self.inner.gate(open)
+    }
+}
+
+/// A `window` line gives every word of the hop's 5 s and when it started in the
+/// stream, in ms. The script says both; the log is read as any script would read it.
+#[test]
+fn a_window_line_gives_every_word_and_its_start_in_the_stream() {
+    let (script, (_, log, _)) = a_word_every_half_second();
+    let windows: Vec<serde_json::Value> = (log.lines())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .filter(|l: &serde_json::Value| l["type"] == "window")
+        .collect();
+    assert!(windows.len() >= 15, "{} windows", windows.len());
+    for window in windows {
+        let end = window["t"].as_u64().unwrap();
+        let held: Vec<(u64, &str)> = (script.iter().enumerate())
+            .map(|(i, word)| (i as u64 * 500, word.as_str()))
+            .filter(|(at, _)| (end.saturating_sub(5000)..end).contains(at))
+            .collect();
+        let (at, text): (Vec<u64>, Vec<&str>) = held.into_iter().unzip();
+        assert_eq!(window["at"], json!(at), "the window at {end} ms");
+        assert_eq!(window["text"], json!(text.join(" ")));
+    }
+}
+
+/// Replay gives the conductor what the loop gave it, input by input at the same
+/// times, the windows included, and a hop's window comes before its words. (`speech` is left out:
+/// the log keeps the last one before each line.)
+#[test]
+fn replay_feeds_the_conductor_every_window_the_loop_fed_it() {
+    let (_, (events, log, _)) = a_word_every_half_second();
+    let live: Vec<(u64, Input)> = (events.into_iter())
+        .filter_map(|(t, e)| match e {
+            Event::Input(input) if input != Input::Speech => Some((t, input)),
+            _ => None,
+        })
+        .collect();
+    let again: Vec<(u64, Input)> = (log.lines())
+        .map(|l| serde_json::from_str::<Line>(l).unwrap())
+        .filter_map(|l| Some((l.t, events::input(&l.kind).unwrap()?)))
+        .filter(|(_, input)| *input != Input::Speech)
+        .collect();
+    assert_eq!(again, live);
+    let mut heard = 0;
+    for pair in live.windows(2) {
+        if let (t, Input::Heard(_)) = &pair[1] {
+            assert!(
+                matches!(&pair[0], (at, Input::Window(_)) if at == t),
+                "{pair:?}"
+            );
+            heard += 1;
+        }
+    }
+    assert!(heard >= 5, "{heard} hops with new words");
+    replay_agrees(&log, songs());
+}
+
+/// The committed logs' windows have no times. They still read, and are no input.
+#[test]
+fn a_window_line_without_times_is_no_conductor_input() {
+    let log = std::fs::read_to_string(SESSION).unwrap();
+    let windows: Vec<Kind> = (log.lines())
+        .map(|l| serde_json::from_str::<Line>(l).unwrap().kind)
+        .filter(|k| matches!(k, Kind::Window { .. }))
+        .collect();
+    assert!(windows.len() >= 20, "{} windows", windows.len());
+    assert!(windows.iter().all(|k| events::input(k) == Ok(None)));
+}
+
+/// A window with more words than times, or fewer, was not written by voxxa. Replay
+/// stops at it and names the line, with counts and never a word.
+#[test]
+fn replay_stops_at_a_window_whose_words_and_times_do_not_match() {
+    let log = std::fs::read_to_string(SESSION).unwrap();
+    let n = (log.lines())
+        .position(|l| l.contains(r#""type":"window""#))
+        .unwrap();
+    for (at, want) in [
+        ("[]", "3 words, 0 times"),
+        ("[1,2,3,4]", "3 words, 4 times"),
+    ] {
+        let window = format!(r#"{{"v":1,"t":0,"type":"window","text":"a b c","at":{at}}}"#);
+        let mut lines: Vec<&str> = log.lines().collect();
+        lines[n] = &window;
+        let err = replay(&lines.join("\n"), songs()).unwrap_err();
+        assert_eq!(err, format!("session line {}: {want}", n + 1));
+    }
 }
 
 /// Records the stream time (ms) of every decode; hears one word.
@@ -1682,7 +2843,7 @@ impl Decode for Times {
     }
 }
 
-/// ADR-014 Decision 5: the lag is measured from the last time the loop
+/// The lag is measured from the last time the loop
 /// found the queue empty, not from the session start. A device stall (no
 /// audio for 3 s while the wall clock runs on, as after a driver hiccup or
 /// dropped samples) must not close the gate for the rest of the session:
@@ -1751,7 +2912,7 @@ fn a_device_stall_does_not_close_the_gate_for_the_rest_of_the_session() {
     feeder.join().unwrap();
 
     let decoded = &recognizer.inner.decoder().at;
-    let hops = hops_with_speech(&audio);
+    let hops = hops_with_speech(&audio, 1000);
     let after: Vec<u64> = hops.iter().copied().filter(|&t| t > stalled_at).collect();
     assert!(after.len() >= 8, "{hops:?}");
     let decoded_after: Vec<u64> = (decoded.iter().copied())
@@ -1760,6 +2921,239 @@ fn a_device_stall_does_not_close_the_gate_for_the_rest_of_the_session() {
     assert_eq!(decoded_after, after, "decodes after the stall");
     // Before the stall the loop was never behind: every hop with speech.
     assert_eq!(decoded, &hops, "{decoded:?}");
+}
+
+/// A decoder that takes `ms` of the wall clock for each window.
+struct Lasting<D> {
+    inner: D,
+    ms: u64,
+    wall: std::rc::Rc<std::cell::Cell<u64>>,
+    decoded: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl<D: Decode> Decode for Lasting<D> {
+    fn decode(&mut self, window: &[f32], hint: Option<&str>) -> anyhow::Result<Vec<Word>> {
+        self.wall.set(self.wall.get() + self.ms);
+        self.decoded.set(true);
+        self.inner.decode(window, hint)
+    }
+}
+
+/// A loop on a wall clock, as on a Sunday: 600 ms of sound wait when it begins, each decode takes
+/// 700 ms while the sound goes on, and after 6 s the device loses 3 s. The events, each with the
+/// moment of the stream that was sounding in the room then, in ms.
+fn on_a_wall_clock(reader: ReaderConfig) -> Vec<(u64, Event)> {
+    let words = (0..26).map(|i| (format!("iguronu{i}"), 1.0 + i as f32 / 2.0));
+    on_a_wall_clock_sung(reader, songs(), words.collect()).0
+}
+
+/// The same with this set and these words sung, the last one just before the end; also its log.
+fn on_a_wall_clock_sung(
+    reader: ReaderConfig,
+    set: Vec<Song>,
+    words: Vec<(String, f32)>,
+) -> (Vec<(u64, Event)>, String) {
+    const START: u64 = 5000;
+    let audio = [quiet(1), speech(words[words.len() - 1].1 - 0.5)].concat();
+    let chunks: Vec<Vec<f32>> = audio.chunks(1600).map(<[f32]>::to_vec).collect();
+    // The stream's 0 ms on the wall clock, before the loss and after it.
+    let zero = |chunk: usize| START - 600 + if chunk < 60 { 0 } else { 3000 };
+    let captured = |chunk: usize| zero(chunk) + 100 * (chunk as u64 + 1);
+    let wall = std::rc::Rc::new(std::cell::Cell::new(START));
+    let decoded = std::rc::Rc::new(std::cell::Cell::new(false));
+    let fed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let scripted = Scripted {
+        words,
+        fed: fed.clone(),
+    };
+    let mut recognizer = Clocked {
+        inner: Rolling::new(Lasting {
+            inner: scripted,
+            ms: 700,
+            wall: wall.clone(),
+            decoded: decoded.clone(),
+        }),
+        fed,
+    };
+    let (tx, rx) = mpsc::channel::<Vec<f32>>();
+    // Hands over the sound that is captured while the loop waits for it.
+    let (next, waited_for) = mpsc::channel::<Vec<f32>>();
+    let late = tx.clone();
+    let feeder = std::thread::spawn(move || {
+        for chunk in waited_for {
+            std::thread::sleep(Duration::from_millis(2));
+            late.send(chunk).unwrap();
+        }
+    });
+    let base = Instant::now();
+    let (mut sent, mut out) = (0, Some((tx, next)));
+    let clock = |samples: u64| {
+        let now = wall.get();
+        if !decoded.take() {
+            let received = samples as usize / 1600;
+            while sent < chunks.len() && captured(sent) <= now {
+                out.as_ref().unwrap().0.send(chunks[sent].clone()).unwrap();
+                sent += 1;
+            }
+            if sent == chunks.len() {
+                out = None;
+            } else if sent == received {
+                // Nothing waits: the loop finds that out, and time goes on until the next sound.
+                out.as_ref().unwrap().1.send(chunks[sent].clone()).unwrap();
+                wall.set(captured(sent));
+                sent += 1;
+            }
+        }
+        base + Duration::from_millis(now)
+    };
+    let config = SmartConfig {
+        reader: Some(reader),
+        ..SmartConfig::default()
+    };
+    let start = json!({ "config": config, "setlist": fingerprint(&set) });
+    let mut log = format!("{}\n", Line::new(0, status("start", Some(start))).to_json());
+    let mut recorder = Recorder::new(base + Duration::from_millis(START));
+    let conductor = Mutex::new(Some(Conductor::new(set, config)));
+    let vad = Mutex::new(VadEngine::new());
+    let mut events = Vec::new();
+    let run = AtomicBool::new(true);
+    let ends = wall.clone();
+    let sink = |now: Instant, event: Event| {
+        if !matches!(event, Event::Mic(_)) {
+            for line in recorder.lines(now, &event) {
+                log.push_str(&line.to_json());
+                log.push('\n');
+            }
+        }
+        let now = now.duration_since(base).as_millis() as u64;
+        assert!(now <= ends.get());
+        let lost = now >= captured(60);
+        events.push((now - zero([0, 60][usize::from(lost)]), event));
+    };
+    listen::run(
+        rx,
+        &run,
+        &vad,
+        None,
+        &conductor,
+        &mut recognizer,
+        clock,
+        sink,
+    );
+    feeder.join().unwrap();
+    (events, log)
+}
+
+/// A move by the pace of the song comes by the clock that the loop handed over. A replay of the
+/// log makes the same moves at the same times, at file speed and on a wall clock that is not the
+/// stream's: here it is 0.6 s off, and 3.6 s after the loss.
+#[test]
+fn the_moves_by_the_pace_replay() {
+    let set = one_part();
+    // Sung twice: the second time each step is known, but for the way back to the start.
+    let order = [0, 1, 2, 3, 0, 1, 2, 3];
+    let by_pace = |rules: &[u8]| rules.iter().filter(|&&rule| rule == PACE).count();
+    let (rules, log) = sung(&set, paced(), None, &order);
+    assert_eq!(by_pace(&rules), 3, "{rules:?}");
+    replay_agrees(&log, set.clone());
+    let words = order.map(|i| set[0].slides[i].text.as_str()).join(" ");
+    let words = words.split_whitespace().enumerate();
+    let words = words.map(|(i, word)| (word.to_string(), 1.0 + i as f32 / 2.0));
+    let (events, log) = on_a_wall_clock_sung(paced(), set.clone(), words.collect());
+    let rule = |(_, e): &(u64, Event)| match e {
+        Event::Trace(Trace::Reader(why)) => Some(why.rule),
+        _ => None,
+    };
+    let rules = Vec::from_iter(events.iter().filter_map(rule));
+    assert_eq!(by_pace(&rules), 3, "{rules:?}");
+    replay_agrees(&log, set.clone());
+    // Without the clock lines there is no pace: a replay needs them.
+    let clock = |l: &&str| !l.contains(r#""type":"clock""#);
+    let without = Vec::from_iter(log.lines().filter(clock)).join("\n");
+    let moves = events::replay(&without, set, None).unwrap();
+    let moves = moves.iter().map(Line::to_json);
+    let moves = Vec::from_iter(moves.filter(|l| outputs(&l.as_str())));
+    assert!(moves != Vec::from_iter(log.lines().filter(outputs)));
+}
+
+/// Right before each window the conductor is told which moment of the audio stream now is.
+/// It is the moment that sounds in the room, less at most one chunk that is not handed over yet. The
+/// sound that waited at the start, the decodes and the sound the device lost do not change it. Lost is
+/// here more than the loop is behind. When the device loses less than that, nothing tells the loop
+/// before its queue is empty again, and until then the moment told is later than the room's.
+#[test]
+fn the_conductor_is_told_which_moment_of_the_stream_now_is() {
+    let events = on_a_wall_clock(paced());
+    let mut windows = 0;
+    for (i, (room, event)) in events.iter().enumerate() {
+        if let Event::Input(Input::Window(_)) = event {
+            windows += 1;
+            let (at, Event::Input(Input::Clock(told))) = &events[i - 1] else {
+                panic!("the clock comes first");
+            };
+            let told = told.as_millis() as u64;
+            assert_eq!(at, room);
+            assert!(told <= *room && *room < told + 100, "{told} at {room}");
+        }
+    }
+    assert!(windows >= 8, "{windows} windows");
+    let clocks = |(_, e): &&(u64, Event)| matches!(e, Event::Input(Input::Clock(_)));
+    assert_eq!(events.iter().filter(clocks).count(), windows);
+}
+
+/// Without the pace nobody asks for that moment: no input, no line in the log.
+#[test]
+fn without_the_pace_the_conductor_is_told_no_moment() {
+    let (ahead, off) = (
+        ReaderConfig {
+            pace: false,
+            ..paced()
+        },
+        ReaderConfig {
+            ahead: false,
+            ..paced()
+        },
+    );
+    for reader in [ReaderConfig::default(), ahead, off] {
+        let events = on_a_wall_clock(reader);
+        let clocks = |(_, e): &&(u64, Event)| matches!(e, Event::Input(Input::Clock(_)));
+        assert_eq!(events.iter().filter(clocks).count(), 0);
+    }
+    let (_, log) = sung(&one_part(), ReaderConfig::default(), None, &[0, 1, 2, 3]);
+    assert!(!log.contains(r#""type":"clock""#));
+}
+
+fn paced() -> ReaderConfig {
+    ReaderConfig {
+        ahead: true,
+        pace: true,
+        ..ReaderConfig::default()
+    }
+}
+
+/// The log keeps that moment, in ms of the stream, on a line of its own before the window's, and a
+/// replay hands it over again.
+#[test]
+fn a_clock_line_gives_a_replay_the_moment_of_the_stream() {
+    let (_, log) = sung(&one_part(), paced(), None, &[0, 1, 2, 3]);
+    let lines: Vec<serde_json::Value> = (log.lines())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let mut windows = 0;
+    for pair in lines.windows(2) {
+        assert_eq!(pair[0]["type"] == "clock", pair[1]["type"] == "window");
+        if pair[1]["type"] == "window" {
+            windows += 1;
+            // A file has one clock: the time of a line is the moment of the stream.
+            let t = pair[1]["t"].as_u64().unwrap();
+            assert_eq!(pair[0], json!({ "v": 1, "t": t, "type": "clock", "at": t }));
+        }
+    }
+    assert!(windows >= 5, "{windows} windows");
+    let kind = Kind::Clock { at: 7012 };
+    let told = Input::Clock(Duration::from_millis(7012));
+    assert_eq!(events::input(&kind), Ok(Some(told)));
+    assert!(!Line::new(0, kind).on_stdout());
 }
 
 /// Records every text the loop asks the recogniser to bias towards.
@@ -1776,12 +3170,15 @@ impl<R: Recognizer> Recognizer for Biased<R> {
         self.asked.push(text.to_string());
         self.inner.bias(text)
     }
+    fn hop(&self) -> Duration {
+        self.inner.hop()
+    }
     fn gate(&mut self, open: bool) {
         self.inner.gate(open)
     }
 }
 
-/// ADR-014 Decision 3: after each goto the loop biases the recogniser
+/// After each goto the loop biases the recogniser
 /// towards the slide it shows and the slide after it (`voxxad --bias`
 /// then passes that text to Whisper), and at no other time.
 #[test]
@@ -1824,8 +3221,8 @@ fn after_every_goto_the_loop_biases_towards_that_slide_and_the_next() {
     assert_eq!(recognizer.asked, want);
 }
 
-/// `voxxad --bias` turns biasing on, and nothing else does (ADR-004 E6:
-/// Whisper may echo its prompt, so it is off by default).
+/// `voxxad --bias` turns biasing on, and nothing else does
+/// (Whisper may echo its prompt, so it is off by default).
 #[test]
 fn voxxad_biases_whisper_only_with_the_bias_flag() {
     let args = |flags: &[&str]| cli::parse_args(flags.iter().map(|f| f.to_string())).unwrap();
@@ -1835,7 +3232,7 @@ fn voxxad_biases_whisper_only_with_the_bias_flag() {
     assert!(cli::recognizer(&biased, Silent).bias_enabled);
 }
 
-/// FA-87: `--input <json>` reaches the input chain: two seconds of silence give
+/// `--input <json>` reaches the input chain: two seconds of silence give
 /// level lines with the flag and none without it; a bad value is refused.
 #[test]
 fn input_flag_reaches_the_chain() {
@@ -1864,8 +3261,8 @@ fn input_flag_reaches_the_chain() {
     assert_eq!(levels(&["--shadow"]), 0);
 }
 
-/// V3 / ADR-021 § 2: every decoder flag parses, no flag keeps what Whisper
-/// ran before V3, and a bad value is refused (named, never a panic).
+/// Every decoder flag parses, no flag keeps what Whisper
+/// ran before the flags, and a bad value is refused (named, never a panic).
 #[test]
 fn decoder_flags_parse_and_default_to_what_whisper_ran_before() {
     let parse = |flags: &[&str]| cli::parse_args(flags.iter().map(|f| f.to_string()));
@@ -1939,7 +3336,7 @@ fn replay_refuses_the_decoder_flags() {
     }
 }
 
-/// The new `decoder` key on the start line and the `passes` and `amber` keys
+/// The new `decoder` and `card_tries` keys on the start line and the `passes` and `amber` keys
 /// on the stop line change nothing a replay does: the committed logs have
 /// none of them and replay unchanged, and a log with them replays the same.
 #[test]
@@ -1947,8 +3344,16 @@ fn replay_ignores_the_decoder_and_pass_keys_of_the_start_and_stop_lines() {
     let log = std::fs::read_to_string(SESSION).unwrap();
     let (first, rest) = log.split_once('\n').unwrap();
     let mut start: serde_json::Value = serde_json::from_str(first).unwrap();
-    assert!(start["info"].get("decoder").is_none(), "a pre-V3 log");
+    assert!(
+        start["info"].get("decoder").is_none(),
+        "a log from before the flags"
+    );
+    assert!(
+        start["info"].get("card_tries").is_none(),
+        "a log without card tries"
+    );
     start["info"]["decoder"] = serde_json::to_value(DecoderSettings::default()).unwrap();
+    start["info"]["card_tries"] = json!(3);
     let passes = json!({ "n": 40, "median": 410, "p95": 1180, "max": 1300 });
     let stop = status("stop", Some(json!({ "passes": passes, "amber": true })));
     let stop = Line::new(99_000, stop).to_json();
@@ -1959,16 +3364,21 @@ fn replay_ignores_the_decoder_and_pass_keys_of_the_start_and_stop_lines() {
     );
 }
 
-/// V22 / ADR-021 amendment 2: the app's decoder is exactly what voxxad's booth flags parse to.
+/// The app's decoder is exactly what voxxad's booth flags parse to.
+/// Base and Small hear 512 frames (10.24 s) of the encoder's 1,500; Tiny is known to get worse and
+/// the larger ones are unmeasured, so they keep whisper.cpp's own.
 #[test]
 fn the_apps_decoder_is_voxxads_booth_flags() {
-    let flags = [
-        "--temperature-inc",
-        "0",
-        "--max-tokens",
-        "48",
-        "--reuse-state",
-    ];
-    let parsed = cli::parse_args(flags.iter().map(|f| f.to_string())).unwrap();
-    assert_eq!(parsed.decoder, DecoderSettings::app());
+    let booth = "--temperature-inc 0 --max-tokens 48 --reuse-state";
+    for (model, frames) in [
+        (WhisperModel::Tiny, ""),
+        (WhisperModel::Base, " --audio-ctx 512"),
+        (WhisperModel::Small, " --audio-ctx 512"),
+        (WhisperModel::Medium, ""),
+        (WhisperModel::LargeV3Turbo, ""),
+    ] {
+        let flags = format!("{booth}{frames}");
+        let parsed = cli::parse_args(flags.split(' ').map(String::from)).unwrap();
+        assert_eq!(parsed.decoder, DecoderSettings::app(&model), "{model:?}");
+    }
 }

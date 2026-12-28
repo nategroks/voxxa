@@ -1,8 +1,18 @@
 # Church setup checklist (one time, about one evening)
 
-Church id: ______________  Tech lead: ______________  Date: __________  Kit version: kit-v0.1.0
+Church id: ______________  Tech lead: ______________  Date: __________  Kit tag or commit: __________
 
 Tick each box. Agents tick only the boxes marked (agent); everything else is done by a person at the booth PC.
+
+**Set voxxa up with voxxa.** The set-up guide opens by itself the first time you open voxxa. Two pages go with it, and
+this list does not repeat them:
+
+- [New church: set-up day](../../docs/playbooks/new-church-set-up-day.md): the sound, the presentation app, the
+  install, the guide, the songs, the keys, the check;
+- [Before the first Sunday](../../docs/playbooks/before-the-first-sunday.md): the week before, and the rehearsal.
+
+All pages are listed in [docs/playbooks](../../docs/playbooks/README.md). This list holds what they leave out: the
+church's records, licences, consent and private folder.
 
 ## 1. Intake
 - [ ] `church-profile.json` filled from `church-profile.template.json` (prompt 01) (agent)
@@ -15,16 +25,12 @@ Tick each box. Agents tick only the boxes marked (agent); everything else is don
 - [ ] Does the church still hold a CCLI licence? ____ (sets `ccli.active`)
 
 ## 2. Install (PowerShell, one line each)
-- [ ] `winget install --id astral-sh.uv -e` then, in a new window, `uv python install 3.12`
-- [ ] `winget install Gyan.FFmpeg`
 - [ ] voxxa from its installer (never a test build on the booth PC)
-- [ ] Once plan step V5c ships: the voxxa-tools zip of the same version and its `.sha256` file downloaded from the
-      release page; the zip checked with `Get-FileHash -Algorithm SHA256` (the hash equals the one in the `.sha256`
-      file); unzipped **outside** `<church_root>` (e.g. `%LOCALAPPDATA%\voxxa-tools\`) and that folder added to the
-      user `PATH` (commands in `kit/README.md` "Tools and when they arrive"); `voxxad --version` and
-      `voxxa-eval --help` both run (until then, practice sessions, recording intake and the layout check run only
-      on the voxxa founder's development booth; see `kit/README.md`)
-- [ ] Model downloaded in voxxa (Advanced → Models): the size the hardware class allows
+- [ ] The set-up guide in the app followed to its end, with the set-up day page beside it; the voice model is
+      downloaded
+- [ ] `winget install Gyan.FFmpeg` (for the sound check in § 8)
+- [ ] Nothing else. voxxa's command-line programs are coming and are in no download (`kit/README.md` "Tools and when
+      they arrive"), so there is no practice session, recording intake or layout check to install for
 - [ ] Hardware check, paste only these lines into `church-profile.json`:
       `Get-CimInstance Win32_Processor | Select Name, NumberOfCores`
       `Get-CimInstance Win32_VideoController | Select Name, AdapterRAM`
@@ -46,32 +52,34 @@ Tick each box. Agents tick only the boxes marked (agent); everything else is don
 - [ ] The **same** text pasted into the presentation app
 - [ ] One row in `songs.csv`: licence code, credit line, source, evidence of the licence, who checked and when;
       for public domain `pd_basis` (and `published_year` when the basis is `us_published_95_years`)
-- [ ] Keys-only apps (WorshipTools, universal): `presenter_slides` = the app's slide count, not counting the
-      blank slide the song opens on, and equal to voxxa's count (a blank line or `---` starts a slide)
+- [ ] Every app but FreeShow: `presenter_slides` = the app's slide count, equal to voxxa's count (a blank line or
+      `---` starts a slide), in the same order. The blank slide on which WorshipTools Presenter opens a song is
+      not counted here. Then step through the song once
 - [ ] If the credit is a slide, it is the song's last slide in **both** copies and starts with `Credit:`
-- [ ] `uv run kit/tools/songcheck.py <church_root>` shows no red line (or the same checks by hand until step V5b ships it)
+- [ ] Every line above checked by hand for every song. A program for this (`songcheck.py`) is coming
 
 ## 5. Master layout and bindings (prompts 03 and 04)
+voxxa does not read `layout.json` or a service plan yet: they are a written agreement for the people in the booth.
 - [ ] `layout.json` from the template: `presenter.profile` set; each graphic mapped to the app's own graphic (or `hint`)
 - [ ] Cue phrases reviewed: 2–8 words, said only when the graphic should show; all at `suggest`
 - [ ] The presenter test card done for this app and version (`presenter-test-card.md`)
 - [ ] Hotkeys: pedal or Stream Deck sends F13–F19, or keyboard keys enabled after the conflict check
-- [ ] `voxxad --check-layout layout.json` shows 0 errors (when available)
+- [ ] `layout.json` opens as valid JSON. A program that checks the rules is coming
 
 ## 6. First service plan
 - [ ] `services\<date>-<slot>.service.json` (for example `2026-12-06-am.service.json`) from the template, items
-      in the app's order; it compiles to `services\<date>-<slot>.setlist.json`
-- [ ] For keys-only apps: songs that follow each other in the plan follow each other in the app's list
+      in the app's order. voxxa takes the songs from your song files, not from this plan
+- [ ] Every app but FreeShow: songs that follow each other in the plan follow each other in the app's list
 - [ ] Notes hold no personal details or prayer requests
 
 ## 7. Agent settings
 - [ ] If an AI agent helps: `agent-settings.example.md` applied; no Planning Center, Drive or Gmail connector enabled for this work
 
-## 8. Audio feed (before the first practice session)
+## 8. Audio feed (before the first rehearsal with voxxa)
 - [ ] Connection: a balanced cable (XLR or TRS) into a line input or a USB audio interface, or a DI box or
       isolator if the PC has only a mic jack. An unbalanced cable can pick up ground-loop hum
 - [ ] A vocal-only output for voxxa: an aux or matrix with the voice mics only (singers and speaking mics, no
-      instruments). Without it voxxa still follows the words, but the onset trigger (ADR-030) stays off
+      instruments). Without it voxxa still follows the words, but the onset trigger stays off
 - [ ] Level: the tech lead runs this while one singer sings at full voice (20 seconds; it saves nothing and prints
       numbers only; list input names with `ffmpeg -hide_banner -list_devices true -f dshow -i dummy`). Read
       `Peak level dB` under each `Channel:` (1 is left, 2 is right)

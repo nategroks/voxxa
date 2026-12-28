@@ -5,7 +5,7 @@
 //! and for users who don't want to enable the network APIs on supported apps.
 //!
 //! The receiving app's window must be in the foreground. Only the WorshipTools
-//! Presenter profile checks that the front window is the app's (ADR-019 § 2);
+//! Presenter profile checks that the front window is the app's;
 //! for every other profile the caller can only warn.
 
 use async_trait::async_trait;
@@ -36,15 +36,15 @@ pub fn foreground_pid() -> u32 {
     0
 }
 
-/// Synthetic keys would land in Voxxa: one of its webviews has focus, or the
-/// foreground window belongs to Voxxa's own process. The second covers the
+/// Synthetic keys would land in voxxa: one of its webviews has focus, or the
+/// foreground window belongs to voxxa's own process. The second covers the
 /// tray menu's hidden window, which takes the foreground while the menu is
-/// open (PT2-02).
+/// open.
 pub fn own_window_focused(foreground_pid: u32, webview_focused: bool) -> bool {
     webview_focused || foreground_pid == std::process::id()
 }
 
-/// What the WorshipTools guard returns when Presenter is not in front (ADR-019 § 2).
+/// What the WorshipTools guard returns when Presenter is not in front.
 /// The status light shows it amber, word for word.
 pub const FRONT_MSG: &str = "Bring WorshipTools Presenter to the front.";
 
@@ -57,7 +57,7 @@ pub fn is_presenter_exe(path: &str) -> bool {
 }
 
 /// May a key be sent to the front window? Always, except with the WorshipTools
-/// profile, whose keys go only to a window of Presenter's process (ADR-019 § 2, D2).
+/// profile, whose keys go only to a window of Presenter's process.
 pub fn keys_allowed(profile: KeystrokeProfile, front_exe: Option<&str>) -> bool {
     profile != KeystrokeProfile::WorshipToolsPresenter || front_exe.is_some_and(is_presenter_exe)
 }
@@ -124,7 +124,7 @@ pub fn process_paths() -> Vec<String> {
     Vec::new()
 }
 
-/// Per-app key profile from the §2 table of the project plan.
+/// Which keys an app takes for next, back and blank.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeystrokeProfile {
@@ -152,12 +152,12 @@ struct KeyMap {
 
 impl KeystrokeProfile {
     fn keymap(self) -> KeyMap {
-        // Defaults to right/left arrow + "." for blank. Per-app overrides match the §2 table;
+        // Defaults to right/left arrow + "." for blank. Per-app overrides below;
         // when an app accepts multiple keys for the same action we pick the most universally
         // reliable one (arrow keys over letter keys, since letter keys lose to typed-text focus).
         match self {
-            // ADR-019 § 4: "." does nothing in Presenter (T4). F10 clears the lyrics
-            // (T3), but how to bring them back is untested and unblank() presses
+            // "." does nothing in Presenter (test card T4). F10 clears the lyrics
+            // (test card T3), but how to bring them back is untested and unblank() presses
             // the blank key again, so F10 is only the candidate: no blank key yet.
             // Up, Down, numpad +/- change the service item and F11/F12 clear media:
             // never sent.
@@ -202,7 +202,7 @@ impl KeystrokeProfile {
 }
 
 /// The WorshipTools guard as the driver applies it: Ok when a key may go to
-/// the front window, else the amber sentence (ADR-019 § 2).
+/// the front window, else the amber sentence.
 pub fn guard(profile: KeystrokeProfile, front_exe: Option<&str>) -> Result<(), CtlError> {
     keys_allowed(profile, front_exe)
         .then_some(())
@@ -247,8 +247,8 @@ impl KeystrokeDriver {
     }
 
     fn tap(&self, key: Key) -> Result<(), CtlError> {
-        // shortcut: off Windows the front process is unknown and the guard passes
-        // (ADR-019 amendment); the own-window guard in dispatch still applies.
+        // shortcut: off Windows the front process is unknown and the guard passes;
+        // the own-window guard in dispatch still applies.
         if cfg!(windows) {
             guard(self.profile, (self.front)().as_deref())?;
         }
@@ -263,7 +263,7 @@ impl PresentationController for KeystrokeDriver {
     }
 
     fn capabilities(&self) -> Capabilities {
-        // A profile without a blank key cannot blank (ADR-019 § 4).
+        // A profile without a blank key cannot blank.
         Capabilities {
             can_blank: self.profile.keymap().blank.is_some(),
             ..Capabilities::KEYSTROKE
@@ -346,7 +346,7 @@ mod tests {
         assert!(!own_window_focused(0, false));
     }
 
-    // ADR-019. No test here presses a key: every driver below has a fake front
+    // No test here presses a key: every driver below has a fake front
     // window and a recording sender, so tap() never reaches enigo.
     use super::*;
     use std::cell::RefCell;
@@ -389,7 +389,7 @@ mod tests {
         }
     }
 
-    /// tap() asks the guard (ADR-019 § 2). Windows only: elsewhere the front
+    /// tap() asks the guard. Windows only: elsewhere the front
     /// process is unknown and tap() skips the guard. is_presenter_exe's
     /// hits and look-alikes: tests/worshiptools.rs, through discovery.
     #[cfg(windows)]
@@ -422,13 +422,13 @@ mod tests {
     fn worshiptools_keys_go_only_to_presenter_in_front() {
         let wt = KeystrokeProfile::WorshipToolsPresenter;
         assert!(keys_allowed(wt, Some(PRESENTER)));
-        assert!(!keys_allowed(wt, Some(r"C:\Program Files\Voxxa\voxxa.exe")));
+        assert!(!keys_allowed(wt, Some(r"C:\Program Files\voxxa\voxxa.exe")));
         assert!(
             !keys_allowed(wt, None),
             "an unreadable front window is not Presenter"
         );
         assert_eq!(FRONT_MSG, "Bring WorshipTools Presenter to the front.");
-        // The guard covers this profile only (ADR-019 § 2).
+        // The guard covers this profile only.
         for p in ALL.into_iter().filter(|&p| p != wt) {
             assert!(
                 keys_allowed(p, None) && keys_allowed(p, Some(r"C:\x\other.exe")),

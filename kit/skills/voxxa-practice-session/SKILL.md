@@ -1,11 +1,17 @@
 ---
 name: voxxa-practice-session
-description: Run a voxxa practice session at a church's rehearsal - voxxa listens in shadow mode (moves nothing), then learns each song's sung order, pace and gaps, and the worship leader confirms each learned order before voxxa uses it on Sunday. Use before a service when the band rehearses.
+description: Coming, do not use yet. The voxxa app learns nothing from a rehearsal today; for a rehearsal use docs/playbooks/before-the-first-sunday.md. The plan - voxxa listens in shadow mode (moves nothing), learns each song's sung order, pace and gaps, and the worship leader confirms each order.
 ---
+
+Coming, do not use yet.
 
 # voxxa practice session
 
-Runs `kit/prompts/05-practice-session.md` with `kit/templates/practice-session-checklist.md`.
+If someone asks for this skill, say that it is coming, point to `docs/playbooks/before-the-first-sunday.md` ("At the
+rehearsal: practise with the band") and stop. No download holds `voxxad`, and `voxxad --learn` and `--confirm` are not
+built. The rest is the plan.
+
+It will run `kit/prompts/05-practice-session.md` with `kit/templates/practice-session-checklist.md`.
 
 ## Safety rules (every step)
 
@@ -16,8 +22,6 @@ Runs `kit/prompts/05-practice-session.md` with `kit/templates/practice-session-c
 - Signed consent forms (`kit/templates/recording-consent.template.md`) are in `consent\` for everyone who sings or
   speaks: the session log holds every word voxxa hears. The rehearsal log, written with
   `--log-dir <church_root>\sessions`, stays in `<church_root>\sessions\` and rotates after 14 days.
-- `voxxad` comes from the voxxa-tools zip (plan step V5c); until it ships, practice sessions run only on the voxxa
-  founder's development booth.
 - Never send church data to any external service or connector; never commit anything from `<church_root>`.
 
 ## Steps
@@ -28,12 +32,12 @@ Runs `kit/prompts/05-practice-session.md` with `kit/templates/practice-session-c
 2. During: the operator runs `voxxad --device … --shadow --model … --setlist … --log-dir <church_root>\sessions`
    and keeps the window open. A restarted song needs no note: the learner recognises a jump back to the song
    start.
-3. After (when `voxxad --learn` exists): the operator runs
+3. After: the operator runs
    `voxxad --learn <session.jsonl> --setlist <church_root>\services\<date>-<slot>.setlist.json --out <church_root>\practice`,
    which writes each song's run as proposed; read each song's order (part labels) to the worship leader; for
    each one they agree with, the operator runs `voxxad --confirm <song_fp> --practice-dir <church_root>\practice`
    (it confirms that song's newest proposed run). An unconfirmed order is never used.
-4. List songs not rehearsed: voxxa may be a little late on them on Sunday.
+4. List songs not rehearsed. They stay new to voxxa: it follows them on Sunday too, and may miss a slide.
 
 ## Output contract
 

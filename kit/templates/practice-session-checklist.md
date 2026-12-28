@@ -1,11 +1,14 @@
+Coming, do not use yet.
+
 # Practice session checklist (the rehearsal before the service)
 
-voxxa listens to the rehearsal, moves **nothing**, and afterwards learns each song: the order actually sung
-(repeats, skips, tags), the pace, the gaps, and which words it tends to hear for each slide. That memory is used
-in the service. Nothing leaves the booth PC.
+Nobody can run this list today: the voxxa app does not learn yet and no download holds `voxxad`. For the rehearsal use
+[Before the first Sunday](../../docs/playbooks/before-the-first-sunday.md), "At the rehearsal: practise with the
+band". The rest is the plan.
 
-Needs `voxxad` from the voxxa-tools zip (plan step V5c; see `kit/README.md` "Tools and when they arrive"). Until
-V5c ships, practice sessions run only on the voxxa founder's development booth.
+voxxa will listen to the rehearsal, move **nothing**, and afterwards learn each song: the order actually sung
+(repeats, skips, tags), the pace, the gaps, and which words it tends to hear for each slide. That memory will be
+used in the service. Nothing leaves the booth PC.
 
 Date: __________  Operator: ______________  Service plan: `services\__________.service.json`
 
@@ -33,7 +36,7 @@ voxxad --device "<desk feed device name>" --shadow --model <model for this PC> `
 - [ ] The window stays open for the whole rehearsal; close it with Ctrl+C at the end
 - [ ] Nothing to note if the band stops and restarts a song: the learner recognises a jump back to the song start
 
-## After the rehearsal (when `voxxad --learn` exists, step V12)
+## After the rehearsal
 ```powershell
 voxxad --learn "<church_root>\sessions\session-<date>-<time>.jsonl" `
        --setlist "<church_root>\services\<date>-<slot>.setlist.json" `
@@ -47,7 +50,8 @@ voxxad --learn "<church_root>\sessions\session-<date>-<time>.jsonl" `
 voxxad --confirm <song_fp> --practice-dir "<church_root>\practice"
 ```
 - [ ] A wrong order is not confirmed (it is never used)
-- [ ] Songs not reached in the rehearsal are noted: they stay "not rehearsed" on Sunday
+- [ ] Songs not reached in the rehearsal are noted: the check calls them new on Sunday. voxxa follows them too, and
+      may miss a slide
 
 ## Afterwards
 - [ ] Rehearsal logs stay in `<church_root>\sessions\` and rotate after 14 days; never e-mail or upload them

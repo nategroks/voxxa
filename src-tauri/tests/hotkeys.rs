@@ -1,4 +1,4 @@
-//! V13a: the operator hotkeys (ADR-024 § 6, ADR-034 § 1, FA-58). No key is
+//! The operator hotkeys. No key is
 //! registered and no key is pressed: the list, the modifier wait and the
 //! source of the key and route handlers are checked as data.
 
@@ -31,7 +31,7 @@ fn held(polls: &Cell<usize>, n: usize) -> impl FnMut() -> bool + '_ {
 
 #[tokio::test]
 async fn hotkey_waits_for_modifier_release() {
-    // ADR-024 § 6: a key injected after a hotkey waits until the physical
+    // A key injected after a hotkey waits until the physical
     // modifiers are up (at most 300 ms) or is refused. A fake keyboard stands
     // in for GetAsyncKeyState.
     let polls = Cell::new(0);
@@ -52,19 +52,19 @@ async fn hotkey_waits_for_modifier_release() {
     assert!(refused.contains("let go of Shift"), "{refused}");
     assert!(started.elapsed() >= std::time::Duration::from_millis(300));
     assert!(started.elapsed() < std::time::Duration::from_millis(1000));
-    // Let go on the last look: still goes.
+    // Let go at the last moment: still goes.
     polls.set(0);
     assert_eq!(released_by(held_for(6)).await, Ok(()));
 }
 
 #[test]
 fn escape_is_never_registered() {
-    // ADR-025 § 7, C14, FA-58: the keys are F13, F14, F15 and F20 and nothing
-    // else, each bare (no modifier chord), none of them Escape or a key
-    // WorshipTools Presenter uses (F6 to F12), and each parses as the plugin
-    // will read it.
+    // The keys are F13, F14 and F20 and nothing else
+    // (F15 is not used any more), each bare (no modifier chord),
+    // none of them Escape or a key WorshipTools Presenter uses (F6 to F12), and
+    // each parses as the plugin will read it.
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
-    assert_eq!(HOTKEYS, ["F13", "F14", "F15", "F20"]);
+    assert_eq!(HOTKEYS[..], ["F13", "F14", "F20"]);
     let forbidden = [
         Code::Escape,
         Code::F6,
@@ -95,16 +95,15 @@ fn escape_is_never_registered() {
 
 #[test]
 fn no_route_or_hotkey_stops_listening() {
-    // ADR-024 § 6, ADR-034 § 1: HOLD, Resume, STOP FOLLOWING and the keys
-    // change the two flags in `Sent` and move slides one at a time; none ends
-    // the listening session or turns voxxa Off. The one route that stops it is
-    // `/listen/stop`, which the three new routes do not reach.
+    // STOP and the keys change `Sent`'s STOP and
+    // move slides one at a time; none ends
+    // the listening session or turns voxxa Off. No route stops it either since
+    // `/listen/stop` answers 404 (tests/gate_http.rs).
     // Reading whether a session runs (Next and Back do nothing during the
-    // check page, FA-102) is the one use of the sessions a key may make.
+    // check page) is the one use of the sessions a key may make.
     let hotkeys = code(include_str!("../src/presenters/hotkeys.rs"));
     assert_eq!(hotkeys.matches("sessions").count(), 1);
     let hotkeys = hotkeys.replace("sessions.is_running()", "");
-    let routes = code(include_str!("../src/http_api/mod.rs"));
     for gone in [
         "stop_session",
         "stop_listening",
@@ -113,38 +112,35 @@ fn no_route_or_hotkey_stops_listening() {
         "run.store",
     ] {
         assert!(!hotkeys.contains(gone), "a hotkey reaches {gone}");
-        assert!(!function(&routes, "follow").contains(gone), "{gone}");
-        assert!(!function(&routes, "get_state").contains(gone), "{gone}");
     }
-    assert_eq!(
-        routes.matches("stop_session").count(),
-        1,
-        "only /listen/stop"
-    );
-    assert!(function(&routes, "post_listen_stop").contains("stop_session"));
-    for (path, op) in [("pause", 1), ("resume", 2), ("panic", 3)] {
-        let at = routes.find(&format!("\"/api/v1/{path}\"")).unwrap();
-        assert!(routes[at..]
-            .lines()
-            .next()
-            .unwrap()
-            .contains(&format!("follow(s, h, {op})")));
-    }
-    // The keys: HOLD toggles (code 0) and STOP is code 3; the others step.
+    // The keys: STOP is code 3; the others step. No key sends HOLD.
     let press = function(&hotkeys, "press");
-    assert!(press.contains("Code::F15 => return set_following(&app, 0, 0)"));
+    assert!(!press.contains("F15"), "F15 is not a key any more");
     assert!(press.contains("Code::F20 => return set_following(&app, 3, 0)"));
     assert!(press.contains("manual_step"));
 }
 
 #[test]
-fn the_screen_sends_only_hold_and_stop() {
-    // V14 review, finding 3: the Run card's `follow` command takes a bool, so the
-    // screen toggles HOLD (code 0) or stops following (3) and sends nothing else:
-    // no re-arm (4 is Off then Songs) and none of the watchdog's 5 and 6.
+fn a_refused_slide_command_of_the_window_is_in_the_log() {
+    // The window says what to do, not the slides app's own words: those are in the log only, and so
+    // in the help file (`logged`).
+    let commands = code(include_str!("../src/commands/mod.rs"));
+    for name in ["manual_step", "jump_to_song", "blank_manual"] {
+        assert!(
+            function(&commands, name).contains("map_err(logged)"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_screen_sends_only_stop() {
+    // The Run card's `follow` command
+    // takes no argument, so the screen stops following (3) and sends nothing
+    // else: no HOLD, no re-arm (4) and none of the watchdog's 5 and 6.
     let commands = code(include_str!("../src/commands/mod.rs"));
     let follow = function(&commands, "follow");
-    assert!(follow.contains("fn follow(app: tauri::AppHandle, stop: bool)"));
+    assert!(follow.contains("fn follow(app: tauri::AppHandle)"));
     assert_eq!(follow.matches("set_following(").count(), 1);
-    assert!(follow.contains("set_following(&app, 3 * u8::from(stop), 2)"));
+    assert!(follow.contains("set_following(&app, 3, 2)"));
 }

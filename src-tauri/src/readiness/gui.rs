@@ -1,22 +1,21 @@
-//! The page's side of the check (ADR-034 § 4): one Tauri command gathers the inputs from the app's
+//! The page's side of the check: one Tauri command gathers the inputs from the app's
 //! own state and the page's saved choices, evaluates, remembers the answer for `/state` and the
-//! re-arm, and binds the hotkeys so a real F15 reaches the HOLD test. Nothing dispatches: no loop
+//! re-arm, and binds the hotkeys so a real F20 reaches the STOP key test (the HOLD
+//! test's row). Nothing dispatches: no loop
 //! starts, the presenter is only asked where it is, and a stale hold is cleared first. `Probe`
 //! is what the page and `voxxad --check-ready` gather the same way.
 
 use super::check::{self, App, Inputs};
-use super::manifest::{sha256_file, Manifest};
+use super::manifest::Manifest;
 use super::remote;
 use crate::presenters::keystroke::{is_presenter_exe, process_paths};
 use crate::setsource;
-use crate::{hotkeys, AppState, AudioEngine, PresenterKind, SmartConfig, Song};
-use serde_json::Value;
+use crate::transcription::in_use;
+use crate::{gate, hotkeys, AppState, AudioEngine, PresenterKind, SmartConfig, Song};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, State};
-
-/// The level sample's length in the app (the block's 10 s; the CLI takes `--seconds`).
-const SAMPLE: Duration = Duration::from_secs(10);
 
 #[tauri::command]
 pub async fn check_ready(
@@ -24,71 +23,90 @@ pub async fn check_ready(
     app: AppHandle,
     device: Option<String>,
     profile: Option<String>,
+    saved: Option<String>,
     songs: Option<Vec<Song>>,
 ) -> Result<Value, String> {
-    // A stale HOLD from before the page is cleared, only with no session running: one started
-    // from the HTTP API or Advanced while the page is open keeps its HOLD (FA-102).
-    if !state.sessions.is_running() {
+    // A stale watchdog hold from before the page is cleared, only with no session running: one
+    // started from the HTTP API or Advanced while the page is open keeps its hold.
+    let running = state.sessions.is_running();
+    if !running {
         state.sent.lock().await.follow(2);
     }
-    let kind = state.presenter.lock().await.kind();
-    // A cleared output is an answer (ADR-038); the set against FreeShow is asked only between
-    // services, and only of a FreeShow that answers (the V17a review).
-    let answering = match kind {
-        PresenterKind::Keystroke => None,
-        _ => Some(state.presenter.lock().await.answers().await),
-    };
-    let set = setsource::check_app(&state).await;
-    let songs = songs.unwrap_or_default();
-    let model = {
-        let t = state.transcription.lock().await;
-        t.current_model().map(|m| t.model_dir().join(m.filename()))
-    };
-    let kind = match kind {
-        PresenterKind::FreeShow => "freeshow",
-        PresenterKind::Keystroke if profile.as_deref() == Some("worship_tools_presenter") => {
-            "keystroke"
-        }
-        PresenterKind::Keystroke => "keys",
-        _ => "other",
-    };
-    let inputs = tauri::async_runtime::spawn_blocking(move || {
-        let old = data_dir("manifests").as_deref().and_then(latest_manifest);
-        let probe = Probe {
-            device,
-            seconds: SAMPLE,
-            songs: &songs,
-            app: App::probe(kind, answering, false),
-            // The model loaded now, hashed (ADR-034 § 5); the page has no FreeShow version to
-            // read, so the rehearsal's is carried, as `--check-ready` does without the flag.
-            model_sha256: model.and_then(|p| sha256_file(&p).ok()).unwrap_or_default(),
-            freeshow_version: old.as_ref().and_then(|m| m.freeshow_version.clone()),
-            old,
-            sessions: data_dir("sessions"),
-            reports: data_dir("reports"),
-            hold: 5,
-            remote: None,
-            vram_mib: None,
-            plan_date_ok: None,
-        };
-        probe.inputs().0
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    // The set against FreeShow is the page's alone (ADR-038); `--check-ready` has none.
-    let report = check::evaluate(&Inputs { set, ..inputs });
-    state.readiness.checked(report.health);
-    hotkeys::bind(&app);
-    // The last session's pass p95 (kept in the heartbeat until the next session's relay) and
-    // the slow threshold (V21): the page shows it, red past slow.
+    // The gate's record of this check: Not ready unless it ends in `done`. The whole
+    // gathering runs under its 20 s limit, from the presenter's kind on.
+    let record = state.readiness.gate.checking();
     let hb = &state.readiness.heartbeat;
+    let gathering = async {
+        let driver = state.presenter.lock().await.kind();
+        // A cleared output is an answer; the set against FreeShow is asked only between
+        // services, and only of a FreeShow that answers.
+        let answering = match driver {
+            PresenterKind::Keystroke => None,
+            _ => Some(state.presenter.lock().await.answers().await),
+        };
+        let set = setsource::check_app(&state).await;
+        // The loaded model's file, kept as it loaded: not under the engine's lock, which a live
+        // pass holds for its whole decode, so a Manual check waits on no pass.
+        let model = crate::transcription::loaded_model();
+        let kind = match driver {
+            PresenterKind::FreeShow => "freeshow",
+            PresenterKind::Keystroke if profile.as_deref() == Some("worship_tools_presenter") => {
+                "keystroke"
+            }
+            PresenterKind::Keystroke => "keys",
+            _ => "other",
+        };
+        // In Manual the session's live level stands in for the sample, unless the mic
+        // changed.
+        let live = state.readiness.gate.live(running, || hb.beat());
+        let inputs = tauri::async_runtime::spawn_blocking(move || {
+            gate::inputs(live, Instant::now(), |seconds| {
+                let old = data_dir("manifests").as_deref().and_then(latest_manifest);
+                let probe = Probe {
+                    // No saved choice: the session listens to the default input, so the check does too.
+                    device: device.or_else(|| Some("Default".into())),
+                    seconds,
+                    songs: &songs.unwrap_or_default(),
+                    app: App::probe(kind, answering, false),
+                    // The model loaded now, hashed once per file; the
+                    // page has no FreeShow version to read, so the rehearsal's is carried, as
+                    // `--check-ready` does without the flag.
+                    model_sha256: model.and_then(|p| gate::model_hash(&p)).unwrap_or_default(),
+                    freeshow_version: old.as_ref().and_then(|m| m.freeshow_version.clone()),
+                    old,
+                    sessions: data_dir("sessions"),
+                    reports: data_dir("reports"),
+                    hold: 5,
+                    remote: None,
+                    vram_mib: None,
+                    plan_date_ok: None,
+                };
+                probe.inputs().0
+            })
+        });
+        // The set against FreeShow is the page's alone; `--check-ready` has none.
+        let inputs = inputs.await;
+        inputs.map(|inputs| (driver, Inputs { set, ..inputs }))
+    };
+    let (driver, inputs) = record.timed(gathering).await?;
+    let report = check::evaluate(&inputs);
+    state.readiness.checked(report.health);
+    // Only a build with the card says what the ears run on; false: no model at all.
+    let ears = cfg!(feature = "gpu-vulkan").then(|| in_use().map_or(json!(false), |e| json!(e)));
+    // The page's Start follows the gate's own answer: with an app `saved` that was not reached, both say no.
+    let can_start = report.can_start && ears != Some(json!(false));
+    let can_start = record.done(can_start, driver, saved.as_deref());
+    hotkeys::bind(&app);
+    // The last session's pass p95 (kept in the heartbeat until the next session's relay): the page's note.
     let mut json = report.json();
+    json["can_start"] = json!(can_start);
+    json["ears"] = json!(ears);
     json["pass_p95"] = serde_json::json!(hb.p95_ms(Instant::now(), Duration::from_secs(604_800)));
-    json["pass_slow_ms"] = serde_json::json!(super::watchdog::WatchdogConfig::load().slow_p95_ms);
+
     Ok(json)
 }
 
-/// The page closed without Start Songs: the keys bound for the HOLD test are released, unless a
+/// The page closed without a start: the keys bound for the STOP key test are released, unless a
 /// session runs (it bound them and needs them).
 #[tauri::command]
 pub fn release_hotkeys(state: State<'_, AppState>, app: AppHandle) {
