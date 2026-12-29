@@ -126,6 +126,13 @@ fn windows_installers_are_per_user_nsis_with_the_webview2_bootstrapper() {
 
 /// The licence goes into every installer, and beside it the notices of the programs that voxxa ships
 /// (the crates, Silero VAD, ONNX Runtime, whisper.cpp). No tag builds one without them.
+/// Tauri names the libraries of the window by itself, not these two: without them voxxa does not start.
+#[test]
+fn the_debian_package_brings_the_libraries_that_the_program_names() {
+    let brings = &conf()["bundle"]["linux"]["deb"]["depends"];
+    assert_eq!(*brings, serde_json::json!(["libasound2", "libxdo3"]));
+}
+
 #[test]
 fn an_installer_carries_the_licence_and_the_notices() {
     let files = conf()["bundle"]["resources"].clone();

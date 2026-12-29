@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          echo '{"bundle":{"linux":{"deb":{"depends":["libvulkan1"]}}}}' > /tmp/try.json
+          echo '{"bundle":{"linux":{"deb":{"depends":["libasound2","libxdo3","libvulkan1"]}}}}' > /tmp/try.json
           npx tauri build --features gpu-vulkan --bundles deb,appimage --config /tmp/try.json
 
       # The display and driver libraries of the PC itself have to be used: a packed libwayland-client of an older system stops the

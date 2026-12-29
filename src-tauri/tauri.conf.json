@@ -71,6 +71,9 @@
       "signingIdentity": "-",
       "entitlements": "./Entitlements.plist"
     },
+    "linux": {
+      "deb": { "depends": ["libasound2", "libxdo3"] }
+    },
     "windows": {
       "certificateThumbprint": null,
       "digestAlgorithm": "sha256",
