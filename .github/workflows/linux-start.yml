@@ -27,6 +27,7 @@ jobs:
       matrix:
         name: [ubuntu-22.04, debian-13]
     runs-on: ubuntu-22.04
+    timeout-minutes: 15
     container:
       image: 'debian:13'
       options: --init --cap-add=SYS_PTRACE  # --init: a program that has ended leaves no entry behind
@@ -112,8 +113,9 @@ jobs:
           loudest() { arecord -q -D pipewire -f S16_LE -r 48000 -c 1 -d 3 /tmp/own.wav; echo "$1: loudest $(od -An -td2 -v -j 44 -w2 /tmp/own.wav | tr -d ' -' | sort -n | tail -n 1) of 32767, from $(pactl get-default-source)"; }
           (timeout 25 speaker-test -D pipewire -t sine -f 440 -c 2 > /dev/null 2>&1) & sleep 2
           loudest before; pactl set-default-source "$(pactl get-default-sink).monitor"; sleep 1; loudest after
+          kill $(jobs -p) 2>/dev/null; sleep 1; pkill -9 -u person 'pipewire|wireplumber|speaker-test'
           END
-          chmod a+rx /tmp/own.sh; su person -c "dbus-run-session -- bash /tmp/own.sh" 2>&1 | grep -v "dbus-daemon\|portal"
+          chmod a+rx /tmp/own.sh; su person -c "timeout 90 dbus-run-session -- bash /tmp/own.sh" > /tmp/own.txt 2>&1; grep -a "loudest" /tmp/own.txt || tail -n 20 /tmp/own.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
