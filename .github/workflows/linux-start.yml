@@ -17,7 +17,7 @@ permissions:
   actions: read  # the files of another run
 
 env:
-  RUN: ${{ inputs.run || '52544346108' }}
+  RUN: ${{ inputs.run || '52550122336' }}
 
 jobs:
   start:
@@ -68,6 +68,7 @@ jobs:
           export HOME=/home/person XDG_RUNTIME_DIR=/tmp/run; mkdir -p /tmp/run; chmod 700 /tmp/run; cd /home/person; openbox & sleep 1; $3
           $2 > /tmp/$1.log 2>&1 & 
           for n in 1 2 3; do sleep 10; import -window root $W/$1-\$n.png; done
+          $4
           xwininfo -root -tree | grep -i voxxa; pgrep -a voxxa | cut -c1-160
           echo "windows by name:"; wmctrl -l; wmctrl -c voxxa || xdotool search --name '^voxxa$' windowclose; sleep 6
           if pgrep -x voxxa >/dev/null; then echo "after the X it STILL RUNS"; pkill -x voxxa; sleep 2; pkill -9 -x voxxa; else echo "after the X it has ended"; fi
@@ -81,7 +82,8 @@ jobs:
           # A sound system with a microphone made of software: which inputs does the first step show?
           apt-get install -yq --no-install-recommends pipewire pipewire-alsa pipewire-bin wireplumber alsa-utils > /dev/null 2>&1
           MIC="pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=mic node.description=Mic media.class=Audio/Source/Virtual object.linger=true audio.position=[MONO] }'"
-          look sound "/tmp/a.AppImage --appimage-extract-and-run" "pipewire & sleep 1; wireplumber & sleep 3; $MIC > /dev/null; sleep 1; arecord -L | grep -v '^ '"
+          look sound "/tmp/a.AppImage --appimage-extract-and-run" "pipewire & sleep 1; wireplumber & sleep 3; $MIC > /dev/null; sleep 1; arecord -L | grep -v '^ '" \
+            "xdotool mousemove 640 589 click 1; sleep 2; import -window root $W/sound-4.png; xdotool key Down Return; sleep 3; import -window root $W/sound-5.png; xdotool mousemove 775 698 click 1; sleep 4; import -window root $W/sound-6.png"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:

@@ -9,6 +9,7 @@
    focus ring in --text; no card tilt (a transformed card would trap the fixed overlays). The stage window keeps stage.css.
    The two motions at the foot of this file run in both sets: the opening, once per start, and the working mark. */
 :root[data-theme="day"] {
+  color-scheme: light;
   --bg: #f4f2ec; --surface: #fbfaf7; --surface-2: #ebe8df; --surface-3: #ffffff;
   --text: #1b2426; --text-dim: #3f4948; /* oklch(0.39 0.012 190): 4.81:1 on the teal card, 6.04 on the amber */
   --border: rgba(27, 36, 38, 0.14); --border-strong: rgba(27, 36, 38, 0.5);

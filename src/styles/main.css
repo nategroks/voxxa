@@ -1,6 +1,7 @@
 :root, #app { /* #app again: Advanced mode keeps these colours while the light look is on (day.css) */
   /* Tokens v2: each colour ships as hex; its OKLCH source is the comment on its line
      (the oldest WebKit the macOS installer allows has no oklch()). Depth is lightness: --bg, then three surfaces. */
+  color-scheme: dark; /* the web engine on Linux draws the choice boxes itself */
   --bg: #080d0e;        /* oklch(0.155 0.008 205): the window */
   --surface: #0f1516;   /* oklch(0.19 0.010 205): in-flow boxes */
   --surface-2: #151d1e; /* oklch(0.225 0.012 205): controls, fields */

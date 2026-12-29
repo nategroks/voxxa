@@ -32,6 +32,11 @@ test("the day set re-points every colour token the dark set names, as hex, and s
   assert.ok(html.indexOf("/src/styles/main.css") < html.indexOf("/src/styles/day.css"), "day.css follows main.css");
 });
 
+test("each look tells the web engine whether it is dark: Linux draws the choice boxes itself, and pale text stood on a white one", () => {
+  assert.match(block(main, ":root, #app"), /color-scheme: dark;/);
+  assert.match(block(day, ':root[data-theme="day"]'), /color-scheme: light;/);
+});
+
 test("text 4.5:1 and the rings, status colours and strong border 3:1 on every light surface", () => {
   for (const s of SURFACES) {
     assert.ok(ratio(t["--text"], t[s]) >= 4.5, `--text on ${s}: ${ratio(t["--text"], t[s])}`);
