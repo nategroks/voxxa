@@ -17,7 +17,7 @@ permissions:
   actions: read  # the files of another run
 
 env:
-  RUN: ${{ inputs.run || '52550122336' }}
+  RUN: ${{ inputs.run || '52556825847' }}
 
 jobs:
   start:
@@ -90,8 +90,30 @@ jobs:
           # A sound system with a microphone made of software: which inputs does the first step show?
           apt-get install -yq --no-install-recommends pipewire pipewire-alsa pipewire-bin wireplumber alsa-utils xdotool > /dev/null 2>&1
           MIC="pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=mic node.description=Mic media.class=Audio/Source/Virtual object.linger=true audio.position=[MONO] }'"
+          # With the smallest model in its place the setup goes on to the page about the graphics card. teal: press the button that stands out.
+          install -d -o person -g person /home/person/.local /home/person/.local/share /home/person/.local/share/voxxa /home/person/.local/share/voxxa/models
+          install -o person -g person /tmp/m/ggml-tiny.bin /home/person/.local/share/voxxa/models/
+          cat > /tmp/teal.sh <<'END'
+          import -window root /tmp/t.png; at=$(convert /tmp/t.png -crop 420x620+430+137 +repage -fill black +opaque '#127a72' -fill white -opaque '#127a72' -trim -format '%[fx:page.x+w/2] %[fx:page.y+h/2]' info: 2>/dev/null)
+          set -- $at; echo "teal button at $at"; xdotool mousemove $(( ${1%.*} + 430 )) $(( ${2%.*} + 137 )) click 1
+          END
+          sed -i 's/^          //' /tmp/teal.sh; chmod a+rx /tmp/teal.sh
           look sound "/tmp/a.AppImage --appimage-extract-and-run" "pipewire & sleep 1; wireplumber & sleep 3; $MIC > /dev/null; sleep 1; arecord -L | grep -v '^ '" \
-            "xdotool mousemove 640 589 click 1; sleep 2; import -window root $W/sound-4.png; xdotool key Down Return; sleep 3; import -window root $W/sound-5.png; xdotool mousemove 775 698 click 1; sleep 4; import -window root $W/sound-6.png"
+            "xdotool mousemove 640 589 click 1; sleep 2; import -window root $W/sound-4.png; xdotool key Down Return; sleep 3; import -window root $W/sound-5.png; xdotool mousemove 775 698 click 1; sleep 4; import -window root $W/sound-6.png; xdotool mousemove 775 578 click 1; sleep 4; import -window root $W/sound-7.png; bash /tmp/teal.sh; sleep 45; import -window root $W/sound-8.png; bash /tmp/teal.sh; sleep 8; import -window root $W/sound-9.png; pgrep -a voxxa | cut -c1-200"
+      # A service that plays in the browser, heard with no cable: the output's own copy is made the input.
+      - name: The computer's own sound as the input
+        shell: bash
+        run: |
+          set +e; apt-get install -yq --no-install-recommends pipewire-pulse pulseaudio-utils > /dev/null 2>&1
+          cat > /tmp/own.sh <<'END'
+          export HOME=/home/person XDG_RUNTIME_DIR=/tmp/run2; mkdir -p /tmp/run2; chmod 700 /tmp/run2
+          pipewire 2>/dev/null & sleep 1; wireplumber 2>/dev/null & sleep 1; pipewire-pulse 2>/dev/null & sleep 2
+          pactl load-module module-null-sink sink_name=loud > /dev/null; pactl set-default-sink loud; sleep 1
+          loudest() { arecord -q -D pipewire -f S16_LE -r 48000 -c 1 -d 3 /tmp/own.wav; echo "$1: loudest $(od -An -td2 -v -j 44 -w2 /tmp/own.wav | tr -d ' -' | sort -n | tail -n 1) of 32767, from $(pactl get-default-source)"; }
+          (timeout 25 speaker-test -D pipewire -t sine -f 440 -c 2 > /dev/null 2>&1) & sleep 2
+          loudest before; pactl set-default-source "$(pactl get-default-sink).monitor"; sleep 1; loudest after
+          END
+          chmod a+rx /tmp/own.sh; su person -c "dbus-run-session -- bash /tmp/own.sh" 2>&1 | grep -v "dbus-daemon\|portal"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
