@@ -23,22 +23,22 @@ box.innerHTML = `
     <p class="run-note" id="run-refused" hidden></p>
     <div class="run-box run-now" id="run-now" tabindex="0"><div class="run-box-pos" id="run-now-pos"></div><div class="run-line" id="run-now-line"></div></div>
     <div class="run-box run-next" id="run-next"><div class="run-box-pos" id="run-next-pos"></div><div class="run-line" id="run-next-line"></div></div>
-    <p class="run-note" id="run-badge-note" hidden></p>
   </section>`;
-// The three cards belong to the window, not to a page: on `body`, so they show over Advanced mode too.
+// The three cards belong to the window, not to a page: on `body`, so they show over Advanced mode too. A flag never lies
+// over one (`data-flag-floor`): STOP works under a card, and its own flag would cover the question.
 const cards = document.createElement("div");
 cards.innerHTML = `
-  <div class="run-overlay" id="resume" hidden><div class="card" role="dialog" aria-labelledby="resume-q">
+  <div class="run-overlay" id="resume" hidden><div class="card" tabindex="-1" data-flag-floor role="dialog" aria-labelledby="resume-q">
     <p class="card-q" id="resume-q">${L.RESUME_Q}</p><p class="card-line" id="resume-line"></p>
-    <div class="card-buttons" data-flag-floor><button class="card-btn" id="resume-yes">Yes</button><button class="card-btn" id="resume-behind">No, it's behind</button><button class="card-btn" id="resume-ahead">No, it's ahead</button></div>
+    <div class="card-buttons"><button class="card-btn" id="resume-yes">Yes</button><button class="card-btn" id="resume-behind">No, it's behind</button><button class="card-btn" id="resume-ahead">No, it's ahead</button></div>
   </div></div>
-  <div class="run-overlay" id="suggest" hidden><div class="card" role="dialog" aria-labelledby="suggest-q">
+  <div class="run-overlay" id="suggest" hidden><div class="card" tabindex="-1" data-flag-floor role="dialog" aria-labelledby="suggest-q">
     <p class="card-q" id="suggest-q"></p>
-    <div class="card-buttons card-two" data-flag-floor><button class="card-btn" id="suggest-yes">Show it</button><button class="card-btn" id="suggest-no">Not now</button></div>
+    <div class="card-buttons card-two"><button class="card-btn" id="suggest-yes">Show it</button><button class="card-btn" id="suggest-no">Not now</button></div>
   </div></div>
-  <div class="run-overlay" id="off-confirm" hidden><div class="card" role="dialog" aria-labelledby="off-q">
+  <div class="run-overlay" id="off-confirm" hidden><div class="card" tabindex="-1" data-flag-floor role="dialog" aria-labelledby="off-q">
     <p class="card-q" id="off-q">${L.OFF_CONFIRM}</p>
-    <div class="card-buttons card-two" data-flag-floor><button class="card-btn" id="off-keep">Keep voxxa on</button><button class="card-btn" id="off-go">Turn off</button></div>
+    <div class="card-buttons card-two"><button class="card-btn" id="off-keep">Keep voxxa on</button><button class="card-btn" id="off-go">Turn off</button></div>
   </div></div>`;
 // The bottom group: mounted as #simple's last child and sticky there, so STOP
 // is in the window whatever the page's scroll. One 56 px slot with two faces: ■ STOP while following, holding, listening and
@@ -59,16 +59,30 @@ checkLink.hidden = true;
 const $ = (id) => [box, bottom, cards].map((el) => el.querySelector(`#${id}`)).find(Boolean) || (id === "run-check" ? checkLink : document.getElementById(id)); // the reason line lives in the status card
 
 // What the card knows: the pure state (logic.js), the loaded songs, the slide on screen (setlist-global), its
-// position inside its song, whether Songs is on, when singing was last heard, and the suggestion's song.
-let s = L.initial(), songs = [], global = null, counted = null, pos = null, running = false, lastSang = 0, suggested = null;
-let blank = false, canBlank = true, says = null; // voxxa emptied the screen; an app without a blank key keeps its slide; the state that speaks (simple/logic.js)
+// position inside its song, whether Songs is on, when singing was last heard, the suggestion's song, and the slide the Resume card asks about.
+let s = L.initial(), songs = [], global = null, counted = null, pos = null, running = false, lastSang = 0, suggested = null, asked = null;
+let blank = false, canBlank = true, counts = false, says = null; // voxxa emptied the screen; an app without a blank key keeps its slide; the state that speaks (simple/logic.js)
 const firstLine = (i) => { const slide = songs.flatMap((song) => song.slides)[i]; return slide ? String(slide.text || "").split("\n")[0] : ""; };
 const songOf = (p) => (p && p.song ? songs[p.song - 1] : null);
 const CARDS = ["resume", "suggest", "off-confirm"];
+// What stays free at the window's foot: the bottom group (--group-h: the cards, the toasts and the scroll padding clear it, C1),
+// and on Advanced mode's Slides page STOP (--stop-h: the cards and the toasts), which stands in the page there. Under a card run.css
+// lifts it over the shade, and the page is scrolled to it, for in a small window it can be out of sight; then it takes no room.
+function keepFree() {
+  const stop = $("listen-btn"), page = stop.closest(".slide-section"), set = (name, px) => document.documentElement.style.setProperty(name, `${px}px`);
+  set("--group-h", bottom.offsetHeight);
+  if (CARDS.some((id) => !$(id).hidden)) stop.scrollIntoView({ block: "end" });
+  const { top, bottom: foot } = stop.getBoundingClientRect(), seen = foot > page.getBoundingClientRect().top && !stop.closest("[inert]");
+  set("--stop-h", seen ? Math.max(0, innerHeight - top) : 0);
+}
+addEventListener("resize", keepFree); // the group stacks under 300 px
+addEventListener("scroll", keepFree, { capture: true, passive: true }); // STOP moves with its page, and no toast may lie over it until the next poll
 let answerOff = null; // the Off question's asker: any way the card goes but Turn off answers no, so nobody waits on a card that left
 const open = (id) => {
   for (const other of CARDS) $(other).hidden = other !== id;
   cover();
+  if (id) $(id).firstElementChild.scrollTop = 0; // it opens at its question, wherever it was scrolled to when it was answered
+  keepFree();
   if (id !== "off-confirm" && answerOff) { answerOff(false); answerOff = null; }
 };
 const closeCards = () => open(null);
@@ -82,7 +96,7 @@ export function sync(st, presenter, list, app) {
   global = st.current_slide ?? null;
   counted = st.sent_slide ?? null; // the slide voxxa counts on screen: the Resume card asks about it (it trails `global` after a failed key)
   running = !!st.is_running;
-  [blank, canBlank] = [!!st.is_blank, presenter?.capabilities?.can_blank !== false];
+  [blank, canBlank, counts] = [!!st.is_blank, presenter?.capabilities?.can_blank !== false, presenter?.capabilities?.can_goto_slide === false];
   const keysOnly = !!presenter && presenter.kind === "keystroke";
   put($("run-keys-note"), L.keysNote(app));
   s = running ? { ...L.syncStatus(s, st, Date.now()), keysOnly } : { ...L.initial(), keysOnly };
@@ -96,7 +110,7 @@ export function confirmOff() {
   if (!running) return Promise.resolve(true);
   answerOff?.(false); // asked again: the first asker hears no
   open("off-confirm");
-  $("off-keep").focus();
+  $("off-keep").focus({ preventScroll: true }); // the question stays in sight
   return new Promise((resolve) => { answerOff = resolve; });
 }
 export function mount(after, hosts) { after.insertAdjacentElement("afterend", box); hosts.bottom.append(bottom); hosts.corner.append(checkLink); document.body.append(cards); }
@@ -106,7 +120,6 @@ export function render(state = says) {
   const start = s.following === 2 && !document.body.dataset.rearm;
   $("run-card").hidden = bottom.hidden = !running;
   $("run-stop-note").hidden = start;
-  document.documentElement.style.setProperty("--group-h", running ? `${bottom.offsetHeight}px` : "0px"); // the toasts and the scroll padding clear the group
   const runbook = document.getElementById("s-runbook");
   checkLink.hidden = !running || !!(runbook && !runbook.hidden); // What to do has the corner on a red row
   if (!running) {
@@ -117,20 +130,19 @@ export function render(state = says) {
   // with it (the sentence names the song). Each block is two lines: the label inline with the position, then the first line.
   const r = L.runState(s), p = pos, song = songOf(p);
   const empty = blank && canBlank && !s.following && !s.uncertain; // held, voxxa counts on but sends no Blank: the slide is up still
-  $("run-badge-note").hidden = s.rehearsed;
-  put($("run-badge-note"), L.newSong(s.keysOnly));
   const part = p && p.slides ? L.partLabel(song, p.slide - 1) : "";
   put($("run-now-pos"), !(p && p.slides) ? "NOW · I haven't heard a song yet" : empty ? "NOW · the screen is empty" : `NOW · ${part ? `${part} · ` : ""}slide ${p.slide} of ${p.slides}`);
   $("run-now").hidden = says === "app-no"; // the app refused a change: `pos` is the slide voxxa wanted, and nobody here knows which one is up
   $("run-next").hidden = says === "app-no" || !(p && p.slides); // before a slide is up nothing comes next
-  const last = !p || !p.slides || p.slide >= p.slides;
-  // NEXT: the follower's predicted slide as "likely" on a rehearsed song voxxa moves; else "maybe" or the song's end.
+  const ahead = song ? song.slides.slice(p.slide).findIndex((slide) => slide.kind !== "off") : -1; // how many slides that are off lie before the next one; -1: this is the song's last
+  const last = ahead < 0;
+  // NEXT: the follower's predicted slide as "likely" in a song voxxa moves; else "maybe" or the song's end.
   const np = r.next === "likely" && s.predicted !== null && s.predicted !== undefined ? songPosition(songs, s.predicted) : null;
   const npart = np ? L.partLabel(songOf(np), np.slide - 1) : "";
   const next = np ? `NEXT · ${npart ? `${npart} · ` : ""}slide ${np.slide} of ${np.slides} · likely` : last && p && p.slides ? "NEXT · End of song" : "NEXT · maybe";
   put($("run-next-pos"), next);
   put($("run-now-line"), p && global !== null && !empty ? firstLine(global) : "");
-  put($("run-next-line"), np ? firstLine(s.predicted) : p && global !== null && !last ? firstLine(global + 1) : "");
+  put($("run-next-line"), np ? firstLine(s.predicted) : p && global !== null && !last ? firstLine(global + 1 + ahead) : "");
   $("run-reason").hidden = s.movedAt === null || says === "app-no";
   if (s.movedAt !== null) put($("run-reason"), L.reasonLine(s.why, Date.now() - s.movedAt));
   // The slot's face: the big button only in Manual with no re-arm in flight; STOP otherwise, and whenever a re-arm is in
@@ -144,11 +156,14 @@ export function render(state = says) {
   // line above says what to use. The pedal's keys (hotkeys.rs), STOP and the big button are not touched by it.
   $("run-back").disabled = $("run-next-btn").disabled = s.keysOnly;
   $("run-keys-note").hidden = !s.keysOnly;
-  // The Resume card: a keys-only app whose position is uncertain asks whether the line on the
-  // screen is the one voxxa counts (`counted`, which the answer corrects); on an API app the read-back answers it.
-  const ask = s.keysOnly && s.uncertain && p && counted !== null;
-  if (ask && $("resume").hidden) { put($("resume-line"), firstLine(counted)); open("resume"); }
+  // The Resume card: an app that takes only Next and Back (`counts`), with an uncertain position, asks whether
+  // the line on the screen is the one voxxa counts (`counted`, which the answer corrects); elsewhere the read-back answers it. The card
+  // keeps its line and slide (`asked`) while the polls go on; an answer that leaves a doubt closes it, and the next poll asks again.
+  // Not asked of the position (`p`): a count that left the set has none, and its doubt still needs the answer that leads back.
+  const ask = (s.keysOnly || counts) && s.uncertain && counted !== null;
+  if (ask && $("resume").hidden) { asked = counted; put($("resume-line"), firstLine(asked)); open("resume"); }
   if (!ask && !$("resume").hidden) closeCards();
+  keepFree();
 }
 
 // The screen's controls: Back one, Next, STOP (no confirm). HOLD left every surface. The backend
@@ -160,11 +175,11 @@ $("run-stop").onclick = () => {
   document.dispatchEvent(new CustomEvent("voxxa-listen")); // the big button is main.js's listenPress (one check for two presses)
 };
 new MutationObserver(() => running && render()).observe(document.body, { attributes: true, attributeFilter: ["data-rearm"] }); // the face follows a re-arm at once, not at the next poll
-addEventListener("resize", () => running && render()); // the group stacks under 300 px: its height (--group-h) follows the window
 $("run-back").onclick = () => step(-1);
 $("run-next-btn").onclick = () => step(1);
-// The Resume card's answers go to the one clearer: the count moves by the answer, no key is sent.
-const confirm = (delta) => { closeCards(); invoke("confirm_position", { delta }).catch(refused); };
+// The Resume card's answers go to the one clearer, with the slide it asked about: voxxa's count may have gone on
+// since, and then the answer changes nothing. The count moves by the answer, no key is sent.
+const confirm = (delta) => { closeCards(); invoke("confirm_position", { slide: asked, delta }).catch(refused); };
 $("resume-yes").onclick = () => confirm(0);
 $("resume-behind").onclick = () => confirm(-1);
 $("resume-ahead").onclick = () => confirm(1);

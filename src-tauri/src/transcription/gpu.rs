@@ -1,17 +1,18 @@
-//! The graphics card (feature `gpu-vulkan`). A helper process tries a
-//! model on the card before voxxa does, so a missing driver, a full card, a crash or a hang ends the
-//! helper, not voxxa. What is loaded then is the first model the card runs, else the smallest one on
-//! the processor. Two ends of voxxa are left: another program fills the card between the helper's
-//! pass and voxxa's own load, or the driver resets during a service.
+//! The graphics card (feature `gpu-vulkan`). Only a helper process
+//! has a model on the card, never voxxa itself: a missing driver, a full card, a crash, a hang or a
+//! driver that resets during a service ends the helper, not voxxa. What listens is the first model
+//! the card keeps up with, in the helper that tried it, else the smallest one on the processor.
 
-use super::{TranscriptionEngine, WhisperModel};
+use super::helper::{serve, Ask, Card, Helper};
+use super::{DecoderSettings, TranscriptionEngine, WhisperModel};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use std::cmp::Reverse;
+use std::ffi::{c_char, c_void};
 use std::io::ErrorKind;
-use std::path::Path;
-use std::process::{exit, Command, Stdio};
-use std::sync::{Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Where the model runs; the session log's start line carries it.
@@ -23,11 +24,11 @@ pub enum Backend {
 }
 
 /// For the whole ladder: the first start after an install takes much longer than the others.
-const LIMIT: Duration = Duration::from_secs(60);
+pub const LIMIT: Duration = Duration::from_secs(60);
 /// For a pass of silence, at one pass a second; two take 300 ms or less (`recognizer::hop_for`). Singing
 /// takes longer than silence, so 0.2 s of the second stay free for it.
-const SLOWEST_MS: u128 = 800;
-const CHECK: &str = "--gpu-check";
+pub(super) const SLOWEST_MS: u128 = 800;
+const LISTEN: &str = "--gpu-listen";
 
 /// What a helper says of a model: the ms of its fastest pass, or why there is none. `TimedOut` is a
 /// card that hangs or a PC too busy to end in time, any other kind a card that failed (no driver, no
@@ -81,47 +82,51 @@ pub fn open(
     smallest.or_else(|e| loads.next().unwrap_or(Err(e)))
 }
 
-/// `pick` with real helpers, in a build that has the card; none otherwise.
-pub fn try_card(dir: &Path, models: &[WhisperModel], said: &mut Vec<Said>) -> Option<usize> {
-    if !cfg!(feature = "gpu-vulkan") {
-        return None;
-    }
-    let voxxa = std::env::current_exe().ok()?;
-    pick(models, LIMIT, said, |m, left| {
+/// The card for the models in `dir`, in a build that has it: its helpers are this program again.
+pub fn card(dir: &Path) -> Option<Arc<Card>> {
+    let (voxxa, dir) = (std::env::current_exe().ok()?, PathBuf::from(dir));
+    let program = move |m: &WhisperModel| {
         let mut helper = Command::new(&voxxa);
-        helper.arg(CHECK).arg(dir).arg(m.filename());
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut helper, 0x0800_0000); // CREATE_NO_WINDOW
-        check(&mut helper, left)
-    })
+        helper.arg(LISTEN).arg(&dir).arg(m.filename());
+        helper
+    };
+    cfg!(feature = "gpu-vulkan").then(|| Arc::new(Card::new(Box::new(program))))
 }
 
-/// One helper run, ended at `limit`. Its input stays open as long as voxxa lives (see
-/// `answer_check`).
-pub fn check(helper: &mut Command, limit: Duration) -> Said {
-    let end = Instant::now() + limit;
-    helper.stdin(Stdio::piped()).stdout(Stdio::piped());
-    let mut child = (helper.stderr(Stdio::null()).spawn()).map_err(|e| e.kind())?;
-    while !matches!(child.try_wait(), Ok(Some(_))) {
-        if Instant::now() >= end {
-            log::warn!("graphics card check: ended at its limit");
-            // Not waited for: a process stuck in a driver call ends when the call does.
-            let _ = child.kill();
-            return Err(ErrorKind::TimedOut);
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let out = child.wait_with_output().map_err(|e| e.kind())?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let ms = text.lines().last().and_then(|l| l.trim().parse().ok()); // a driver may print before it
-    log::info!("graphics card check: {}, {ms:?} ms", out.status);
-    ms.filter(|_| out.status.success()).ok_or(ErrorKind::Other)
+/// `pick` with real helpers. The one whose model keeps up is not ended: it listens. `on` gets the name
+/// of the card that a pass ran on.
+pub fn try_card(
+    card: &Card,
+    models: &[WhisperModel],
+    said: &mut Vec<Said>,
+    on: &mut String,
+) -> Option<(usize, Helper)> {
+    let (turn, mut last) = (card.turn(), None);
+    let picked = pick(models, LIMIT, said, |m, left| {
+        let began = Instant::now();
+        let tried = card.start(turn, m, left).and_then(|mut helper| {
+            // On Linux a PC without a driver has a card made of software: the processor, only slower.
+            if helper.card.starts_with("llvmpipe") {
+                return Err(ErrorKind::NotFound);
+            }
+            let ms = fastest(began, || {
+                let left = left.saturating_sub(began.elapsed());
+                helper.pass_of_silence(DecoderSettings::app(m), left)
+            })?;
+            on.clone_from(&helper.card);
+            last = Some(helper);
+            Ok(ms)
+        });
+        log::info!("graphics card check: {m:?}, {tried:?} ms");
+        tried
+    });
+    picked.zip(last)
 }
 
 /// The fastest of up to three passes, the last one the first that keeps up: other programs can only
 /// make a pass slower, so the fastest is the nearest to what the card can do. A helper that
 /// `began` half the `LIMIT` ago starts no second pass: that time is for the smaller models.
-pub fn fastest(began: Instant, mut pass: impl FnMut() -> Result<u128>) -> Result<u128> {
+pub fn fastest<E>(began: Instant, mut pass: impl FnMut() -> Result<u128, E>) -> Result<u128, E> {
     let mut ms = pass()?;
     for _ in 1..3 {
         if ms > SLOWEST_MS && began.elapsed() < LIMIT / 2 {
@@ -131,29 +136,56 @@ pub fn fastest(began: Instant, mut pass: impl FnMut() -> Result<u128>) -> Result
     Ok(ms)
 }
 
-/// The helper's side, first thing in `main`: with `--gpu-check <models folder> <file>` this process
-/// loads the model on the card, says how many ms its `fastest` pass of silence takes, and ends. Else
-/// nothing.
-pub fn answer_check() {
+/// The helper's side, first thing in `main`: with `--gpu-listen <models folder> <file>` this process
+/// loads the model on the card and listens until its input closes. Else nothing.
+pub fn answer() {
     let args: Vec<_> = std::env::args_os().collect();
-    if !cfg!(feature = "gpu-vulkan") || args.len() != 4 || args[1] != CHECK {
+    if !cfg!(feature = "gpu-vulkan") || args.len() != 4 || args[1] != LISTEN {
         return;
     }
     no_error_box();
-    // Its input closes when voxxa ends, however voxxa ends; the helper must not outlive it.
-    std::thread::spawn(|| {
-        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
-        std::process::abort() // no clean-up: a hung driver could hold it up
-    });
-    let mut engine = TranscriptionEngine::with_model_dir((&args[2]).into());
     let model = (WhisperModel::ALL.iter()).find(|m| args[3] == m.filename());
-    match model.map(|m| engine.time_on_card(m)) {
-        Some(Ok(ms)) => println!("{ms}"),
-        _ => exit(3),
-    }
-    // At once, the model still loaded: a driver that fails while it is put away spoils no answer.
-    exit(0)
+    serve(|| {
+        let mut engine = TranscriptionEngine::with_model_dir((&args[2]).into());
+        let model = model.context("no such model")?;
+        engine.start(model, Backend::Vulkan)?;
+        // The app's decoder keeps its state: all the memory a pass needs on the card is taken here,
+        // not at the first sung word. It is also the slow first pass of a cold card.
+        let ask = Ask {
+            decoder: DecoderSettings::app(model),
+            ..Ask::default()
+        };
+        engine.hear(&ask, &[0.0; 80_000])?;
+        // From here on each byte on the error output is a fault, and whisper.cpp writes a line for
+        // each window under a second. SAFETY: the callback does nothing.
+        unsafe { whisper_rs::set_log_callback(Some(quiet), std::ptr::null_mut()) };
+        let hear = move |ask: &Ask, samples: &[f32]| engine.hear(ask, samples);
+        Ok((card_name(), hear))
+    })
 }
+
+/// The name of the card that whisper.cpp takes, from its driver. Asked with the model loaded, so there
+/// is a card 0: the one a load takes.
+#[cfg(feature = "gpu-vulkan")]
+fn card_name() -> String {
+    extern "C" {
+        fn ggml_backend_vk_get_device_description(card: i32, to: *mut c_char, len: usize);
+    }
+    let mut name = [0; 256];
+    // SAFETY: room whose size it is told; it ends the text with a zero.
+    let name = unsafe {
+        ggml_backend_vk_get_device_description(0, name.as_mut_ptr(), name.len());
+        std::ffi::CStr::from_ptr(name.as_ptr())
+    };
+    name.to_string_lossy().into()
+}
+
+#[cfg(not(feature = "gpu-vulkan"))]
+fn card_name() -> String {
+    String::new()
+}
+
+unsafe extern "C" fn quiet<Level>(_: Level, _: *const c_char, _: *mut c_void) {}
 
 /// A helper that crashes shows no Windows error box: it could cover the lyrics.
 fn no_error_box() {

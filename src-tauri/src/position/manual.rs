@@ -6,12 +6,12 @@
 use super::anchor::{holds, By};
 use crate::aligner::Action;
 use crate::commands::operator_trace;
-use crate::dispatch::Sent;
+use crate::dispatch::{Sent, HELD_MSG};
 use crate::flags::{self, Flag, ManualBy};
 use crate::gate::Gate;
-use crate::presenters::{PresentationController, TIMEOUT_MSG};
+use crate::presenters::{CtlError, PresentationController, TIMEOUT_MSG};
 use crate::{session, AppState, Conductor};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
 use std::time::Instant;
 use tauri::Manager;
 use tokio::sync::Mutex;
@@ -25,7 +25,8 @@ use tokio::sync::Mutex;
 /// moves the conductor between the press and its send, the press still goes out,
 /// and the hand move after it puts voxxa in Manual. While the position is uncertain and the
 /// reader is on ([`Conductor::may_lag`]) the conductor may stand one slide behind the screen: it
-/// takes its step, and what goes out is one raw key, right wherever the screen is. Returns the
+/// takes its step, and what goes out is one raw key, right wherever the screen is. So it is after a
+/// late key, whose doubt this step does not end (`Sent::confirm_position`). Returns the
 /// result and the Goto to tell the GUI with the set's slide count and whether it went out.
 pub async fn step_on(
     pres: &Mutex<Box<dyn PresentationController>>,
@@ -33,13 +34,13 @@ pub async fn step_on(
     delta: i32,
     focused: bool,
 ) -> (Result<(), String>, Option<(Action, usize, bool)>) {
-    let (held, uncertain) = {
+    let (held, uncertain, late) = {
         let sent = sent.lock().await;
-        (sent.held(), sent.position_uncertain())
+        (sent.held(), sent.position_uncertain(), sent.late_key)
     };
     let (step, raw) = match conductor.lock().await.as_mut() {
         Some(c) if !held => {
-            let raw = uncertain && c.may_lag();
+            let raw = uncertain && (late || c.may_lag());
             let action = c.manual_step(delta, Instant::now());
             (Some((action, c.total_slides())), raw)
         }
@@ -61,9 +62,62 @@ pub async fn step_on(
     (r, tell.map(|moved| (action, total, moved)))
 }
 
+/// The Resume card's answer ([`Sent::resume`]). It is about the screen of the moment it was given, so
+/// it does not wait for a send in flight, which holds the lock: a Next that ends without an answer in
+/// time leaves a doubt of its own. Then nothing changes, and the card asks again.
+pub fn answer(sent: &Mutex<Sent>, slide: i64, delta: i64) -> bool {
+    sent.try_lock().is_ok_and(|mut s| s.resume(slide, delta))
+}
+
 /// Is voxxa in Manual (STOP)? A lock-free mirror of `Sent`'s STOP, stored by `Sent::follow`, its
 /// one writer, on every code wherever it runs (one app per process).
 pub static MANUAL: AtomicBool = AtomicBool::new(false);
+
+/// How many STOPs are pressed and not applied yet: each waits for the `Sent` lock, which a voxxa
+/// send in flight holds until its last read.
+static WAITING: AtomicUsize = AtomicUsize::new(0);
+
+/// One of them, counted until it is applied or nobody waits for it any more.
+struct Waits;
+
+impl Drop for Waits {
+    fn drop(&mut self) {
+        WAITING.fetch_sub(1, SeqCst);
+    }
+}
+
+/// Is the send in flight voxxa's own, and not a person's press? There is one at a time: it holds the
+/// `Sent` lock.
+static OWN: AtomicBool = AtomicBool::new(false);
+
+/// A send begins, voxxa's `own` or a person's.
+pub fn begins(own: bool) {
+    OWN.store(own, SeqCst);
+}
+
+/// While a STOP waits, a send of voxxa's own sends nothing more: `dispatch` asks before each request,
+/// and a driver that reads the app first asks again after that read, which can take seconds. A hand
+/// move is no such STOP: it would refuse the next press of the same hand.
+pub fn unless_stopped() -> Result<(), CtlError> {
+    match OWN.load(SeqCst) && WAITING.load(SeqCst) > 0 {
+        true => Err(CtlError::Other(HELD_MSG.into())),
+        false => Ok(()),
+    }
+}
+
+/// The end of a send. One that a STOP ended after a request had brought a slide `up` (its place in
+/// the set, its song) records that slide, on a lit screen: the next step counts from it.
+pub fn stopped(
+    sent: &mut Sent,
+    up: Option<(i64, usize)>,
+    r: Result<(), CtlError>,
+) -> Result<(), CtlError> {
+    r.inspect_err(|_| {
+        if let (Some((global, song)), Err(_)) = (up, unless_stopped()) {
+            (sent.global, sent.song, sent.blank) = (Some(global), Some(song), false);
+        }
+    })
+}
 
 /// The flag at the decision: a STOP from a person or the app (never the probe's, 3)
 /// while a session runs and the mirror says voxxa is not in Manual yet.
@@ -73,7 +127,8 @@ pub fn manual_flag(manual: bool, running: bool, op: u8, source: u8, by: ManualBy
 
 /// `follow` over `sent`: the `manual` flag is
 /// decided from the mirror and emitted at once, before the wait for the `Sent` lock a voxxa send in
-/// flight holds; the step runs when that send returns, and nothing cancels it. The step's own flag
+/// flight holds; the step runs when that send returns, and nothing cancels it. Meanwhile that send
+/// begins no further request ([`unless_stopped`]). The step's own flag
 /// goes only if none went before the wait: a re-arm that landed between the mirror's read and the
 /// lock makes it later, never lost and never twice. Returns the code the step applied.
 pub async fn follow_in(
@@ -88,7 +143,12 @@ pub async fn follow_in(
     if let Some(flag) = &early {
         emit(flag);
     }
+    let waits = (op == 3 && by == ManualBy::Stop).then(|| {
+        WAITING.fetch_add(1, SeqCst);
+        Waits
+    });
     let (op, flag) = enter_manual(&mut *sent.lock().await, op, source, running, by);
+    drop(waits);
     if let (None, Some(flag)) = (&early, &flag) {
         emit(flag);
     }
@@ -122,6 +182,8 @@ pub fn enter_manual(
         return (0, None);
     }
     let op = sent.follow(op);
+    let pressed = op == 3 && by == ManualBy::Stop && source != 3;
+    sent.presses = sent.presses.wrapping_add(u32::from(pressed));
     let into = op == 3 && !stopped && running && source != 3;
     (op, into.then(|| flags::manual(by)))
 }
@@ -130,6 +192,11 @@ pub fn enter_manual(
 /// then, once the step applied a code, the readiness note and the `operator` trace, as
 /// `set_following` made them before. A hand move while Off or already in Manual writes none.
 pub async fn follow(app: &tauri::AppHandle, op: u8, source: u8, by: ManualBy) {
+    // Before the lock below, which a send to the slides app may hold for seconds. A slide that a
+    // person moves ends no rehearsal.
+    if op == 3 && by != ManualBy::Moved {
+        crate::rehearsal::stop();
+    }
     let state = app.state::<AppState>();
     let running = state.sessions.is_running();
     let emit = |flag: &Flag| super::emit(app, flag);
@@ -149,8 +216,8 @@ pub async fn hand_move(app: &tauri::AppHandle, source: u8) {
 
 /// The listening loop's own look at a move the driver refused, after `dispatch` returned (no
 /// presenter or `Sent` lock held). In one short `Sent` lock: a send with no reply in time marks one
-/// timeout for the probe and sets its short hold while its own session (`run`, the loop's flag)
-/// runs, and `refused` reads the code. Then a refusal for a failed read (5)
+/// timeout for the probe ([`probed`]) and sets its short hold while its own session (`run`, the
+/// loop's flag) runs, and `refused` reads the code. Then a refusal for a failed read (5)
 /// leaves the mark count in the driver's record, and the conductor takes its move back
 /// (`take_back`); a refusal over a hand move (4) puts voxxa in Manual.
 pub async fn after_send(
@@ -161,9 +228,10 @@ pub async fn after_send(
 ) {
     let Err(e) = r else { return };
     let (state, code) = (app.state::<AppState>(), session::refusal_code(e));
+    let probed = probed(&state.presenter, r).await;
     let (manual, sent) = {
         let mut sent = state.sent.lock().await;
-        if timed_out(r) {
+        if probed {
             super::send_timed_out(&mut sent, run);
         }
         (refused(&mut sent, code), *sent)
@@ -220,6 +288,12 @@ pub fn refused(sent: &mut Sent, code: u8) -> bool {
 /// `UNREAD_MSG`, so neither counts.
 pub fn timed_out(r: &Result<(), String>) -> bool {
     r.as_ref().is_err_and(|e| e.contains(TIMEOUT_MSG))
+}
+
+/// Is a send with no reply in time the probe's to decide? Only when it has a line to the app:
+/// nothing else lifts the short hold again.
+pub async fn probed(pres: &Mutex<Box<dyn PresentationController>>, r: &Result<(), String>) -> bool {
+    timed_out(r) && pres.lock().await.pinger().is_some()
 }
 
 /// Is the refused conductor move taken back? Only a Blank refused because

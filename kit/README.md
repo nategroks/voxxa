@@ -20,7 +20,7 @@ yet."
 |---|---|---|
 | Set voxxa up | the guide in the app; [set-up day](../docs/playbooks/new-church-set-up-day.md) | |
 | Songs and licences | by hand: `prompts/02-song-library.md` | a program that checks the song files |
-| The rehearsal | practise with voxxa and the band: [before the first Sunday](../docs/playbooks/before-the-first-sunday.md). The voxxa app learns nothing from it | the practice session: voxxa listens, moves nothing and learns each song's order and pace |
+| The rehearsal | in the app: voxxa listens, moves nothing and learns the songs, see [rehearsal](../docs/playbooks/rehearsal.md). Then practise with moving slides: [before the first Sunday](../docs/playbooks/before-the-first-sunday.md) | |
 | A shadow Sunday | with a program built from the source: [shadow Sunday](../docs/playbooks/shadow-sunday.md) | a button for it in voxxa |
 | Score a recording | with a program built from the source | that program in a download |
 | Master layout, service plan, binding profiles | written down for people. voxxa reads none of these files | voxxa reads and checks them |
@@ -66,7 +66,7 @@ The kit never promises that voxxa runs on its own on a Tier B app. Write the tie
 
 ## How a new church uses the kit (10 steps)
 
-Steps 7 and 10 are coming. Skip them for now.
+Step 10 is coming. Skip it for now.
 
 | # | Step | Prompt | Skill | Who | Time [est.] |
 |---|---|---|---|---|---|
@@ -76,7 +76,7 @@ Steps 7 and 10 are coming. Skip them for now.
 | 4 | Type in the songs, one `.txt` each, plus `songs.csv` | `prompts/02-song-library.md` | voxxa-song-intake | tech lead | 5 min per song |
 | 5 | Write the master layout (`layout.json`), a record for people: voxxa does not read it yet | `prompts/03-layout.md` | voxxa-layout-author | tech lead + agent | 1 h |
 | 6 | Check the binding profile and run the presenter test card | `prompts/04-bindings.md` | voxxa-layout-author | tech lead | 30 min |
-| 7 | **Coming.** Practice session: voxxa listens to the rehearsal and learns each song. Today: [practise with the band](../docs/playbooks/before-the-first-sunday.md) | `prompts/05-practice-session.md` | voxxa-practice-session | operator | rehearsal + 15 min |
+| 7 | Practice session: voxxa listens to the rehearsal and learns each song ([rehearsal](../docs/playbooks/rehearsal.md)) | `prompts/05-practice-session.md` | voxxa-practice-session | operator | the rehearsal |
 | 8 | Sunday readiness checks | `prompts/06-live-readiness.md` | voxxa-church-setup | operator | 10 min |
 | 9 | After the service: numbers and next steps | `prompts/07-review.md` | voxxa-church-setup | operator + agent | 15 min (+ tapping for a scored shadow service) |
 | 10 | **Coming.** Any recording (.wav or video): intake and evaluation | `prompts/08-wav-intake.md` | voxxa-wav-intake | tech lead + agent | 20 min + tapping |
@@ -102,7 +102,7 @@ kit/
     songs.template.csv           the licence register
     licence-kinds.csv            what each licence allows
     church-setup-checklist.md
-    practice-session-checklist.md coming, do not use yet
+    practice-session-checklist.md what to have ready for a rehearsal
     wav-intake-checklist.md      coming, do not use yet
     service-day-checklist.md
     presenter-test-card.md
@@ -121,8 +121,8 @@ kit/
     repertoire-inventory.template.csv
                                  a draft: columns for the song inventory before a migration
     rota.template.csv            eight placeholder Sundays, "Name 1" to "Name 3"; rules in rota.README.md beside it
-  prompts/01-…08-…md             what an agent runs, in order (05 and 08: coming, do not use yet)
-  skills/<name>/SKILL.md         five skills that wrap the prompts (practice session and recording intake: coming)
+  prompts/01-…08-…md             what an agent runs, in order (08: coming, do not use yet)
+  skills/<name>/SKILL.md         five skills that wrap the prompts (recording intake: coming)
 ```
 
 ## Install the skills
@@ -135,7 +135,7 @@ New-Item -ItemType Directory -Force .claude\skills | Out-Null
 Copy-Item -Recurse -Force kit\skills\* .claude\skills\
 ```
 
-Leave out `voxxa-practice-session` and `voxxa-wav-intake`: they are coming.
+Leave out `voxxa-wav-intake`: it is coming.
 
 Use `main`, not the tag `kit-v0.1.0`, which is an old kit. Write the commit you used in `church-profile.json`
 (`kit_version`). From the next kit tag on, use a **tagged** kit, not whatever is on `main` that day.
@@ -193,7 +193,6 @@ PC. They will ship as one signed zip beside the installer, with the version numb
 |---|---|---|---|
 | `songcheck.py` | coming | checks `songs\*.txt` against `songs.csv` and the licence rules | `templates/church-setup-checklist.md` § 4, by hand |
 | `kit_check.py` | coming | refuses lyrics, media and private strings in files before they become public | never copy church files into the repository. The repository has its own guard, `scripts/ci/check_no_lyrics.py` |
-| `voxxad` | in the source, in no download | runs voxxa without a window; in shadow mode it moves nothing and writes a session log | build it: [the notes](../docs/releases/voxxad-cli-preview.md) |
-| `voxxad --learn`, `voxxad --confirm` | coming | turn a rehearsal's log into practice memory; confirm a song | `voxxad` writes a practice file by itself in each session with sound from a device, so on every shadow Sunday: [framework files](../docs/framework-files.md). Nobody confirms a song yet |
+| `voxxad` | in the source, in no download | runs voxxa without a window; in shadow mode it moves nothing and writes a session log. In each session with sound from a device `voxxad` writes a practice file too, as the app does: [framework files](../docs/framework-files.md) | build it: [the notes](../docs/releases/voxxad-cli-preview.md) |
 | `voxxad --check-layout` | coming | checks `layout.json` and service plans | `prompts/03-layout.md`, by hand |
 | `voxxa-eval` | in the source, in no download | scores a recording (model Tiny) or a log of voxxa's moves against tapped truth, numbers only | build it with `voxxad` |

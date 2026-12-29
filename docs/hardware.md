@@ -38,8 +38,14 @@ enough words. So a faster PC alone does not make the slides quick (estimate).
 The card's memory that voxxa took: Base 371 MiB, Small 795 MiB (measured). The first start after an install takes 15 to 24 seconds on a
 graphics card, then 2 to 4 seconds (measured). We have not measured voxxa on the card with a presentation app open beside it.
 
-The setup file that you can make today runs voxxa on the processor. It does not use a graphics card yet: that needs a build of your own
-with the Vulkan SDK (the feature `gpu-vulkan` in `src-tauri/Cargo.toml`). Do not buy a card for it now.
+The setup file for churches runs voxxa on the processor. It does not use a graphics card yet: the one that does is
+[only to try](RELEASING.md#8-the-local-way-a-windows-setup-file-from-your-own-pc), and you make it yourself with the
+Vulkan SDK. Do not buy a card for it now.
+
+The card can fail during a service, most of all when another program draws on it too: then the driver takes it away from one of them.
+A voxxa with a card goes on: the smallest voice model on the PC listens on the processor, so the slides change late, and voxxa tries the
+card again by itself. The third failure within ten minutes ends that: the card stays unused until you choose **Songs** more than ten
+minutes later, or start voxxa again.
 
 ## Which PC for which church
 
@@ -47,7 +53,7 @@ with the Vulkan SDK (the feature `gpu-vulkan` in `src-tauri/Cargo.toml`). Do not
 |---|---|---|
 | One laptop, one person | the laptop you have, if it meets the first table; Tiny | estimate; we have timed no laptop |
 | A slides PC and a few volunteers | 6 cores, 16 GB; room for a graphics card later | estimate |
-| A stream, video and a team | 8 cores, 32 GB, a graphics card with 6 GB or more once voxxa can use it | estimate |
+| A stream, video and a team | 8 cores, 32 GB, a graphics card with 6 GB or more once the setup file for churches can use it | estimate |
 
 Mac and Linux: nothing is measured. Use Windows for a service.
 

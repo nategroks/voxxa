@@ -7,6 +7,7 @@
 use anyhow::anyhow;
 use std::time::Duration;
 use std::time::Instant;
+use voxxa_lib::transcription::fallback::Change;
 use voxxa_lib::transcription::recognizer::{hop_for, words_from_tokens, PassTimes, SLOW_PASS_MS};
 use voxxa_lib::transcription::{
     self, Decode, DecoderSettings, Hypothesis, Recognizer, Rolling, Stitcher, Word,
@@ -35,6 +36,8 @@ struct Fake {
     windows: Vec<usize>,
     prompts: Vec<Option<String>>,
     fail: Vec<usize>,
+    /// After so many windows a model with this pass time listens.
+    changes: Vec<(usize, Option<u128>)>,
 }
 
 impl Decode for Fake {
@@ -49,6 +52,28 @@ impl Decode for Fake {
             .map(|i| (format!("w{i}"), i as f32 + 0.25, 0.9))
             .collect())
     }
+    fn changed(&mut self) -> Option<Change> {
+        let mut changes = self.changes.iter();
+        let (_, pass_ms) = *changes.find(|(n, _)| *n == self.windows.len())?;
+        Some(Change {
+            pass_ms,
+            ..Change::default()
+        })
+    }
+}
+
+/// The card failed, or is back. A hop that is too short for the processor would leave the loop behind for good.
+#[test]
+fn another_listener_brings_its_own_hop() {
+    let mut r = Rolling::new(Fake {
+        changes: vec![(2, Some(290)), (5, None)],
+        ..Fake::default()
+    });
+    let hyps = feed_secs(&mut r, 6);
+    let ends: Vec<f32> = hyps.iter().map(|h| h.end).collect();
+    // The place of the next window is set when a pass begins, so it still has the old hop.
+    assert_eq!(ends, [1.0, 2.0, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0]);
+    assert_eq!(r.changed(), None, "only what the last feed changed");
 }
 
 /// Feed `secs` of silence in 100 ms chunks.

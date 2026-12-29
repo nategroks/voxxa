@@ -5,7 +5,7 @@
 
 use super::{pace::Pace, read, Decision, Move, Order, ReaderConfig, Scene, Set, Why, BEGIN};
 use crate::aligner::evidence::{sections::same_section, tokens};
-use crate::aligner::{Action, Conductor, Heard, Input, MachineState, Song};
+use crate::aligner::{Action, Conductor, Heard, Input, MachineState, Slide, Song};
 use std::time::{Duration, Instant};
 
 /// A new word starts at least this long, in ms, after the ones before it. No two passes place a word at
@@ -163,7 +163,10 @@ impl Reader {
         let waited = |least: f64| dark || c.last_advance.is_none_or(|t| secs(t) >= least);
         // By its last words a slide goes to the next in print in the same part of the song, or to the
         // one that earlier days are sure of. By its pace less is enough: `paced` says what.
-        let on = |(s, i)| expected.starts_with(&[i + 1]) && same_section(&c.songs[s], i, i + 1);
+        let on = |(s, i): (usize, usize)| {
+            let next = c.songs[s].on_from(i + 1);
+            next.is_some_and(|n| expected.starts_with(&[n]) && same_section(&c.songs[s], i, n))
+        };
         let rested = at != self.barred && waited(self.cfg.dwell);
         let mut free = [rested && (sure || at.is_some_and(on)), rested];
         self.paced(&scene, window, &mut free);
@@ -214,9 +217,15 @@ impl Reader {
 
 /// What the reader asks of the conductor.
 impl Conductor {
-    /// What is known of the order of each song, for the reader.
+    /// What is known of the order of each song, for the reader. The way up to now stays: what comes
+    /// after a repeated chorus hangs on it.
     pub fn remember(&mut self, memory: Vec<Order>) {
-        self.reader = (self.reader.take()).map(|r| Reader { memory, ..r });
+        let Some(r) = &mut self.reader else { return };
+        let old = std::mem::replace(&mut r.memory, memory);
+        (r.memory.iter_mut().zip(old)).for_each(|(new, old)| new.trail = old.trail);
+        for (order, song) in r.memory.iter_mut().zip(&self.songs) {
+            order.off = song.slides.iter().map(Slide::is_off).collect();
+        }
     }
 
     /// Lyrics up and the reader on: a refused move has put the conductor back, and if the app took

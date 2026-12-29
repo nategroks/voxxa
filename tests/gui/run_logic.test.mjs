@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { stateOf } from "../../src/simple/logic.js";
 import * as run from "../../src/run/logic.js";
-import { CHIP, STRIP, WHY, reasonLine, newSong, keysNote, RESUME_Q, suggestionLine, GOT_IT, OFF_CONFIRM, SANG_WINDOW_MS, partLabel, initial, settle, applyTrace, applyMove, syncStatus, runState, HYSTERESIS } from "../../src/run/logic.js";
+import { CHIP, STRIP, WHY, reasonLine, keysNote, RESUME_Q, suggestionLine, GOT_IT, OFF_CONFIRM, SANG_WINDOW_MS, partLabel, initial, settle, applyTrace, applyMove, syncStatus, runState, HYSTERESIS } from "../../src/run/logic.js";
 
 const state = (over) => ({ ...initial(), ...over });
 
@@ -18,8 +18,6 @@ test("the approved sentences, word for word", () => {
   assert.equal(reasonLine(2, 300), "Last change: kept pace (words unclear), 0.3 seconds ago.");
   assert.equal(reasonLine(3, 1200), "Last change: you pressed “Next”, 1.2 seconds ago.");
   assert.equal(reasonLine(4, -5), "Last change: you pressed “Back one”, 0.0 seconds ago.");
-  assert.equal(newSong(false), "This song is new to me. If I miss a slide, press Next, then “Let voxxa change slides”.");
-  assert.equal(newSong(true), "This song is new to me. If I miss a slide, use your pedal, then press “Let voxxa change slides”."); // the app has to stay in front
   assert.equal(keysNote("WorshipTools Presenter"), "“Next” here doesn't work with WorshipTools Presenter. Use your pedal. After any click here, click the top of its window.");
   assert.equal(RESUME_Q, "Is this line on the screen right now?");
   assert.equal(suggestionLine({ title: "Charlie Hymn", song: 4, songs: 5 }), "Charlie Hymn is next. Show it now?");
@@ -44,9 +42,8 @@ test("the badge: You move it after STOP or while uncertain, else voxxa moves it;
   assert.deepEqual(b({ following: 1, watchdog: true }), ["moves", "amber", "holding", "?"]);
   assert.deepEqual(b({ certainty: 1 }), ["moves", "amber", "holding", "?"]);
   assert.deepEqual(b({ following: 2, watchdog: true }), ["you", "grey", "manual", "?"]);
-  // NEXT says "likely" only with a predicted slide on a rehearsed song voxxa moves; never while holding.
+  // NEXT says "likely" only with a predicted slide in a song voxxa moves; never while holding.
   assert.equal(runState(state({ predicted: 5 })).next, "likely");
-  assert.equal(runState(state({ predicted: 5, rehearsed: false })).next, "?");
   assert.equal(runState(state({ predicted: 5, following: 1, watchdog: true })).next, "?");
   assert.deepEqual(CHIP, { moves: "green", you: "grey" });
 });

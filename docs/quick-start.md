@@ -8,7 +8,7 @@ Nothing it hears leaves this PC. Your tech lead gives you the installer: run it 
 
 ## 1. The set-up guide (first start)
 
-It opens by itself once; **Advanced mode > Set-up** opens it again. Follow its four steps:
+It opens once, and from **Advanced mode > Set-up**. A step about the graphics card may come too:
 
 1. **Let me hear the singers.** Choose your sound board. If there is none, choose a microphone.
 2. **Find your slides app.** Open it first and pick it. FreeShow asks for its password. None
@@ -24,15 +24,15 @@ It opens by itself once; **Advanced mode > Set-up** opens it again. Follow its f
 - **STOP.** The slide stays up, and you take over.
 - **Change today's songs** (**Choose today's songs** while there are none). Pick song files or an
   older list. The songs you have stay until the new ones are in.
-- **Make a help file.** See section 4.
 - **Advanced mode.** [Slides, keys, every setting](advanced-mode.md). **Simple mode** goes back.
 
 ## 3. The light under the switch
 
 - **Grey:** "I'm off", or something is missing; the line under it says what to press. If a file is
   missing, **What to do** opens [model missing](runbooks/model-missing.md).
-- **Amber:** voxxa waits, or asks you to take over. The line under the big words says which.
-- **Green:** "I'm changing slides". Nothing to do.
+- **Amber:** voxxa waits, asks you to take over, or goes on without its graphics card. The line
+  under the big words says which.
+- **Green:** "I'm changing slides". Nothing to do, unless the line asks you to watch the screen.
 - **Red:** you're in charge, or the microphone or the slides app has a problem. **What to do** opens
   the page for it: [no audio device](runbooks/no-audio-device.md) or
   [slides app not reachable](runbooks/presentation-app-not-reachable.md). You can always change

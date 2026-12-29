@@ -1,13 +1,13 @@
 /* The Day theme: one
-   attribute on <html>, data-theme="day", set by main.js from the Look setting (voxxa.theme; the dark set is the default),
-   turns the whole main window to the cream-and-teal look. It only re-points the tokens v2
+   attribute on <html>, data-theme="day", set by main.js from the Look setting (voxxa.theme; a first start gets this look, a PC
+   that has used voxxa keeps its own), turns the main window to the cream-and-teal look, all but Advanced mode (#app keeps the dark set, main.css). It only re-points the tokens v2
    names (main.css :root keeps the dark set, which the pinned tests read), adds four names of its own, and gives the Simple
    page's pieces their colours. Every pair meets WCAG 2.2 AA (tests/gui/day_tokens.test.mjs): text and secondary text 4.5:1
    on every surface and on the two cards, the accent, the status colours and the strong border 3:1 on every surface and on
    the light's well, white on the accent 4.5:1. Four values to keep: --text-dim
    #3f4948; the light in a --surface-3 well with an ink ring; the status card's
    focus ring in --text; no card tilt (a transformed card would trap the fixed overlays). The stage window keeps stage.css.
-   The two motions at the foot of this file run in both sets: the hero's one settle per launch and the working mark. */
+   The two motions at the foot of this file run in both sets: the opening, once per start, and the working mark. */
 :root[data-theme="day"] {
   --bg: #f4f2ec; --surface: #fbfaf7; --surface-2: #ebe8df; --surface-3: #ffffff;
   --text: #1b2426; --text-dim: #3f4948; /* oklch(0.39 0.012 190): 4.81:1 on the teal card, 6.04 on the amber */
@@ -18,6 +18,19 @@
   --accent: #127a72; --accent-hover: #0f6f68; --on-accent: #ffffff; --focus: var(--accent);
   --shadow-overlay: 0 8px 24px rgba(27, 36, 38, 0.16), 0 2px 6px rgba(27, 36, 38, 0.1);
   --card-run: #6fcabe; --card-now: #f6c98b; --circle: #d9dbd6; --r-card: 20px; /* the two cards, the grey circles, their corners */
+  /* The moving wave (wave.css): the paper that is not done yet, the air over a low wave, the ground and the nine sheets, back to front. */
+  --wave-paper: #f3ebdc; /* oklch(0.942 0.022 83) */
+  --wave-air: #fcf3e6; /* oklch(0.968 0.020 77) */
+  --wave-0: #9fdcd2; /* oklch(0.850 0.064 183.5) */
+  --wave-1: #35aeb4; /* oklch(0.689 0.104 199.9) */
+  --wave-2: #f7d9c4; /* oklch(0.905 0.044 57) */
+  --wave-3: #7fcfc4; /* oklch(0.800 0.081 184.6) */
+  --wave-4: #f3dd9c; /* oklch(0.901 0.086 91.5) */
+  --wave-5: #12929c; /* oklch(0.603 0.100 203.6) */
+  --wave-6: #f4b498; /* oklch(0.823 0.084 44.6) */
+  --wave-7: #bfe5d2; /* oklch(0.889 0.048 163.7) */
+  --wave-8: #2aa3a9; /* oklch(0.655 0.102 200) */
+  --wave-9: #0b7f8b; /* oklch(0.546 0.091 206.7) */
 }
 [data-theme="day"] .fr-lockup { background: var(--surface-3); } /* the lockup is drawn on white */
 /* The hand-drawn skin: pen corners (no two alike), cut-paper shadows, ink on the switch. No tilt: a transformed card would be the
@@ -37,13 +50,12 @@
 [data-theme="day"] .s-bar-slide .s-fill { background: var(--text); } /* the thin line, slide by slide: dark, never red */
 [data-theme="day"] .s-switch { border: 1.5px solid var(--text); border-radius: var(--r-pill); background: var(--surface-3); box-shadow: 2px 3px 0 rgba(27, 36, 38, 0.18); }
 [data-theme="day"] .s-switch button { border-radius: calc(var(--r-pill) - var(--inset) - 1px); }
-/* The page's two motions, in both sets: the hero's one settle per launch
-   (#simple.s-enter, set before the first render and removed when the last layer's animation ends), and the working mark
-   (the 20 px paper disc after the state word) bobbing while sound is heard in Listening, bounded by simple.js's sound rule
-   and 30 s. Transforms and opacity only; the rings are static (the drift went); main.css's one reduced-motion rule zeroes
-   both, their delays included. The one `infinite` here is the working mark's; tokens.test.mjs allowlists it. */
-@keyframes s-place { from { transform: translateY(16px) rotate(-3deg); opacity: 0; } }
+/* The page's two motions, in both sets: the opening, the mark's last bit of a turn into place
+   (body.s-enter, set before the first render and gone 1.2 s later, so that a page that comes back shows it standing), and the
+   working mark (the 20 px paper disc after the state word) bobbing while sound is heard in Listening, bounded by simple.js's
+   sound rule and 30 s. Transforms only; main.css's one reduced-motion rule zeroes both. The one `infinite` here is the
+   working mark's; tokens.test.mjs allowlists it. */
+@keyframes s-place { from { transform: rotate(-27deg); } }
 @keyframes s-bob { to { transform: translateY(-3px); } }
-.s-enter .s-in { animation: s-place var(--dur-settle) var(--ease-out) backwards; }
-.s-enter .s-in-2 { animation-delay: var(--stagger); } .s-enter .s-in-3 { animation-delay: calc(var(--stagger) * 2); } .s-enter .s-in-4 { animation-delay: calc(var(--stagger) * 3); }
+.s-enter .s-in { animation: s-place var(--dur-settle) var(--ease-out); }
 .s-mark-working { animation: s-bob var(--dur-loop) var(--ease-calm) infinite alternate; }

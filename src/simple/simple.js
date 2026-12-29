@@ -6,7 +6,7 @@ import "./simple.css";
 import { KEY_SAYS, appName, inManual, stateOf, songPosition, SOUND_RMS, SOUND_WINDOW_MS, markMoving, refusedNotice, blankNotice } from "./logic.js";
 import { openFirstRun, maybeFirstRun, applySavedDevice, reconnectPresenter, passwordRefused, seekable, seekPresenter, loadTodaysSet, savedPresenter } from "../setup/firstrun.js";
 import { openHelp } from "./help.js";
-import { openHealth, healthOpen, closeHealth, savedName } from "../health/health.js";
+import { openHealth, healthOpen, closeHealth, savedName, unsure } from "../health/health.js";
 import * as run from "../run/run.js";
 import { startComing, acts, openSongs, closeSongs, toast } from "../main.js"; // a start on its way, whichever page made it; the backend's yeses so far; the one songs loader
 import { SONGS } from "../songs.js";
@@ -26,16 +26,9 @@ root.id = "simple";
 // are floors they never cover.
 const RING = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M9.2 9.2 5.6 5.6M14.8 9.2l3.6-3.6M9.2 14.8l-3.6 3.6M14.8 14.8l3.6 3.6"/></svg>';
 const DIALS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/></svg>';
-// The hero: a hand-drawn ring around a paper-cut disc, drawn inline so the page's
-// reduced-motion rule reaches its layers. Each paper layer is placed on the page at load, then bobs on its string (day.css).
-const F = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-const HERO = `<svg class="s-mark" viewBox="0 0 400 400" aria-hidden="true" focusable="false"><defs><clipPath id="s-disc"><circle cx="200" cy="200" r="150"/></clipPath><filter id="s-cut" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="1.5" flood-color="#1b2426" flood-opacity=".28"/></filter></defs>
-  <g class="s-ring s-ring-1" fill="none" stroke="#127a72" stroke-width="2.2" stroke-linecap="round"><circle cx="200" cy="200" r="166" stroke-dasharray="430 70 310 40 120 90"/><circle cx="203" cy="197" r="171" stroke-dasharray="90 300 260 120" opacity=".6"/></g>
-  <g class="s-ring s-ring-2" fill="none" stroke="#127a72" stroke-width="1.6" stroke-linecap="round"><circle cx="197" cy="203" r="176" stroke-dasharray="520 160 200 80" opacity=".7"/><circle cx="200" cy="200" r="160" stroke-dasharray="60 240 380 110" opacity=".5"/></g>
-  <g class="s-in s-in-1"><g class="s-paper"><circle cx="200" cy="200" r="150" fill="#8fd5cc" filter="url(#s-cut)"/></g></g>
-  <g class="s-in s-in-2" clip-path="url(#s-disc)"><g class="s-paper s-p2"><path d="M40 300c40-70 75-95 110-70s55 20 80-25 55-55 95-20l40 40v140H40z" fill="#4fb3a7" filter="url(#s-cut)"/></g></g>
-  <g class="s-in s-in-3" clip-path="url(#s-disc)"><g class="s-paper s-p3"><path d="M30 350c50-45 90-60 130-40s70 10 100-20 60-30 110 0v90H30z" fill="#2d8a80" filter="url(#s-cut)"/><path d="M60 305c30-16 60-16 90 0s60 16 90 0 60-16 90 0M80 330c30-16 60-16 90 0s60 16 90 0" fill="none" stroke="#8fd5cc" stroke-width="2.5" stroke-linecap="round" opacity=".8"/></g></g>
-  <g class="s-in s-in-4"><g class="s-paper s-p4"><text x="200" y="232" text-anchor="middle" font-family="${F}" font-size="96" font-weight="800" letter-spacing="-5" fill="#1b2426">voxxa</text></g></g></svg>`;
+// The hero: the round mark, as one picture. It turns into place once per start (day.css), inside a drawing, which cuts off the corners
+// of the square picture: they would reach over the page's edge and bring a scroll bar for that second.
+const HERO = '<svg class="s-mark" viewBox="0 0 256 256" aria-hidden="true" focusable="false"><image class="s-in" href="/voxxa-mark.png" width="256" height="256"/></svg>';
 // The working mark: one 20 px paper disc with a wave stroke, hidden until simple.js's sound rule
 // says voxxa is hearing something and no song is caught; day.css bobs it. Decorative: the state word beside it carries the meaning.
 const WORKING = '<svg class="s-mark-working" id="s-working" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false" hidden><circle cx="10" cy="10" r="8.5"/><path d="M5.5 11.4c1.5-1.4 3-1.4 4.5 0s3 1.4 4.5 0" fill="none"/></svg>';
@@ -57,9 +50,8 @@ root.innerHTML = `${GRAIN}
   <div class="s-status"><div id="s-live" role="status" aria-live="polite" aria-atomic="true"><div class="s-title"><span class="s-well"><span class="s-light" id="s-light"></span></span><span class="s-words"><span id="s-word"></span>${WORKING}</span></div><p id="s-sentence"></p></div><p class="run-reason" id="run-reason" hidden></p><div class="s-bar s-bar-audio" hidden><div class="s-fill" id="s-fill-audio"></div></div><button class="s-link s-corner" id="s-runbook" hidden>What to do</button></div>
   <div class="s-now"><div id="s-song"></div><div id="s-slide"></div><div class="s-bar s-bar-slide"><div class="s-fill" id="s-fill-slide"></div></div><button class="s-link" id="s-songs"></button></div>
   ${HERO}`;
-root.classList.add("s-enter"); // the hero settles once per launch: the class goes when the last layer lands
+document.body.classList.add("s-enter"); setTimeout(() => document.body.classList.remove("s-enter"), 1200); // the opening, once per start, here and on the guide's first step
 document.body.insertBefore(root, advanced);
-const settled = () => root.classList.remove("s-enter"); for (const ev of ["animationend", "animationcancel"]) root.querySelector(".s-in-4").addEventListener(ev, settled, { once: true }); setTimeout(settled, 1200); // cancel: a hero hidden mid-settle (Songs on); the timeout: an animation that never ran
 run.mount(root.querySelector(".s-now"), { bottom: root, corner: root.querySelector(".s-status") }); // the Now/Next card after the status card, the sticky group as the page's last child, the Check link in the card's corner
 advanced.querySelector(".header").insertAdjacentHTML("beforeend",
   '<span class="s-back"><button class="s-link" id="s-guide">Set-up</button><button class="s-link" id="s-simple">Simple mode</button></span>');
@@ -96,7 +88,7 @@ let lastSoundAt = null, listeningSince = 0, wasListening = false, restTimer = 0;
 const put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 
 function render() {
-  const [state, light, word, sentence, runbook] = stateOf({ ...s, ...run.known(s.song) }); // one table (logic.js, STATES)
+  const [state, light, word, sentence, runbook] = stateOf({ ...s, ...run.known(s.song), unsure: unsure(s.song?.title) }); // one table (logic.js, STATES)
   if (state === "you") s.presenterError = false; // a refusal from before STOP, or of the pedal since, is not news when voxxa follows again
   $("s-runbook").hidden = !runbook;
   $("s-runbook").dataset.runbook = runbook || "";
@@ -144,7 +136,7 @@ async function refresh() {
     if (st.is_running && !s.running) { s.micLost = s.presenterError = false; lastSoundAt = null; } // a new session (the flags clear on session-started); the mark starts still
     if (st.is_running && s.running && s.following === 2 && st.following !== 2) { s.presenterError = false; rearmed(); } // a re-arm in place: what the app asked for before it is done, or voxxa's next move says it again
     const form = savedPresenter() || {}; // connected means: to the app last chosen
-    Object.assign(s, { running: st.is_running, following: st.following || 0, holdReason: st.hold_reason || 0, setlist: st.total_slides > 0, model: st.model_loaded, getting: st.getting_ready_ms, state: st.machine_state, isBlank: !!st.is_blank, presenter, chosen: form.kind || null, looked: looked && (seekable() || passwordRefused()), password: passwordRefused(), app: savedName(form), heardVoice: st.heard_voice !== false });
+    Object.assign(s, { running: st.is_running, following: st.following || 0, holdReason: st.hold_reason || 0, setlist: st.total_slides > 0, model: st.model_loaded, getting: st.getting_ready_ms, state: st.machine_state, isBlank: !!st.is_blank, presenter, chosen: form.kind || null, looked: looked && (seekable() || passwordRefused()), password: passwordRefused(), app: savedName(form), heardVoice: st.heard_voice !== false, cardFailed: st.card_failed });
     s.song = songPosition(songs, st.current_slide, st.song_title);
     run.sync(st, presenter, songs, s.app || appName(null));
     // Settled when the backend and main.js's Listen button (its "active" class) both show it.

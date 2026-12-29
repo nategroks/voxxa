@@ -22,6 +22,8 @@ pub struct Order {
     pub(super) same: Vec<usize>,
     /// Which slides have words, but fewer than the learner asks for: it never hears them.
     unheard: Vec<bool>,
+    /// Which slides are switched off: a step goes over them. Empty: none is.
+    pub(super) off: Vec<bool>,
     /// Each step, and how many times each day saw it.
     steps: BTreeMap<Step, BTreeMap<String, u32>>,
     /// And how long it took.
@@ -112,7 +114,8 @@ impl Order {
         // A safe move inside a part is given up only for something seen often enough, on one day or
         // on several.
         if !sure && times < cfg.mem_other {
-            next.sort_by_key(|&slide| slide != shown + 1);
+            let beside = (shown + 1..).find(|&i| self.off.get(i) != Some(&true));
+            next.sort_by_key(|&slide| Some(slide) != beside);
         }
         (next, sure)
     }

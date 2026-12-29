@@ -38,12 +38,22 @@ six Azure values, or Azure is not used. The log warns which values are missing.
 
 ## 2. Cut a release
 
+**The first full release will be R101.2.** That is what people will read. Inside the files it is 101.2.0 and its tag is
+`v101.2.0`, because Cargo, npm, Tauri, the updater and the workflow take three numbers and no letter.
+
+- Where a person reads a version, the last number is left out when it is 0: 101.2.0 is R101.2, and 101.2.1 is
+  R101.2.1. One before 101 is shown as it is, because old copies exist. This holds in voxxa's window, in the title and the
+  text of a release and on the web page. The names of the files, `latest.json`, winget, the session log, the setup's own
+  pages and Windows' list of apps say 101.2.0.
+- **The numbers only ever go up.** An installed 101.2.0 takes nothing lower as an update, so there will never be a
+  1.0: the next are 101.2.1, 101.3.0 and so on. An MSI takes at most 255 for each of the first two numbers.
+
 1. The version lives in `src-tauri/tauri.conf.json` (`version`). Change it through a pull
    request, in every file that names it: `python -m unittest scripts/release/test_version.py`
    names the files that still differ. A tag must match it:
-   `v0.1.1` or `v0.1.1-rc.1` both build 0.1.1. The workflow refuses any other tag.
+   `v101.2.0` or `v101.2.0-rc.1` both build 101.2.0. The workflow refuses any other tag.
 2. After the pull request is merged, tag the merge commit on `main` and push the tag:
-   `git tag v0.1.1-rc.1 <sha on main>` then `git push origin v0.1.1-rc.1`.
+   `git tag v101.2.0-rc.1 <sha on main>` then `git push origin v101.2.0-rc.1`.
    A commit that is not on `main` is refused, so nothing else can be signed.
    Do not run "Build and Release" by hand on `main`: the environment `release` (section 1) lets only
    tags in, so such a run makes an empty draft and stops there.
@@ -79,9 +89,9 @@ six Azure values, or Azure is not used. The log warns which values are missing.
 - **A release candidate** (`-rc.N`) can stay a draft, or be published as a pre-release for
   testers. Either way the in-app updater never offers it: the endpoint is GitHub's
   `releases/latest`, which skips drafts and pre-releases.
-- **An rc installs as the final version number.** `v0.1.1-rc.1` builds 0.1.1 installers (§ 2),
-  so a copy installed from an rc reports 0.1.1, and the in-app updater never moves it to the
-  final 0.1.1: equal is no update. A tester must install the final installer by
+- **An rc installs as the final version number.** `v101.2.0-rc.1` builds 101.2.0 installers (§ 2),
+  so a copy installed from an rc says R101.2, and the in-app updater never moves it to the
+  final R101.2: equal is no update. A tester must install the final installer by
   hand over it. **Never put an rc on a booth PC.** If an rc ever reaches churches anyway,
   ship the final release under the next patch number, so those copies are offered it.
 - **A full release:** Edit the draft → Publish. From then on, **Check for updates** in
@@ -155,6 +165,8 @@ Such a build is for the processor of your PC only: never hand it on.
 For when GitHub cannot build, or to try a change before it is merged. `scripts/release/build_local.py`
 does the work with the settings of `build.yml`. It makes the setup file (`-setup.exe`) and nothing
 else: no MSI, no macOS, no Linux. The file is never signed ([signing policy](signing-policy.md)).
+It first compiles the small plugin that paints the setup's pages (`scripts/release/setup_look.py`), as `build.yml` does.
+That takes seconds, and without the plugin there is no setup file.
 
 **Make a release only in a clone of the repository on GitHub.** The licence promises people the source of what
 they get, so the script takes a commit only when it is on `main` there. A copy of voxxa with a history of its own has
@@ -218,7 +230,8 @@ winget install -e --id GitHub.cli
    ```powershell
    $v = (Get-Content -Raw src-tauri\tauri.conf.json | ConvertFrom-Json).version
    $files = "voxxa_${v}_x64-setup.exe", "voxxa_${v}_x64-setup.exe.sha256", "THIRD-PARTY-NOTICES.txt" | ForEach-Object { "release\$v\$_" }
-   gh release create "v$v" --draft --target (git rev-parse HEAD) --title "voxxa v$v" --notes-file "release\$v\release-text.md" $files
+   $name = 'R' + ($v -replace '\.0$')   # people read R101.2
+   gh release create "v$v" --draft --target (git rev-parse HEAD) --title "voxxa $name" --notes-file "release\$v\release-text.md" $files
    ```
 
    Do not push a tag yourself, before or after: a tag starts the way on GitHub, and that one puts its own
@@ -236,6 +249,12 @@ winget install -e --id GitHub.cli
 **Only to try, from a branch:** `python -I scripts/release/build_local.py --try`. It takes a commit that
 is not on `main`, and makes `release\<v>-try` without a text for the release page. Never hand it on: nobody
 can get the source of it, and the licence promises that.
+
+**The voxxa that can use a graphics card:** `python -I scripts/release/build_local.py --card`. It makes
+`release\<v>-card`, from any commit, and it is only to try as well. The build needs one more kit: the Vulkan SDK 1.4.363.0,
+`vulkansdk-windows-X64-1.4.363.0.exe` from <https://vulkan.lunarg.com/sdk/home>. Before you open it, compare `Get-FileHash <file>`
+with `94a82d378f7a5e3e54c9db7d2fb7016af136e14ac0a18dbf0f2f67a36352d141`. At the end the script asks the new
+voxxa for its check of the card, with a file that is not there: it must say so and end within a minute.
 
 ## 9. Try the setup file on a clean PC
 
@@ -268,16 +287,18 @@ need it too, so only on a PC for trying.
 | Try | How | What must happen |
 |---|---|---|
 | **The download** | When the draft is there, download the file from it with a browser and open it | "Windows protected your PC". **More info** → **Run anyway** opens the setup. A PC with Smart App Control on refuses the file and has no such button: that church has to wait for a signed one |
-| **No library** | A PC without it, with internet | Before voxxa's first page: "voxxa needs a free part from Microsoft…". **OK**, and a small window says "Getting the free part from Microsoft..." until Windows asks and names Microsoft. **Yes**: Microsoft's window, then voxxa's pages, and no second question. voxxa starts. The command above shows 14.44 or higher |
+| **No library** | A PC without it, with internet | Before voxxa's first page: "voxxa needs a free helper file from Microsoft…". **OK**, and a window with discs that turn on a line says "Testing internet connection" and "Getting the free helper file from Microsoft...". When the file is there, the first of the two goes. Then Windows asks and names Microsoft. **Yes**: Microsoft's window, then voxxa's pages, and no second question. voxxa starts. The command above shows 14.44 or higher |
 | **An old library** | Install <https://aka.ms/vs/16/release/vc_redist.x64.exe> first (14.29) | The same as with no library |
-| **No internet** | No library, network off | "I couldn't get the part from Microsoft. Check the internet, then open this file again." There is no voxxa under Settings → Apps. With the network on, opening the file again works |
+| **No internet** | No library, network off | "I couldn't get the helper file from Microsoft. Check the internet, then open this file again." There is no voxxa under Settings → Apps. With the network on, opening the file again works |
 | **"No" to Windows** | No library, and **No** when Windows asks | The same sentence about the internet, though the internet is fine: it is the only one there is. No voxxa is left. Opening the file again asks again |
 | **Over an old voxxa** | An older voxxa with songs and settings, open on the screen. Choose **Do not uninstall** | The setup asks to close voxxa. After it Settings → Apps shows the new version once, and songs and settings are there |
 | **Over an old voxxa, the other answer** | The same with **Uninstall before installing**, which is ticked already. Leave **Delete the application data** empty | The same |
-| **Over an old voxxa, and the part does not come** | An older voxxa, an old library or none, network off | The sentence about the internet, before any page. The old voxxa is still under Settings → Apps |
+| **A file that another program holds** | An older voxxa, closed. In PowerShell: `$f = [IO.File]::Open("$env:LOCALAPPDATA\voxxa\voxxa.exe", "Open", "Read", "None")`. Then the setup, **Do not uninstall** | A box names the file. It has **Retry** and **Cancel** and no "Ignore". **Retry** asks again, until you type `$f.Close()`; then the setup goes on to "voxxa is ready." Once more with **Cancel**: the setup says "Can't write" and never "voxxa is ready." The same with `uninstall.exe` in place of `voxxa.exe` |
+| **Over an old voxxa, and the helper file does not come** | An older voxxa, an old library or none, network off | The sentence about the internet, before any page. The old voxxa is still under Settings → Apps |
 | **No administrator** | A standard account: Settings → Accounts → Other users | With the library: no question at all, and voxxa is there for this account. Without it: Windows wants an administrator's name and password. **No** ends as above |
-| **The MSI, for somebody without the rights** | A standard account, the library there. Open the `.msi` (only GitHub makes one) and let an administrator type the password | voxxa is there. It does not say that it needs a part from Microsoft |
+| **The MSI, for somebody without the rights** | A standard account, the library there. Open the `.msi` (only GitHub makes one) and let an administrator type the password | voxxa is there. It does not say that it needs a free helper file from Microsoft |
 | **Without windows** | `Start-Process <file> /S -Wait`, as winget does it | With the library: voxxa is there and nothing was asked. Without it: only Windows' own question |
+| **Two screens** | Two screens with different scales (Settings → System → Display). Drag the setup from one to the other on its first page, then go on to the last one and drag it back there | The mark, the wave and the picture on the last page get bigger or smaller with the page, are there once and cover nothing. All words can be read, on every page |
 | **Off again** | Settings → Apps → voxxa → Uninstall | voxxa is gone, Microsoft's library stays |
 
 After a row that installs, start voxxa and see its window open. If it does not open, restart the PC and try

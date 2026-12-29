@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use voxxa_lib::flags::{MAX_DETAIL, MAX_TEXT};
 use voxxa_lib::gate::{allows, decide, inputs, model_hash, Following, Gate, Step};
-use voxxa_lib::gate::{Verdict, Way, CHECK_TIMEOUT, FOLLOWING_MSG, NO_READY_MSG};
+use voxxa_lib::gate::{Verdict, Way, CHECK_TIMEOUT, FOLLOWING_MSG, NO_READY_MSG, TIMED_OUT};
 use voxxa_lib::readiness::check::{evaluate, App, Inputs, Row};
 use voxxa_lib::readiness::heartbeat::Beat;
 use voxxa_lib::transcription::{self, TranscriptionEngine};
@@ -253,6 +253,39 @@ async fn a_load_refresh_or_reconnect_voids_the_ready_and_a_check_that_overlapped
     assert_eq!(admit(&gate, Following::Off), Ok(()), "a check after it");
 }
 
+#[tokio::test]
+async fn a_check_that_comes_while_a_rehearsal_starts_counts_when_it_is_over() {
+    // The rehearsal's own start is a change. The check waits for it, and only what comes
+    // after counts: with one record it would be void, and nobody could start.
+    let gate = Gate::default();
+    ready(&gate);
+    let starts = gate.changing().await;
+    let (gone, over) = tokio::sync::oneshot::channel::<()>();
+    let check = gate.checking_after(async { drop(over.await) });
+    let rehearsal = async {
+        tokio::task::yield_now().await;
+        assert!(admit(&gate, Following::Off).is_err(), "while it waits");
+        drop(starts);
+        gone.send(()).unwrap();
+    };
+    let (check, ()) = tokio::join!(check, rehearsal);
+    let check = check.unwrap();
+    assert!(admit(&gate, Following::Off).is_err(), "not yet done");
+    check.done(true, PresenterKind::Keystroke, None);
+    assert_eq!(admit(&gate, Following::Off), Ok(()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_does_not_wait_for_ever_for_a_rehearsal_to_end() {
+    let gate = Gate::default();
+    ready(&gate);
+    let began = tokio::time::Instant::now();
+    let check = gate.checking_after(std::future::pending()).await;
+    assert_eq!(check.err().as_deref(), Some(TIMED_OUT));
+    assert_eq!(began.elapsed(), CHECK_TIMEOUT);
+    assert!(admit(&gate, Following::Off).is_err(), "Not ready");
+}
+
 #[test]
 fn a_check_is_ready_only_when_the_saved_app_is_the_connected_one() {
     // Every app that voxxa connects to, against every driver that can be the active
@@ -442,12 +475,11 @@ struct Rearm {
 /// file, the check's input step (the device list and the model hash's kept-hash read, or the
 /// sampler when it asks for seconds), the verdict, `admit`, then the Manual branch on a real
 /// `Sessions`: op 4 in place while the gate's mic-changed bit is clear; after a mic change, the
-/// old session's end (`stop_session`'s `Sessions::stop`), the counted op 4, then a new session's
+/// old session's end (`Sessions::stop`), the counted op 4, then a new session's
 /// `begin`. Op 4 goes through `Sent::rearm` with the count noted after `admit`,
 /// and the gate, as the app applies it (`position::rearm`). The model file is the app's own read
 /// (`transcription::loaded_model`); the engine's lock is taken where the app's start takes it.
-/// The branch is `start_listening_with_state`'s, which no test reaches; `tests/gate_start.rs`
-/// runs its races.
+/// The branch is `position::start`'s; `tests/gate_start.rs` runs its races.
 fn rearm(
     gate: &Gate,
     sent: &mut Sent,

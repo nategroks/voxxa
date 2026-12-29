@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use voxxa_lib::updater::{check_error, refused, should_update, Outcome};
+use voxxa_lib::updater::{check_error, refused, should_update, shown, Outcome};
 
 /// The code lines of a source file: CRLF folded, `//` comment lines dropped.
 fn code(path: &Path) -> String {
@@ -174,6 +174,33 @@ fn a_lower_version_is_refused() {
     assert!(
         !should_update("0.1.0", "0.1.0-rc.1"),
         "a release is newer than its rc"
+    );
+}
+
+/// The numbers only go up (docs/RELEASING.md, section 2): after the first
+/// full release no version that begins with 1 can follow.
+#[test]
+fn the_first_full_release_reaches_old_copies_and_never_takes_a_1() {
+    assert!(should_update("0.1.0", "101.2.0"));
+    assert!(should_update("101.2.0", "101.2.1"));
+    assert!(!should_update("101.2.0", "1.0.0"));
+    assert!(!should_update("101.2.0", "1.200.0"));
+}
+
+#[test]
+fn people_read_r101_2() {
+    let read = |v: &[&str]| v.iter().map(|v| shown(v)).collect::<Vec<_>>();
+    assert_eq!(
+        read(&["101.2.0", "101.10.0", "102.0.0"]),
+        ["R101.2", "R101.10", "R102.0"]
+    );
+    assert_eq!(read(&["101.2.1", "101.2.10"]), ["R101.2.1", "R101.2.10"]);
+    assert_eq!(read(&["0.1.0", "100.9.0", "?"]), ["0.1.0", "100.9.0", "?"]);
+    let src = code(&src_dir().join("updater/mod.rs"));
+    let install = body(&src, "pub async fn install_update(");
+    assert!(
+        install.contains("shown(&update.version)") && install.contains("shown(&version)"),
+        "the refusal names both versions as people read them: {install}"
     );
 }
 

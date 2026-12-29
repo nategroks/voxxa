@@ -2,7 +2,7 @@
 // Run: node --test tests/gui/health_logic.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROWS, TOP, HOLD, WATCHDOG, RUNBOOKS, TECH, REFRESH, STOP_ROW, SETTINGS, healthState, checking, techColour, songTitles, at, CHECK_FAILED, GUIDE_OPEN, LEAVE, passLine, blocking, missed, notes, earsRow, earsTech, gettingLine } from "../../src/health/logic.js";
+import { ROWS, TOP, HOLD, WATCHDOG, RUNBOOKS, TECH, REFRESH, STOP_ROW, SETTINGS, healthState, checking, techColour, songTitles, at, CHECK_FAILED, GUIDE_OPEN, HEARD, LEAVE, passLine, blocking, missed, notes, teach, earsRow, earsTech, gettingLine } from "../../src/health/logic.js";
 
 const NAMES = ["Sound", "Slides app", "Songs", "Songs I know", "Pedal or key", "Saving"];
 // The agreed list: row name, code, colour, sentence.
@@ -41,12 +41,12 @@ const APP_ROWS = [
   [9, "OpenSong", "red", "I'm set up for a different slides app. Press “Open Settings” and choose OpenSong."],
   [9, null, "red", "I'm set up for a different slides app. Press “Open Settings” and choose your slides app."],
 ];
-// The songs without a rehearsal on record: how many are new, of how many. Their titles stand under the sentence.
+// The songs that voxxa does not know well yet: how many, of how many. Their titles stand under the sentence.
 const NEW_SONGS = [
-  [2, 5, "2 songs are new to me, so I may miss a slide. Keep an eye on the screen during these:"],
-  [1, 5, "1 song is new to me, so I may miss a slide. Keep an eye on the screen during this one:"],
-  [5, 5, "Today's songs are all new to me, so I may miss a slide. Keep an eye on the screen while they sing."],
-  [1, 1, "1 song is new to me, so I may miss a slide. Keep an eye on the screen during this one:"],
+  [2, 5, "I don't know 2 songs well yet, so I may miss a slide. Keep an eye on the screen during these:"],
+  [1, 5, "I don't know 1 song well yet, so I may miss a slide. Keep an eye on the screen during this one:"],
+  [5, 5, "I don't know today's songs well yet, so I may miss a slide. Keep an eye on the screen while they sing."],
+  [1, 1, "I don't know 1 song well yet, so I may miss a slide. Keep an eye on the screen during this one:"],
 ];
 // The Songs row against FreeShow now.
 const SET_ROWS = [
@@ -118,7 +118,7 @@ test("a row whose sentence says “Open Settings” has that button, to the list
   }
 });
 
-test("Songs I know says which songs are new and to keep an eye on the screen", () => {
+test("Songs I know says how many songs voxxa does not know well yet, and to keep an eye on the screen", () => {
   for (const [v, x, sentence] of NEW_SONGS) assert.deepEqual(row("Songs I know")[2][1](v, x, {}), ["amber", sentence], `${v} of ${x}`);
   const h = healthState([[0, -12], [0, 1], [0, 5], [1, 2, 5], [0], [0, 1]]);
   assert.deepEqual([named(h, "Songs I know").sentence, h.top], [NEW_SONGS[0][2], TOP.amber]);
@@ -143,6 +143,9 @@ test("the titles under it come from the page's own songs, by their place; a song
   assert.deepEqual(songTitles(songs, [0, 1, 2]), ["Placeholder one", "Song 2", "Placeholder three"]);
   assert.deepEqual(songTitles(songs, [2]), ["Placeholder three"]);
   assert.deepEqual([songTitles(songs, []), songTitles(songs, undefined), songTitles([], [0])], [[], [], []]);
+  // Under "Songs I know" each says how much voxxa knows of it: a song of which it heard a part is no stranger.
+  assert.deepEqual(songTitles(songs, [0, 1], [1]), ["Placeholder one · Not heard yet", "Song 2 · I know part of it"]);
+  assert.deepEqual(songTitles(songs, [2], []), ["Placeholder three · Not heard yet"]);
 });
 
 test("voxxa moves every song: no sentence of the page says that it only suggests, or that it is late on a new song", () => {
@@ -297,9 +300,8 @@ test("the ears row: nothing without the card or when the chosen model runs on it
     assert.equal(fine, null);
     assert.deepEqual([healthState(rows, [], fine).rows.length, healthState(rows, [], fine).top], [6, TOP.green]);
   }
-  assert.deepEqual(earsRow({ model: "Tiny", backend: "cpu" }, "Small", null), ["amber", "I can't use this PC's graphics card, so I'll be about 4 seconds late. Tell the person who looks after this PC."]);
-  // Only Small on disk: its pass takes 13 s there, so "about 4 s" would be a lie.
-  assert.deepEqual(earsRow({ model: "Small", backend: "cpu" }, "Small", null), ["amber", "I can't use this PC's graphics card, so I'll be late. Tell the person who looks after this PC."]);
+  // One sentence for every model: how late voxxa is hangs on the PC, so it names no number.
+  for (const model of ["Tiny", "Small"]) assert.deepEqual(earsRow({ model, backend: "cpu" }, "Small", null), ["amber", "I can't use this PC's graphics card, so I'll be late. Tell the person who looks after this PC.", "What can I do?"], model);
   // No model at all: Start is off, and the Companion hears why.
   const none = earsRow(false, null, null);
   assert.deepEqual(none, ["red", "I need one file first. Press “Not now”, then “Advanced mode”, then “Set-up”, and do step 3."]);
@@ -371,6 +373,13 @@ test("a row whose sentence names the songs button has it, and no other row has",
   }
 });
 
+test("under that: what voxxa can do about the songs it does not know well, one or more", () => {
+  assert.equal(teach(3), "I can learn these songs first. Press “Start rehearsal” and have the singers sing each one once.");
+  assert.equal(teach(1), "I can learn this song first. Press “Start rehearsal” and have the singers sing it once.");
+});
+test("how much voxxa knows of a song, by the code of the check and of a rehearsal", () => {
+  assert.deepEqual([0, 1, 2].map((code) => HEARD[code]), ["I know it", "Not heard yet", "I know part of it"]);
+});
 test("under the new songs: what to do when a slide is missed, or the pedal for an app that only gets key presses", () => {
   assert.equal(missed({ app: "FreeShow", keys: false }), "Wrong slide? Take over with “Next” or “Back one”. Wrong song? Choose it in FreeShow.");
   assert.equal(missed({ app: null, keys: false }), "Wrong slide? Take over with “Next” or “Back one”. Wrong song? Choose it in your slides app.");

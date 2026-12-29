@@ -29,7 +29,7 @@ pub struct ShowSlides {
     pub show_id: String,
     pub layout_id: String,
     pub slides: Vec<ShowSlide>,
-    /// SHA-256 (hex) over `app_index`, group and text per slide, in order.
+    /// SHA-256 (hex) over `app_index`, group, text and the mark of an off slide, in order.
     pub fingerprint: String,
     /// The stamp of a show whose slides a formatter laid out for voxxa (`meta.voxxaFormat.hash` with `v == 1`). voxxa only reads it.
     pub formatted: Option<String>,
@@ -110,7 +110,8 @@ fn text_of(slide: &Value) -> String {
     lines.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
-/// SHA-256 over `app_index \x1f group \x1f text \x1e` per slide, in order.
+/// SHA-256 over `app_index \x1f group \x1f text \x1e` per slide, in order; `\x1d` before the `\x1e` of
+/// one that is off, so that a show without one keeps the number it had before the mark counted.
 pub fn fingerprint(slides: &[ShowSlide]) -> String {
     let mut h = Sha256::new();
     for s in slides {
@@ -119,7 +120,7 @@ pub fn fingerprint(slides: &[ShowSlide]) -> String {
         h.update(s.group.as_deref().unwrap_or(""));
         h.update([0x1f]);
         h.update(&s.text);
-        h.update([0x1e]);
+        h.update(&[0x1d, 0x1e][usize::from(!s.disabled)..]);
     }
     format!("{:x}", h.finalize())
 }

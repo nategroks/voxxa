@@ -4,6 +4,7 @@
 //! (`tests/dispatch.rs`); `commands::dispatch` wires it to the app.
 
 use crate::aligner::Action::{self, Blank, Unblank};
+use crate::position::manual::{begins, stopped, unless_stopped};
 use crate::presenters::CtlError::{self, Other, Unsupported};
 use crate::presenters::{open_song, step_from};
 use crate::presenters::{PresentationController, PresenterKind, PresenterState};
@@ -27,6 +28,10 @@ pub struct Sent {
     /// [`Sent::confirm_position`] (the one clearer); read by
     /// [`Sent::position_uncertain`].
     position_uncertain: bool,
+    /// A Next or Back got no reply in time and may have arrived all the same: `global` may be off, and
+    /// a person's own Next does not say so. Only "Yes" to the slide that is up ends this doubt
+    /// ([`Sent::resume`]), or that the count itself is gone (another app or set).
+    pub(crate) late_key: bool,
     /// STOP (Manual): no conductor move is sent until the big button re-arms. Private: written
     /// only by [`Sent::follow`], set by 3 and cleared by 4 (the re-arm).
     stopped: bool,
@@ -47,6 +52,9 @@ pub struct Sent {
     pub(crate) marks: u32,
     /// How many STOPs [`Sent::follow`] applied: a start's noted count (`position/`).
     pub(crate) stops: u32,
+    /// Those of them that a person pressed as STOP (`position::manual`): they end a start until its
+    /// microphone is open, which a hand move does not.
+    pub(crate) presses: u32,
 }
 
 impl Sent {
@@ -88,26 +96,34 @@ impl Sent {
         self.position_uncertain = true;
         self.marks = self.marks.wrapping_add(1);
     }
+    /// The setter for a key without a reply in time (`late_key`).
+    fn mark_late_key(&mut self) {
+        self.late_key = true;
+        self.mark_position_uncertain();
+    }
     /// The one clearer: the operator moved (Next, Back, a song chip), so the
-    /// app is where they see it.
+    /// app is where they see it, unless a late key left the count in doubt.
     pub fn confirm_position(&mut self) {
-        self.position_uncertain = false;
+        self.position_uncertain = self.late_key;
     }
     /// Is the app's position uncertain? The window shows it and `/state` reports it.
     pub fn position_uncertain(&self) -> bool {
         self.position_uncertain
     }
-    /// The Resume card's answer: the screen shows the slide voxxa counts
-    /// (`global`, the one the card asked about) with 0, the one before it with
-    /// -1, the one after with 1. Only while the position is uncertain and only
-    /// by one slide: a late or repeated answer changes nothing (false).
-    pub fn resume(&mut self, delta: i64) -> bool {
-        let answered = self.position_uncertain && (-1..=1).contains(&delta);
-        if answered {
-            self.global = self.global.map(|g| g + delta);
-            self.confirm_position();
+    /// The Resume card's answer: the screen shows `slide`, the one the card
+    /// asked about, with 0, the one before it with -1, the one after with 1. Only
+    /// while the position is uncertain, only while voxxa still counts that slide and
+    /// only by one: a late or repeated answer changes nothing (false). After a
+    /// late key only 0 ends the doubt: nobody can count how many such keys arrived,
+    /// or what a person moved in between, so the card asks again, about the slide counted then.
+    pub fn resume(&mut self, slide: i64, delta: i64) -> bool {
+        if !(self.position_uncertain && self.global == Some(slide) && (-1..=1).contains(&delta)) {
+            return false;
         }
-        answered
+        self.global = Some(slide + delta);
+        self.late_key &= delta != 0;
+        self.confirm_position();
+        true
     }
 }
 
@@ -138,8 +154,7 @@ pub fn refuse_if_focused(
     Ok(())
 }
 
-/// A move whose one read-back disagreed or never came holds every automatic
-/// move (through the one setter).
+/// A move whose read-backs disagreed holds every automatic move (through the one setter).
 fn hold_unverified(sent: &mut Sent, r: Result<(), CtlError>) -> Result<(), CtlError> {
     r.inspect_err(|e| {
         if matches!(e, CtlError::Unverified(_)) {
@@ -160,10 +175,10 @@ async fn set_blank(
         return Ok(());
     }
     refuse_if_focused(p, voxxa_focused)?;
-    if want {
-        p.blank().await?;
-    } else {
-        hold_unverified(sent, p.unblank().await)?;
+    unless_stopped()?;
+    match want {
+        true => p.blank().await?,
+        false => hold_unverified(sent, p.unblank().await)?,
     }
     sent.blank = want;
     Ok(())
@@ -225,7 +240,9 @@ pub fn tell_gui(ok: bool, before: Sent, after: Sent) -> bool {
 /// Send one conductor action. `operator` marks button, tray, HTTP and
 /// song-chip actions; conductor actions pass false. `song_slides` is the slide
 /// count the loaded setlist defines for the Goto's song
-/// (`Conductor::bound`); `None` leaves that bound unchecked.
+/// (`Conductor::bound`); `None` leaves that bound unchecked. When the caller said that
+/// the send is voxxa's own ([`begins`]), a STOP that waits for it wins over all that has not gone
+/// yet ([`unless_stopped`]).
 pub async fn drive(
     p: &dyn PresentationController,
     sent: &mut Sent,
@@ -274,32 +291,30 @@ pub async fn drive(
         let why = format!("slide {} is past the song's {n} slides", slide + 1);
         return Err(Other(why));
     }
-    // Focus is checked only where a key is really pressed: a Goto that sends
-    // nothing must still record where the screen is.
-    // A toggle driver unblanks before it steps: in PowerPoint and Keynote any
-    // key ends the black, so a step first and then the toggle would black out
-    // the verse. Idempotent drivers unblank after the goto (ProPresenter's
-    // unblank re-triggers the current slide).
-    let unblank_first = is_toggle(p.kind()) && sent.blank;
+    unless_stopped()?;
+    let new_song = sent.song != Some(song);
+    let jumps = p.capabilities().can_goto_slide && (new_song || sent.global != Some(target));
     if p.capabilities().can_goto_slide {
         // Goto drivers address the slide inside the selected presentation. A
         // song change, and the song chip, select it first;
         // a driver that cannot (`Ok(false)`) is asked by name as before.
-        let new_song = sent.song != Some(song);
         let selected = (new_song || operator) && p.select_presentation(title, !operator).await?;
-        if new_song && !selected {
-            if let Some(why) = not_up(p, title, operator).await {
-                let _ = set_blank(p, sent, true, voxxa_focused).await;
-                return Err(why);
-            }
+        let why = match new_song && !selected {
+            true => not_up(p, title, operator).await,
+            false => None,
+        };
+        // A selection that went has ended a clear too, and the song's first slide is up.
+        let first = selected.then_some((target - i64::from(slide), song));
+        stopped(sent, first, unless_stopped())?;
+        if let Some(why) = why {
+            let _ = set_blank(p, sent, true, voxxa_focused).await;
+            return Err(why);
         }
-        if unblank_first {
-            set_blank(p, sent, false, voxxa_focused).await?;
-        }
-        if new_song || sent.global != Some(target) {
-            // Fire, then verify once: a read-back that
-            // disagrees or never comes holds every automatic move.
-            hold_unverified(sent, p.goto_slide(slide).await)?;
+        if jumps {
+            // Fire once, then verify: two
+            // read-backs that disagree hold every automatic move.
+            let jumped = hold_unverified(sent, p.goto_slide(slide).await);
+            stopped(sent, first, jumped)?;
         }
     } else if let Some(cur) = step_from(p, sent, (song, slide, target, title))? {
         // Keystroke-style drivers step through the setlist with next/prev.
@@ -307,24 +322,30 @@ pub async fn drive(
         // except where songs open on a blank (WorshipTools Presenter: see
         // `step_from`, which also asks for the song changes keys can't make).
         let (delta, fwd) = (target - cur, target > cur);
-        if delta != 0 {
-            refuse_if_focused(p, voxxa_focused)?;
-        }
-        if unblank_first {
+        // A toggle driver unblanks before it steps: in PowerPoint and Keynote any
+        // key ends the black, so a step first and then the toggle would black out
+        // the verse. Idempotent drivers unblank after the goto (ProPresenter's
+        // unblank re-triggers the current slide).
+        if is_toggle(p.kind()) {
             set_blank(p, sent, false, voxxa_focused).await?;
         }
         for i in 0..delta.unsigned_abs() {
             if i > 0 {
                 tokio::time::sleep(Duration::from_millis(60)).await;
             }
+            // Focus is checked only where a key is really pressed: a Goto that sends
+            // nothing must still record where the screen is.
+            refuse_if_focused(p, voxxa_focused)?;
+            unless_stopped()?;
             // Counted per key: a key that fails part-way leaves
             // the position at the last key that went, flagged uncertain. A
-            // first key that fails sent nothing (the guard's refusal): certain.
+            // first key that fails sent nothing (the guard's refusal): certain,
+            // but one without a reply in time may have arrived.
             let key = if fwd { p.next_slide() } else { p.prev_slide() };
-            key.await.inspect_err(|_| {
-                if i > 0 {
-                    sent.mark_position_uncertain()
-                }
+            key.await.inspect_err(|e| match e.no_reply() {
+                true => sent.mark_late_key(),
+                false if i > 0 => sent.mark_position_uncertain(),
+                false => {}
             })?;
             // The song too: `cur` counts in the target song's slots (a passed
             // WorshipTools blank, `step_from`), so the pair stays consistent.
@@ -340,7 +361,10 @@ pub async fn drive(
         sent.confirm_position();
     }
     if sent.blank {
-        set_blank(p, sent, false, voxxa_focused).await?;
+        // A jump that went has ended a clear by itself, so there a STOP leaves no empty screen in mind.
+        // After a key, or with nothing sent, the screen is still dark.
+        let lit = set_blank(p, sent, false, voxxa_focused).await;
+        stopped(sent, jumps.then_some((target, song)), lit)?;
     }
     Ok(())
 }
@@ -358,15 +382,20 @@ pub async fn step(
     if delta == 0 {
         return Err(Other("no step: Next is 1, Back one -1".into()));
     }
+    begins(false);
     refuse_if_focused(p, voxxa_focused)?;
     if is_toggle(p.kind()) {
         set_blank(p, sent, false, voxxa_focused).await?;
     }
-    if delta > 0 {
-        p.next_slide().await?;
-    } else {
-        p.prev_slide().await?;
-    }
+    let fwd = delta > 0;
+    let key = if fwd { p.next_slide() } else { p.prev_slide() };
+    // Where voxxa counts the slides, a key without a reply in time leaves the count in doubt.
+    let counts = sent.global.is_some() && !p.capabilities().can_goto_slide;
+    key.await.inspect_err(|e| {
+        if counts && e.no_reply() {
+            sent.mark_late_key()
+        }
+    })?;
     // An unknown position stays unknown until a detection places the deck.
     if let Some(g) = sent.global.as_mut() {
         *g += i64::from(delta.signum());

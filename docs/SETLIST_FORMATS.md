@@ -8,11 +8,11 @@ setlists". That list holds about 4.5 million letters: years of Sundays, or
 one very large song library. When it is full, a new set still goes in and
 voxxa says that it is not in the list. Export keeps such a set as a file.
 
-A framework file is something else, and it is coming: voxxa will build it
-by itself after it has listened to a set. It will hold the order sung, the
+A framework file is something else: voxxa writes it by itself while it
+listens to your songs. It holds the order sung, the
 repeats and the timings, and the title and the words of the songs too. It
-stays on this PC; keep it as private as the songs. The app does not make
-one yet. More: [framework files](framework-files.md).
+stays on this PC; keep it as private as the songs. More:
+[framework files](framework-files.md).
 
 The words in the samples below, and in `examples/`, belong to no song: a script
 draws them by a rule (`scripts/fixtures/made_up_songs.py`).

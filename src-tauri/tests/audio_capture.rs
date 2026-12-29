@@ -6,8 +6,25 @@ use cpal::SupportedStreamConfigRange as Range;
 use cpal::{SampleFormat, SampleRate, SupportedBufferSize, SupportedStreamConfig};
 use std::process::Command;
 use voxxa_lib::{
-    choose_config, downmix, AudioEngine, Resampler, TranscriptionEngine, WhisperModel,
+    choose_config, downmix, inputs, AudioEngine, Resampler, TranscriptionEngine, WhisperModel,
 };
+
+/// Linux names one microphone a dozen times. The one name that follows its sound settings is the choice.
+#[test]
+fn linux_shows_the_input_of_its_sound_settings_alone() {
+    let shown =
+        |linux, names: &[&str]| inputs(names.iter().map(|n| n.to_string()).collect(), linux);
+    let many = ["hw:CARD=USB,DEV=0", "jack", "pulse", "pipewire", "default"];
+    assert_eq!(shown(true, &many), ["pipewire"]);
+    assert_eq!(shown(true, &["samplerate", "default", "pulse"]), ["pulse"]);
+    assert_eq!(
+        shown(true, &["default", "hw:CARD=USB"]),
+        ["default", "hw:CARD=USB"],
+        "neither: all"
+    );
+    assert_eq!(shown(true, &[]), [""; 0]);
+    assert_eq!(shown(false, &many), many, "elsewhere a name is only a name");
+}
 
 /// The window's own words for it, typed here from the agreed list.
 const MIC_MISSING: &str =

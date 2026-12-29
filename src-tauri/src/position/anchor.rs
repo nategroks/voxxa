@@ -1,6 +1,7 @@
 //! "Let voxxa change slides" in Manual re-anchors on the presentation app's slide before
 //! op 4, so voxxa follows on from where the operator left the slide and never jumps back.
 
+use super::manual::begins;
 use crate::dispatch::{drive, tell_gui, Sent, HELD_MSG};
 use crate::gate::Gate;
 use crate::presenters::{Here, PresentationController};
@@ -63,7 +64,7 @@ pub async fn reanchor_on(
 /// set's FreeShow ids, then [`reanchor_on`] on `AppState`'s parts.
 pub async fn reanchor(state: &AppState, now: Instant, noted: u32) -> Result<(), String> {
     let p = state.presenter.lock().await;
-    let apps = (state.sessions.set.lock().unwrap().as_ref()).map(|s| s.apps.clone());
+    let apps = (crate::setsource::lock(&state.sessions.set).as_ref()).map(|s| s.apps.clone());
     let (apps, parts) = (apps.unwrap_or_default(), (&*state.conductor, &*state.sent));
     let gate = (&*state.readiness.gate, &*state.sessions);
     reanchor_on(p.as_ref(), &apps, parts, gate, (now, noted)).await
@@ -71,9 +72,10 @@ pub async fn reanchor(state: &AppState, now: Instant, noted: u32) -> Result<(), 
 
 /// Whose move `send_on` sends: the listening loop's; the operator's Next or Back one
 /// (`manual::step_on`); or the operator's other moves (a Blank, a song chip). A person's press
-/// always goes out, so only the loop's meets the conductor's look. To
-/// `drive` a step stays a conductor Goto: it confirms no song change and selects no presentation,
-/// and the holds it was worked out under are `drive`'s, as before.
+/// always goes out, so only the loop's meets the conductor's look, and only the
+/// loop's ends when a STOP waits for it (`manual::unless_stopped`). To `drive` a step stays a
+/// conductor Goto: it confirms no song change and selects no presentation, and the holds it was
+/// worked out under are `drive`'s, as before.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum By {
     Loop,
@@ -113,6 +115,7 @@ pub async fn send_on(
     let n = c.as_ref().and_then(|c| c.bound(action));
     drop(c);
     let mut sent = sent.lock().await;
+    begins(by == By::Loop);
     let before = *sent;
     let r = drive(p.as_ref(), &mut sent, action, focused, by == By::Hand, n).await;
     let tell = tell_gui(r.is_ok(), before, *sent)

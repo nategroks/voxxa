@@ -52,5 +52,5 @@ Do not expect the first one to pass.
 ## Afterwards
 
 The log holds every word that voxxa heard, prayers and names included. Keep it on this PC, never send it, and delete it after the
-score. What stays, in your church folder, is the words of your songs and when each slide was sung:
-[what voxxa remembers](../framework-files.md).
+score. A shadow Sunday also teaches voxxa your songs: what stays, in your church folder, is the words of your songs and when each slide
+was sung ([what voxxa remembers](../framework-files.md)). The app uses it from the next time on.

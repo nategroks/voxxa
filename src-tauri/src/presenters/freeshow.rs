@@ -12,7 +12,7 @@
 //!   in the editor's show; every non-getter answers 204 whether or not it
 //!   moved anything (`electron/utils/api.ts:152-156`) and a locked output
 //!   drops it without a word (`apiHelper.ts:243`), so each move is verified
-//!   by one `get_output` re-read;
+//!   by `get_output` re-reads until two agree;
 //! - the API password is optional and the servers listen on every interface
 //!   (`electron/utils/api.ts:17-38`, `:54-57`, `:121`): without one every
 //!   request is accepted; with one, a request without the bearer gets a 401
@@ -31,7 +31,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::{Baseline, Here, HttpPinger, Pinger, TIMEOUT_MSG};
+use super::{Baseline, Here, HttpPinger, Pinger};
 use super::{
     Capabilities, CtlError, PresentationController, PresenterConfig, PresenterKind, PresenterState,
 };
@@ -41,17 +41,20 @@ use crate::setsource::{parse, ShowSlides};
 
 const DEFAULT_PORT: u16 = 5506;
 const SEND_TIMEOUT: Duration = Duration::from_secs(3);
-/// The one re-read after a move takes this long at most.
+/// One re-read after a move takes this long at most.
 const VERIFY_TIMEOUT: Duration = Duration::from_millis(750);
+/// The pause after a re-read that showed something else: FreeShow may still be
+/// putting the move up.
+const VERIFY_PAUSE: Duration = Duration::from_millis(100);
 /// The red sentence when FreeShow has no password.
 pub const NO_PASSWORD: &str = "FreeShow's API has no password. Set one in Settings → Connections.";
-/// The amber ask after a read-back that disagrees or never comes.
+/// The amber ask after two read-backs that disagree.
 pub const DIFFERENT_SLIDE: &str = "FreeShow shows a different slide.";
 /// The ask when the output holds another show than the song voxxa selected:
 /// no jump pulls the output back.
 pub const OTHER_SONG: &str = "FreeShow shows another song: click that song in voxxa to follow it.";
 /// The refusal when the show on the output has fewer slides than the
-/// target; the numbers are in the log line.
+/// target, or has the target switched off; the numbers are in the log line.
 pub const SHORT_SHOW: &str = "FreeShow's show has no such slide.";
 /// The output has no slide, and the driver knows none to put there.
 const NO_SLIDE: &str = "FreeShow has no slide on its output";
@@ -93,12 +96,13 @@ pub struct FreeShowDriver {
     shows: Mutex<Vec<(String, String)>>,
     /// The show id `select_presentation` last put on the output.
     selected: Mutex<Option<String>>,
-    /// The slide voxxa last confirmed on the output, or saw there before
+    /// The slide voxxa last put on the output, or saw there before
     /// `blank` cleared it: `unblank` puts it back, and a jump while the
     /// output is cleared lands in its show.
     shown: Mutex<Option<Output>>,
-    /// (show id, slides in its active layout), from `get_show_layout`.
-    layout: Mutex<Option<(String, usize)>>,
+    /// (show id, its active layout, which slides of that are on), from `get_show`
+    /// or `get_show_layout`.
+    layout: Mutex<Option<(String, String, Vec<bool>)>>,
     /// What voxxa last put on the output, shared with the probe's line.
     record: Arc<Mutex<Baseline<Output>>>,
     /// FreeShow runs on this PC (a loopback host): a request's failure is read as the probe's are.
@@ -172,10 +176,13 @@ impl FreeShowDriver {
 
     /// A move request (`index_select_slide`, `clear_slide`). One with no reply in time leaves no
     /// baseline: FreeShow answers 204 once it accepts a request, so a stalled one is
-    /// applied when the stall ends. A refused request moved nothing and changes nothing.
+    /// applied when the stall ends. A refused request moved nothing and changes nothing. Every one
+    /// comes after a read of the output or of a show's layout, so a STOP pressed in that time is
+    /// asked for here.
     async fn send_move(&self, action: &str, fields: Value) -> Result<Value, CtlError> {
+        crate::position::manual::unless_stopped()?;
         let sent = self.send_action(action, fields).await;
-        if matches!(&sent, Err(CtlError::Network(e)) if e == TIMEOUT_MSG) {
+        if sent.as_ref().is_err_and(CtlError::no_reply) {
             self.record.lock().unwrap().forget();
         }
         sent
@@ -186,62 +193,91 @@ impl FreeShowDriver {
         Ok(output(&self.send_action("get_output", json!({})).await?))
     }
 
-    /// How many slides the show's active layout has. `get_show_layout`
-    /// answers layout refs (ids, indices and flags, no text:
-    /// `actions/apiGet.ts:21-24`, `types/Show.ts:180-194`, `:372-388`); only
-    /// their count is kept, per show, since a followed song's layout does not
-    /// change during a service.
-    async fn layout_len(&self, show: &str) -> Result<usize, CtlError> {
+    /// The show's active layout and its slides, `true` for one that is
+    /// on. `get_show_layout` answers layout refs (ids, indices and flags, no
+    /// text: `actions/apiGet.ts:21-24`, `types/Show.ts:180-194`, `:372-388`);
+    /// only the marks are kept, per show, since a followed song's layout does
+    /// not change during a service.
+    async fn slides_on(&self, show: &str) -> Result<(String, Vec<bool>), CtlError> {
         let known = self.layout.lock().unwrap().clone();
-        if let Some((_, n)) = known.filter(|(s, _)| s == show) {
-            return Ok(n);
+        if let Some((_, layout, on)) = known.filter(|(s, ..)| s == show) {
+            return Ok((layout, on));
         }
         let reply = self
             .send_action("get_show_layout", json!({ "id": show }))
             .await?;
-        let n = (reply["data"].as_array().map(Vec::len))
-            .ok_or_else(|| CtlError::Other("FreeShow gave no layout".into()))?;
-        *self.layout.lock().unwrap() = Some((show.to_string(), n));
-        Ok(n)
+        let refs = reply["data"].as_array();
+        let refs = refs.ok_or_else(|| CtlError::Other("FreeShow gave no layout".into()))?;
+        let on: Vec<bool> = (refs.iter().map(|r| r["data"]["disabled"] != true)).collect();
+        let layout = reply["data"][0]["layoutId"].as_str().unwrap_or_default();
+        let layout = layout.to_string();
+        *self.layout.lock().unwrap() = Some((show.to_string(), layout.clone(), on.clone()));
+        Ok((layout, on))
     }
 
-    /// One re-read, compared with the target; a mismatch or no
-    /// reply is `Unverified`, never retried. One log line,
-    /// numbers only: `result` 0 verified, 1 mismatch, 2 no reply; `show_ix`
-    /// and `layout_ix` 0 as sent, 1 other, -1 no reply or no slide; `index`
-    /// as read back.
-    async fn verify(&self, target: &Output, t_sent: u64) -> Result<(), CtlError> {
-        let read = self.read_output().await;
-        let t_ack = crate::commands::now_ms();
-        let (result, show_ix, layout_ix, index) = match &read {
-            Ok(Some(out)) if out == target => (0, 0, 0, i64::from(out.2)),
-            Ok(Some((show, layout, index))) => (
-                1,
-                i64::from(*show != target.0),
-                i64::from(*layout != target.1),
-                i64::from(*index),
-            ),
-            Ok(None) => (1, -1, -1, -1),
-            Err(_) => (2, -1, -1, -1),
-        };
-        let line = json!({ "kind": "verify", "t_sent": t_sent, "t_ack": t_ack, "result": result,
-            "show_ix": show_ix, "layout_ix": layout_ix, "index": index });
-        log::info!("[FREESHOW] trace {line}");
-        match result {
-            0 => {
-                *self.shown.lock().unwrap() = Some(target.clone());
-                self.record.lock().unwrap().adopt(Some(target.clone()));
-                Ok(())
-            }
-            _ => {
-                self.record.lock().unwrap().unconfirmed();
-                Err(CtlError::Unverified(DIFFERENT_SLIDE))
+    /// After a move the output is read until one reading is `right` (0), two show something else (1) or two get no
+    /// answer (2), so at most three times; with the last reading. A late
+    /// answer is no wrong slide, and the move is never sent again.
+    async fn settled(&self, right: impl Fn(&Output) -> bool) -> (u8, Option<Output>) {
+        let (mut wrong, mut missing) = (0, 0);
+        loop {
+            match self.read_output().await {
+                Ok(Some(out)) if right(&out) => return (0, Some(out)),
+                Ok(out) if wrong == 1 => return (1, out),
+                Ok(_) => {
+                    wrong += 1;
+                    tokio::time::sleep(VERIFY_PAUSE).await;
+                }
+                Err(_) if missing == 1 => return (2, None),
+                Err(_) => missing += 1,
             }
         }
     }
 
+    /// What [`Self::settled`] found, for voxxa's record and the next jump: `up`
+    /// is on the output (0), the move did not land (1), or nobody can say (2).
+    /// Then FreeShow has accepted the move, and `up` counts until a reading
+    /// says otherwise. Does it count as up?
+    fn record_move(&self, result: u8, up: Output) -> bool {
+        let mut record = self.record.lock().unwrap();
+        match result {
+            0 => record.adopt(Some(up.clone())),
+            1 => {
+                record.unconfirmed();
+                return false;
+            }
+            _ => record.expect(up.clone()),
+        }
+        *self.shown.lock().unwrap() = Some(up);
+        true
+    }
+
+    /// The reads after a jump; two that show something else are `Unverified`,
+    /// and nothing is sent again. One log line per move, numbers
+    /// only, from the last reading: `result` as [`Self::settled`] gives it;
+    /// `show_ix` and `layout_ix` 0 as sent, 1 other, -1 no reply or no slide;
+    /// `index` as read back.
+    async fn verify(&self, target: &Output, t_sent: u64) -> Result<(), CtlError> {
+        let (result, read) = self.settled(|out| out == target).await;
+        let t_ack = crate::commands::now_ms();
+        let (show_ix, layout_ix, index) = read.map_or((-1, -1, -1), |(show, layout, index)| {
+            (
+                i64::from(show != target.0),
+                i64::from(layout != target.1),
+                i64::from(index),
+            )
+        });
+        let line = json!({ "kind": "verify", "t_sent": t_sent, "t_ack": t_ack, "result": result,
+            "show_ix": show_ix, "layout_ix": layout_ix, "index": index });
+        log::info!("[FREESHOW] trace {line}");
+        match self.record_move(result, target.clone()) {
+            true => Ok(()),
+            false => Err(CtlError::Unverified(DIFFERENT_SLIDE)),
+        }
+    }
+
     /// `index_select_slide` naming the show and layout,
-    /// `index + 1` on the wire, then one read-back.
+    /// `index + 1` on the wire, then the read-back.
     async fn jump(&self, target: &Output) -> Result<(), CtlError> {
         let _sending = Baseline::sending(&self.record);
         let t_sent = crate::commands::now_ms();
@@ -404,18 +440,18 @@ impl PresentationController for FreeShowDriver {
     /// now, or the ones `blank` hid. The output is read before the jump:
     /// after the operator changed the show, the jump asks
     /// instead of pulling it back.
-    /// A target past the show's last slide is refused before any
-    /// request, with the numbers, and `dispatch` holds (`Unverified`). Nothing
+    /// A target past the show's last slide, or one that is switched
+    /// off, is refused before any request, with the numbers, and `dispatch`
+    /// holds (`Unverified`). Nothing
     /// here moves on its own: no timer, no auto-advance, only `dispatch`'s call.
     /// The backstop: a read that differs from voxxa's record, or a
     /// move already latched, is a hand move: `Moved`, and no jump. The whole
-    /// body is one voxxa send, its read included.
+    /// body is one voxxa send, its read included. While voxxa's last move may
+    /// still be coming up, one that differs refuses this jump and no more.
     async fn goto_slide(&self, index: u32) -> Result<(), CtlError> {
         let _sending = Baseline::sending(&self.record);
         let read = self.read_output().await?;
-        if self.record.lock().unwrap().catch(&read) {
-            return Err(CtlError::Moved);
-        }
+        self.record.lock().unwrap().check_read(&read)?;
         // A cleared output (the record's own clear): the show `blank` hid, as before.
         let on = read.or_else(|| self.shown.lock().unwrap().clone());
         let (show, layout, _) = on.ok_or_else(|| CtlError::Other(NO_SLIDE.into()))?;
@@ -423,11 +459,11 @@ impl PresentationController for FreeShowDriver {
         if other {
             return Err(CtlError::Other(OTHER_SONG.into()));
         }
-        let slides = self.layout_len(&show).await?;
-        if index as usize >= slides {
+        let (_, on) = self.slides_on(&show).await?;
+        if on.get(index as usize) != Some(&true) {
             log::warn!(
-                "[FREESHOW] goto {index} refused: the show has {slides} slides (0 to {})",
-                slides.saturating_sub(1)
+                "[FREESHOW] goto {index} refused: off, or past the show's {} slides",
+                on.len()
             );
             return Err(CtlError::Unverified(SHORT_SHOW));
         }
@@ -436,12 +472,14 @@ impl PresentationController for FreeShowDriver {
     }
 
     /// On 1.6.7 `name_select_show` never touches the output, so
-    /// the song is put there by id with `index_select_slide {showId, index: 1}`
-    /// (its first slide, on the show's active layout, `apiHelper.ts:197-209`,
-    /// `:245-248`), and confirmed by `get_output`. The id is the one
+    /// the song is put there by id with `index_select_slide {showId, index}`
+    /// (its first slide that is on, on the show's active layout,
+    /// `apiHelper.ts:197-209`, `:245-248`), and confirmed by `get_output`. A
+    /// show with none that is on gets no request. The id is the one
     /// `get_shows` last gave for the title; the title is the setlist's
-    /// own string and is never logged. A read-back that fails is `Ok(false)`:
-    /// `dispatch` then blanks and asks.
+    /// own string and is never logged. Two readings of another show are `Ok(false)`:
+    /// `dispatch` then blanks and asks. With no answer the song counts as up, and
+    /// the jump that follows reads again before it goes.
     async fn select_presentation(&self, title: &str, conductor: bool) -> Result<bool, CtlError> {
         self.refuse_if_moved(conductor).await?;
         // A title that names no one show is asked for, never guessed.
@@ -450,19 +488,17 @@ impl PresentationController for FreeShowDriver {
             return Ok(false);
         };
         let _sending = Baseline::sending(&self.record);
-        let fields = json!({ "showId": id, "index": 1 });
+        let (layout, on) = self.slides_on(&id).await?;
+        let first = on.iter().position(|on| *on);
+        let first = first.ok_or(CtlError::Unverified(SHORT_SHOW))?;
+        let fields = json!({ "showId": id, "index": first + 1 });
         self.send_move("index_select_slide", fields).await?;
-        let out = self.read_output().await.ok().flatten();
-        let on = out.as_ref().is_some_and(|o| o.0 == id);
-        *self.selected.lock().unwrap() = on.then(|| id.clone());
+        let (result, read) = self.settled(|out| out.0 == id).await;
         // The confirmed selection is voxxa's own move; one that did not confirm leaves no
         // baseline, so `blank`'s read after it latches nothing.
-        let mut record = self.record.lock().unwrap();
-        record.unconfirmed();
-        if on {
-            *self.shown.lock().unwrap() = out.clone();
-            record.adopt(out);
-        }
+        let up = (read.filter(|_| result == 0)).unwrap_or((id.clone(), layout, first as u32));
+        let on = self.record_move(result, up);
+        *self.selected.lock().unwrap() = on.then_some(id);
         log::info!("[FREESHOW] select_presentation {on}");
         Ok(on)
     }
@@ -545,7 +581,8 @@ impl PresentationController for FreeShowDriver {
                 return Ok(None);
             }
         };
-        *self.layout.lock().unwrap() = Some((id, shows.slides.len()));
+        let on = shows.slides.iter().map(|slide| !slide.disabled).collect();
+        *self.layout.lock().unwrap() = Some((id, shows.layout_id.clone(), on));
         log::info!("[FREESHOW] show_slides {} slides", shows.slides.len());
         Ok(Some(shows))
     }

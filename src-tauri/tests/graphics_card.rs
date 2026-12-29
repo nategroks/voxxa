@@ -6,11 +6,11 @@
 mod card;
 
 use anyhow::Context;
-use card::rounds;
+use card::{rounds, with_helper};
 use std::io::ErrorKind::{Other, TimedOut};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use voxxa_lib::transcription::gpu::{self, check, fastest, open, pick, Backend, Said};
+use voxxa_lib::transcription::gpu::{self, fastest, open, pick, Backend, Said};
 use voxxa_lib::transcription::{TranscriptionEngine, WhisperModel};
 use WhisperModel::{Base, Medium, Small, Tiny};
 
@@ -125,48 +125,6 @@ fn the_ladder_is_the_chosen_model_then_the_smaller_downloaded_ones() {
     assert_eq!(gpu::ladder(dir.path(), &Medium), [Medium, Small, Tiny]);
     assert_eq!(gpu::ladder(dir.path(), &Small), [Small, Tiny]);
     assert_eq!(gpu::ladder(dir.path(), &Tiny), [Tiny]);
-}
-
-/// A real process in the helper's place.
-fn shell(script: &str) -> Command {
-    let (sh, flag) = if cfg!(windows) {
-        ("cmd", "/C")
-    } else {
-        ("sh", "-c")
-    };
-    let mut c = Command::new(sh);
-    c.args([flag, script]);
-    c
-}
-
-#[test]
-fn a_helper_says_how_fast_its_pass_was_or_that_it_failed() {
-    let limit = Duration::from_secs(20);
-    let said = |script| check(&mut shell(script), limit);
-    assert_eq!(said("echo 640"), Ok(640));
-    assert_eq!(said("echo a driver line && echo 640"), Ok(640));
-    // Too slow is a number, and no failure: a busy PC gets another try.
-    assert_eq!(said("echo 801"), Ok(801));
-    assert_eq!(said("echo 640 && exit 3"), Err(Other), "it failed");
-    assert_eq!(said("exit 0"), Err(Other), "it said nothing");
-    let none = check(&mut Command::new("no-such-program-here"), limit);
-    assert!(none.is_err_and(|why| why != TimedOut), "{none:?}");
-}
-
-#[test]
-fn a_helper_that_hangs_is_ended_at_the_limit() {
-    // The program itself, not a shell around it: ending a shell leaves its child.
-    let (name, args) = if cfg!(windows) {
-        ("ping", &["-n", "30", "127.0.0.1"][..])
-    } else {
-        ("sleep", &["30"][..])
-    };
-    let began = Instant::now();
-    let limit = Duration::from_millis(300);
-    // Not the answer of one that failed: nobody asks a hung driver again.
-    assert_eq!(check(Command::new(name).args(args), limit), Err(TimedOut));
-    let took = began.elapsed();
-    assert!(took < Duration::from_secs(5), "{took:?}");
 }
 
 /// What a helper says after passes of so many ms, and how many of them it ran.
@@ -304,6 +262,33 @@ fn a_model_is_not_loaded_on_a_card_that_went_bad_after_its_helper() {
             "{bad:?}"
         );
     }
+}
+
+/// The rounds with helpers, each named after its round and its model: the one that listens.
+fn voxxad_keeps(said: &[&[Said]], again: Option<&'static str>) -> Option<(usize, String)> {
+    let mut rounds = said.iter().zip(1..);
+    let one = |heard: &mut Vec<Said>| {
+        let (said, n) = rounds.next().expect("a round too many");
+        round(said, heard).map(|i| (i, format!("try {n}, {:?}", LADDER[i])))
+    };
+    with_helper(one, |_| {}, |_| again.map(String::from)).0
+}
+
+/// The helper that kept up stays and listens.
+#[test]
+fn the_helper_of_the_last_round_listens_or_the_model_gets_a_new_one() {
+    let small = Some((0, "try 2, Small".into()));
+    assert_eq!(voxxad_keeps(&[SLOW, &[Ok(587)]], None), small);
+    let base = &[Ok(1200), Ok(400)][..];
+    let kept = Some((1, "try 3, Base".into()));
+    assert_eq!(voxxad_keeps(&[base, base, base], None), kept);
+    // Base kept up in the first round only, and the later rounds ended its helper.
+    let new = Some((1, "a new one".into()));
+    assert_eq!(voxxad_keeps(&[base, SLOW, SLOW], Some("a new one")), new);
+    let tiny = &[Ok(2500), Ok(1200), Ok(100)][..];
+    assert_eq!(voxxad_keeps(&[base, tiny, tiny], Some("a new one")), new);
+    // The card refuses it after all: the processor.
+    assert_eq!(voxxad_keeps(&[base, SLOW, SLOW], None), None);
 }
 
 #[test]

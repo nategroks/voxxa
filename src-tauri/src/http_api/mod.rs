@@ -14,10 +14,11 @@
 use crate::dispatch::Sent;
 use crate::gate::http::{http_start, reply, Act, Api, Booth};
 use crate::gate::{Following, Gate};
+use crate::position::start::Press;
 use crate::{flags::Flag, AppState};
 use axum::http::{HeaderMap, StatusCode};
 use serde_json::{json, Value};
-use std::net::SocketAddr;
+use std::net::Ipv4Addr;
 use std::sync::Arc;
 use tauri::{Emitter, Listener, Manager};
 use tokio::net::TcpListener;
@@ -61,8 +62,12 @@ impl Booth for tauri::AppHandle {
     async fn following(&self) -> Following {
         crate::gate::following(&self.state::<AppState>()).await
     }
-    async fn start(&self) -> Result<(), String> {
-        crate::commands::start_listening_with_state(&self.state::<AppState>(), self).await
+    async fn press(&self) -> Press {
+        let state = self.state::<AppState>();
+        Press::now(&state.sent, &state.sessions).await
+    }
+    async fn start(&self, at: Press) -> Result<(), String> {
+        crate::commands::start_listening_with_state(&self.state::<AppState>(), self, at).await
     }
     fn ask(&self, ticket: u64) {
         static ANSWERS: std::sync::Once = std::sync::Once::new();
@@ -127,12 +132,8 @@ impl HttpApiServer {
             port,
         });
 
-        // 127.0.0.1 only — never bind to all interfaces.
-        let addr = SocketAddr::from(([127, 0, 0, 1], port));
-        let listener = TcpListener::bind(addr)
-            .await
-            .map_err(|e| format!("bind {port}: {e}"))?;
-        log::info!("[HTTP-API] listening on http://{addr}");
+        let listener = bind_local(port).map_err(|e| format!("bind {port}: {e}"))?;
+        log::info!("[HTTP-API] listening on http://127.0.0.1:{port}");
 
         let server = axum::serve(listener, router);
         let handle = tokio::spawn(async move {
@@ -152,6 +153,14 @@ impl HttpApiServer {
         }
         self.port = 0;
     }
+}
+
+/// The API's socket. 127.0.0.1 only — never bind to all interfaces. No program that voxxa starts gets it, as it would
+/// on Windows from tokio's own `bind`: the listener on the graphics card lives for hours and would keep the port.
+pub fn bind_local(port: u16) -> std::io::Result<TcpListener> {
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
+    listener.set_nonblocking(true)?;
+    TcpListener::from_std(listener)
 }
 
 /// `GET /api/v1/state`: numbers and codes only, no text field.

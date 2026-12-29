@@ -10,7 +10,7 @@ use super::manifest::Manifest;
 use super::remote;
 use crate::presenters::keystroke::{is_presenter_exe, process_paths};
 use crate::setsource;
-use crate::transcription::in_use;
+use crate::transcription::{fallback, in_use};
 use crate::{gate, hotkeys, AppState, AudioEngine, PresenterKind, SmartConfig, Song};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -33,8 +33,13 @@ pub async fn check_ready(
         state.sent.lock().await.follow(2);
     }
     // The gate's record of this check: Not ready unless it ends in `done`. The whole
-    // gathering runs under its 20 s limit, from the presenter's kind on.
-    let record = state.readiness.gate.checking();
+    // gathering runs under its 20 s limit, from the presenter's kind on. A rehearsal
+    // ends first: it has the microphone.
+    let gate = &state.readiness.gate;
+    let record = gate.checking_after(crate::rehearsal::over()).await?;
+    // From here on, not from the answer: voxxa can start by itself on it, and a pedal that says STOP
+    // meanwhile ends that. A rehearsal has just given the keys back.
+    hotkeys::bind(&app);
     let hb = &state.readiness.heartbeat;
     let gathering = async {
         let driver = state.presenter.lock().await.kind();
@@ -44,7 +49,12 @@ pub async fn check_ready(
             PresenterKind::Keystroke => None,
             _ => Some(state.presenter.lock().await.answers().await),
         };
-        let set = setsource::check_app(&state).await;
+        // Side by side, for the check of the songs may take most of the 20 s.
+        let songs = songs.unwrap_or_default();
+        let known = setsource::known_app(&state, &songs);
+        let (set, known) = tokio::join!(setsource::check_app(&state), known);
+        let statuses = check::statuses(songs.len(), known);
+        fallback::before_songs(&state.transcription, running);
         // The loaded model's file, kept as it loaded: not under the engine's lock, which a live
         // pass holds for its whole decode, so a Manual check waits on no pass.
         let model = crate::transcription::loaded_model();
@@ -66,7 +76,7 @@ pub async fn check_ready(
                     // No saved choice: the session listens to the default input, so the check does too.
                     device: device.or_else(|| Some("Default".into())),
                     seconds,
-                    songs: &songs.unwrap_or_default(),
+                    songs: &songs,
                     app: App::probe(kind, answering, false),
                     // The model loaded now, hashed once per file; the
                     // page has no FreeShow version to read, so the rehearsal's is carried, as
@@ -85,8 +95,8 @@ pub async fn check_ready(
             })
         });
         // The set against FreeShow is the page's alone; `--check-ready` has none.
-        let inputs = inputs.await;
-        inputs.map(|inputs| (driver, Inputs { set, ..inputs }))
+        let inputs = inputs.await.map(|i| Inputs { set, statuses, ..i });
+        inputs.map(|inputs| (driver, inputs))
     };
     let (driver, inputs) = record.timed(gathering).await?;
     let report = check::evaluate(&inputs);
@@ -96,7 +106,6 @@ pub async fn check_ready(
     // The page's Start follows the gate's own answer: with an app `saved` that was not reached, both say no.
     let can_start = report.can_start && ears != Some(json!(false));
     let can_start = record.done(can_start, driver, saved.as_deref());
-    hotkeys::bind(&app);
     // The last session's pass p95 (kept in the heartbeat until the next session's relay): the page's note.
     let mut json = report.json();
     json["can_start"] = json!(can_start);
@@ -130,7 +139,8 @@ impl App {
 }
 
 /// What both front doors gather the same way: the device list and the level sample, the manifest
-/// diff and the songs' statuses, the folders, the system checks. The canary is the CLI's alone.
+/// diff, the folders, the system checks. What voxxa knows of the songs each of them asks the memory. The
+/// canary is the CLI's alone.
 pub struct Probe<'a> {
     pub device: Option<String>,
     pub seconds: Duration,
@@ -170,9 +180,6 @@ impl Probe<'_> {
         );
         let diff = old.map(|m| m.diff(&current));
         let age = old.map(|m| now.saturating_sub(m.written_at) as f64 / 86_400.0);
-        let statuses = diff
-            .as_ref()
-            .map_or(vec![1; self.songs.len()], |d| d.songs.clone());
         let inputs = Inputs {
             device: self.device,
             devices,
@@ -182,7 +189,7 @@ impl Probe<'_> {
             app: self.app,
             songs: self.songs.len(),
             plan_date_ok: self.plan_date_ok,
-            statuses,
+            statuses: vec![1; self.songs.len()], // until the memory was asked
             manifest: diff,
             manifest_age_days: age,
             hold: self.hold,

@@ -8,6 +8,7 @@ the files are compiled too, into a temporary folder.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,16 +16,22 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/release"))  # -I leaves this folder out
+import setup_look  # noqa: E402
+
 TAURI = ROOT / "src-tauri"
 NSIS = TAURI / "installer" / "cxx-library.nsh"
+LOOK = TAURI / "installer" / "look.nsh"
 MSI = TAURI / "installer" / "cxx-library.wxs"
 TOOLS = Path(os.environ.get("LOCALAPPDATA", "")) / "tauri"
 MAKENSIS = TOOLS / "NSIS" / "makensis.exe"
 WIX = TOOLS / "WixTools314"
 
 START = "Function VoxxaCxxLibrary"
-BEFORE = "voxxa needs a free part from Microsoft. I'll get it now. Windows will ask if that's OK. Press “Yes”."
-FAILED = "I couldn't get the part from Microsoft. Check the internet, then open this file again."
+BEFORE = ("voxxa needs a free helper file from Microsoft. Many programs use it, but this PC doesn't have it yet. I'll get it now. "
+          "Windows will ask if that's OK. Press “Yes”.")
+FAILED = "I couldn't get the helper file from Microsoft. Check the internet, then open this file again."
+WAITING = "Getting the free helper file from Microsoft..."
 
 # What Windows says is there: (Installed, Major, Minor), None for a value that is missing; and may the setup go on?
 VERSIONS = [
@@ -83,8 +90,9 @@ class CxxLibrary(unittest.TestCase):
 
     def test_look_get_check_start_and_only_then_go_on(self):
         text = "\n".join(code(NSIS))
-        order = [START, "SetRegView 64", "ReadRegDWORD", BEFORE.split(".")[0], "Banner::show", "URLDownloadToFileW", "Get-AuthenticodeSignature",
-                 "ExecWait", "voxxa_no_library:", "Quit", "voxxa_has_library:", "StrCpy $VoxxaLibraryIsThere 1", "FunctionEnd"]
+        order = [START, "SetRegView 64", "ReadRegDWORD", BEFORE.split(".")[0], "voxxalook::internet", "Banner::show", "URLDownloadToFileW",
+                 "voxxalook::came", "Get-AuthenticodeSignature", "ExecWait", "voxxa_no_library:", "voxxalook::lost", "Quit",
+                 "voxxa_has_library:", "voxxalook::gone", "StrCpy $VoxxaLibraryIsThere 1", "FunctionEnd"]
         found = [text.index(part) for part in order]
         self.assertEqual(found, sorted(found))
         self.assertNotRegex(text, r"(?m)^(File|WriteReg|WriteUninstaller|CreateShortcut)", "nothing of voxxa is written here")
@@ -94,7 +102,8 @@ class CxxLibrary(unittest.TestCase):
         lines = code(NSIS)
         self.assertIn(f"!define MUI_CUSTOMFUNCTION_GUIINIT {START.split()[1]}", lines)
         self.assertEqual(lines[lines.index("!macro NSIS_HOOK_PREINSTALL"):], [
-            "!macro NSIS_HOOK_PREINSTALL", "${If} $VoxxaLibraryIsThere <> 1", f"Call {START.split()[1]}", "SetOutPath $INSTDIR", "${EndIf}", "!macroend"])
+            "!macro NSIS_HOOK_PREINSTALL", "${If} $VoxxaLibraryIsThere <> 1", f"Call {START.split()[1]}", "SetOutPath $INSTDIR", "${EndIf}",
+            "!insertmacro VoxxaUninstallerIsFree", "!macroend"])
         look = lines[lines.index(START):lines.index("FunctionEnd")]
         self.assertNotIn("SetOutPath $INSTDIR", look, "it would make voxxa's folder before a person has chosen one")
         self.assertEqual(look[-2:], ["${EndIf}", "StrCpy $VoxxaLibraryIsThere 1"], "who has said yes once is not asked again")
@@ -113,11 +122,12 @@ class CxxLibrary(unittest.TestCase):
             after = [line for line in lines[i + 1:i + 3] if line != "Pop $0"][0]
             self.assertEqual(after, "StrCmp $0 0 0 voxxa_no_library", lines[i])
         after = lines[steps[2] - 1:lines.index("voxxa_has_library:") + 1]
+        window = ["${IfNot} ${Silent}", "ClearErrors", "voxxalook::lost", "${If} ${Errors}", "Banner::destroy", "${EndIf}", "${EndIf}"]
         self.assertEqual([after[0], *after[2:]], [
             "ClearErrors", "IfErrors voxxa_no_library",
             "StrCmp $0 0 voxxa_has_library", "StrCmp $0 1638 voxxa_has_library", "StrCmp $0 3010 voxxa_has_library",
-            "voxxa_no_library:", "Banner::destroy", "SetOutPath $TEMP", "RMDir $INSTDIR", after[10], "SetErrorLevel 2", "Quit", "voxxa_has_library:"])
-        self.assertTrue(after[10].startswith("MessageBox"))
+            "voxxa_no_library:", *window, "SetOutPath $TEMP", "RMDir $INSTDIR", after[16], "SetErrorLevel 2", "Quit", "voxxa_has_library:"])
+        self.assertTrue(after[16].startswith("MessageBox"))
 
     def test_what_it_says_and_that_a_silent_setup_says_nothing(self):
         text = NSIS.read_text(encoding="utf-8")
@@ -126,7 +136,8 @@ class CxxLibrary(unittest.TestCase):
         boxes = re.findall(r'MessageBox \S+ "([^"]+)"(.*)', text)
         self.assertEqual(boxes, [(BEFORE, " /SD IDOK"), (FAILED, " /SD IDOK")])
         self.assertRegex(text, r"\$\{If\} \$\{Silent\}\s+StrCpy \$3 /quiet")
-        self.assertRegex(text, r"\$\{IfNot\} \$\{Silent\}\s+Banner::show")
+        self.assertEqual(re.findall(r'Banner::show /set 76 "([^"]+)"', text), [WAITING])
+        self.assertIn(f'StrCpy $2 "{WAITING}"', text)
 
     def test_tauri_puts_both_files_in(self):
         windows = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))["bundle"]["windows"]
@@ -138,6 +149,7 @@ class CxxLibrary(unittest.TestCase):
     def test_the_msi_names_microsofts_page(self):
         message = re.search(r'<Condition Message="([^"]+)"', MSI.read_text(encoding="utf-8"))[1]
         self.assertIn("https://aka.ms/vc14/vc_redist.x64.exe", message)
+        self.assertTrue(message.startswith(BEFORE.split(".")[0] + ". "), f"the setup's own words for the same case: {message}")
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows checks the signature")
@@ -182,8 +194,146 @@ class Signature(unittest.TestCase):
         self.assertEqual(self.says(Path(sys.executable).read_bytes()), 1, "signed by somebody else, or by nobody")
 
 
-class Compiled(unittest.TestCase):
-    @unittest.skipUnless(MAKENSIS.is_file(), "no makensis: Tauri gets it with the first setup file it builds")
+class Look(unittest.TestCase):
+    """What look.nsh and cxx-library.nsh may not do, because the setup would then break on a PC where the plugin does not load."""
+
+    def test_every_call_of_the_plugin_has_its_way_back(self):
+        calls = 0
+        for path in LOOK, NSIS:
+            lines = code(path)
+            for i, line in enumerate(lines):
+                if line.startswith("voxxalook::"):
+                    calls += 1
+                    with self.subTest(line):
+                        self.assertRegex(line, r"^voxxalook::\w+$", "what goes over the stack stays there when the plugin does not load")
+                        self.assertEqual(lines[i - 1], "ClearErrors")
+                        self.assertEqual(lines[i + 1], "${If} ${Errors}")
+                        if path == NSIS:  # a page is never there in a silent setup, but this file is asked in one too
+                            before = [other for other in lines[:i - 1] if not other.startswith("StrCpy")]
+                            self.assertEqual(before[-1], "${IfNot} ${Silent}")
+        self.assertEqual(calls, 7)
+
+    def test_no_timer_of_the_script_and_no_stack(self):
+        text = "\n".join(code(LOOK))
+        # NSIS installs on a thread of its own, and a timer of the script would use the same variables at the same moment.
+        self.assertNotRegex("\n".join(code(LOOK) + code(NSIS)), "CreateTimer|NSD_(Create)?Timer|RegisterCallback")
+        self.assertNotRegex(text, r"(?m)^(Push|Pop|Exch)\b")
+
+    def test_a_finished_setup_goes_on_by_itself_and_no_other_one(self):
+        lines = code(LOOK)
+        start = lines.index("!macro NSIS_HOOK_POSTINSTALL")
+        # Tauri calls this in the section, behind the last file: whoever had to stop never comes here. A silent setup and an update
+        # have no last page, and wait for nothing.
+        self.assertEqual(lines[start + 1:lines.index("!macroend", start)], [
+            "${IfNot} ${Silent}", "${AndIf} $PassiveMode <> 1",
+            "SendMessage $mui.InstFilesPage.ProgressBar ${PBM_SETRANGE32} 0 1", "Sleep 500", "SetAutoClose true", "${EndIf}"])
+        for path in LOOK, NSIS:
+            text = "\n".join(code(path))
+            self.assertEqual(len(re.findall("(?i)autoclose", text)), int(path == LOOK), "it would close on an error or in front of the full bar")
+
+    def test_a_file_that_cannot_be_written_is_never_left_out(self):
+        # With NSIS's own "Ignore" the setup went on without the file, to "voxxa is ready.". The line holds for every file below it,
+        # so it stands by itself, outside of the macros that Tauri's pages take their place in.
+        lines = code(LOOK)
+        self.assertEqual([line for line in lines + code(NSIS) if re.match("(?i)AllowSkipFiles", line)], ["AllowSkipFiles off"])
+        self.assertLess(lines.index("AllowSkipFiles off"), next(i for i, line in enumerate(lines) if line.startswith("!macro")))
+
+    def test_the_pictures_are_tauris_own_settings(self):
+        nsis = json.loads((TAURI / "tauri.conf.json").read_text(encoding="utf-8"))["bundle"]["windows"]["nsis"]
+        for name, size in ("headerImage", (150, 57)), ("sidebarImage", (164, 314)):
+            head = (TAURI / nsis[name]).read_bytes()[:26]
+            self.assertEqual((head[:2], int.from_bytes(head[18:22], "little"), int.from_bytes(head[22:26], "little")), (b"BM", *size))
+
+
+# The pages of Tauri 2.10.1's own script, in its order and with its settings, up to the languages.
+PAGES = """
+Var PassiveMode
+Var AppStartMenuFolder
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!insertmacro MUI_PAGE_WELCOME
+Page custom PageReinstall
+Function PageReinstall
+FunctionEnd
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!insertmacro MUI_PAGE_DIRECTORY
+!define MUI_PAGE_CUSTOMFUNCTION_PRE Skip
+!insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_NOAUTOCLOSE
+!define MUI_FINISHPAGE_SHOWREADME
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "Create desktop shortcut"
+!define MUI_FINISHPAGE_SHOWREADME_FUNCTION Nothing
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION Nothing
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!insertmacro MUI_PAGE_FINISH
+Function Nothing
+FunctionEnd
+Function Skip
+  Abort
+FunctionEnd
+Function SkipIfPassive
+FunctionEnd
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmShow
+Function un.ConfirmShow
+FunctionEnd
+!define MUI_PAGE_CUSTOMFUNCTION_PRE un.SkipIfPassive
+Function un.SkipIfPassive
+FunctionEnd
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+"""
+
+
+@unittest.skipUnless(MAKENSIS.is_file() and setup_look.tools(), "no makensis (Tauri gets it with the first setup file it builds) or no C++ build tools")
+class CompiledByNsis(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.ours = Path(folder.name) / "installer"
+        shutil.copytree(TAURI / "installer", cls.ours, ignore=shutil.ignore_patterns("*.dll"))
+        setup_look.make(cls.ours / "look/voxxalook.dll", setup_look.tools())
+
+    def test_our_pages_and_nobody_elses(self):
+        said = self.makensis("StrCpy $PassiveMode 0\n  !insertmacro NSIS_HOOK_PREINSTALL\n  !insertmacro NSIS_HOOK_POSTINSTALL", PAGES)
+        self.assertNotIn("WelcomePage", said, "the first page asks for the folder")
+        self.assertRegex(said, r"Sleep: 500 ms\nSetAutoClose: true\n")
+        self.assertRegex(said, r'(?s)\nAllowSkipFiles: off\n.*\nSection: "Install"', "in front of the first file, and nothing takes it back")
+        self.assertNotIn("AllowSkipFiles: on", said)
+        body = {name: text for name, text in re.findall(r'^Function: "([^"]+)"\n(.*?)^FunctionEnd', said, re.M | re.S)}
+        calls = lambda page: [name for name, text in body.items() if f'Call "{page}"' in text]  # noqa: E731
+        shows = [calls("VoxxaFolderPage"), calls("VoxxaInstallingPage"), calls("VoxxaReadyPage")]
+        self.assertEqual([[name.split("_")[0] for name in names] for names in shows],
+                         [["mui.DirectoryShow"], ["mui.InstFilesShow"], ["mui.FinishPage.Pre"]])
+        # Without the welcome page "Back" would leave the setup, also when the plugin does not load: so the script hides it.
+        folder = body["VoxxaFolderPage"]
+        self.assertRegex(folder, r"GetDlgItem: .* item=3\nShowWindow: .* show state=0\n")
+        self.assertLess(folder.index("ShowWindow"), folder.index("Plugin command: folder"))
+        for sentence in "Choose Install Location", "Installing voxxa...", "voxxa is ready.", "Open voxxa":
+            self.assertIn(f'"{sentence}"', said)
+        self.assertFalse([name for name, text in body.items() if name.startswith("un.") and re.search("Plugin command|voxxa", text)])
+
+    def test_an_uninstaller_that_cannot_be_written_stops_the_setup_like_any_file(self):
+        # AllowSkipFiles says nothing of WriteUninstaller: that one keeps the old file, asks nobody, and the setup goes on to its end.
+        said = self.makensis("!insertmacro NSIS_HOOK_PREINSTALL")
+        section = said[said.index('Section: "Install"'):said.index("WriteUninstaller:")]
+        self.assertIn('StrCpy $0 "$INSTDIR\\uninstall.exe"', section)
+        self.assertIn("FileOpen: $0 as a -> $1", section, "for writing, and nothing in it changes")
+        lines = code(LOOK)  # makensis does not list this one: NSIS writes over a read-only file, so that may not stop the setup
+        self.assertEqual(lines[lines.index("FileOpen $1 $0 a") - 2:][:2], ["SetFileAttributes $0 NORMAL", "ClearErrors"])
+        self.assertLess(section.index("FileOpen:"), section.index("\nFile: "), "in front of the first file")
+        # The words and the two buttons that NSIS itself has for a file, and a silent setup ends there.
+        self.assertRegex(section, r'MessageBox: \d+: "\$\(\^FileError_NoIgnore\)" \(on IDRETRY goto voxxa_uninstaller\)')
+        self.assertIn("/SD IDCANCEL", next(line for line in lines if "^FileError_NoIgnore" in line))
+        self.assertIn('Abort: "$(^CantWrite)$0"', section)
+
+    def test_without_the_plugin_there_is_no_setup_and_it_says_what_to_do(self):
+        plugin = self.ours / "look/voxxalook.dll"
+        away = plugin.rename(plugin.with_suffix(".away"))
+        self.addCleanup(away.rename, plugin)
+        self.assertIn("python -I scripts/release/setup_look.py", self.makensis("!insertmacro NSIS_HOOK_PREINSTALL", good=False))
+
     def test_makensis_takes_the_macro(self):
         said = self.makensis("!insertmacro NSIS_HOOK_PREINSTALL")
         for sentence in (BEFORE, FAILED):
@@ -191,7 +341,7 @@ class Compiled(unittest.TestCase):
         # A function that nothing calls is a warning, and -WX makes that an error: without the macro, only the start is left to call it.
         self.makensis("")
 
-    def makensis(self, hook):
+    def makensis(self, hook, pages="!insertmacro MUI_PAGE_INSTFILES", good=True):
         """What makensis says about a setup file with this line in its section."""
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "setup.nsi"
@@ -200,27 +350,33 @@ class Compiled(unittest.TestCase):
             # Defender, and it raised an alarm for one.
             script.write_text(f"""Unicode true
 SetCompress off
+!define MUI_VERBOSE 4
 !include MUI2.nsh
 !include x64.nsh
-!include "{NSIS}"
+!include "{self.ours / NSIS.name}"
 Name "voxxa"
 OutFile "NUL"
 InstallDir "$LOCALAPPDATA\\voxxa"
 RequestExecutionLevel user
-!insertmacro MUI_PAGE_INSTFILES
+{pages}
 !insertmacro MUI_LANGUAGE "English"
 Section Install
   SetOutPath $INSTDIR
   {hook}
   File "{script}"
+  WriteUninstaller "$INSTDIR\\uninstall.exe"
+SectionEnd
+Section Uninstall
 SectionEnd
 """, encoding="utf-8")
             done = subprocess.run([str(MAKENSIS), "-WX", "-V4", "-INPUTCHARSET", "UTF8", "-OUTPUTCHARSET", "UTF8", str(script)],
                                   cwd=folder, capture_output=True, text=True, encoding="utf-8")
-            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertEqual(done.returncode == 0, good, done.stdout + done.stderr)
             self.assertEqual([p.name for p in Path(folder).iterdir()], ["setup.nsi"])
-            return done.stdout
+            return done.stdout + done.stderr
 
+
+class CompiledByWix(unittest.TestCase):
     @unittest.skipUnless((WIX / "candle.exe").is_file(), "no WiX: Tauri gets it with the first MSI it builds")
     def test_wix_takes_the_condition(self):
         with tempfile.TemporaryDirectory() as folder:

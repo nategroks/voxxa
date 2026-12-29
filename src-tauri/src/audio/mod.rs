@@ -7,7 +7,7 @@ use std::sync::mpsc;
 pub const SAMPLE_RATE: u32 = 16000;
 
 /// Why a start fails when the chosen input is not plugged in.
-const MIC_MISSING: &str =
+pub const MIC_MISSING: &str =
     "I can't find the microphone you chose. Check its cable to this PC, then try again.";
 
 /// Wrapper to make cpal::Stream Send+Sync (it's only used from one thread at a time).
@@ -31,7 +31,8 @@ impl AudioEngine {
     pub fn list_devices() -> Result<Vec<String>> {
         let devices = cpal::default_host().input_devices();
         let devices = devices.context("Failed to enumerate input devices")?;
-        Ok(devices.filter_map(|d| d.name().ok()).collect())
+        let names = devices.filter_map(|d| d.name().ok()).collect();
+        Ok(inputs(names, cfg!(target_os = "linux")))
     }
 
     /// Select an audio input device by name, plugged in or not; the one selected before comes back.
@@ -116,6 +117,14 @@ impl AudioEngine {
         self.stream = None;
         log::info!("Audio capture stopped");
     }
+}
+
+/// The inputs to choose from. Linux has a dozen technical names for one microphone. The one that follows
+/// its sound settings, where the person has chosen already, stands alone if it is there.
+pub fn inputs(names: Vec<String>, linux: bool) -> Vec<String> {
+    let follows = ["pipewire", "pulse"].map(String::from);
+    let one = follows.into_iter().find(|n| linux && names.contains(n));
+    one.map_or(names, |n| vec![n])
 }
 
 /// The mean of each frame's channels. The sound callback runs this, so it fills no buffer.

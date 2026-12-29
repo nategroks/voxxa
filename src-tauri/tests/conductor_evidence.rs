@@ -108,6 +108,75 @@ fn unlabelled(mut songs: Vec<Song>) -> Vec<Song> {
     songs
 }
 
+/// These slides of song 0 are switched off in FreeShow.
+fn off(mut songs: Vec<Song>, slides: &[usize]) -> Vec<Song> {
+    (slides.iter()).for_each(|&i| songs[0].slides[i].kind = Some("off".into()));
+    songs
+}
+
+/// Where a move goes: the slide of the song, and whether the words of the next one are `next`'s.
+fn went(songs: &[Song], action: &Action, next: Option<usize>) -> Option<usize> {
+    let Action::Goto {
+        slide_in_song,
+        next_slide_text,
+        ..
+    } = action
+    else {
+        return None;
+    };
+    let words = next.map(|i| songs[0].slides[i].text.clone());
+    assert_eq!(next_slide_text, &words, "the next slide's words");
+    Some(*slide_in_song)
+}
+
+#[test]
+fn words_of_an_off_slide_start_move_and_hold_nothing() {
+    let mut run = Run::new(off(setlist(JUMP), &[1]));
+    run.sing(1);
+    assert_eq!(run.gotos, [], "they start no song");
+    run.sing(0);
+    run.sing(1);
+    assert_eq!(run.gotos, [(0, 0)], "they move nowhere");
+    run.sing(1);
+    assert!(run.c.is_blank(), "nor do they hold the slide before them");
+    run.sing(2);
+    assert_eq!(run.gotos, [(0, 0), (0, 2)]);
+    // The words that a person puts right in voxxa are the off slide's too.
+    let mut run = Run::new(off(setlist(JUMP), &[1]));
+    let words = run.songs[0].slides[1].text.clone();
+    assert!(run.c.update_slide_text(1, words));
+    run.sing(1);
+    assert_eq!(run.gotos, []);
+}
+
+#[test]
+fn next_back_and_a_song_change_step_over_off_slides() {
+    let songs = off(setlist(JUMP), &[0, 2]);
+    let mut run = Run::new(songs.clone());
+    let first = run.c.jump_to_song(0, run.t0);
+    assert_eq!(went(&songs, &first, Some(3)), Some(1));
+    let next = run.step(1);
+    assert_eq!(went(&songs, &next, None), Some(3));
+    assert!(matches!(run.step(1), Action::Noop), "no slide is left");
+    let back = run.step(-1);
+    assert_eq!(went(&songs, &back, Some(3)), Some(1));
+    assert!(matches!(run.step(-1), Action::Noop));
+    // Further than there are slides: the last one that is on.
+    let last = run.step(5);
+    assert_eq!(went(&songs, &last, None), Some(3));
+    // A person put an off slide up and handed back: the ones beside it that are on.
+    for (delta, to, next) in [(1, 3, None), (-1, 1, Some(3))] {
+        run.c.anchor(0, 2, run.now(), false);
+        let step = run.step(delta);
+        assert_eq!(went(&songs, &step, next), Some(to));
+    }
+    // A song with none that is on has no slide to go to, and voxxa stays where it is.
+    let mut run = Run::new(off(setlist(JUMP), &[0, 1, 2, 3]));
+    run.c.jump_to_song(1, run.t0);
+    assert!(matches!(run.c.jump_to_song(0, run.t0), Action::Noop));
+    assert_eq!(run.c.current_song(), Some(1));
+}
+
 #[test]
 fn a_repeated_chorus_is_followed_back_and_on_to_the_next_verse() {
     let songs = setlist(REFRAIN);

@@ -12,10 +12,11 @@ use std::time::{Duration, Instant};
 use voxxa_lib::gate::http::{http_start, reply, Answer, Booth};
 use voxxa_lib::gate::{Following, Gate, NO_READY_MSG};
 use voxxa_lib::listen::{self, Event};
+use voxxa_lib::position::start::Press;
 use voxxa_lib::transcription::{Hypothesis, Recognizer};
 use voxxa_lib::{
     drive, make_controller, Capabilities, Conductor, CtlError, PresentationController,
-    PresenterConfig, PresenterKind, Sent, Setlist, SmartConfig, VadEngine,
+    PresenterConfig, PresenterKind, Sent, Sessions, Setlist, SmartConfig, VadEngine,
 };
 
 /// A driver that keeps what it was asked to do and does nothing.
@@ -119,7 +120,10 @@ impl Booth for Pc {
     async fn following(&self) -> Following {
         self.mode
     }
-    async fn start(&self) -> Result<(), String> {
+    async fn press(&self) -> Press {
+        Press::now(&tokio::sync::Mutex::default(), &Sessions::default()).await
+    }
+    async fn start(&self, _: Press) -> Result<(), String> {
         self.begin().await
     }
     fn ask(&self, ticket: u64) {

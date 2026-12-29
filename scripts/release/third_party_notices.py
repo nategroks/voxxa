@@ -52,6 +52,8 @@ PARTS = (
      "https://github.com/openai/whisper", ("openai-whisper.txt",)),
     ("Rust standard library", "MIT or Apache-2.0", "https://github.com/rust-lang/rust", ("rust.txt",)),
     ("WebView2 loader", "it opens the window on Windows (BSD-3-Clause)", "https://www.nuget.org/packages/Microsoft.Web.WebView2", ("webview2-sdk.txt",)),
+    ("Vulkan headers", "they let voxxa use a graphics card (Apache-2.0 or MIT); only in the setup file that can do that",
+     "https://github.com/KhronosGroup/Vulkan-Headers", ("vulkan-headers.txt",)),
     ("SQLite", "it reads EasyWorship's song files (public domain)", "https://sqlite.org/copyright.html", ()),
     ("Fonts and pictures", "voxxa brings no font: the window uses those of your computer. Its pictures are voxxa's own", "", ()),
 )

@@ -89,6 +89,7 @@ pub struct Watchdog {
     active: [bool; REASONS],
     healthy_since: [Option<Instant>; REASONS],
     loud_since: Option<Instant>,
+    owed_since: Option<Instant>, // the first voice that no window has answered yet
 }
 
 impl Watchdog {
@@ -99,6 +100,7 @@ impl Watchdog {
             active: [false; REASONS],
             healthy_since: [None; REASONS],
             loud_since: None,
+            owed_since: None,
         }
     }
 
@@ -107,9 +109,7 @@ impl Watchdog {
     }
 
     pub fn active(&self, reason_code: u8) -> bool {
-        self.active
-            .get(reason_code as usize - 1)
-            .is_some_and(|&a| a)
+        self.active.get(reason_code as usize - 1) == Some(&true)
     }
 
     /// Resume: every reason is dropped; a condition that persists trips again on the next tick.
@@ -130,12 +130,12 @@ impl Watchdog {
     ) -> Vec<Change> {
         let c = self.config;
         let ms = |t: Instant| now.saturating_duration_since(t).as_millis() as u64;
-        let since = |t: Option<Instant>| ms(t.unwrap_or(self.started));
         // 1: no chunk for gap_ms while the source is open.
-        let gap = since(beat.chunk);
-        // 2: voice after the last window, and no window for stall_ms.
-        let owed = (beat.voice).is_some_and(|v| beat.window.is_none_or(|w| w < v));
-        let stall = since(beat.window);
+        let gap = ms(beat.chunk.unwrap_or(self.started));
+        // 2: voice after the last window, and none for stall_ms since that voice: a silence before it is no stall.
+        let owed = (beat.voice).filter(|&v| beat.window.is_none_or(|w| w < v));
+        self.owed_since = owed.map(|v| self.owed_since.unwrap_or(v));
+        let stall = self.owed_since.max(owed.and(beat.window)).map_or(0, ms);
         // 3: the p95 over the window.
         let p95 = p95_ms.unwrap_or(0);
         // 4: sound over the floor for sound_no_words_ms with no words since it started.
@@ -151,18 +151,12 @@ impl Watchdog {
         let loud_ms = self.loud_since.map_or(0, ms);
         let bad = [
             gap >= c.gap_ms && !beat.closed,
-            owed && stall >= c.stall_ms,
+            stall >= c.stall_ms,
             p95 > c.slow_p95_ms,
             loud_ms >= c.sound_no_words_ms,
             remote,
         ];
-        let values = [
-            gap,
-            stall,
-            u64::from(p95),
-            loud_ms / 1000,
-            u64::from(remote),
-        ];
+        let values = [gap, stall, p95.into(), loud_ms / 1000, remote.into()];
         let mut changes = Vec::new();
         for i in 0..REASONS {
             let reason_code = i as u8 + 1;

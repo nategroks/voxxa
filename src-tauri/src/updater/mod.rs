@@ -41,6 +41,15 @@ pub fn should_update(installed: &str, remote: &str) -> bool {
     }
 }
 
+/// A version as people read it (docs/RELEASING.md, section 2): 101.2.0 is
+/// R101.2, 101.2.1 is R101.2.1, and one before 101 stays as it is.
+pub fn shown(version: &str) -> String {
+    match semver::Version::parse(version) {
+        Ok(v) if v.major >= 101 => format!("R{}", version.strip_suffix(".0").unwrap_or(version)),
+        _ => version.into(),
+    }
+}
+
 /// The rule that comes before any network call: while voxxa is listening
 /// (a service, or the first-run test) an update check is refused.
 pub fn refused(listening: bool) -> Option<Outcome> {
@@ -125,8 +134,9 @@ pub async fn install_update(
     };
     if update.version != version {
         return Err(format!(
-            "The update on offer is now {}, not {version}. Check again.",
-            update.version
+            "The update on offer is now {}, not {}. Check again.",
+            shown(&update.version),
+            shown(&version)
         ));
     }
     crate::net_stats::record_request();

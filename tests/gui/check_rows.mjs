@@ -356,6 +356,13 @@ export default async function checkRows({ ev, click, clickButton, waitFor, load,
   await metrics(210, 700, 2);
   await shot("check-other-day-200pct");
   await metrics(420, 600, 1);
+  // An evening before the service: the songs are for another day, and that is right. The way to the rehearsal stands under it.
+  await script({ result: { rows: [...GREEN.slice(0, 3), [1, 1, 3], ...GREEN.slice(4)], new: [0] } });
+  await click("#h-again");
+  await waitFor(`return !!document.getElementById("h-rehearse")`, 3000);
+  p = await page();
+  check("C17: songs of another day do not hide the way to a rehearsal", p.rows[0] === OLD(true) && (await visible("#h-rehearse")), JSON.stringify(p));
+  await script({ result: { rows: GREEN, new: [] } });
   await click("#choose-songs");
   check("C17: the button opens the loader under the songs there are", (await ev(`return document.getElementById("loader-title").textContent`)) === "Change today's songs" && (await visible("#slide-view")), await front());
   await plan("2");
@@ -670,8 +677,8 @@ export default async function checkRows({ ev, click, clickButton, waitFor, load,
   await click("#h-close");
   await script({ delay: 50 });
 
-  // --- S1: the six cards over the page. In Day they have the Simple page's own card edge; in dark, the edge they had ---
-  const CARDS = ["#firstrun .fr-card", "#help .fr-card", "#resume .card", "#suggest .card", "#off-confirm .card", "#diag-overlay .modal-card"];
+  // --- S1: the cards over the page. In Day they have the Simple page's own card edge; in dark, the edge they had ---
+  const CARDS = ["#firstrun .fr-card", "#help .fr-card", "#resume .card", "#suggest .card", "#off-confirm .card", "#rehearsal .card", "#diag-overlay .modal-card"];
   const edge = (sel) => ev(`const s = getComputedStyle(document.querySelector(${JSON.stringify(sel)})); return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.borderRadius, s.boxShadow].join(" | ")`);
   await look("day");
   const own = await edge(".s-status");
@@ -684,7 +691,7 @@ export default async function checkRows({ ev, click, clickButton, waitFor, load,
   for (const name of ["day", "dark"]) {
     await look(name);
     await metrics(210, 300, 2);
-    for (const box of ["resume", "suggest", "off-confirm", "diag-overlay"]) {
+    for (const box of ["resume", "suggest", "off-confirm", "rehearsal", "diag-overlay"]) {
       const got = await ev(`const o = document.getElementById("${box}"), c = o.firstElementChild; o.hidden = false; c.scrollTop = 0; const r = c.getBoundingClientRect(), q = c.firstElementChild.getBoundingClientRect(); c.scrollTop = 1e4; const last = [...c.querySelectorAll("button")].pop().getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), first: Math.round(q.top), last: Math.round(last.bottom) }`);
       await sleep(100);
       if (box === "resume" || box === "diag-overlay") await shot(`${box}-${name}-210`);

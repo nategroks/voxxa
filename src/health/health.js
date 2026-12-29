@@ -3,12 +3,15 @@
 // command (check_ready) and the operator trace event for the STOP key test, and starts nothing itself.
 // Tokens v2; nothing animates; no slide text, no heard words, no shadow line.
 import "./health.css";
-import { healthState, checking, songTitles, techColour, techLine, TECH, STOP_ROW, OPEN_SETTINGS, LEAVE, TOP, CHECK_FAILED, CLOSED, GUIDE_OPEN, blocking, missed, notes, passLine, earsRow, earsTech, gettingLine } from "./logic.js";
+import { healthState, checking, songTitles, techColour, techLine, TECH, STOP_ROW, OPEN_SETTINGS, LEAVE, TOP, CHECK_FAILED, CLOSED, GUIDE_OPEN, blocking, missed, notes, passLine, earsRow, earsTech, gettingLine, teach, TO_CARD } from "./logic.js";
 
 import { appName } from "../simple/logic.js";
-import { go as guideStep, passwordRefused, seekable, seekPresenter, trying } from "../setup/firstrun.js";
+import { cover as shade, hold } from "../simple/cover.js";
+import { go as guideStep, openCardStep, closeCardStep, passwordRefused, seekable, seekPresenter, trying } from "../setup/firstrun.js";
 import { otherDay } from "../songs.js";
 import { openSongs, songsDay } from "../main.js"; // the one songs loader, and the day the loaded songs are for
+import { closeCard, openCard } from "../rehearsal/rehearsal.js";
+import { SECOND } from "../rehearsal/logic.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen, emit } = window.__TAURI__.event;
@@ -80,16 +83,19 @@ function render() {
   read = notes(h, hidden, pass);
   $("h-top").dataset.colour = failed ? "red" : h.colour;
   put($("h-top-line"), failed ? TOP.red : h.top);
+  // A rehearsal needs songs that voxxa does not know well, its listening file and a page of its own; it needs no slides app.
+  const canTeach = !running && !guided() && getting === null && ears !== false;
+  const under = (r) => (r.name !== "Songs I know" || r.code !== 1 ? [] : [missed(slides), ...(canTeach ? [teach(result.new.length)] : [])]);
   const meant = (r) => (!result ? [] : r.name === "Songs I know" ? result.new : r.name === "Songs" && r.code === 6 ? result.missing : []);
-  $("h-rows").replaceChildren(...(failed ? [line("grey", "Check", CHECK_FAILED)] : h.rows.map((r) => line(r.colour, r.name, r.sentence, r, songTitles(songs, meant(r)), r.code === 6 && songs.length > 1 ? meant(r) : [], r.name === "Songs I know" && r.code === 1 ? missed(slides) : ""))));
+  $("h-rows").replaceChildren(...(failed ? [line("grey", "Check", CHECK_FAILED)] : h.rows.map((r) => line(r.colour, r.name, r.sentence, r, songTitles(songs, meant(r), r.name === "Songs I know" ? result?.part : null), r.code === 6 && songs.length > 1 ? meant(r) : [], under(r)))));
   if (at && $(at)) $(at).focus(); // it was drawn again, on another line it may be: the pedal row's two answers are one button
   // "Read these lines first" with every row green means a line under them: the slow PC's comes above them then, the tech lead's part opens.
-  const under = !failed && h.colour === "amber" && h.rows.every((r) => r.colour === "green");
+  const below = !failed && h.colour === "amber" && h.rows.every((r) => r.colour === "green");
   $("h-pass").hidden = !pass;
-  if (pass) { $("h-pass").dataset.colour = pass[0]; put($("h-pass"), pass[1]); $("h-rows")[under && pass[0] === "amber" ? "before" : "after"]($("h-pass")); }
+  if (pass) { $("h-pass").dataset.colour = pass[0]; put($("h-pass"), pass[1]); $("h-rows")[below && pass[0] === "amber" ? "before" : "after"]($("h-pass")); }
   $("h-tech").hidden = hidden.length === 0 && !model;
   // A red tech-lead row is why the top line is red: its section opens so the reason shows.
-  if (hidden.some(([, code]) => techColour(code) === "red" || (under && techColour(code) === "amber"))) $("h-tech").open = true;
+  if (hidden.some(([, code]) => techColour(code) === "red" || (below && techColour(code) === "amber"))) $("h-tech").open = true;
   $("h-hidden").replaceChildren(...hidden.map(([name, code, value]) => line(techColour(code), TECH[name] || name, techLine(name, code, value))), ...(model ? [line("amber", "Voice model", model)] : []));
   // Off while checking, but not `disabled`, which would drop the keyboard focus and Esc with it.
   $("h-again").setAttribute("aria-disabled", String(waiting()));
@@ -111,11 +117,13 @@ function answer(h) {
 // One row: a colour dot with its level as the label, the name, the sentence, and "Open Settings" on a row that names them
 // or to the songs loader (that one not over the set-up guide), or to the guide's step that has the file, "What to do" on another red row with a runbook, "Refresh from
 // FreeShow" on a Songs row whose fix is the set re-sliced, or the pedal row's answer.
-// Under the sentence, small, the titles of the songs it means: on this screen only, never in a log, a trace or /state. With
-// their places in the set (`out`) each has a button that leaves the song out: main.js loads the set again without it. Under
-// the new songs stands what to do when voxxa misses a slide (`after`).
-function line(colour, name, text, { runbook, refresh, settings, songs: choose, step, press } = {}, titles = [], out = [], after = "") {
+// Under the sentence, small, the titles of the songs it means, and beside one that voxxa does not know well yet how much it knows: on
+// this screen only, never in a log, a trace or /state. With their places in the set (`out`) each has a button that leaves the song out:
+// main.js loads the set again without it. Under the songs it does not know well stands what to do when it misses a slide, and with a
+// second line the button that starts a rehearsal (`after`).
+function line(colour, name, text, { runbook, refresh, settings, songs: choose, step, press } = {}, titles = [], out = [], after = []) {
   if (guided()) choose = null;
+  if (step === TO_CARD && $("h-start").hidden) step = null; // a session runs: that page would lie over STOP, and no card is tried now
   const li = document.createElement("li");
   const dot = document.createElement("span"), label = document.createElement("span"), body = document.createElement("span");
   dot.className = "h-dot"; dot.dataset.colour = colour; dot.setAttribute("role", "img"); dot.setAttribute("aria-label", LEVEL[colour]);
@@ -127,6 +135,7 @@ function line(colour, name, text, { runbook, refresh, settings, songs: choose, s
     link.className = "s-link h-link";
     if (settings) { link.textContent = OPEN_SETTINGS; link.id = `open-${settings}`; link.onclick = () => openSettings(settings); }
     else if (choose) { link.textContent = choose; link.id = "choose-songs"; link.onclick = chooseSongs; }
+    else if (step === TO_CARD) { link.textContent = step; link.id = "to-card"; link.onclick = guided() ? () => { leave(false); guideStep(3); } : () => openCardStep((works) => (works ? run() : ($("to-card") || page).focus())); }
     else if (step) { link.textContent = step; link.id = "to-step-3"; link.onclick = () => { leave(false); guideStep(2); }; }
     else if (runbook) { link.textContent = "What to do"; link.id = `do-${runbook}`; link.onclick = () => invoke("open_runbook", { name: runbook }).catch((err) => console.error("open_runbook:", err)); }
     else if (refresh) { link.textContent = "Refresh from FreeShow"; link.id = "h-refresh"; link.onclick = refreshSet; }
@@ -147,7 +156,11 @@ function line(colour, name, text, { runbook, refresh, settings, songs: choose, s
     }));
     li.append(list);
   }
-  if (after) li.append(Object.assign(document.createElement("p"), { className: "h-songs", textContent: after }));
+  li.append(...after.map((textContent) => Object.assign(document.createElement("p"), { className: "h-songs", textContent })));
+  if (after.length > 1) {
+    li.dataset.flagFloor = "";
+    li.append(Object.assign(document.createElement("button"), { className: "h-again", id: "h-rehearse", textContent: SECOND.start, onclick: () => { leave(false); openCard(); } }));
+  }
   return li;
 }
 
@@ -191,11 +204,20 @@ async function refreshSet() {
   } catch (err) { console.error("refresh_set_from_freeshow:", err); if (!page.hidden) run(); }
 }
 
-// The check's arguments as the page sends them (main.js's re-arm in Manual sends the same, without the page). `saved` is the
-// app that has to be the connected one: the gate lets nothing start on arrow keys in its place.
-export function checkArgs(list) {
+// The check's arguments. `saved` is the app that has to be the connected one: the gate lets nothing start on arrow keys in its place.
+function checkArgs(list) {
   const form = saved("voxxa.presenterForm") || {};
   return { device: saved("voxxa.audioDevice") || null, profile: form.keystroke_profile || null, saved: form.kind || null, songs: list || loaded };
+}
+
+// The songs that voxxa does not know well yet, for the light while one of them is sung: by title, since a start with FreeShow loads
+// the songs again. Every check is asked for here, with the page or without it, and the last one asked for says which they are.
+let doubt = [], asked = 0;
+export const unsure = (title) => doubt.includes(title);
+export async function askCheck(list) {
+  const mine = ++asked, args = checkArgs(list), got = await invoke("check_ready", args);
+  if (mine === asked) doubt = songTitles(args.songs, got.new);
+  return got;
 }
 
 // A check without the page that failed. Out of time (`gate::TIMED_OUT`): the page says that, and no second check keeps the person
@@ -230,7 +252,7 @@ async function run(given = null, seek = false, press = null) {
   if (seek && mine === runs) await seekPresenter();
   if (mine !== runs) return;
   let got = given, bad = false;
-  if (!given) try { got = await invoke("check_ready", checkArgs(songs)); } catch (err) { got = unfinished(err); bad = true; console.error("check_ready:", err); }
+  if (!given) try { got = await askCheck(songs); } catch (err) { got = unfinished(err); bad = true; console.error("check_ready:", err); }
   if (got && got.timed_out) [got, bad] = [null, "timed_out"];
   const at = Date.now(); // the gate counts its 60 s from here too
   const app = bad ? NO_APP : await slidesApp(saved("voxxa.presenterForm") || {}); // a failed check waits for no app
@@ -245,7 +267,8 @@ async function run(given = null, seek = false, press = null) {
 // The page in front, with nothing behind it in reach; or away.
 function cover(on) {
   page.hidden = !on;
-  for (const e of behind) e.inert = on;
+  hold("check", on ? behind : []);
+  shade(); // a card may be up over it
 }
 
 // Close the page and answer `openHealth`: true for Start Songs, false for Not now or Esc. The keys bound
@@ -271,8 +294,11 @@ export const closeHealth = () => leave(false);
 // so one press starts it once. From the Run card's Check
 // link a session is `running` already: nothing to start, so Start Songs is hidden and the link reads Back. With a
 // Companion start's `t` its first result answers the ticket; a check already running answers it.
-// With `given`, a check that just ran without the page (the re-arm in Manual), the page shows it and runs none.
-export function openHealth(list, running = false, t = null, given = null) {
+// With `given`, a check that just ran without the page (the re-arm in Manual), the page shows it and runs none. `press` is what
+// was read before (`run`): the rehearsal's card gives an empty list, and voxxa starts when there is nothing to read. Every way here
+// ends a rehearsal first.
+export function openHealth(list, running = false, t = null, given = null, press = null) {
+  closeCard();
   if (done && page.hidden) leave(false); // set aside for the songs loader: it is over, and what waited for it starts nothing
   songs = list || loaded;
   if (t !== null) [ticket, pressed] = [t, null]; // the backend starts on the ticket's answer, so the page must not
@@ -281,7 +307,7 @@ export function openHealth(list, running = false, t = null, given = null) {
     // On whichever page is in front: the set-up guide's layer, Simple mode, or Advanced (#app).
     const host = document.getElementById(!document.getElementById("firstrun").hidden ? "firstrun" : document.getElementById("app").hidden ? "simple" : "app");
     host.append(page);
-    behind = [...host.children].filter((e) => e !== page && !e.inert);
+    behind = [...host.children].filter((e) => e !== page);
     key = saved(NO_STOP_KEY) ? 2 : 5; result = null; failed = false;
     cover(true);
     $("h-start").hidden = running;
@@ -290,7 +316,7 @@ export function openHealth(list, running = false, t = null, given = null) {
     page.focus();
     done = new Promise((resolve) => (finish = resolve));
   }
-  if (given || t === null || !busy) run(given);
+  if (given || t === null || !busy) run(given, false, press);
   return again ? Promise.resolve(false) : done;
 }
 
@@ -308,7 +334,7 @@ listen("trace", (e) => {
   if (p.kind_code === 3 && p.source === 0) { askStopKey(); key = 0; } // there is one after all
   render();
 });
-// The tray's STOP and Turn off voxxa send no command while voxxa is off, so the page hears them itself.
+// The tray's STOP and Turn off voxxa end it as well. The page hears them itself: Turn off shows as no trace.
 for (const stop of ["tray-stop", "tray-turn-off"]) listen(stop, () => (pressed = null));
 // The card tried while the page is open: the voice model's row follows it, and the check runs again when it is over. The
 // top line follows whether voxxa changes slides.
@@ -321,7 +347,8 @@ document.addEventListener("voxxa-status", ({ detail: st }) => {
   if (was !== null && getting === null) run(); else render();
 });
 // The Companion's start: the backend asks the window to run the check, on the songs the window
-// holds now, and this page answers the ticket; with the set-up guide open it is answered refused and the check stays shut.
+// holds now, and this page answers the ticket; with the set-up guide open it is answered refused and the check stays shut. The guide's
+// step about the card alone, which this page opened, is no guide to finish: it closes.
 let loaded = [];
 document.addEventListener("voxxa-setlist", (e) => {
   loaded = e.detail || [];
@@ -330,10 +357,11 @@ document.addEventListener("voxxa-setlist", (e) => {
 listen("gate-check", async (e) => {
   pressed = null; // from here on already: the check in Manual runs without the page, and the status can take long
   const t = e.payload.ticket;
+  closeCardStep();
   if (!document.getElementById("firstrun").hidden) return emit("gate-verdict", { ticket: t, ready: false, sentence: GUIDE_OPEN, closed: true, timed_out: false });
   const st = await invoke("get_status").catch(() => ({}));
   // In Manual the check runs without the page and a Ready answers at once, so the Companion re-arms within 1 s.
-  const r = st.is_running && st.following === 2 ? await invoke("check_ready", checkArgs(loaded)).catch(unfinished) : null;
+  const r = st.is_running && st.following === 2 ? await askCheck(loaded).catch(unfinished) : null;
   if (r && r.can_start) return emit("gate-verdict", { ticket: t, ready: true, sentence: "", closed: false, timed_out: false });
   if (await openHealth(loaded, !!st.is_running, t, r)) document.dispatchEvent(new CustomEvent("voxxa-start")); // it was not ready then: a person mended it, and pressed
 });

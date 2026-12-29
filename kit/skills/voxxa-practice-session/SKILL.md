@@ -1,44 +1,22 @@
 ---
 name: voxxa-practice-session
-description: Coming, do not use yet. The voxxa app learns nothing from a rehearsal today; for a rehearsal use docs/playbooks/before-the-first-sunday.md. The plan - voxxa listens in shadow mode (moves nothing), learns each song's sung order, pace and gaps, and the worship leader confirms each order.
+description: Go through a rehearsal with a church, in which the voxxa app listens, moves no slide and learns the songs. Use before a service with new songs, or when voxxa's check says that it does not know a song well. The person presses every button; the agent never reads a practice file or a lyric.
 ---
-
-Coming, do not use yet.
 
 # voxxa practice session
 
-If someone asks for this skill, say that it is coming, point to `docs/playbooks/before-the-first-sunday.md` ("At the
-rehearsal: practise with the band") and stop. No download holds `voxxad`, and `voxxad --learn` and `--confirm` are not
-built. The rest is the plan.
-
-It will run `kit/prompts/05-practice-session.md` with `kit/templates/practice-session-checklist.md`.
+The steps are in `docs/playbooks/rehearsal.md`, a page for the person at the PC. Run `kit/prompts/05-practice-session.md`
+with them. `kit/templates/practice-session-checklist.md` says what to have ready.
 
 ## Safety rules (every step)
 
-- voxxa moves nothing during practice: shadow mode only.
-- Never open, read or print a session log, a setlist, a practice file or any lyric. Read only what voxxa prints:
-  part labels (V1, C, B), counts and confidence.
-- The operator starts and stops voxxa; you never start listening.
-- Signed consent forms (`kit/templates/recording-consent.template.md`) are in `consent\` for everyone who sings or
-  speaks: the session log holds every word voxxa hears. The rehearsal log, written with
-  `--log-dir <church_root>\sessions`, stays in `<church_root>\sessions\` and rotates after 14 days.
+- The person at the PC presses every button; you never start listening.
+- Never open, read or print a practice file, a setlist or any lyric. What voxxa learned lies in
+  `<church_root>\practice\`, with the words of the songs in it.
 - Never send church data to any external service or connector; never commit anything from `<church_root>`.
-
-## Steps
-
-1. Before: the week's setlist file `services\<date>-<slot>.setlist.json` exists; the device name comes from
-   `voxxad --list-devices`; the model matches the PC's hardware class in `church-profile.json`; the input check in
-   `kit/prompts/05-practice-session.md` step 2 passed (level, hum, voice channel, vocal-only feed if any).
-2. During: the operator runs `voxxad --device … --shadow --model … --setlist … --log-dir <church_root>\sessions`
-   and keeps the window open. A restarted song needs no note: the learner recognises a jump back to the song
-   start.
-3. After: the operator runs
-   `voxxad --learn <session.jsonl> --setlist <church_root>\services\<date>-<slot>.setlist.json --out <church_root>\practice`,
-   which writes each song's run as proposed; read each song's order (part labels) to the worship leader; for
-   each one they agree with, the operator runs `voxxad --confirm <song_fp> --practice-dir <church_root>\practice`
-   (it confirms that song's newest proposed run). An unconfirmed order is never used.
-4. List songs not rehearsed. They stay new to voxxa: it follows them on Sunday too, and may miss a slide.
+- voxxa makes no recording and no log of a rehearsal, so this job needs no consent form. Whoever records the rehearsal
+  in another way needs `kit/templates/recording-consent.template.md`.
 
 ## Output contract
 
-Three lists: confirmed, unconfirmed, not rehearsed. Part labels and counts only.
+Two numbers and a list: the songs voxxa knows, the songs it does not know well, and the places of those in the set.

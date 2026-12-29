@@ -30,10 +30,10 @@
 >    exists. Mark anything unknown as "unknown".
 > 2. Installs: the voxxa installer, then the set-up guide that opens in the app, with
 >    `docs/playbooks/new-church-set-up-day.md` beside it; `winget install Gyan.FFmpeg` for the sound check. Tell the
->    tech lead plainly that practice sessions, recording intake and the layout check are coming: there is nothing to
->    install for them. Then give the three hardware-check commands from the checklist. Ask the tech lead to paste
->    only the CPU name and cores, the GPU name and memory, and `True`/`False` for the Vulkan loader. Fill
->    `hardware` and propose a class (G, C6 or C4) with the reason.
+>    tech lead plainly that recording intake and the layout check are coming: there is nothing to install for
+>    them. Then give the three hardware-check commands from the checklist. Ask the tech lead to paste only the CPU
+>    name and cores, the GPU name and memory, and `True`/`False` for the Vulkan loader. Fill `hardware` and
+>    propose a class (G, C6 or C4) with the reason.
 > 3. Ask where `<church_root>` should be (default `%LOCALAPPDATA%\voxxa-church\`). Refuse a path inside OneDrive,
 >    Dropbox, Google Drive, a network share, a code repository, roaming `%APPDATA%`, voxxa's install folder
 >    `%LOCALAPPDATA%\voxxa\` or voxxa's app-data folder `%LOCALAPPDATA%\com.voxxa.app\`. Create the empty folders

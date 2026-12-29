@@ -20,12 +20,12 @@ use time::{OffsetDateTime, UtcOffset};
 use tokio::runtime::Runtime;
 use tokio::sync::Mutex;
 use voxxa_lib::listen::{self, check_setlist, Event};
-use voxxa_lib::practice::{learn::Learner, store};
+use voxxa_lib::practice::{learn::learning, learn::Learner, store};
 use voxxa_lib::readiness::{self, Shared};
 use voxxa_lib::session::{refusal_code, Session};
 use voxxa_lib::setsource;
 use voxxa_lib::transcription::recognizer::{hop_for, PassTimes, SLOW_PASS_MS};
-use voxxa_lib::transcription::{gpu, in_use};
+use voxxa_lib::transcription::{gpu, helper::Card, in_use};
 use voxxa_lib::{
     drive, make_controller, AudioEngine, KeystrokeProfile, PresentationController, PresenterConfig,
     PresenterKind, Sent, Setlist, SmartConfig, Song, TranscriptionEngine, VadEngine, WhisperModel,
@@ -62,7 +62,7 @@ speed (t is audio time) unless --realtime is given.";
 const CHUNK: usize = 1600;
 
 fn main() {
-    gpu::answer_check();
+    gpu::answer();
     // Read before any thread starts: on Unix `time` only reads the local
     // offset while the process has one thread, else it falls back to UTC.
     let offset = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
@@ -155,10 +155,13 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     };
     let mut engine = TranscriptionEngine::new();
     engine.set_decoder(args.decoder.clone());
+    let running = Arc::new(AtomicBool::new(true));
+    let on = running.clone();
+    engine.while_running(move || on.load(Ordering::SeqCst));
     let model = pick_model(&engine, args.model.as_deref())?;
     let mut card_tries = 0;
-    let card = |dir: &Path, models: &[WhisperModel]| {
-        let (found, tries) = card::choose(dir, models);
+    let card = |card: &Card, models: &[WhisperModel]| {
+        let (found, tries) = card::choose(card, models);
         card_tries = tries;
         found
     };
@@ -217,7 +220,8 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
     for message in [no_log, no_folder, skipped].into_iter().flatten() {
         emit(&mut log, &Line::new(0, Kind::Error { message }));
     }
-    let (heard, learning) = learner.map(events::learning).unzip();
+    let teach = |learner| learning(move || Ok(Some(learner)), (), |_, _, _| {});
+    let (heard, learning) = learner.map(teach).unzip();
 
     let clock: Box<dyn FnMut(u64) -> Instant> = match mode {
         // Audio time: 16 samples per millisecond.
@@ -225,7 +229,6 @@ fn run(args: Result<Args, String>, offset: UtcOffset) -> Result<(), String> {
         // Wall time in whole milliseconds, so the log replays exactly.
         _ => Box::new(move |_| base + Duration::from_millis(base.elapsed().as_millis() as u64)),
     };
-    let running = Arc::new(AtomicBool::new(true));
     let stop = running.clone();
     rt.spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {

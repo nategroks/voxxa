@@ -1,7 +1,7 @@
 // The Updates group's pure logic. Run: node --test tests/gui/updates_logic.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { afterError, afterOutcome, updateView, IDLE, LISTENING } from "../../src/updates-logic.js";
+import { afterError, afterOutcome, shown, updateView, IDLE, LISTENING } from "../../src/updates-logic.js";
 
 const ids = (v) => v.buttons.map(([id]) => id);
 
@@ -26,6 +26,24 @@ test("each backend outcome maps to its state", () => {
   const av = updateView(afterOutcome({ status: "available", current: "0.1.0", version: "0.2.0" }));
   assert.equal(av.text, "voxxa 0.2.0 is available. You have 0.1.0.");
   assert.deepEqual(ids(av), ["update-install", "update-check"]);
+});
+
+// The first full release is 101.2.0 in every file, and people read R101.2 (docs/RELEASING.md, section 2). Old copies are 0.1.0.
+test("a version as people read it: without a last 0, with its last number, and one before 101 as it is", () => {
+  assert.deepEqual(["101.2.0", "101.10.0", "102.0.0"].map(shown), ["R101.2", "R101.10", "R102.0"]);
+  assert.deepEqual(["101.2.1", "101.2.10"].map(shown), ["R101.2.1", "R101.2.10"]);
+  assert.deepEqual(["0.1.0", "100.9.0"].map(shown), ["0.1.0", "100.9.0"]);
+});
+
+test("every sentence says it so, and what is installed is asked for by the plain number", () => {
+  const up = { current: "101.2.0" }, from = { current: "0.1.0", version: "101.2.0" }, to = { current: "101.2.0", version: "101.2.1" };
+  assert.equal(updateView({ state: "up_to_date", ...up }).text, "voxxa R101.2 is up to date.");
+  assert.equal(updateView({ state: "available", ...from }).text, "voxxa R101.2 is available. You have 0.1.0.");
+  const v = updateView({ state: "available", ...to });
+  assert.deepEqual([v.text, v.buttons[0][1]], ["voxxa R101.2.1 is available. You have R101.2.", "Install R101.2.1…"]);
+  assert.match(updateView({ state: "confirm", ...to }).text, /^Install voxxa R101\.2\.1 now\?/);
+  assert.match(updateView({ state: "installing", ...from }).text, /^Downloading and installing voxxa R101\.2\. voxxa will/);
+  assert.equal(afterOutcome({ status: "available", ...from }).version, "101.2.0");
 });
 
 test("refused while listening: the sentence, word for word, not an error", () => {

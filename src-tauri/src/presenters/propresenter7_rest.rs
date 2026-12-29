@@ -36,6 +36,7 @@ impl ProPresenter7RestDriver {
                 // ProPresenter normally responds in < 50 ms on loopback; a hard ceiling
                 // keeps a slide advance from blocking the audio thread on a stalled host.
                 .timeout(Duration::from_secs(3))
+                .connect_timeout(super::FAR_CONNECT)
                 .build()
                 .expect("reqwest client build"),
         }
@@ -53,7 +54,7 @@ impl ProPresenter7RestDriver {
             .get(&url)
             .send()
             .await
-            .map_err(|e| CtlError::Network(e.to_string()))?;
+            .map_err(|e| super::failed(e, true))?;
 
         let status = res.status();
         if status.is_success() {
@@ -186,10 +187,9 @@ impl PresentationController for ProPresenter7RestDriver {
     async fn unblank(&self) -> Result<(), CtlError> {
         // REST API has no direct "unblank" — retriggering the current slide brings the
         // slide layer back at its original index.
-        let state = self.current_state().await?;
-        let idx = state
-            .slide_index
-            .ok_or_else(|| CtlError::Other("no active presentation to unblank".into()))?;
+        let idx = self.current_state().await?.slide_index;
+        let idx = idx.ok_or_else(|| CtlError::Other("no active presentation to unblank".into()))?;
+        crate::position::manual::unless_stopped()?; // a STOP during that read
         self.goto_slide(idx).await?;
         log::info!("[PRO7-REST] unblank (re-triggered slide {idx})");
         Ok(())

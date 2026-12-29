@@ -115,6 +115,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
           PRERELEASE: ${{ steps.tag.outputs.prerelease }}
         run: |
           set -euo pipefail
@@ -131,7 +132,10 @@ jobs:
             fi
             echo "Reusing draft release $id for $TAG"
           else
-            args=(--draft --title "voxxa $TAG" --notes-file docs/releases/release-body.md --target "$GITHUB_SHA")
+            # People read R101.2 for 101.2.0 and R101.2.1 for 101.2.1 (docs/RELEASING.md, section 2). The tag keeps the three numbers.
+            name="R${VERSION%.0}"
+            sed "s/__VERSION__/$name/g" docs/releases/release-body.md > "$RUNNER_TEMP/release-text.md"
+            args=(--draft --title "voxxa $name${TAG#"v$VERSION"}" --notes-file "$RUNNER_TEMP/release-text.md" --target "$GITHUB_SHA")
             if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
             gh release create "$TAG" "${args[@]}"
             # The list API can lag behind the create and give an empty id, and
@@ -474,6 +478,11 @@ jobs:
               json.dump(conf, fh)
           PY
           echo "file=$f" >> "$GITHUB_OUTPUT"
+
+      # Without it there is no setup file (src-tauri/installer/look.nsh). As build_local.py does.
+      - name: Compile the plugin that paints the setup's pages
+        shell: bash
+        run: python -I scripts/release/setup_look.py
 
       - name: Build the installers (NSIS per-user and MSI)
         shell: bash

@@ -48,33 +48,35 @@ const spaced = (model) => model.replace(/([a-z0-9])([A-Z])/g, "$1 $2"); // "Larg
 // Without a model the way to it depends on the page under the check (`over`): Advanced mode ("app") has no "Advanced mode" button, and
 // the set-up guide ("firstrun") has the step itself, with a button on the row.
 const EARS = "Understanding", TO_STEP = "Back to step 3";
+export const TO_CARD = "What can I do?"; // to the set-up guide's step about the graphics card, over the check
 const NO_FILE = {
   simple: ["I need one file first. Press “Not now”, then “Advanced mode”, then “Set-up”, and do step 3."],
   app: ["I need one file first. Press “Not now”, then “Set-up”, and do step 3."],
   firstrun: [`I need one file first. Press “${TO_STEP}”.`, TO_STEP],
 };
-const late = (ears) => ears.backend === "cpu" && ears.model !== "Tiny", smaller = (ears, chosen) => !!chosen && chosen !== ears.model;
+const late = (ears) => ears.backend === "cpu", smaller = (ears, chosen) => !!chosen && chosen !== ears.model;
 export function earsRow(ears, chosen, getting, over = "simple") {
   if (getting != null) return ["idle", gettingLine(getting)];
   if (ears === false) return ["red", ...NO_FILE[over]];
   if (!ears) return null;
-  if (late(ears)) return ["amber", "I can't use this PC's graphics card, so I'll be late. Tell the person who looks after this PC."];
-  if (ears.backend === "cpu") return ["amber", "I can't use this PC's graphics card, so I'll be about 4 seconds late. Tell the person who looks after this PC."];
+  if (late(ears)) return ["amber", "I can't use this PC's graphics card, so I'll be late. Tell the person who looks after this PC.", TO_CARD];
   return smaller(ears, chosen) ? ["amber", "This PC can't run the listening file you chose, so I'm using a smaller one. I may miss more words."] : null;
 }
 // The models by name, which those two yellow rows leave out: a line for the tech lead, or null.
 export function earsTech(ears, chosen) {
   if (!ears) return null;
-  if (late(ears)) return `${spaced(ears.model)} runs on the processor. Tiny is faster.`;
-  return ears.backend !== "cpu" && smaller(ears, chosen) ? `${spaced(chosen)} did not run on the graphics card. ${spaced(ears.model)} does.` : null;
+  if (late(ears)) return ears.model === "Tiny" ? null : `${spaced(ears.model)} runs on the processor. Tiny is faster.`;
+  return smaller(ears, chosen) ? `${spaced(chosen)} did not run on the graphics card. ${spaced(ears.model)} does.` : null;
 }
 
-// A song without a rehearsal on record: voxxa moves it like every other, and may miss a slide. The titles stand under the line.
-const newSongs = (n, of) => (n > 1 && n === of ? "Today's songs are all new to me, so I may miss a slide. Keep an eye on the screen while they sing."
-  : `${n === 1 ? "1 song is" : `${n} songs are`} new to me, so I may miss a slide. Keep an eye on the screen during ${n === 1 ? "this one" : "these"}:`);
+// The songs that voxxa does not know well yet: it moves them like every other, and may miss a slide. The titles stand under the line.
+const newSongs = (n, of) => (n > 1 && n === of ? "I don't know today's songs well yet, so I may miss a slide. Keep an eye on the screen while they sing."
+  : `I don't know ${n === 1 ? "1 song" : `${n} songs`} well yet, so I may miss a slide. Keep an eye on the screen during ${n === 1 ? "this one" : "these"}:`);
 
 // Once under them: what to do when it does miss one. An app that only gets key presses moves by its own pedal.
 export const missed = (s) => (s.keys ? "Wrong slide? Take over with your pedal." : `Wrong slide? Take over with “Next” or “Back one”. Wrong song? Choose it in ${s.app || YOURS}.`);
+// And how voxxa gets to know them before the service, over the button that starts it.
+export const teach = (n) => `I can learn ${n === 1 ? "this song" : "these songs"} first. Press “Start rehearsal” and have the singers sing ${n === 1 ? "it" : "each one"} once.`;
 // The first title says whose songs these are, when the day is not known.
 const have = (v, title) => (v === 1 ? `I have 1 song${title ? `: ${title}` : ""}.` : title ? `I have ${v} songs. The first one is ${title}.` : `I have ${v} songs.`);
 
@@ -196,5 +198,9 @@ export const notes = (h, hidden, pass) => {
     ...hidden.filter(([, code]) => read(techColour(code))).map(([name, code]) => [name, code].join()), ...(pass && read(pass[0]) ? [pass[1]] : [])];
 };
 
-// The titles of the songs meant, from the page's own list by their place in it: the check itself knows no title.
-export const songTitles = (songs, places) => (places || []).filter((i) => songs[i]).map((i) => songs[i].title || `Song ${i + 1}`);
+// The titles of the songs meant, from the page's own list by their place in it: the check itself knows no title. Of songs that voxxa
+// does not know well yet each says how much it knows (HEARD, by the check's code, which a rehearsal has too): `part` are the places
+// of those with code 2.
+export const HEARD = { 0: "I know it", 1: "Not heard yet", 2: "I know part of it" };
+export const songTitles = (songs, places, part = null) => (places || []).filter((i) => songs[i]).map((i) =>
+  `${songs[i].title || `Song ${i + 1}`}${part ? ` · ${HEARD[part.includes(i) ? 2 : 1]}` : ""}`);

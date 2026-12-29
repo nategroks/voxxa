@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "voxxa",
-  "version": "0.1.1",
+  "version": "101.2.0",
   "identifier": "com.voxxa.app",
   "build": {
     "frontendDist": "../dist",
@@ -22,6 +22,8 @@
         "label": "main",
         "width": 420,
         "height": 600,
+        "minWidth": 320,
+        "minHeight": 340,
         "resizable": true,
         "visible": true,
         "decorations": true,
@@ -80,7 +82,9 @@
       },
       "nsis": {
         "installMode": "currentUser",
-        "installerHooks": "installer/cxx-library.nsh"
+        "installerHooks": "installer/cxx-library.nsh",
+        "headerImage": "installer/look/header.bmp",
+        "sidebarImage": "installer/look/side.bmp"
       },
       "wix": {
         "upgradeCode": "d5bcdf6b-63ad-5043-a1a2-ba7ec764df2c",

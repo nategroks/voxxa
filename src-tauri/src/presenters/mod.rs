@@ -197,11 +197,19 @@ pub const UNREAD_MSG: &str = "voxxa could not read the presentation app, so it m
 pub const TIMEOUT_MSG: &str = "no reply in time";
 
 /// A request that failed, as a driver reports it: one with no reply in time says
-/// [`TIMEOUT_MSG`], told apart from a refusal as the probe tells them ([`unanswered`]).
+/// [`TIMEOUT_MSG`], told apart from a refusal as the probe tells them ([`unanswered`]). A driver
+/// whose connect has a limit of its own is always `local`: that limit means nothing was sent.
 pub fn failed(e: reqwest::Error, local: bool) -> CtlError {
     match unanswered(&e, local) {
         PingError::Timeout => CtlError::Network(TIMEOUT_MSG.into()),
         _ => CtlError::Network(e.to_string()),
+    }
+}
+
+impl CtlError {
+    /// Did the request get no reply in time ([`failed`])? The app may have done it all the same.
+    pub fn no_reply(&self) -> bool {
+        matches!(self, Self::Network(e) if e == TIMEOUT_MSG)
     }
 }
 
@@ -303,6 +311,8 @@ pub struct Baseline<T> {
     unread: Option<u32>,
     /// The last read-back did not confirm: the check refuses until an `adopt`.
     lost: bool,
+    /// `out` is a move that the app accepted and no reading has shown yet ([`Baseline::expect`]).
+    due: bool,
 }
 
 /// A voxxa send in flight on a record ([`Baseline::sending`]): dropping it ends the send, so one
@@ -338,21 +348,40 @@ impl<T: PartialEq + Clone> Baseline<T> {
     /// Store `read` as the baseline: a slide, or the cleared state. A slide is also `last`.
     pub fn store(&mut self, read: Option<T>) {
         self.last = read.clone().or(self.last.take());
-        (self.cleared, self.out) = (read.is_none(), read);
+        (self.cleared, self.out, self.due) = (read.is_none(), read, false);
     }
     /// voxxa's own confirmed move: the new baseline, with the latch, `unread` and `lost` cleared.
     pub fn adopt(&mut self, read: Option<T>) {
         self.store(read);
         (self.moved, self.unread, self.lost) = (0, None, false);
     }
-    /// Set the latch when `read` differs, for this ask and the next; is it set? A slide read is
-    /// `last` too (one only `blank`'s read saw).
+    /// A move that the app accepted, and then gave no answer to the reads after it:
+    /// the new baseline, but the app may still be putting it up. So the probe's first
+    /// reading that differs only asks again, and voxxa's own next move over one waits.
+    pub fn expect(&mut self, out: T) {
+        self.adopt(Some(out));
+        self.due = true;
+    }
+    /// Set the latch when `read` differs, for this ask and the next (not while a move is due); is it
+    /// set? A slide read is `last` too (one only `blank`'s read saw).
     pub fn catch(&mut self, read: &Option<T>) -> bool {
         self.last = read.clone().or(self.last.take());
-        if self.differs(read) {
+        if self.differs(read) && !self.due {
             self.moved = 2;
         }
         self.moved > 0
+    }
+    /// What voxxa's own move reads before it goes: a hand move is `Moved`. While a move is due, a
+    /// reading that differs refuses this one as a failed read does; the probe's next ones decide.
+    pub fn check_read(&mut self, read: &Option<T>) -> Result<(), CtlError> {
+        if self.due && self.differs(read) {
+            self.unread = Some(0);
+            return Err(CtlError::Other(UNREAD_MSG.into()));
+        }
+        match self.catch(read) {
+            true => Err(CtlError::Moved),
+            false => Ok(()),
+        }
     }
     /// What the check before a move decides from its read: a reading that differs, or a move
     /// already latched, is `Moved`. A read that failed cannot rule a hand move out, so it fails
@@ -360,15 +389,15 @@ impl<T: PartialEq + Clone> Baseline<T> {
     /// clean read, and the refusal is [`UNREAD_MSG`] (`reason_code` 5). While `lost`
     /// every move is refused the same way, with no `unread`: no clean read lifts that hold.
     pub fn check(&mut self, read: Result<Option<T>, CtlError>) -> Result<(), CtlError> {
-        match read {
-            Ok(read) if self.catch(&read) => Err(CtlError::Moved),
-            Ok(_) if !self.lost => Ok(()),
-            Err(_) if !self.lost => {
-                // Placeholder until `mark` stores the count; with no mark ever, no hold to lift.
-                self.unread = Some(0);
-                Err(CtlError::Other(UNREAD_MSG.into()))
-            }
-            _ => Err(CtlError::Other(UNREAD_MSG.into())),
+        match &read {
+            Ok(read) => self.check_read(read)?,
+            // Placeholder until `mark` stores the count; with no mark ever, no hold to lift.
+            Err(_) if !self.lost => self.unread = Some(0),
+            _ => {}
+        }
+        match read.is_ok() && !self.lost {
+            true => Ok(()),
+            false => Err(CtlError::Other(UNREAD_MSG.into())),
         }
     }
     /// A read-back that did not confirm (a jump's mismatch or no reply, a selection's `Ok(false)`
@@ -424,7 +453,8 @@ impl<T: PartialEq + Clone> Baseline<T> {
     /// send bumps it as it starts) is discarded: a reading
     /// answers "not moved", a failure is `Skipped`. A clean reading becomes the
     /// baseline (without `adopt`'s clearing step) and answers whether the latch is set; then the
-    /// latch counts down. A clean failure goes to the probe as it came.
+    /// latch counts down. A clean failure goes to the probe as it came. The first reading that
+    /// differs from a move that is due says nothing yet: "not moved", and the next one counts.
     pub fn seen(
         &mut self,
         ticket: Option<u64>,
@@ -434,6 +464,10 @@ impl<T: PartialEq + Clone> Baseline<T> {
             return ask.map(|_| Answer::default()).or(Err(PingError::Skipped));
         }
         let read = ask?;
+        if self.due && self.differs(&read) {
+            self.due = false;
+            return Ok(Answer::default());
+        }
         let moved = self.catch(&read);
         self.store(read);
         self.moved = self.moved.saturating_sub(1);
@@ -456,6 +490,10 @@ pub struct HttpPinger<T> {
 /// once, even while the app hangs, but Windows reports a closed one only after its SYN retries,
 /// about 2 s, past the ask's whole timeout.
 const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The connect's own limit in the drivers that may talk to another computer: under the 3 s of their
+/// whole request, so an app that is not there is told apart from one that answers late.
+const FAR_CONNECT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The probe's own clients. On this PC: a new connection for every ask, so each ask tests the
 /// port, with the connect capped at [`CONNECT_TIMEOUT`]. On another computer a handshake can take

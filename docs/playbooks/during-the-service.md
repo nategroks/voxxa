@@ -2,7 +2,7 @@
 
 For the volunteer at the slides. Print this card. You can always change the slides yourself.
 
-| The big words on the screen | What voxxa does | You |
+| The big words on the screen | What voxxa does | You: this, and what the line under it says |
 |---|---|---|
 | **I'm ready** | waits for today's songs | nothing in FreeShow; else put the first song up |
 | **I'm changing slides** | follows the singing | nothing. Song over? ProPresenter: open the next |
@@ -18,10 +18,9 @@ For the volunteer at the slides. Print this card. You can always change the slid
 
 ## Something nobody planned
 
-Press **STOP** (F20) before a reading, a video or a song that is not on the list. What is on the big
-screen stays, and you take over. When one of today's songs begins: in ProPresenter, open it and
-click its first slide; in any other app but FreeShow, first go back to the slide that was up
-before, as below. Then press **Let voxxa change slides**.
+Press **STOP** (F20) before a reading, a video or a song not on the list. The slide stays up. When
+one of today's songs begins: in ProPresenter, open it and click its first slide; in any other app
+but FreeShow, first go back to the slide that was up before. Then press **Let voxxa change slides**.
 
 ## Every app but FreeShow
 
@@ -34,6 +33,7 @@ Stream Deck, and after every click in voxxa's window click back into that app.
 ## If voxxa says or asks
 
 - **The big screen is empty. The words come back when they sing.** Leave it alone.
+- **My graphics card stopped**: nothing to do. Slides too late for you? **STOP**, go on by hand.
 - **Is this line on the screen right now?** Look at the projector and press what is true.
 - **I heard singing a few minutes ago. Turn me off anyway?** Songs to come? **Keep voxxa on**.
 

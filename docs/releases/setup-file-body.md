@@ -9,7 +9,7 @@ You need Windows 11, or Windows 10 version 2004 or later, on a 64-bit PC with a 
 1. Do this on a weekday, not just before a service.
 2. Download `__FILE__` below and open it.
 3. Windows may say "Windows protected your PC", because the file is not signed. Press **More info**, then **Run anyway**.
-4. voxxa may say that it needs a free part from Microsoft. Press **OK**. Windows then asks if that is all right: press **Yes**. You need the internet for this. If Windows asks for an administrator's password, ask the person who looks after the PC.
+4. voxxa may say that it needs a free helper file from Microsoft. Press **OK**. Windows then asks if that is all right: press **Yes**. You need the internet for this. If Windows asks for an administrator's password, ask the person who looks after the PC.
 5. Is an older voxxa on the PC? Close it first. When the setup says that it is installed, choose **Do not uninstall**: the new one takes its place, and your settings stay.
 
 **Check for updates** in an older voxxa does not find this version. Download it here.

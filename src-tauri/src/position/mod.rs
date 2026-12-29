@@ -4,6 +4,7 @@
 pub mod anchor;
 pub mod manual;
 pub mod probe;
+pub mod start;
 
 pub use crate::dispatch::{HELD_MSG, UNCERTAIN_MSG};
 pub use crate::presenters::{
@@ -33,9 +34,9 @@ impl crate::dispatch::Sent {
         Ok(())
     }
     /// After the new driver is swapped in: nothing has been sent to it yet, so the sent slide is
-    /// forgotten; STOP, the holds and the uncertain position are kept.
+    /// forgotten; STOP, the holds and the uncertain position are kept (a person's next move ends it).
     pub fn reconnect(&mut self) {
-        (self.global, self.song, self.blank) = (None, None, false);
+        (self.global, self.song, self.blank, self.late_key) = (None, None, false, false);
     }
     /// Is every conductor move held: STOP, the watchdog's hold, or the probe's
     /// short automatic hold? `drive` refuses a conductor move while it is.

@@ -4,7 +4,7 @@
 use super::{decide, Following, Gate, Step, Way, CHECK_OPEN, FOLLOWING_MSG, NO_READY_MSG};
 use super::{NO_SETLIST, REPLY_CAP};
 use crate::flags::{gate_verdict, Flag, Verdict};
-use crate::position::{anchor::REFUSALS, STOP_FIRST};
+use crate::position::{anchor::REFUSALS, start::Press, STOP_FIRST};
 use crate::transcription::gpu::GETTING_READY;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -74,8 +74,10 @@ pub fn reply(o: Outcome) -> (StatusCode, Option<String>) {
 pub trait Booth: Send + Sync + 'static {
     fn gate(&self) -> &Gate;
     fn following(&self) -> impl Future<Output = Following> + Send;
-    /// `start_listening_with_state`: `admit` again under `ARMING`.
-    fn start(&self) -> impl Future<Output = Result<(), String>> + Send;
+    /// The press this request is, taken before the window checks for it.
+    fn press(&self) -> impl Future<Output = Press> + Send;
+    /// `start_listening_with_state`: `admit` again under `ARMING`, for the press `at`.
+    fn start(&self, at: Press) -> impl Future<Output = Result<(), String>> + Send;
     /// Show the main window without the keyboard and emit `gate-check {ticket}`.
     fn ask(&self, ticket: u64);
     fn flag(&self, flag: Flag);
@@ -85,18 +87,20 @@ pub trait Booth: Send + Sync + 'static {
 /// a pending ticket answers 202; otherwise the window runs the check, and the reply waits for its
 /// verdict up to `REPLY_CAP` (202 past it) while the waiter goes on to start on a Ready. Both
 /// starts run on a task of their own: a caller that hangs up (hyper drops its handler) loses only
-/// the reply, never part of a start.
+/// the reply, never part of a start. A STOP or an Off from the request on ends it, wherever voxxa
+/// stood: nobody at the PC pressed the button that would start it after that.
 pub async fn http_start<B: Booth>(b: Arc<B>) -> Outcome {
+    let at = b.press().await;
     let mode = b.following().await;
     match b.gate().request(Instant::now(), mode) {
         (Step::Following, _) => Outcome::Refused(FOLLOWING_MSG.into()),
         (Step::Start, _) => {
-            let start = tokio::spawn(async move { started(&*b, b.start().await) });
+            let start = tokio::spawn(async move { started(&*b, b.start(at).await) });
             start.await.unwrap_or(Outcome::Running)
         }
         (_, Some(t)) => {
             b.ask(t.id);
-            let waiter = tokio::spawn(async move { wait(&*b, t).await });
+            let waiter = tokio::spawn(async move { wait(&*b, t, at).await });
             match tokio::time::timeout(REPLY_CAP, waiter).await {
                 Ok(Ok(outcome)) => outcome,
                 _ => Outcome::Running,
@@ -108,12 +112,12 @@ pub async fn http_start<B: Booth>(b: Arc<B>) -> Outcome {
 
 /// The waiter: the window's answer for `t`, a 503 when no check began within `CHECK_OPEN`, or the
 /// ticket's expiry; the ticket is dropped after, so nothing starts later.
-async fn wait<B: Booth>(b: &B, t: Ticket) -> Outcome {
+async fn wait<B: Booth>(b: &B, t: Ticket, at: Press) -> Outcome {
     let since = tokio::time::Instant::now();
     let outcome = loop {
         let (answer, opened) = b.gate().heard(t);
         if let Some(a) = answer {
-            break verdict(b, a).await;
+            break verdict(b, a, at).await;
         }
         if since.elapsed() >= CHECK_OPEN && !opened {
             b.flag(gate_verdict(Verdict::NotOpened));
@@ -131,9 +135,9 @@ async fn wait<B: Booth>(b: &B, t: Ticket) -> Outcome {
 
 /// The window's verdict: Ready starts (through `admit` again, so both must say Ready); Not ready
 /// is refused with the band's sentence and its flag, except a page closed or the guide open.
-async fn verdict<B: Booth>(b: &B, a: Answer) -> Outcome {
+async fn verdict<B: Booth>(b: &B, a: Answer, at: Press) -> Outcome {
     if a.ready {
-        return started(b, b.start().await);
+        return started(b, b.start(at).await);
     }
     if !a.closed {
         let v = [Verdict::NotReady, Verdict::TimedOut][usize::from(a.timed_out)];

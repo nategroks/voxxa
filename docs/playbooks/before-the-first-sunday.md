@@ -15,7 +15,9 @@ For the tech lead, in the week before voxxa is first used in a service. You have
 
 ## At the rehearsal: practise with the band
 
-Do all of these once, with the volunteer at the PC and you beside them.
+First let voxxa learn the songs: the page [Rehearsal](rehearsal.md) says how. No slide moves then.
+
+Then do all of these once with moving slides, with the volunteer at the PC and you beside them.
 
 | Practise | How | It worked when |
 |---|---|---|
@@ -31,12 +33,15 @@ nothing then, and after every click in voxxa's window the volunteer must click b
 
 Write down how many slides came wrong or too late, and in which song. Numbers only.
 
+voxxa learns each song in this practice too. So let the band sing every song through from start to end once: when they stop and start
+again somewhere else, voxxa takes that for the way the song goes. It learns on after **STOP**.
+
 ## What the check says about songs and slides
 
-**… new to me, so I may miss a slide.** A song is new when voxxa has no record of a rehearsal with it. This version keeps no such record
-by itself, so the check says this of every song. voxxa moves the slides of a new song too, but it may miss some. Then press **Next**
-until the right slide is up, and **Let voxxa change slides**. If voxxa presses keys for your app, use the pedal instead of **Next**. If
-you want to run a song by hand, press **STOP** before it.
+**I don't know … well yet, so I may miss a slide.** voxxa knows a song when it has heard at least seven in ten of its slides, at a
+rehearsal or in a service. It moves the slides of the other songs too, but it may miss some. Then press **Next** until the right slide
+is up, and **Let voxxa change slides**. If voxxa presses keys for your app, use the pedal instead of **Next**. If you want to run a song
+by hand, press **STOP** before it.
 
 **… more than 3 lines. That's fine for today, but 2 or 3 lines work best.** is not a fault, and voxxa starts. If you want shorter slides,
 split them in FreeShow, then load the songs again.

@@ -8,6 +8,7 @@ pub use crate::session::Trace;
 use crate::transcription::recognizer::{Recognizer, Stitcher, RATE, WINDOW};
 use crate::vad::VadEngine;
 use serde::Serialize;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, RecvTimeoutError::*};
 use std::time::{Duration, Instant};
@@ -54,7 +55,18 @@ const MIC_EMIT_EVERY: Duration = Duration::from_millis(33);
 /// The recogniser listens on for this much audio after the detector's last mark, at any hop: the
 /// detector misses singing over a band. It is `Rolling`'s
 /// window, so after it no window holds a word from before that mark.
-const SPOKE: Duration = WINDOW;
+pub(crate) const SPOKE: Duration = WINDOW;
+
+/// How the loop `listen` ended: whether the device was lost, and whether it crashed. A crash is a lost
+/// device too, unless voxxa was off by then: `run` is read right after it. What the crash itself says is
+/// not logged, for it can hold words that were sung.
+pub fn caught(run: &AtomicBool, listen: impl FnOnce() -> bool) -> (bool, bool) {
+    let crashed = |_| {
+        log::error!("[LISTEN] the listening loop stopped by itself");
+        (run.load(SeqCst), true)
+    };
+    catch_unwind(AssertUnwindSafe(listen)).map_or_else(crashed, |lost| (lost, false))
+}
 
 /// Run until `run` clears (a stop: returns false) or the audio channel closes
 /// while `run` is still set (device loss or end of file: returns true).
@@ -192,7 +204,15 @@ pub fn run(
         recognizer.gate(open);
         let whole = received / RATE > (received - samples.len() as u64) / RATE;
         late = if whole { recent && !open } else { late };
-        for hypothesis in recognizer.feed(&samples) {
+        let heard = recognizer.feed(&samples);
+        // For seconds nobody listened: a line may be sung again since, and no clock may count them.
+        if let Some(change) = recognizer.changed() {
+            let now = clock(received);
+            stitcher.silence(WINDOW);
+            (conductor.blocking_lock().iter_mut()).for_each(|c| c.hears_anew(now));
+            sink(now, Event::Trace(Trace::Listener(change)));
+        }
+        for hypothesis in heard {
             // The end of the hop's audio; on a wall clock, when its text is ready.
             let now = clock(received);
             if let Some(e) = hypothesis.error {

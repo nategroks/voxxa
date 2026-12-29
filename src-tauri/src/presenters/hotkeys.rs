@@ -21,7 +21,9 @@ const TAKEN: &str = "a hotkey is used by another program: use the buttons";
 /// sentence and Run goes on. Bound already (F20 registered), it changes nothing, so a start inside
 /// a running session leaves no instant unbound.
 pub fn bind(app: &tauri::AppHandle) {
-    if app.global_shortcut().is_registered("F20") {
+    // Linux has other names for these keys (F20 turns the microphone off there): none is bound, and no
+    // sentence blames another program.
+    if cfg!(target_os = "linux") || app.global_shortcut().is_registered("F20") {
         return;
     }
     let _ = app.global_shortcut().unregister_all();

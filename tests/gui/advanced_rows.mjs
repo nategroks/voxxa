@@ -36,6 +36,38 @@ export default async function advancedRows({ ev, click, waitFor, load, shot, met
   // A start as an operator does it: the control, the check, its big button.
   const start = async () => { await click("#listen-btn"); await checkOpen(); await click("#h-start"); return waitFor(`return __mock.st.running`, 4000); };
 
+  // --- Settings opens without a fault, every time, and the number beside a slider follows it ---
+  await fresh({ set: false });
+  await ev(`window.__faults = []; const was = console.error; console.error = (...what) => { window.__faults.push(what.join(" ")); was(...what); }; return true`);
+  for (let i = 0; i < 2; i++) {
+    await click('.tab[data-tab="home"]');
+    await click('.tab[data-tab="settings"]');
+    await sleep(400);
+  }
+  check("Settings opens without a fault", (await ev(`return window.__faults.join(" | ")`)) === "", await ev(`return window.__faults.join(" | ")`));
+  await metrics(420, 900, 1);
+  await ev(`document.querySelector(".smart-group").scrollIntoView({ block: "center" }); return true`);
+  await shot("advanced-settings-sliders");
+  const beside = () => ev(`return ["silence", "unrecognized", "confidence", "dwell"].map((name) => document.getElementById("smart-" + name + "-val").textContent).join()`), stood = await beside();
+  await ev(`for (const [name, value] of [["silence", 4.5], ["unrecognized", 7], ["confidence", 75], ["dwell", 12]]) { const e = document.getElementById("smart-" + name); e.value = value; e.dispatchEvent(new Event("input", { bubbles: true })); } return true`);
+  check("the number beside each slider follows it", stood === "3.0 s,5.0 s,60 %,8.0 s" && (await beside()) === "4.5 s,7.0 s,75 %,12.0 s", `${stood} -> ${await beside()}`);
+  for (const [size, w, h, scale] of [["100", 420, 600, 1], ["150", 420, 600, 1.5], ["200pct", 210, 300, 2]]) { await metrics(w, h, scale); await ev(`document.querySelector(".smart-group").scrollIntoView({ block: "center" }); return true`); await sleep(150); await shot(`advanced-settings-sliders-${size}`); }
+  await metrics(420, 600, 1);
+
+  // --- The sliders: only their own four values are kept, and come back over what the backend says ---
+  await fresh({ set: false, advanced: false });
+  const OLD = { silence_to_blank_secs: 4, unrecognized_speech_to_blank_secs: 6, song_confidence_floor: 0.7, min_song_dwell_secs: 9, slide_advance_debounce_ms: 100, reader: { old: true } };
+  const given = () => ev(`return __mock.calls.filter((c) => c.cmd === "set_smart_config").map((c) => JSON.stringify(c.args.cfg)).at(-1) || null`);
+  const reopened = async (entry) => { await ev(`localStorage.setItem("voxxa.smartConfig", ${JSON.stringify(JSON.stringify(entry))}); return true`); await load(); await click("#s-advanced"); await click('.tab[data-tab="settings"]'); await sleep(300); return given(); };
+  let cfg = await reopened(OLD);
+  check("the sliders: an old full entry brings back the four values and no other", cfg === JSON.stringify({ silence_to_blank_secs: 4, unrecognized_speech_to_blank_secs: 6, song_confidence_floor: 0.7, min_song_dwell_secs: 9, slide_advance_debounce_ms: 700 }), cfg);
+  cfg = await reopened({ silence_to_blank_secs: "4", song_confidence_floor: null, min_song_dwell_secs: 9 });
+  check("the sliders: a value that is no number is left out", cfg === JSON.stringify({ silence_to_blank_secs: 3, unrecognized_speech_to_blank_secs: 5, song_confidence_floor: 0.6, min_song_dwell_secs: 9, slide_advance_debounce_ms: 700 }), cfg);
+  await ev(`const s = document.getElementById("smart-dwell"); s.value = "7"; s.dispatchEvent(new Event("input", { bubbles: true })); return true`);
+  await sleep(600);
+  cfg = await ev(`return localStorage.getItem("voxxa.smartConfig")`);
+  check("the sliders: only the four values are stored", cfg === JSON.stringify({ silence_to_blank_secs: 3, unrecognized_speech_to_blank_secs: 5, song_confidence_floor: 0.6, min_song_dwell_secs: 7 }), cfg);
+
   // --- Settings shows the saved slides app as it was saved, with a port of its own too ---
   await fresh({ set: false, advanced: false });
   const FORM = { kind: "free_show", host: "127.0.0.1", port: 5599, password: "placeholder" };
@@ -69,24 +101,25 @@ export default async function advancedRows({ ev, click, waitFor, load, shot, met
   await waitFor(`return document.getElementById("help").checkVisibility()`, 2000);
   await click("#help-cancel");
   check("Make a help file gives focus back to its button", (await focused()) === "s-help" && (await inert()) === "false,false", await focused());
-  // Two cards at once: the page comes back only when the last one closes. In a session, for while voxxa is off its poll puts the
-  // suggestion away within a second (run.js, render).
+  // Two cards at once: the page comes back only when the last one closes. voxxa runs, for while it is off the window's poll closes a
+  // question once a second. This one leaves the way to STOP free.
   await ev(`__mock.st.running = true; return true`);
-  await waitFor(`return !document.getElementById("run-card").hidden`, 3000);
+  await waitFor(`return document.getElementById("run-stop").checkVisibility()`, 3000);
   await press("s-help");
   await waitFor(`return document.getElementById("help").checkVisibility()`, 2000);
   await ev(`__mock.emit("suggestion", { song: 1 }); return true`);
   await click("#help-cancel");
-  check("With a second card still up, the page stays inert", (await on("suggest")) && (await inert()) === "true,true", await inert());
+  const still = await tabsStayIn("suggest", 5);
+  check("With a second card still up, the page stays out of reach", (await on("suggest")) && still.every((id) => ["run-back", "run-next-btn", "run-stop"].includes(id)), still.join(" > "));
+  await ev(`document.getElementById("suggest-no").focus(); return true`);
   await click("#suggest-no");
   check("The last card closed gives the page and the focus back", (await inert()) === "false,false" && (await focused()) === "s-help", `${await inert()} ${await focused()}`);
   // The Run card's three cards show over Advanced mode too, where #simple is hidden.
   await fresh();
   check("A session from Advanced mode", await start());
   await ev(`__mock.goto(1); document.getElementById("next-btn").focus(); __mock.emit("suggestion", { song: 1 }); return true`);
-  check("The suggestion shows over Advanced mode, inert behind it", (await on("suggest")) && (await inert()) === "true,true", await inert());
-  const out = await tabsStayIn("suggest", 5);
-  check("Tab stays in the suggestion", out.length === 0, out.join(" > "));
+  const out = await tabsStayIn("suggest", 8);
+  check("The suggestion shows over Advanced mode, and Tab goes round it and STOP, never to the page behind", (await on("suggest")) && out.length > 0 && out.every((id) => id === "listen-btn"), out.join(" > "));
   await ev(`document.getElementById("suggest-no").focus(); return true`);
   await key("Escape", "Escape", 27);
   check("Escape closes it and focus returns to where it was", !(await on("suggest")) && (await focused()) === "next-btn", await focused());
@@ -363,9 +396,9 @@ export default async function advancedRows({ ev, click, waitFor, load, shot, met
   const end3 = await calls("stop_listening");
   await ev(`__mock.emit("tray-turn-off", null); return true`);
   check("The tray turns voxxa off at once: one call, no question, the check closed", (await waitFor(`return !__mock.st.running`, 2000)) && (await calls("stop_listening")) === end3 + 1 && !(await on("off-confirm")) && !(await on("health")));
-  await ev(`__mock.emit("tray-turn-off", null); return true`);
+  await ev(`document.querySelectorAll(".toast").forEach((t) => t.remove()); __mock.emit("tray-turn-off", null); return true`);
   await sleep(200);
-  check("The tray while off does nothing", (await calls("stop_listening")) === end3 + 1);
+  check("The tray while off: one call, for a start on its way, and nothing is said", (await calls("stop_listening")) === end3 + 2 && !(await ev(`return __mock.st.running || document.querySelectorAll(".toast:not(.fading)").length`)));
   // A session the Stream Deck started counts at once: the console asks the backend, never the last poll (up to a second old).
   await run("clear");
   await ev(`__mock.st.running = true; __mock.st.following = 0; return true`);
@@ -483,7 +516,8 @@ export default async function advancedRows({ ev, click, waitFor, load, shot, met
   };
   const wentOff = async (what, ms) => {
     await sleep(ms);
-    check(`Off from ${what} while a start loads ends in Off, with no error`, (await state()).startsWith("off") && (await ev(`return document.querySelectorAll(".toast-error").length`)) === 0, `${await state()} ${await ev(`return [...document.querySelectorAll(".toast-error")].map((t) => t.textContent).join(" | ")`)}`);
+    const said = await ev(`return [...document.querySelectorAll(".toast")].filter((t) => t.matches(".toast-error") || t.textContent.includes("“STOP”")).map((t) => t.textContent).join(" | ")`);
+    check(`Off from ${what} while a start loads ends in Off, with no error and no word of a STOP`, (await state()).startsWith("off") && said === "", `${await state()} ${said}`);
   };
   await slowStart("tray");
   await ev(`__mock.emit("tray-turn-off", null); return true`);
@@ -594,8 +628,20 @@ export default async function advancedRows({ ev, click, waitFor, load, shot, met
     await wentOff(`${from}, after recent singing,`, 3600);
   }
 
+  // A STOP ends a start from Off as well, from wherever it comes. That is no error, and the check does not come back by itself.
+  const told = () => ev(`return [...document.querySelectorAll(".toast:not(.fading)")].map((t) => t.className + " " + t.textContent).join(" | ")`);
+  const STOPPED = "toast toast-info You pressed “STOP”, so I didn't start. When you want me, press “Let voxxa change slides”.";
+  for (const [what, from, stop] of [["the tray's STOP", "tray", `__mock.emit("tray-stop", null)`], ["the tray's STOP, in Simple mode,", "simple", `__mock.emit("tray-stop", null)`], ["F20", "tray", `__mock.follow(3, 0)`]]) {
+    await slowStart(from);
+    a = await now();
+    await ev(`${stop}; return true`);
+    await sleep(from === "simple" ? 4600 : 1900);
+    const sent = `follow ${what === "F20" ? 0 : 1}, check 0, start 0, stop 0`;
+    check(`${what} while a start from Off loads ends it: voxxa is off, one line says so, no page`, (await state()).startsWith("off") && (await since(a)) === sent && (await told()) === STOPPED && !(await on("health")), `${await state()} ${await since(a)} ${await told()} ${await on("health")}`);
+  }
+
   // --- One rule for the gaps between a press and its answer. A STOP or an Off, from wherever it comes, ends a Start
-  // Listening pressed before it in Manual: nothing starts, no page opens. From Off, a STOP changes nothing ---
+  // Listening pressed before it, in Manual and from Off: nothing starts, no page opens ---
   const quiet = async (what, before) => check(`${what} right after a start wins: voxxa stays in Manual, no check, no start, no page`, (await state()) === "on 2" && /check 0, start 0, stop 0$/.test(await since(before)) && !(await on("health")), `${await state()} ${await since(before)} ${await on("health")}`);
   for (const [what, begin, stop] of [
     ["the tray's STOP", `document.getElementById("listen-btn").click()`, `__mock.emit("tray-stop", null)`],
@@ -615,12 +661,26 @@ export default async function advancedRows({ ev, click, waitFor, load, shot, met
     await sleep(3600);
     await quiet(what, a);
   }
+  for (const [what, tray, sent] of [["a STOP", "tray-stop", "follow 1, check 0, start 0, stop 0"], ["Turn off voxxa", "tray-turn-off", "follow 0, check 0, start 0, stop 1"]]) {
+    await fresh();
+    await ev(`__mock.st.statusDelay = 900; return true`);
+    a = await now();
+    await hit("listen-btn");
+    await sleep(200);
+    await ev(`__mock.emit("${tray}", null); return true`);
+    await sleep(2600);
+    check(`last look 1: from Off, ${what} right after a start ends that press: no page, no start, nothing said`, (await state()).startsWith("off") && (await since(a)) === sent && !(await on("health")) && !(await told()), `${await state()} ${await since(a)} ${await on("health")} ${await told()}`);
+  }
+  // Turn off voxxa while the check runs: its page goes, and its answer starts nothing.
   await fresh();
-  await ev(`__mock.st.statusDelay = 900; return true`);
+  await ev(`__mock.st.health.delay = 1200; return true`);
   await hit("listen-btn");
-  await sleep(200);
-  await ev(`__mock.emit("tray-stop", null); return true`);
-  check("From Off, a STOP right after a start changes nothing: the check page opens", await checkOpen());
+  await waitFor(`return document.getElementById("health")?.checkVisibility()`, 2000);
+  a = await now();
+  await ev(`__mock.emit("tray-turn-off", null); return true`);
+  await sleep(1800);
+  check("Turn off voxxa during the check closes it: no start, nothing said", (await state()).startsWith("off") && /start 0, stop 1$/.test(await since(a)) && !(await on("health")) && !(await told()), `${await state()} ${await since(a)} ${await on("health")} ${await told()}`);
+  await ev(`__mock.st.health.delay = 50; return true`);
   // The check page's own start over a Manual session (a flag's Open the check, after a mic change): the slowest start.
   await fresh();
   await manual();

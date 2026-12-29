@@ -5,16 +5,21 @@
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::{atomic::AtomicBool, mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use std::{fs, process::Command};
 use voxxa_lib::evidence::reader::{Order, ReaderConfig};
-use voxxa_lib::listen::{Event, Heard, Input};
-use voxxa_lib::practice::carry::recall;
-use voxxa_lib::practice::learn::Learner;
-use voxxa_lib::practice::store::{read, Kind, Run, Store, Sung};
+use voxxa_lib::listen::{self, Event, Heard, Input};
+use voxxa_lib::position::HELD_MSG;
+use voxxa_lib::practice::carry::{known, knows, recall, Last};
+use voxxa_lib::practice::learn::{learning, live, Learner};
+use voxxa_lib::practice::store::{folder, read, Kind, Run, Store, Sung};
 use voxxa_lib::session::{self, fingerprint, status, Act, Kind as LineKind, Line, Session};
-use voxxa_lib::setsource::{write_set, BuiltSet};
-use voxxa_lib::{Slide, Song};
+use voxxa_lib::setsource::{write_set, BuiltSet, Slot};
+use voxxa_lib::transcription::{Hypothesis, Recognizer};
+use voxxa_lib::{
+    gui_sink, init_logger, recent_log, Action, Conductor, Slide, SmartConfig, Song, VadEngine,
+};
 
 #[path = "common/common_words.rs"]
 mod common_words;
@@ -366,15 +371,17 @@ fn a_line_tells_when_each_slide_was_heard_and_which_of_its_words() {
 }
 
 #[test]
-fn credits_are_not_sung() {
-    let [a, b, credits] = &slides();
-    let mut set = [song("One", &[a, b, credits])];
-    set[0].slides[2].kind = Some("credit".into());
-    let memory = Memory::new();
-    let windows = whole(&[(0, a), (9, b), (18, credits)]);
-    memory.learn(&set, &windows, DAY);
-    assert_eq!(memory.way("One"), [0, 1]);
-    assert_eq!(memory.runs()[0].slides.len(), 3, "the words are kept");
+fn credits_and_slides_that_are_off_are_not_sung() {
+    for kind in ["credit", "off"] {
+        let [a, b, other] = &slides();
+        let mut set = [song("One", &[a, b, other])];
+        set[0].slides[2].kind = Some(kind.into());
+        let memory = Memory::new();
+        let windows = whole(&[(0, a), (9, b), (18, other)]);
+        memory.learn(&set, &windows, DAY);
+        assert_eq!(memory.way("One"), [0, 1]);
+        assert_eq!(memory.runs()[0].slides.len(), 3, "the words are kept");
+    }
 }
 
 /// Talk, a prayer, a song that is not in the set: nothing of it is kept, and no word of it stands in
@@ -700,6 +707,398 @@ fn the_end_tells_that_nothing_could_be_saved() {
     learner.window(0, a);
     learner.window(9_000, b);
     assert!(learner.end().is_err());
+}
+
+/// What the card of a rehearsal shows: after each window which songs are known, the one that is being
+/// sung too, though it is in no file yet.
+#[test]
+fn after_each_window_it_tells_what_is_known_by_now() {
+    let [a, b, c, d] = &slides();
+    let set = [song("One", &[a, b, c, d])];
+    let memory = Memory::new();
+    let learner = memory.learner(&set, &started(&set), DAY);
+    let (tell, told) = mpsc::channel();
+    let files = memory.0.path().to_path_buf();
+    let each = move |learner: &Learner, t, text: &str| {
+        let known = knows(&learner.all(), &set)[0];
+        assert!(read(&files, None).0.is_empty(), "nothing is saved yet");
+        tell.send((t, text.len(), learner.heard, known)).unwrap();
+    };
+    let (heard, thread) = learning(|| Ok(Some(learner)), (), each);
+    let talk = "zzz yyy";
+    let windows = [(1, talk), (2, a), (3, ""), (11, b), (12, talk), (20, c)];
+    for (at, text) in windows {
+        heard.send((at * 1_000, text.into())).unwrap();
+    }
+    drop(heard);
+    thread.join().unwrap().unwrap();
+    // The time and the words of the window, when a slide was heard last, and the song's code: seven
+    // in ten of the slides are the third of four.
+    let of = |slide: &str| slide.len();
+    let expected = [
+        (1_000, of(talk), 0, 1),
+        (2_000, of(a), 2_000, 2),
+        (3_000, 0, 2_000, 2),
+        (11_000, of(b), 11_000, 2),
+        (12_000, of(talk), 11_000, 2),
+        (20_000, of(c), 20_000, 0),
+    ];
+    assert_eq!(Vec::from_iter(told), expected);
+    assert_eq!(memory.way("One"), [0, 1, 2]);
+}
+
+#[test]
+fn it_tells_whether_a_song_waits_to_be_saved() {
+    let [a, b, c, d] = &slides();
+    let set = [song("One", &[a, b]), song("Two", &[c, d])];
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("practice");
+    // A file stands where the folder should be.
+    fs::write(&folder, "").unwrap();
+    let store = Store::new(folder.clone());
+    let mut learner = Learner::new(&set, &started(&set), DAY, store).unwrap();
+    learner.window(0, a);
+    assert!(learner.saved(), "a song that is being sung does not wait");
+    learner.window(9_000, c);
+    assert!(!learner.saved());
+    fs::remove_file(&folder).unwrap();
+    learner.window(18_000, d);
+    assert!(!learner.saved(), "it is tried again with the next song");
+    learner.window(58_000, "");
+    assert!(learner.saved());
+    assert_eq!(read(&folder, None).0.len(), 2);
+}
+
+// In the app.
+
+type Learn = Box<dyn FnMut(Instant, &Event, &Slot)>;
+
+/// The app's loop as its learner sees it: the set in its slot, and what the loop reports.
+struct App {
+    last: Last,
+    set: Slot,
+    began: Instant,
+    learn: Learn,
+}
+
+impl App {
+    fn new(set: &[Song], memory: &Memory) -> App {
+        let folder = memory.0.path().to_path_buf();
+        App::with(set, move || Ok(folder.clone()))
+    }
+
+    fn with(
+        set: &[Song],
+        folder: impl Fn() -> Result<PathBuf, String> + Clone + Send + 'static,
+    ) -> App {
+        let (began, last) = (Instant::now(), Last::default());
+        App {
+            set: Slot::new(Some(BuiltSet::plain(set.to_vec()))),
+            began,
+            learn: Box::new(live(started(set), began, folder, last.clone())),
+            last,
+        }
+    }
+
+    /// Each window, and a tick after it.
+    fn hears(&mut self, windows: &Windows) {
+        for (at, text) in windows {
+            let now = self.began + Duration::from_secs(*at);
+            for input in [window(text), Input::Tick] {
+                (self.learn)(now, &Event::Input(input), &self.set);
+            }
+        }
+    }
+}
+
+fn window(text: &str) -> Input {
+    let word = |text: &str| Heard {
+        text: text.into(),
+        at: 0,
+    };
+    Input::Window(text.split(' ').map(word).collect())
+}
+
+impl Memory {
+    /// The runs, once there are so many: in the app nobody waits for the thread that saves them.
+    #[track_caller]
+    fn saved(&self, runs: usize) -> Vec<Run> {
+        let began = Instant::now();
+        while self.runs().len() < runs && began.elapsed().as_secs() < 20 {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(self.runs().len(), runs);
+        self.runs()
+    }
+}
+
+#[test]
+fn the_app_and_voxxad_write_the_same_lines() {
+    let (all, set) = with_one_chorus();
+    let [a, b, d, _, _, _, x] = &all;
+    let windows = whole(&[(0, a), (9, x), (18, b), (100, d), (109, x)]);
+    let (memory, voxxads) = (Memory::new(), Memory::new());
+    let mut app = App::new(&set, &memory);
+    app.hears(&windows);
+    drop(app);
+    let runs = memory.saved(2);
+    // As the sink of `voxxad` hands its lines on.
+    let learner = voxxads.learner(&set, &started(&set), &runs[0].day);
+    let (heard, thread) = learning(|| Ok(Some(learner)), (), |_, _, _| {});
+    let began = Instant::now();
+    let mut log = Session::without_file(began);
+    for (at, text) in &windows {
+        let now = began + Duration::from_secs(*at);
+        for line in log.record(now, &Event::Input(window(text))) {
+            heard.send((line.t, line.window().into())).unwrap();
+        }
+    }
+    drop(heard);
+    thread.join().unwrap().unwrap();
+    assert_eq!(voxxads.saved(2), runs);
+    assert_eq!(voxxads.text(), memory.text());
+}
+
+/// What the set holds is kept beside each run, so the open song is saved with the words it was sung
+/// with, and the new set begins a run of its own.
+#[test]
+fn a_new_set_closes_the_open_song_with_its_old_words() {
+    let (all, set) = with_one_chorus();
+    let [a, b, d, _, _, _, x] = &all;
+    let memory = Memory::new();
+    let mut app = App::new(&set[..1], &memory);
+    app.hears(&whole(&[(0, a), (9, x), (18, b)]));
+    *app.set.lock().unwrap() = Some(BuiltSet::plain(set[1..].to_vec()));
+    app.hears(&whole(&[(100, d), (109, x)]));
+    let runs = memory.saved(1);
+    assert_eq!((runs[0].title.as_str(), runs[0].sung.len()), ("One", 3));
+    drop(app);
+    let runs = memory.saved(2);
+    assert!(runs
+        .iter()
+        .any(|run| run.title == "Two" && run.sung.len() == 2));
+}
+
+/// The same after a word was put right: a song's words name its lines, and the old words go with
+/// what was sung to them.
+#[test]
+fn a_corrected_word_does_too() {
+    let (all, set) = with_one_chorus();
+    let [a, b, _, _, _, _, x] = &all;
+    let right = b.replacen(&opening(b, 1), "putright", 1);
+    let memory = Memory::new();
+    let mut app = App::new(&set, &memory);
+    app.hears(&whole(&[(0, a), (9, x)]));
+    let put_right = song("One", &[a, x, &right]);
+    *app.set.lock().unwrap() = Some(BuiltSet::plain(vec![put_right]));
+    app.hears(&whole(&[(18, &right), (27, x)]));
+    drop(app);
+    let mut runs = memory.saved(2);
+    runs.sort_by_key(|run| run.sung[0].first);
+    assert_eq!((&runs[0].slides[2], &runs[1].slides[2]), (b, &right));
+    let sung = |run: &Run| Vec::from_iter(run.sung.iter().map(|x| x.slide));
+    assert_eq!([sung(&runs[0]), sung(&runs[1])], [[0, 1], [2, 1]]);
+}
+
+#[test]
+fn a_refresh_that_changes_nothing_goes_on() {
+    let (all, set) = with_one_chorus();
+    let [a, b, _, _, _, _, x] = &all;
+    let memory = Memory::new();
+    let mut app = App::new(&set, &memory);
+    app.hears(&whole(&[(0, a), (9, x)]));
+    let again = BuiltSet {
+        built_at: "2027-01-03T10:00:00-06:00".into(),
+        agrees: true,
+        ..BuiltSet::plain(set.to_vec())
+    };
+    *app.set.lock().unwrap() = Some(again);
+    app.hears(&whole(&[(18, b)]));
+    drop(app);
+    assert_eq!(memory.saved(1)[0].sung.len(), 3);
+}
+
+/// Nothing is lost of a first song when voxxa ends in the second one.
+#[test]
+fn the_first_song_is_saved_while_the_second_is_sung() {
+    let (all, set) = with_one_chorus();
+    let [a, _, d, _, _, _, x] = &all;
+    let memory = Memory::new();
+    let mut app = App::new(&set, &memory);
+    app.hears(&whole(&[(0, a), (9, x), (50, d)]));
+    assert_eq!(memory.saved(1)[0].title, "One");
+    drop(app);
+}
+
+/// The folder can be on a disk that sleeps or on another PC. It answers here only after everything
+/// was heard, and then the run is there.
+#[test]
+fn nothing_waits_for_a_folder_that_hangs() {
+    let (all, set) = with_one_chorus();
+    let [a, _, _, _, _, _, x] = &all;
+    let (memory, answers) = (Memory::new(), Arc::new(Mutex::new(())));
+    let hangs = answers.lock().unwrap();
+    let (folder, waits) = (memory.0.path().to_path_buf(), answers.clone());
+    let mut app = App::with(&set, move || {
+        drop(waits.lock());
+        Ok(folder.clone())
+    });
+    app.hears(&whole(&[(0, a), (9, x)]));
+    drop(app);
+    assert!(memory.runs().is_empty());
+    drop(hangs);
+    assert_eq!(memory.saved(1)[0].sung.len(), 2);
+}
+
+/// Off and a new start on one day, or a rehearsal before the service: what follows is expected, and
+/// it is not sure, for that takes two days.
+#[test]
+fn two_sessions_of_a_day_are_one_day() {
+    let (all, set) = with_one_chorus();
+    let [a, b, _, _, _, _, x] = &all;
+    let memory = Memory::new();
+    for runs in [1, 2] {
+        let mut app = App::new(&set, &memory);
+        // The third slide before the chorus, as nobody would expect from the page.
+        app.hears(&whole(&[(runs, a), (runs + 9, b), (runs + 18, x)]));
+        drop(app);
+        memory.saved(runs as usize);
+    }
+    assert_eq!(files(memory.0.path()).len(), 2);
+    let order = memory.order(&set[0]);
+    assert_eq!(after(&order, &[0]), (vec![2], false));
+}
+
+/// `church.json` names a folder that is not there, for example a drive that is not plugged in. A
+/// second folder would be a second memory, so nothing is learned, and the log says so once.
+#[test]
+fn a_church_folder_that_is_gone_teaches_nothing() {
+    init_logger();
+    let (all, set) = with_one_chorus();
+    let [a, _, d, _, _, _, x] = &all;
+    let dir = tempfile::tempdir().unwrap();
+    let [local, roaming, gone] = ["local", "roaming", "gone"].map(|name| dir.path().join(name));
+    fs::create_dir_all(roaming.join("voxxa")).unwrap();
+    let church = json!({ "church_root": gone }).to_string();
+    fs::write(roaming.join("voxxa").join("church.json"), church).unwrap();
+    let roots = (local.clone(), roaming);
+    let mut app = App::with(&set, move || folder(&roots.0, &roots.1));
+    app.hears(&whole(&[(0, a), (9, x), (50, d)]));
+    drop(app);
+    let told = || {
+        let log = recent_log().into_iter();
+        log.filter(|line| line.contains("[PRACTICE]")).count()
+    };
+    let began = Instant::now();
+    while told() == 0 && began.elapsed().as_secs() < 20 {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(told(), 1);
+    assert!(!local.exists() && !gone.exists());
+}
+
+/// Off, and the next start at once: the last song is still being written, here on a disk that takes
+/// 300 ms. The start waits for it.
+#[tokio::test]
+async fn a_start_right_after_off_knows_the_last_song() {
+    let (all, set) = with_one_chorus();
+    let [a, b, _, _, _, _, x] = &all;
+    let memory = Memory::new();
+    let folder = memory.0.path().to_path_buf();
+    let slow = folder.clone();
+    let mut app = App::with(&set, move || {
+        std::thread::sleep(Duration::from_millis(300));
+        Ok(slow.clone())
+    });
+    app.hears(&whole(&[(0, a), (9, x), (18, b)]));
+    let App { last, learn, .. } = app;
+    drop(learn);
+    let known = known(&set, || Ok(folder), &last, true).await;
+    let known = Vec::from_iter(known.iter().map(|song| song.1));
+    assert_eq!(known, [0, 1, 1]);
+}
+
+/// Writes these windows, one for each second of sound.
+struct Sings(std::vec::IntoIter<String>, f32);
+
+impl Recognizer for Sings {
+    fn feed(&mut self, _: &[f32]) -> Vec<Hypothesis> {
+        let (text, start) = (self.0.next().unwrap(), self.1);
+        self.1 += 1.0;
+        let words = text.split(' ').enumerate();
+        let words = words.map(|(i, word)| (word.to_string(), start + i as f32 * 0.1, 0.9));
+        vec![Hypothesis {
+            words: words.collect(),
+            end: self.1,
+            error: None,
+        }]
+    }
+    fn bias(&mut self, _: &str) {}
+    fn hop(&self) -> Duration {
+        Duration::from_secs(1)
+    }
+}
+
+/// After STOP the loop listens on and no move goes out, and what was sung is learned all the same:
+/// so a rehearsal can teach without a slide that moves.
+#[test]
+fn it_learns_on_after_stop() {
+    let (all, set) = with_one_chorus();
+    let [a, b, _, _, _, _, x] = &all;
+    let memory = Memory::new();
+    let App {
+        set: slot,
+        began,
+        mut learn,
+        ..
+    } = App::new(&set, &memory);
+    let conductor = Conductor::new(set.to_vec(), SmartConfig::default());
+    let conductor = tokio::sync::Mutex::new(Some(conductor));
+    let (sound, rx) = mpsc::channel();
+    let sung = Vec::from([a, a, a, x, x, x, b, b, b].map(String::from));
+    (sung.iter()).for_each(|_| sound.send(vec![0.0f32; 16_000]).unwrap());
+    drop(sound);
+    let mut refused = 0;
+    let mut send = |action: Action, _, _| {
+        refused += usize::from(matches!(action, Action::Goto { .. }));
+        Err(HELD_MSG.into())
+    };
+    listen::run(
+        rx,
+        &AtomicBool::new(true),
+        &tokio::sync::Mutex::new(VadEngine::new()),
+        None,
+        &conductor,
+        &mut Sings(sung.into_iter(), 0.0),
+        |samples| began + Duration::from_millis(samples / 16),
+        |now, event| {
+            learn(now, &event, &slot);
+            gui_sink(event, &mut |_, _| {}, &mut send);
+        },
+    );
+    drop(learn);
+    assert!(refused > 0, "a move was tried");
+    memory.saved(1);
+    assert_eq!(memory.way("One"), [0, 1, 2]);
+}
+
+/// The listening loop of the app is built in one command, which no test can call. It learns from
+/// each event before the event moves a slide, so a slides app that is slow takes no word away, and
+/// each line says which version heard it.
+#[test]
+fn the_app_learns_before_it_sends() {
+    let commands = include_str!("../src/commands/mod.rs");
+    let start = commands.split("async fn start_listening_with_state").nth(1);
+    let start = start.unwrap().split("\n}\n").next().unwrap();
+    assert!(start.contains(r#""version": env!("CARGO_PKG_VERSION")"#));
+    let live = "learn::live(info.clone(), Instant::now(), store::this_pc, last)";
+    assert!(start.contains("let last = state.sessions.learned.clone();") && start.contains(live));
+    let (_, sink) = start
+        .split_once("readiness.observe(|now, event| {")
+        .unwrap();
+    let first = sink.trim_start().lines().next().unwrap();
+    assert_eq!(first, "learn(now, &event, &sessions.set);");
+    assert!(sink.contains("gui_sink(event, "));
 }
 
 // After the service: `voxxa-eval learn`.

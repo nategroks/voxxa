@@ -112,6 +112,8 @@ const WAYS = [
   ["talk", { running: true, state: "blank_hold" }],
   ["got-it", { running: true, manual: 2 }],
   ["wait", { running: true, state: "listening" }],
+  ["card-gone", { running: true, state: "singing", isBlank: false, cardFailed: true }],
+  ["work-new", { running: true, state: "singing", isBlank: false, unsure: true }],
   ["work", { running: true, state: "singing", isBlank: false }],
 ];
 const flat = (way) => Object.entries(way).flatMap(([k, v]) => (k === "presenter" ? Object.entries(v).map(([f, x]) => [`presenter.${f}`, x]) : [[k, v]]));
@@ -187,7 +189,9 @@ test("the holds and the moves by hand, word for word", () => {
   assert.deepEqual(light({ ...up, following: 1, watchdog: true }), WATCHDOG[5](song), "a hold with no reason of its own is the slow PC's");
   for (const over of [{ certainty: 1 }, { uncertain: true }]) assert.deepEqual(light({ ...up, ...over }), UNSURE);
   assert.deepEqual(light({ ...up, certainty: 0 }), LOST);
-  for (const over of [up, {}]) assert.deepEqual(light({ ...over, manual: 2 }), ["green", "I'm changing slides", GOT_IT]);
+  for (const over of [up, {}, { ...up, unsure: true }]) assert.deepEqual(light({ ...over, manual: 2 }), ["green", "I'm changing slides", GOT_IT]);
+  // Green, as every song that voxxa moves: it does change the slides of a song that it does not know well.
+  assert.deepEqual(light({ ...up, unsure: true }), ["green", "I'm changing slides", "I don't know this song well yet, so keep an eye on the screen."]);
   // What the card knows of an old session says nothing once voxxa is off.
   assert.equal(light({ running: false, following: 2, watchdog: true, uncertain: true })[1], "I'm off");
 });

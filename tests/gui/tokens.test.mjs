@@ -20,7 +20,7 @@ const decls = (body) => Object.fromEntries([...strip(body).matchAll(/(--[\w-]+):
 // Every rule as [selector, body]; a keyframe step reads as its own rule ("from", "to"); @media wrappers are skipped.
 const rules = (s) => [...strip(s).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim().split("\n").pop().trim(), m[2]]);
 const selectorsWith = (s, re) => [...new Set(rules(s).filter(([, body]) => re.test(body)).map(([sel]) => sel))].sort();
-const root = decls(block(main, ":root")), st = decls(block(stage, ":root"));
+const root = decls(block(main, ":root, #app")), st = decls(block(stage, ":root"));
 
 // sRGB, WCAG 2.2 relative luminance and ratio (four significant figures), alpha over a surface.
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -55,11 +55,11 @@ test("every colour token ships as hex and matches its OKLCH source comment; no o
     assert.doesNotMatch(css, /#6366f1|#818cf8|#5457e8|99, 102, 241|--accent-glow|--accent-strong|--field-border|--success|--radius\b/i, `${name}: no indigo, no old token name`);
   }
   // The names of the colours, and the type, radius and motion tokens.
-  for (const k of ["--bg", "--surface", "--surface-2", "--surface-3", "--text", "--text-dim", "--border", "--border-strong", "--scrim", "--ok", "--warn", "--danger", "--idle", "--on-status", "--on-danger", "--accent", "--accent-hover", "--on-accent", "--focus", "--r-control", "--r-surface", "--r-pill", "--inset", "--dur-fast", "--dur-base", "--dur-slow", "--ease-out", "--ease-in", "--fs-small", "--fs-body", "--fs-status", "--fs-title", "--fs-state", "--dur-loop", "--ease-calm", "--stagger", "--dur-settle", "--shadow-overlay"]) assert.ok(root[k], k);
+  for (const k of ["--bg", "--surface", "--surface-2", "--surface-3", "--text", "--text-dim", "--border", "--border-strong", "--scrim", "--ok", "--warn", "--danger", "--idle", "--on-status", "--on-danger", "--accent", "--accent-hover", "--on-accent", "--focus", "--r-control", "--r-surface", "--r-pill", "--inset", "--dur-fast", "--dur-base", "--dur-slow", "--ease-out", "--ease-in", "--fs-small", "--fs-body", "--fs-status", "--fs-title", "--fs-state", "--dur-loop", "--ease-calm", "--dur-settle", "--shadow-overlay"]) assert.ok(root[k], k);
   assert.deepEqual([root["--r-control"], root["--r-surface"], root["--r-pill"], root["--inset"]], ["8px", "12px", "999px", "4px"]);
   assert.deepEqual([root["--fs-small"], root["--fs-body"], root["--fs-status"], root["--fs-title"]], ["14px", "16px", "17px", "20px"]);
-  // The state word and the two motions of the UI overhaul: the loop's values and the settle.
-  assert.deepEqual([root["--fs-state"], root["--dur-loop"], root["--ease-calm"], root["--stagger"], root["--dur-settle"]], ["26px", "1100ms", "cubic-bezier(0.45, 0, 0.55, 1)", "140ms", "500ms"]);
+  // The state word and the two motions: the working mark's loop and the opening.
+  assert.deepEqual([root["--fs-state"], root["--dur-loop"], root["--ease-calm"], root["--dur-settle"]], ["26px", "1100ms", "cubic-bezier(0.45, 0, 0.55, 1)", "900ms"]);
 });
 
 test("text on every surface, the field border, the focus ring and the danger text: their numbers, all AA", () => {
@@ -149,7 +149,7 @@ test("controls inherit the font, user-select is on buttons only, the 2 px ring h
   // Text on the accent is --on-accent everywhere; no white literal outside the token block.
   for (const sel of [".tab.active", ".file-btn", ".primary-btn", ".song-chip.active", ".status-badge.listening"]) assert.match(block(main, sel), /var\(--on-accent\)/, sel);
   assert.match(block(simple, '.s-switch button[aria-checked="true"]'), /background: var\(--accent\); color: var\(--on-accent\)/);
-  for (const [name, css] of [["main.css", strip(main).replace(block(main, ":root"), "")], ["stage.css", strip(stage).replace(block(stage, ":root"), "")], ["simple.css", strip(simple)]]) assert.doesNotMatch(css, /:\s*white\b|#fff\b|#ffffff|#fecaca/, `${name}: no white or tint literal`);
+  for (const [name, css] of [["main.css", strip(main).replace(block(main, ":root, #app"), "")], ["stage.css", strip(stage).replace(block(stage, ":root"), "")], ["simple.css", strip(simple)]]) assert.doesNotMatch(css, /:\s*white\b|#fff\b|#ffffff|#fecaca/, `${name}: no white or tint literal`);
 });
 
 test("red is reserved for stop and problems: the only rules that paint --danger; Listening and Call for help are not red", () => {
@@ -189,14 +189,14 @@ test("motion: the constant tier has none, the occasional tier uses the tokens, o
   assert.match(block(main, ".toast.fading"), /animation: toast-out var\(--dur-base\) var\(--ease-in\) forwards/); // main.js removes the toast after 300 ms
   assert.deepEqual([root["--dur-fast"], root["--dur-base"], root["--dur-slow"]], ["120ms", "200ms", "300ms"]);
   assert.deepEqual([root["--ease-out"], root["--ease-in"]], ["cubic-bezier(0.22, 1, 0.36, 1)", "cubic-bezier(0.32, 0, 0.67, 0)"]);
-  // One rule; it zeroes animation-delay too, so the hero's staggered layers never hold their hidden pose and pop in.
+  // One rule; it zeroes animation-delay too, so that nothing holds a hidden pose and pops in.
   assert.match(main, /@media \(prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after \{ animation-duration: 0s !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: 0s !important; \} \}/);
   // day.css (the Day set and the Simple page's two motions): the one infinite animation is the working mark, in both sets (the loading marks join this list when they land);
-  // the rings are static; the settle runs on the tokens; no catch-all.
+  // the opening runs on the tokens and turns only; no catch-all.
   const dayInfinite = [...strip(day).matchAll(/([^{}]+)\{[^{}]*\binfinite\b[^{}]*\}/g)].map((m) => m[1].trim());
   assert.deepEqual(dayInfinite, [".s-mark-working"], `infinite in day.css: ${dayInfinite.join(" | ")}`);
-  assert.doesNotMatch(strip(day), /\.s-ring[^{]*\{[^}]*animation/, "the rings do not move");
-  assert.match(strip(day), /s-place var\(--dur-settle\) var\(--ease-out\)/, "the settle on the tokens");
+  assert.match(strip(day), /\.s-enter \.s-in \{ animation: s-place var\(--dur-settle\) var\(--ease-out\); \}/, "the opening on the tokens");
+  assert.match(strip(day), /@keyframes s-place \{ from \{ transform: rotate\(-27deg\); \} \}/, "the last 27 degrees");
   assert.doesNotMatch(strip(day), /transition:\s*all/, "no catch-all transition");
 });
 
@@ -238,5 +238,5 @@ test("one button base, every hover in one (hover: hover) block, the type and rad
   assert.deepEqual(selectorsWith(main, /box-shadow:/), [".modal-card", ".toast"]);
   for (const sel of [".modal-card", ".toast"]) assert.match(block(main, sel), /box-shadow: var\(--shadow-overlay\)/);
   assert.match(block(simple, ".fr-card"), /box-shadow: var\(--shadow-overlay\)/); // the bridge: the first-run and help cards share the dialog look
-  assert.doesNotMatch(strip(main).replace(block(main, ":root"), ""), /rgba\(0, 0, 0/, "no raw black outside :root");
+  assert.doesNotMatch(strip(main).replace(block(main, ":root, #app"), ""), /rgba\(0, 0, 0/, "no raw black outside :root");
 });

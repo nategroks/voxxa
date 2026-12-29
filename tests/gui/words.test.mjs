@@ -15,12 +15,18 @@ test("no source of the window, the tray or the messages says the button's old na
   assert.deepEqual([...WINDOW, ...BACKEND].filter((name) => /Start\s+Listening/.test(read(name))), []);
 });
 
+test("no source of the window says a sentence that went", () => {
+  const gone = /new to me|about 4 seconds late/;
+  assert.deepEqual(WINDOW.filter((name) => gone.test(read(name))), []);
+});
+
 test("the window's buttons, the tray menu and a message's button have the new name", () => {
   const says = (name, words) => assert.ok(read(name).includes(words), `${name}: ${words}`);
   says("index.html", "</svg>Let voxxa change slides</span>");
   says("src/health/health.js", `id="h-start">Let voxxa change slides</button>`);
   says("src/run/run.js", `START_FACE = "▶ Let voxxa change slides"`);
   says("src/flags/logic.js", `listen: "Let voxxa change slides"`);
+  says("src/rehearsal/logic.js", `"Let voxxa change slides"`);
   says("src/keys.js", `"Let voxxa change slides"`);
   says("src-tauri/src/tray/mod.rs", `"Let voxxa change slides"`);
 });
@@ -62,8 +68,24 @@ Or press “I'll do this song” and change its slides yourself.
 … changed in FreeShow. Press “Refresh from FreeShow” to get the new words.
 … more than 3 lines. That's fine for today, but 2 or 3 lines work best.
 I know all of today's songs.
-… new to me, so I may miss a slide. Keep an eye on the screen during …:
-Today's songs are all new to me, so I may miss a slide. Keep an eye on the screen while they sing.
+I don't know … well yet, so I may miss a slide. Keep an eye on the screen during …:
+I don't know today's songs well yet, so I may miss a slide. Keep an eye on the screen while they sing.
+I'm getting my file. This can take a few minutes.
+Not heard yet
+I know part of it
+"I know it"
+I can learn … first. Press “Start rehearsal” and have the singers sing … once.
+Have the singers sing today's songs, in any order. I'll learn them. Your slides won't move.
+I can't hear any singing. If they're singing, ask your sound person to check the microphones.
+All done. I know all … songs.
+I know … of … songs. Sing the other …, or press “Done”.
+I don't know today's songs well yet. Sing them, or press “Done”.
+I don't know today's song well yet. Sing it, or press “Done”.
+I didn't hear today's songs for 20 minutes, so I stopped. Everything I learned is saved.
+I've lost the sound. Ask your sound person to check the cable. Then press “Start rehearsal” again.
+This PC may be full, so I can't save what I learned. You can still start the service.
+I don't know this song well yet, so keep an eye on the screen.
+My graphics card stopped, so I'm going on without it. Slides may change later as a result.
 Wrong slide? Take over with “Next” or “Back one”. Wrong song? Choose it in ….
 Wrong slide? Take over with your pedal.
 Did someone show you a pedal or key that stops me? Press it now to test it.
@@ -86,6 +108,7 @@ This PC is slow right now. If the slide is wrong, take over with “Next”.
 Want me back? Get the right slide up, then press “Let voxxa change slides”.
 In …, open “…” and click its first slide. Then I'll go on.
 In …, open “…”. Then press “Let voxxa change slides”.
+"I couldn't start. "
 No slides app
 I can't reach …, so I can't change slides. Is it open?
 … won't take my password, so I can't change slides. Press “Advanced mode”, then “Settings”. Type it again and press “Connect”.
@@ -180,8 +203,17 @@ I heard the song. Is its slide on the big screen? Then you're ready. If not, pre
 I'm getting ready.…
 " One moment."
 I'm getting ready for this PC. This takes about 30 seconds, only once.
-I can't use this PC's graphics card, so I'll be about 4 seconds late. Tell the person who looks after this PC.
 I can't use this PC's graphics card, so I'll be late. Tell the person who looks after this PC.
+I run much better with a graphics card. Let me see if this PC has one I can use.
+Checking graphics drivers... This takes about 30 seconds, only once.
+Your graphics card works. I'll use it, so I can keep up with the singers.
+This PC has a graphics card, but I can't use it yet. It probably needs a new driver. Press “Get the driver”, install it and restart this PC. Then open me again.
+Still not working after that? Then the card is too old for me.
+I run much better with a graphics card, and this PC doesn't have one I can use. I still work without it, but slides will change late.
+Thinking of getting one? I was tested on an NVIDIA GeForce GTX 960 with 2 GB. Ask the person who looks after your PCs.
+This PC's graphics card is too slow for me. I still work without it, but slides will change late.
+I couldn't finish the check. Close your other programs, then press “Check again”.
+How long I need for one listen, on our test PC
 This PC can't run the listening file you chose, so I'm using a smaller one. I may miss more words.
 I need one file first. Press “Not now”, then “Advanced mode”, then “Set-up”, and do step 3.
 This PC is fast enough.

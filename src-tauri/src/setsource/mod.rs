@@ -9,9 +9,10 @@ pub mod parse;
 
 pub use parse::{ShowSlide, ShowSlides};
 
-use crate::aligner::evidence::{Section, SectionKind};
+use crate::aligner::evidence::{reader::Order, Section, SectionKind};
 use crate::aligner::{check_setlist, Conductor, MachineState};
 use crate::gate::Following;
+use crate::practice::{carry, store};
 use crate::presenters::{PresentationController, PresenterKind};
 use crate::session::{fingerprint, Session};
 use crate::{Slide, Song};
@@ -194,10 +195,14 @@ async fn rebuild_from(
     set
 }
 
-/// One voxxa slide per FreeShow entry, ids running on from `start`, the sections from the groups.
+/// One voxxa slide per FreeShow entry, one that is off with its mark, ids running on from `start`, the
+/// sections from the groups.
 fn resliced(title: &str, shows: &ShowSlides, start: usize) -> Song {
     let slides = (shows.slides.iter())
-        .map(|s| Slide::new(start + s.app_index as usize, s.text.clone()))
+        .map(|s| Slide {
+            kind: s.disabled.then(|| "off".into()),
+            ..Slide::new(start + s.app_index as usize, s.text.clone())
+        })
         .collect();
     Song {
         title: title.to_string(),
@@ -250,8 +255,8 @@ fn kind_of(group: &str) -> SectionKind {
 
 /// The set file's body: `{v, built_at, presenter, songs: [{title,
 /// app, slides: [{app_index, text}], sections}]}`; `presenter` is null when no song has a show,
-/// and a credit slide keeps its `kind`. The words are in it, as in every setlist file; it stays
-/// in the app's own folder on this PC.
+/// and a credit slide, or one that is off, keeps its `kind`. The words are in it, as in every
+/// setlist file; it stays in the app's own folder on this PC.
 pub fn to_json(set: &BuiltSet) -> Value {
     let songs: Vec<Value> = (set.songs.iter().zip(&set.apps))
         .map(|(song, app)| {
@@ -570,7 +575,7 @@ fn place(old: &[Song], global: i64, new: &[Song]) -> Option<(usize, usize)> {
 /// `built` into the parts: the slot, a conductor of its songs, and what was sent cleared (a new set
 /// numbers its slides afresh; the blank state is the presenter's). While a session runs (`running`:
 /// voxxa is in Manual then) the slide on screen keeps its place when it is in the new set
-/// too, as a re-anchor puts it. Nothing is sent.
+/// too, as a re-anchor puts it. What is `known` of each song goes in with it. Nothing is sent.
 pub async fn install_on(
     slot: &Slot,
     (conductor, sent): (
@@ -578,11 +583,13 @@ pub async fn install_on(
         &tokio::sync::Mutex<crate::Sent>,
     ),
     built: BuiltSet,
+    known: Vec<Order>,
     cfg: crate::SmartConfig,
     running: bool,
 ) -> Vec<Song> {
     let songs = built.songs.clone();
     let mut next = Conductor::new(songs.clone(), cfg);
+    next.remember(known);
     let mut c = conductor.lock().await;
     let mut sent = sent.lock().await;
     let old = lock(slot).replace(built).filter(|_| running);
@@ -591,26 +598,49 @@ pub async fn install_on(
         next.anchor(song, slide, Instant::now(), sent.blank);
     }
     sent.global = at.map(|_| next.current_index() as i64);
-    sent.song = at.map(|(song, _)| song);
+    (sent.song, sent.late_key) = (at.map(|(song, _)| song), sent.late_key && at.is_some());
     *c = Some(next);
     songs
+}
+
+/// What the folder of this PC knows of these songs, each with its code ([`carry::known`]).
+pub async fn known_app(state: &crate::AppState, songs: &[Song]) -> Vec<(Order, u8)> {
+    let (last, idle) = (&state.sessions.learned, !state.sessions.is_running());
+    carry::known(songs, store::this_pc, last, idle).await
+}
+
+/// A start that keeps the set: the folder is read anew, so that a rehearsal of this morning counts, and
+/// after an Off inside a song what was sung before it.
+pub async fn learned_since(
+    sessions: &crate::Sessions,
+    conductor: &tokio::sync::Mutex<Option<Conductor>>,
+    folder: impl FnOnce() -> Result<PathBuf, String> + Send + 'static,
+) {
+    let songs = lock(&sessions.set).as_ref().map(|set| set.songs.clone());
+    let known = carry::known(&songs.unwrap_or_default(), folder, &sessions.learned, true).await;
+    if let Some(c) = conductor.lock().await.as_mut() {
+        c.remember(known.into_iter().map(|song| song.0).collect());
+    }
 }
 
 /// `built` becomes the app's set, by [`install_on`]. It has a set file from here on
 /// ([`keep`]). The songs go back for the window.
 pub async fn install_app(state: &crate::AppState, mut built: BuiltSet) -> Vec<Song> {
     keep(&mut built, sets_dir().as_deref());
+    let known = known_app(state, &built.songs).await;
+    let known = known.into_iter().map(|song| song.0).collect();
     let cfg = state.smart_config.lock().await.clone();
     let (parts, running) = (
         (&*state.conductor, &*state.sent),
         state.sessions.is_running(),
     );
-    let songs = install_on(&state.sessions.set, parts, built, cfg, running).await;
+    let songs = install_on(&state.sessions.set, parts, built, known, cfg, running).await;
     log::info!("Loaded setlist with {} songs", songs.len());
     songs
 }
 
-fn lock(slot: &Slot) -> std::sync::MutexGuard<'_, Option<BuiltSet>> {
+/// The set. A crash of the listening loop leaves it whole.
+pub(crate) fn lock(slot: &Slot) -> std::sync::MutexGuard<'_, Option<BuiltSet>> {
     slot.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

@@ -7,7 +7,7 @@ description: Set up and run voxxa for one church from the voxxa church kit - int
 
 Walks a church's tech lead or operator through the kit's church-level prompts. The song and layout jobs have their
 own skills. The set-up of voxxa itself is the guide in the app and the pages in `docs/playbooks/`: send the person
-there first. The practice session and recording intake are coming; do not run them.
+there first. Recording intake is coming; do not run it.
 
 ## Safety rules (every step)
 
@@ -29,8 +29,8 @@ there first. The practice session and recording intake are coming; do not run th
 | After the service | `kit/prompts/07-review.md` | the same day or Monday |
 | Songs and licences | skill `voxxa-song-intake` | as songs are added |
 | Master layout and bindings | skill `voxxa-layout-author` | once, then when graphics change |
-| The rehearsal | `docs/playbooks/before-the-first-sunday.md` | before the first service |
-| Rehearsal learning (skill `voxxa-practice-session`) | coming | not yet |
+| voxxa learns the songs at a rehearsal | `docs/playbooks/rehearsal.md` (skill `voxxa-practice-session`) | before a service with new songs |
+| Practice with moving slides | `docs/playbooks/before-the-first-sunday.md` | before the first service |
 | A recording to evaluate (skill `voxxa-wav-intake`) | coming | not yet |
 
 ## How to run

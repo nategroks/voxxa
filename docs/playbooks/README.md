@@ -13,6 +13,7 @@ Short pages for the people who run voxxa in a church. Each page is one job.
 |---|---|---|
 | [New church: set-up day](new-church-set-up-day.md) | tech lead | once |
 | [Before the first Sunday](before-the-first-sunday.md) | tech lead | the week before |
+| [Rehearsal](rehearsal.md) | tech lead or volunteer | before a service with new songs |
 | [Sunday morning](sunday-morning.md) (card) | volunteer | 30 minutes before the service |
 | [During the service](during-the-service.md) (card) | volunteer | keep it at the slides PC |
 | [When something goes wrong](when-something-goes-wrong.md) (card) | volunteer | keep it at the slides PC |
@@ -46,8 +47,8 @@ Whatever your size, keep a person at the slides who can take over. A question th
   voxxa never puts words on the big screen itself.
 - Set: the songs for one service.
 - Song files: the files you bring, with the words of your songs.
-- Framework file (coming, not in the app yet): what voxxa builds by itself after it has listened to a set. It holds the
-  order that was sung, the repeats and the timings, and the title and the words of the songs too. Keep it as private as the
-  songs. It stays on this PC. More: [framework files](../framework-files.md).
+- Framework file: what voxxa writes by itself while it listens to your songs, in a service or in a [rehearsal](rehearsal.md).
+  It holds the order that was sung, the repeats and the timings, and the title and the words of the songs too. Keep it as
+  private as the songs. It stays on this PC. More: [framework files](../framework-files.md).
 
 The menu names of the presentation apps come from voxxa's own help text. We have not checked them in each app.

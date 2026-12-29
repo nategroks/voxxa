@@ -17,6 +17,7 @@
 .run-line:empty { display: none; }
 .run-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .run-btn, .run-stop, .card-btn { min-height: 44px; padding: 8px 6px; border: 1px solid var(--border-strong); border-radius: var(--r-control); background: var(--surface); color: var(--text); font-size: var(--fs-body); font-weight: 600; line-height: 1.2; cursor: pointer; touch-action: manipulation; }
+.run-btn { padding-inline: 4px; } /* "Back one" and its key on one line in the smallest window, 320 px */
 .run-btn[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: var(--on-status); }
 .run-stop { min-height: 56px; padding: 10px 12px; border: none; background: var(--danger); color: var(--on-danger); font-size: var(--fs-title); font-weight: 700; }
 .run-stop[data-face="start"] { background: var(--accent); color: var(--on-accent); } /* the Manual face: the way back, in the accent; red stays the light's */
@@ -28,12 +29,21 @@
 kbd { padding: 2px 4px; margin-left: 4px; border: 1px solid currentColor; border-radius: 4px; font-size: var(--fs-small); font-weight: 600; line-height: 1; vertical-align: middle; }
 /* At 200 % (210 CSS px) the two buttons stack and the slot's padding tightens so "▶ Let voxxa change slides" stays short. */
 @media (max-width: 300px) { .run-buttons { grid-template-columns: 1fr; } .run-stop { padding: 10px 6px; } }
-/* The Resume card, the suggestion card and the Off confirm: overlays inside the window, no default button. */
-.run-overlay { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
+/* The Resume card, the suggestion card and the Off confirm: overlays inside the window, no default button. They end where
+   the bottom group begins, so STOP, Next and Back one stay in sight; under the check page the group is out of reach, and they cover it. */
+.run-overlay { position: fixed; inset: 0 0 var(--group-h, 0px); z-index: 6; display: flex; align-items: center; justify-content: center; padding: 16px 16px calc(16px + var(--stop-h, 0px)); background: var(--scrim); }
 .run-overlay .card { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 380px; padding: 20px; background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--r-surface); font-size: var(--fs-body); line-height: 1.45; max-height: 100%; overflow-y: auto; }
+.run-overlay .card:focus { outline: none; } /* it holds the focus so that Tab begins inside (cover.js); a key does nothing on it but Escape */
 .card-q { margin: 0; font-weight: 600; text-wrap: balance; }
 .card-line { margin: 0; padding: 10px 12px; border: 2px solid var(--text); border-radius: var(--r-control); overflow-wrap: anywhere; }
 .card-buttons { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .card-buttons.card-two { grid-template-columns: 1fr 1fr; }
 .card-btn { background: var(--surface-2); }
-@media (max-width: 300px) { .card-buttons { grid-template-columns: 1fr; } }
+@media (max-width: 300px) { .card-buttons, .card-buttons.card-two { grid-template-columns: 1fr; } }
+body:has(#run-bottom[inert]) .run-overlay { bottom: 0; }
+/* Over Advanced mode's Slides page STOP is lifted over the shade where it stands, the card stays above it (--stop-h, run.js), and
+   the page does not move under them. */
+body:has(.run-overlay:not([hidden])) #listen-btn:not([inert] #listen-btn) { position: relative; z-index: 7; }
+body:has(.run-overlay:not([hidden])) .slide-section { overflow-y: hidden; }
+/* In a low window the group takes most of the height: the card gives its edges to what it says, and its buttons come by a scroll inside it. */
+@media (max-height: 400px) { .run-overlay { padding: 4px 8px calc(4px + var(--stop-h, 0px)); } .run-overlay .card { gap: 8px; padding: 10px 12px; } .card-line { padding: 6px 10px; } }

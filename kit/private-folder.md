@@ -19,7 +19,10 @@ profile may copy it to a server. The sets under **Recent setlists**, words inclu
 `%LOCALAPPDATA%\com.voxxa.app\`. The uninstaller's box "Delete the application data" removes that last folder and none of
 the others: leave it empty on a PC that stays. For a PC that leaves the church see `docs/signing-policy.md`, "Uninstalling".
 
-`voxxad`, the program without a window for a [shadow Sunday](../docs/playbooks/shadow-sunday.md), writes into `<church_root>`: a
+What the app learns goes into `<church_root>`: a practice file in `practice\` for each service and each rehearsal in which it
+heard a song.
+
+`voxxad`, the program without a window for a [shadow Sunday](../docs/playbooks/shadow-sunday.md), writes into `<church_root>` too: a
 practice file in `practice\` for each session in which it heard a song from a sound input (a recording that is played to
 it adds none), and with `--log-dir` its logs in `sessions\`.
 
@@ -43,7 +46,7 @@ Some rows below are for jobs that are coming (`kit/README.md` "What is there tod
     <yyyy-mm-dd>-<slot>.service.json      weekly service plans, e.g. 2026-12-06-am.service.json
     <yyyy-mm-dd>-<slot>.setlist.json      coming: compiled from the plan                   LYRICS
   practice\
-    sung-<yyyy-mm-dd>-<number>.jsonl      what voxxa learned in one session, words of the songs included  LYRICS, PRIVATE
+    sung-<yyyy-mm-dd>-<number>.jsonl      what voxxa learned in one service or rehearsal, words of the songs included  LYRICS, PRIVATE
   sessions\
     session-*.jsonl             voxxad --log-dir logs: every word heard, prayers included  PRIVATE, 14-day rotation
   inbox\

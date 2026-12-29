@@ -15,10 +15,14 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { HOLD } from "../../src/health/logic.js";
 import { STRIP } from "../../src/run/logic.js";
+import { shown } from "../../src/updates-logic.js";
 import advancedRows from "./advanced_rows.mjs";
+import cardRows from "./card_rows.mjs";
 import checkRows from "./check_rows.mjs";
 import * as setup from "./setup_rows.mjs";
+import * as graphics from "./graphics_rows.mjs";
 import songsRows from "./songs_rows.mjs";
+import rehearsalRows from "./rehearsal_rows.mjs";
 import stateRows from "./state_rows.mjs";
 import lookRows from "./look_rows.mjs";
 import walkRows, { walker } from "./walk_rows.mjs";
@@ -219,13 +223,15 @@ try {
     await send("Input.dispatchKeyEvent", { type: "keyDown", text: key.length === 1 ? key : undefined, ...k });
     await send("Input.dispatchKeyEvent", { type: "keyUp", ...k });
   };
-  // What the rows in files of their own work with (setup_rows.mjs, walk_rows.mjs, advanced_rows.mjs, check_rows.mjs).
+  // What the rows in files of their own work with (setup_rows.mjs, walk_rows.mjs, advanced_rows.mjs, card_rows.mjs, check_rows.mjs).
   const kit = { ev, click, clickButton, waitFor, load, shot, sleep, send, check, visible, calls, checkOpen, songs, light, onlySimple, space, keyOnBody,
     look: (name) => ev(`if (${JSON.stringify(name)} === "day") document.documentElement.dataset.theme = "day"; else delete document.documentElement.dataset.theme; return true`),
     // A token of the look in front, as the browser draws it.
     token: (name) => ev(`const p = document.body.appendChild(document.createElement("i")); p.className = "token-probe"; p.style.setProperty("color", "var(${name})"); const c = getComputedStyle(p).color; p.remove(); return c`),
   };
   await send("Page.enable");
+  // The rows look at a PC that chose the dark look, until one asks for the light one. "__e2e.anyLook" lets a row see what a PC gets by itself.
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { if (!localStorage.getItem("__e2e.anyLook") && !localStorage.getItem("voxxa.theme")) localStorage.setItem("voxxa.theme", '"dark"'); } catch {}` });
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 420, height: 600, deviceScaleFactor: 1, mobile: false });
@@ -233,6 +239,7 @@ try {
   // reduce and which zeroed every duration, so the motion rows proved nothing. The reduced-motion rows set "reduce" themselves.
   const MOTION_ON = { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] };
   await send("Emulation.setEmulatedMedia", MOTION_ON);
+  const motion = (value) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
 
   // 1. Fresh profile: the first-run flow opens over Simple mode.
   await setup.firstOpen(kit);
@@ -242,7 +249,7 @@ try {
     .filter(seen).map((e) => e.closest(".s-switch") ? "mode switch" : e.textContent.trim())
     .filter((v, i, a) => a.indexOf(v) === i)`);
   check("default view shows the three controls and the songs button", JSON.stringify(controls) === JSON.stringify(["Make a help file", "Advanced mode", "mode switch", "Choose today's songs"]), JSON.stringify(controls));
-  check("the dark set is the default: no data-theme on <html>", await ev(`return !document.documentElement.hasAttribute("data-theme")`));
+  check("the dark look is the page without data-theme on <html>", await ev(`return !document.documentElement.hasAttribute("data-theme")`));
   // The status card: the big word beside the light, the live region holding the
   // title row and the sentence only, the light in a well of --surface-3, the Run card's reason line inside the card.
   const bigWord = () => ev(`return document.getElementById("s-word").textContent`);
@@ -622,7 +629,9 @@ try {
   const updButtons = () => ev(`return [...document.querySelectorAll("#update-actions button")].map((b) => b.textContent).join("|")`);
   const updIs = (text, ms = 3000) => waitFor(`return document.getElementById("update-text").textContent === ${JSON.stringify(text)}`, ms);
   const LISTENING = "Stop listening first. voxxa never checks for updates while it is listening.";
+  const OWN = `voxxa ${shown(JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version)}`;
   check("Updates: idle says when voxxa checks", /only when you press Check for updates/.test(await upd()) && (await updButtons()) === "Check for updates", await upd());
+  check("Updates: the window says which version it is, before anybody asks for one", (await ev(`return document.querySelector("#update-actions .helper-sub").textContent`)) === OWN, OWN);
   await shot("33-updates-idle");
   await ev(`__mock.st.update.delay = 800; return true`);
   await click("#update-check");
@@ -690,7 +699,7 @@ try {
   check("The switch's corners are concentric", (await style(".s-switch", "borderTopLeftRadius")) === "12px" && (await style('[data-mode="off"]', "borderTopLeftRadius")) === "7px", `${await style(".s-switch", "borderTopLeftRadius")} ${await style('[data-mode="off"]', "borderTopLeftRadius")}`);
   await sleep(1300); // the hero's one settle (500 ms + 3 × 140 ms) is over by now, and its class with it
   check("Nothing in Simple mode moves (the constant tier)", (await movingIn("#simple, #simple *")).length === 0, JSON.stringify(await movingIn("#simple, #simple *")));
-  check("the hero's settle is over and leaves no animation (1.2 s after launch)", (await movingIn(".s-mark, .s-mark *")).length === 0 && (await animating()) === 0 && !(await ev(`return document.getElementById("simple").classList.contains("s-enter")`)), JSON.stringify(await movingIn(".s-mark, .s-mark *")));
+  check("the opening is over and leaves no animation (1.2 s after launch)", (await movingIn(".s-mark")).length === 0 && (await animating()) === 0 && !(await ev(`return !!document.querySelector(".s-enter")`)), JSON.stringify(await movingIn(".s-mark")));
   // The header: one row of at most 56 px, the mark alone under 640 px, two labelled circle tools reading
   // the agreed labels; the switch stays the flags' anchor; at 210 px the help tool keeps its name as aria-label only, and "Advanced mode", which sentences name, stays as text.
   check("the header is one row, at most 56 px, with the mark and two labelled tools", await ev(`const h = document.querySelector(".s-head").getBoundingClientRect(); return h.height <= 56 && !!document.querySelector(".s-head .s-tool .s-label") && document.getElementById("s-advanced").textContent.trim() === "Advanced mode" && getComputedStyle(document.querySelector(".s-wordmark")).display === "none" && document.querySelector(".s-head img").getAttribute("alt") === "voxxa"`), await ev(`return document.querySelector(".s-head").getBoundingClientRect().height`));
@@ -848,7 +857,7 @@ try {
   const hRows = () => ev(`return [...document.querySelectorAll("#h-rows > li")].map((li) => li.querySelector(".h-dot").dataset.colour + " | " + li.querySelector(".h-name").textContent + " | " + li.querySelector(".h-text").textContent)`);
   const hStyle = (sel, prop) => ev(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).${prop}`);
   const hShots = async (name) => { await shot(`health-420-${name}`); await metrics(210, 300, 2); await sleep(200); await shot(`health-200pct-${name}`); await metrics(420, 600, 1); await sleep(200); };
-  const setHealth = (rows, fresh = []) => ev(`__mock.st.health.result.rows = ${JSON.stringify(rows)}; __mock.st.health.result.new = ${JSON.stringify(fresh)}; return true`);
+  const setHealth = (rows, fresh = [], part = []) => ev(`Object.assign(__mock.st.health.result, ${JSON.stringify({ rows, new: fresh, part })}); return true`);
   const hAfter = () => ev(`return [...document.querySelectorAll("#h-rows p.h-songs")].map((p) => p.textContent).join(" || ")`);
   const hSongs = () => ev(`return [...document.querySelectorAll("#h-rows .h-songs li")].map((li) => li.textContent)`);
   // The window holds the songs, and FreeShow is connected: the page names both, the check knows neither.
@@ -960,22 +969,23 @@ try {
   await setHealth([[5, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [0, 0, 0], [0, 1, 0]]);
   await click("#h-again");
   check("health: the input Default is a note, Start allowed", await waitFor(`return document.getElementById("h-top-line").textContent === "Read these lines first. Then you're ready." && !document.getElementById("h-start").disabled && document.querySelector("#h-rows .h-text").textContent === "I may be using the wrong microphone. Ask your sound person which one is right. Then press “Open Settings” and choose it. Open Settings"`, 2000), (await hRows()).join(" || "));
-  // Amber: a quiet mic and two new songs, named under the sentence; Start is allowed ("with a note" may start).
-  await setHealth([[1, -30, 0], [1, 1, 0], [0, 3, 0], [1, 2, 3], [0, 0, 0], [0, 1, 0]], [0, 2]);
+  // Amber: a quiet mic and two songs that voxxa does not know well yet, named under the sentence, of one of which it heard a part;
+  // Start is allowed ("with a note" may start).
+  await setHealth([[1, -30, 0], [1, 1, 0], [0, 3, 0], [1, 2, 3], [0, 0, 0], [0, 1, 0]], [0, 2], [2]);
   await click("#h-again");
   check("health: amber rows, Start allowed", await waitFor(`return document.getElementById("h-top-line").textContent === "Read these lines first. Then you're ready." && !document.getElementById("h-start").disabled`, 2000), (await hRows()).join(" || "));
-  check("health: the amber words", JSON.stringify(await hRows()) === JSON.stringify(["amber | Sound | The sound is very quiet. That's fine if nobody is singing yet. If they are, ask your sound person to turn it up.", "amber | Slides app | FreeShow is open. I can only change slides while its window is in front. After any click here, click the top of its window.", "amber | Songs I know | 2 songs are new to me, so I may miss a slide. Keep an eye on the screen during these:", "green | Songs | I have 3 songs. The first one is Alpha Hymn.", KEY_ROW(0), "green | Saving | I can save my notes from today."]), (await hRows()).join(" || "));
-  check("health: the titles of the new songs stand under it, and no word of a slide", JSON.stringify(await hSongs()) === JSON.stringify(["Alpha Hymn", "Charlie Hymn"]) && !/alpha bravo|kilo lima/.test(await hText()), (await hSongs()).join());
-  check("health: under them, once, what to do when a slide is missed", (await hAfter()) === "Wrong slide? Take over with “Next” or “Back one”. Wrong song? Choose it in FreeShow.", await hAfter());
-  check("health: nothing on the page says that voxxa only suggests", !/suggest|rehears|Today I'll/i.test(await hText()), await hText());
+  check("health: the amber words", JSON.stringify(await hRows()) === JSON.stringify(["amber | Sound | The sound is very quiet. That's fine if nobody is singing yet. If they are, ask your sound person to turn it up.", "amber | Slides app | FreeShow is open. I can only change slides while its window is in front. After any click here, click the top of its window.", "amber | Songs I know | I don't know 2 songs well yet, so I may miss a slide. Keep an eye on the screen during these:", "green | Songs | I have 3 songs. The first one is Alpha Hymn.", KEY_ROW(0), "green | Saving | I can save my notes from today."]), (await hRows()).join(" || "));
+  check("health: their titles stand under it, each with how much voxxa knows, and no word of a slide", JSON.stringify(await hSongs()) === JSON.stringify(["Alpha Hymn · Not heard yet", "Charlie Hymn · I know part of it"]) && !/alpha bravo|kilo lima/.test(await hText()), (await hSongs()).join());
+  check("health: under them, once, what to do when a slide is missed, and that a rehearsal helps", (await hAfter()) === "Wrong slide? Take over with “Next” or “Back one”. Wrong song? Choose it in FreeShow. || I can learn these songs first. Press “Start rehearsal” and have the singers sing each one once.", await hAfter());
+  check("health: nothing on the page says that voxxa only suggests", !/suggest|rehearsed|Today I'll/i.test(await hText()), await hText());
   check("health: no red on an amber page", (await reds()).filter((n) => /#health|\.h-/.test(n)).length === 0, JSON.stringify(await reds()));
   await hShots("03-amber");
   // The same line for an app that only gets key presses.
   await ev(`__mock.st.presenter = { kind: "keystroke", display_name: "Keystroke (any app)", connected: true }; return true`);
   await setHealth([[0, -12, 0], [1, 1, 0], [0, 3, 0], [1, 3, 3], [0, 0, 0], [0, 1, 0]], [0, 1, 2]);
   await click("#h-again");
-  check("health: every song new, and an app that only gets key presses", await waitFor(`return document.querySelector("#h-rows > li:nth-child(2) .h-text").textContent === "Today's songs are all new to me, so I may miss a slide. Keep an eye on the screen while they sing."`, 2000) && (await hSongs()).length === 3, (await hRows()).join(" || "));
-  check("health: and there the pedal, never a button of this window", (await hAfter()) === "Wrong slide? Take over with your pedal.", await hAfter());
+  check("health: every song new, and an app that only gets key presses", await waitFor(`return document.querySelector("#h-rows > li:nth-child(2) .h-text").textContent === "I don't know today's songs well yet, so I may miss a slide. Keep an eye on the screen while they sing."`, 2000) && (await hSongs()).length === 3, (await hRows()).join(" || "));
+  check("health: and there the pedal, never a button of this window", (await hAfter()).startsWith("Wrong slide? Take over with your pedal. || "), await hAfter());
   await hShots("03b-all-new-keys");
   // A long page keeps Start in the window (420 × 600), and a control with the focus is not under it; at 200 % they scroll together.
   await setHealth([[3, -70, 0], [1, 1, 0], [6, 2, 0], [1, 3, 3], [0, 0, 0], [3, 0, 0]], [0, 1, 2]);
@@ -1085,7 +1095,7 @@ try {
   await hShots("08-ears-smaller-model");
   await ev(`__mock.st.health.result.ears = { model: "Tiny", backend: "cpu" }; return true`);
   await click("#h-again");
-  check("ears: Tiny on the processor is the settled sentence", await waitFor(`return document.getElementById("h-rows").innerText.includes("I can't use this PC's graphics card, so I'll be about 4 seconds late. Tell the person who looks after this PC.") && !document.getElementById("h-start").disabled`, 3000), (await hRows()).join(" || "));
+  check("ears: Tiny on the processor has the sentence of every model", await waitFor(`return document.getElementById("h-rows").innerText.includes("I can't use this PC's graphics card, so I'll be late. Tell the person who looks after this PC.") && !document.getElementById("h-start").disabled`, 3000), (await hRows()).join(" || "));
   await ev(`__mock.st.health.result.ears = false; return true`);
   await click("#h-again");
   check("ears: with no model the check is red and Start is off", await waitFor(`return document.getElementById("h-rows").innerText.includes("I need one file first. Press “Not now”, then “Advanced mode”, then “Set-up”, and do step 3.") && document.getElementById("h-start").disabled && document.getElementById("h-top-line").textContent === "Not ready yet. Fix the first line, then press “Check again”."`, 3000), (await hRows()).join(" || "));
@@ -1380,19 +1390,55 @@ try {
   // about the counted slide, the one its answer corrects.
   await ev(`__mock.st.sent = 1; __mock.st.uncertain = true; return true`);
   check("run: an uncertain position: the hold, the Resume card with the counted slide's first line, nothing focused", await waitFor(`return document.getElementById("resume").checkVisibility() && document.getElementById("resume-line").textContent === "delta echo" && /^This slide may be wrong, so I've stopped\\./.test(document.getElementById("s-sentence").textContent) && (!document.activeElement || document.activeElement.tagName !== "BUTTON")`, 3000), await sentence());
-  // The overlays are fixed over the window whatever the page's scroll: at 210 × 300, scrolled to the foot, the
-  // Resume card still covers the viewport; no card or page element carries a transform that could trap it.
+  // The overlays are fixed over the window whatever the page's scroll, down to the group with STOP, Next and Back
+  // one: at 210 × 300, scrolled to the foot, the Resume card still ends where the group begins; no card or page element carries
+  // a transform that could trap it. What the group does under a card: card_rows.mjs.
   await metrics(210, 300, 2); await sleep(200);
   await ev(`document.getElementById("simple").scrollTop = 1e4; return true`);
-  check("the Resume card covers the viewport whatever the scroll", await ev(`const r = document.getElementById("resume").getBoundingClientRect(); return r.top === 0 && r.left === 0 && Math.round(r.height) === innerHeight && Math.round(r.width) === innerWidth && getComputedStyle(document.getElementById("resume")).position === "fixed"`), await ev(`const r = document.getElementById("resume").getBoundingClientRect(); return [r.top, r.left, r.width, r.height, innerWidth, innerHeight].join(" ")`));
+  check("the Resume card covers the window down to STOP, Next and Back one, whatever the scroll", await ev(`const r = document.getElementById("resume").getBoundingClientRect(), g = document.getElementById("run-bottom").getBoundingClientRect(); return r.top === 0 && r.left === 0 && Math.abs(r.bottom - g.top) <= 1 && g.top > 0 && Math.round(g.bottom) === innerHeight && Math.round(r.width) === innerWidth && getComputedStyle(document.getElementById("resume")).position === "fixed"`), await ev(`const r = document.getElementById("resume").getBoundingClientRect(), g = document.getElementById("run-bottom").getBoundingClientRect(); return [r.top, r.left, r.width, r.bottom, g.top, g.bottom, innerWidth, innerHeight].join(" ")`));
   await ev(`document.getElementById("simple").scrollTop = 0; return true`);
   await metrics(420, 600, 1); await sleep(200);
   check("no transform on the cards or the page", await ev(`return [".s-status", ".s-now", "#run-card", "#simple"].every((s) => getComputedStyle(document.querySelector(s)).transform === "none")`));
   check("the Resume card's words", (await rText("resume-q")) === "Is this line on the screen right now?" && JSON.stringify(await ev(`return [...document.querySelectorAll("#resume button")].map((b) => b.textContent)`)) === JSON.stringify(["Yes", "No, it's behind", "No, it's ahead"]));
   await rShots("12-resume");
   await click("#resume-behind");
-  check("run: No, it's behind goes to confirm_position(-1); the card closes; the flag clears; the count moves one back", await waitFor(`return __mock.calls.some((c) => c.cmd === "confirm_position" && c.args.delta === -1) && !document.getElementById("resume").checkVisibility() && !__mock.st.uncertain && __mock.st.sent === 0`, 2000));
+  check("run: No, it's behind goes to confirm_position(1, -1), the slide the card asked about and the answer; the card closes; the flag clears; the count moves one back", await waitFor(`return __mock.calls.some((c) => c.cmd === "confirm_position" && c.args.slide === 1 && c.args.delta === -1) && !document.getElementById("resume").checkVisibility() && !__mock.st.uncertain && __mock.st.sent === 0`, 2000));
   check("run: the Resume card stays closed once answered", !(await visible("#resume")) && (await ev(`return __mock.calls.filter((c) => c.cmd === "confirm_position").length`)) === 1);
+  // OpenSong and OpenLP take only Next and Back too, and nothing there says which slide is up: the same ask. An app that takes a slide's number has none.
+  const unsure = (kind, goto) => ev(`__mock.st.presenter = { kind: "${kind}", display_name: "Stand-in", connected: true, capabilities: { can_blank: true, can_goto_slide: ${goto}, can_query_state: ${goto} } }; __mock.st.sent = 1; __mock.st.uncertain = true; return true`);
+  await unsure("free_show", true); await sleep(1500); // a poll later
+  check("run: an app that takes a slide's number asks nothing", !(await visible("#resume")));
+  await unsure("open_song", false);
+  check("run: an app that takes only Next and Back asks which line is up", await waitFor(`return document.getElementById("resume").checkVisibility()`, 3000));
+  await click("#resume-yes");
+  // After a key that was answered too late only "Yes" ends the doubt. Each other answer moves the count by one line, and the card
+  // asks about that one; past the last line of the set it has none to show, and its answers still count.
+  const asks = (line) => waitFor(`return document.getElementById("resume").checkVisibility() && document.getElementById("resume-line").textContent === ${JSON.stringify(line)}`, 5000);
+  await ev(`__mock.st.sent = 4; __mock.st.uncertain = __mock.st.lateKey = true; return true`);
+  check("run: a key answered too late: the card asks about the counted line", await asks("juliet kilo"), await rText("resume-line"));
+  await click("#resume-ahead");
+  check("run: No, it's ahead: the card asks again, about the next line", await asks("lima mike"), await rText("resume-line"));
+  await click("#resume-ahead");
+  check("run: past the last line the card asks without one", await asks(""), await rText("resume-line"));
+  await rShots("12b-resume-no-line");
+  await click("#resume-behind");
+  check("run: and No, it's behind goes back to the last line", await asks("lima mike"), await rText("resume-line"));
+  await click("#resume-yes");
+  await sleep(3000); // two polls later
+  check("run: only Yes ends it", !(await visible("#resume")) && (await ev(`return !__mock.st.uncertain && __mock.st.sent === 5`)));
+  // The answer belongs to the slide the card asked about. voxxa's count goes on under the card (a Next that was on its way), so the
+  // answer changes nothing, and the card asks again, about the count of now.
+  await ev(`__mock.st.sent = 2; __mock.st.uncertain = true; return true`);
+  check("run: the card asks about the third line", await asks("foxtrot golf"), await rText("resume-line"));
+  await ev(`__mock.st.sent = 3; return true`);
+  await sleep(1500); // a poll later
+  check("run: the count goes on, and the card keeps the line it asked about", (await visible("#resume")) && (await rText("resume-line")) === "foxtrot golf", await rText("resume-line"));
+  await click("#resume-yes");
+  check("run: its answer names that slide", await ev(`const { slide, delta } = __mock.calls.findLast((c) => c.cmd === "confirm_position").args; return slide === 2 && delta === 0`), await ev(`return JSON.stringify(__mock.calls.findLast((c) => c.cmd === "confirm_position").args)`));
+  check("run: it changes nothing, and the card asks about the count of now", (await asks("hotel india")) && (await ev(`return __mock.st.uncertain && __mock.st.sent === 3`)), await rText("resume-line"));
+  await click("#resume-yes");
+  check("run: which Yes ends", await waitFor(`return !__mock.st.uncertain && __mock.st.sent === 3 && !document.getElementById("resume").checkVisibility()`, 2000));
+  await ev(`__mock.st.presenter = { kind: "keystroke", display_name: "Keystroke (any app)", connected: true, capabilities: { can_blank: false, can_goto_slide: false, can_query_state: false } }; __mock.st.uncertain = false; return true`);
   await ev(`__mock.st.sent = undefined; return true`);
   await light("green", "run: confirmed, following again", /^Bravo Hymn, slide/);
   check("run: the light is green again after the confirm", await waitFor(`return document.getElementById("s-light").classList.contains("green")`, 2000), await sentence());
@@ -2117,8 +2163,10 @@ try {
     kept === "body" && (await focusCalls()) === 0 && (await ev(`return document.activeElement === document.body && !!document.querySelector("#flags .flag-gate-verdict:not(.leaving)")`)),
     `${kept}; ${await focusCalls()} calls; ${await active()}`);
   await dismissAll();
+  await waitFor(`return document.getElementById("run-stop").checkVisibility()`, 3000); // the window looks once a second: before it knows of this session, Off is what it shows already
   // A presenter_lost flag up, then Off, then Songs: once the session starts the flag is gone, since voxxa
   // follows again (an app still lost is flagged again by the new session's probe).
+  await waitFor(`return document.querySelector('[data-mode="songs"]').getAttribute("aria-checked") === "true"`, 3000); // the mock began that session by itself: before Simple mode's poll sees it, Off has nothing to end
   await off();
   await waitFor(`return !__mock.st.running`, 3000);
   await raise(F.lost);
@@ -2326,7 +2374,7 @@ try {
   await click("#h-start");
   check("The big button on Ready: exactly 1 start_listening", (await following(0)) && (await sleep(400), (await delta(at)) === counts(1, 1, 0, 0)), await delta(at));
   check("Then the pill shows its STOP state", (await pill()) === "STOP state: ■ STOP F20", await pill());
-  // While Off: the tray's big button opens the check (0 starts until its button); its STOP makes no call.
+  // While Off: the tray's big button opens the check (0 starts until its button); its STOP is a STOP.
   await ev(`document.dispatchEvent(new CustomEvent("voxxa-off")); return true`);
   await waitFor(`return !__mock.st.running`, 3000);
   await polled();
@@ -2337,7 +2385,7 @@ try {
   at = await tally();
   await ev(`__mock.emit("tray-stop"); return true`);
   await sleep(500);
-  check("Tray STOP while Off: no call", (await delta(at)) === counts(0, 0, 0, 0), await delta(at));
+  check("Tray STOP while Off: 1 follow, and voxxa stays off", (await delta(at)) === counts(0, 0, 0, 1) && !(await ev(`return __mock.st.running`)), await delta(at));
   await click("#listen-btn");
   await checkOpen();
   await click("#h-start");
@@ -2562,12 +2610,8 @@ try {
   await sleep(300);
   check("A press on a Ready 61 s old checks again, 0 starts meanwhile", (await pageUp()) && (await delta(at)) === counts(1, 0, 0, 0), await delta(at));
   await waitFor(`return __mock.calls.filter((c) => c.cmd === "start_listening").length > ${at.start}`, 3000);
-  await sleep(300);
-  await ev(`__mock.emit("tray-stop"); return true`); // a start from Off is no re-arm
   check("The new Ready starts voxxa, once", (await following(0)) && JSON.parse(await delta(at)).start === 1, await delta(at));
-  await ev(`delete __mock.st.health.delay; return true`);
-  check("The tray's STOP during a start from Off makes no call, and the start goes", JSON.parse(await delta(at)).follow === 0, await delta(at));
-  await ev(`__mock.st.startDelay = 300; Date.now = window.__realNow; return true`);
+  await ev(`delete __mock.st.health.delay; __mock.st.startDelay = 300; Date.now = window.__realNow; return true`);
   check("The pill sent no stop_listening in any state (the three are the three Offs)", (await ev(`return __mock.calls.filter((c) => c.cmd === "stop_listening").length`)) === 3);
   await ev(`document.dispatchEvent(new CustomEvent("voxxa-off")); return true`);
   await load();
@@ -2578,7 +2622,13 @@ try {
   await click('.tab[data-tab="settings"]');
   await ev(`const s = document.getElementById("select-theme"); s.value = "day"; s.dispatchEvent(new Event("change", { bubbles: true })); return true`);
   check("Look: Day sets the attribute and persists", await ev(`return document.documentElement.dataset.theme === "day" && JSON.parse(localStorage.getItem("voxxa.theme")) === "day"`));
-  check("Look: the Day accent (#127a72) reaches the selected tab", (await style(".tab.active", "backgroundColor")) === "rgb(18, 122, 114)", await style(".tab.active", "backgroundColor"));
+  // Advanced mode keeps the dark set, whichever look is on, and the sentence beside the choice says so.
+  const inFront = async () => [await style("#app", "backgroundColor"), await style("#app", "color"), await style(".tab.active", "backgroundColor"), await style("#select-theme", "backgroundColor")].join(" ");
+  check("Look: Advanced mode stays dark", (await inFront()) === "rgb(8, 13, 14) rgb(229, 237, 238) rgb(9, 194, 199) rgb(21, 29, 30)", await inFront());
+  check("Look: the Settings hint says that Advanced mode stays dark", (await ev(`return document.getElementById("select-theme").nextElementSibling.textContent`)).endsWith(" Advanced mode stays dark."));
+  await shot("look-day-advanced-settings");
+  await click("#s-simple");
+  check("Look: Day reaches the Simple page", (await style("body", "backgroundColor")) === "rgb(244, 242, 236)" && (await style('[data-mode="off"]', "backgroundColor")) === "rgb(18, 122, 114)", await style('[data-mode="off"]', "backgroundColor"));
   await load();
   check("Look: Day survives a reload and the select shows it", await ev(`return document.documentElement.dataset.theme === "day" && document.getElementById("select-theme").value === "day"`));
   await ev(`localStorage.setItem("voxxa.theme", JSON.stringify("light")); return true`);
@@ -2665,10 +2715,14 @@ try {
 
   // Advanced mode on #app, in its own file so the page can be tested alone.
   await advancedRows({ ...kit, metrics });
+  // The Run card's cards leave STOP, Next and Back one in sight and working, the same way.
+  await cardRows({ ...kit, metrics });
   // The check page while its check runs, and the cards in the Day look, the same way.
   await checkRows({ ...kit, metrics });
   // Changing the songs, on both pages, the same way.
   await songsRows({ ...kit, metrics, setlist, walkIs, reset, esc });
+  // The rehearsal: its button on the check page and its card, the same way.
+  await rehearsalRows({ ...kit, metrics });
   // The main window has one voice, the same way.
   console.log(`letters: ${await letters()}`);
   await stateRows({ ...kit, metrics });
@@ -2679,6 +2733,13 @@ try {
   await setup.appList(kit);
   await setup.freeShow({ ...kit, walkIs, reset });
   await setup.download(kit);
+  await setup.waves({ ...kit, metrics, motion });
+  await setup.opening({ ...kit, metrics, motion });
+  await setup.firstLook(kit);
+  await graphics.cardStep({ ...kit, metrics });
+  await graphics.fileOnItsWay({ ...kit, metrics });
+  await graphics.noCard(kit);
+  await graphics.fromCheck(kit);
   await setup.oneFilled(kit);
   await ev(`localStorage.clear(); return true`);
   await load();

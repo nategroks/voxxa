@@ -4,6 +4,8 @@ src-tauri/target/
 
 # The setup file that scripts/release/build_local.py makes
 /release/
+# The plugin that paints it: scripts/release/setup_look.py compiles it
+/src-tauri/installer/look/voxxalook.dll
 
 # Node
 node_modules/

@@ -38,6 +38,7 @@ impl OpenLpV2Driver {
             auth_header: None,
             client: Client::builder()
                 .timeout(Duration::from_secs(3))
+                .connect_timeout(super::FAR_CONNECT)
                 .build()
                 .expect("reqwest client build"),
         }
@@ -61,7 +62,7 @@ impl OpenLpV2Driver {
             .auth(self.client.post(&url))
             .send()
             .await
-            .map_err(|e| CtlError::Network(e.to_string()))?;
+            .map_err(|e| super::failed(e, true))?;
         let status = res.status();
         if status.is_success() {
             return Ok(res);
@@ -79,7 +80,7 @@ impl OpenLpV2Driver {
             .auth(self.client.get(&url))
             .send()
             .await
-            .map_err(|e| CtlError::Network(e.to_string()))?;
+            .map_err(|e| super::failed(e, true))?;
         let status = res.status();
         if status.is_success() {
             return Ok(res);

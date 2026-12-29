@@ -1,13 +1,20 @@
+pub mod cards;
+pub mod fallback;
 pub mod gpu;
+pub mod helper;
 pub mod recognizer;
 
+use crate::{change_model, gate::Gate, Sessions};
 use anyhow::{Context, Result};
+use fallback::{Back, Change};
 use gpu::Backend;
+use helper::{Ask, Card, Helper};
 pub use recognizer::{Decode, Hypothesis, Recognizer, Rolling, Stitcher, Word};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
-use std::sync::PoisonError;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 /// Available Whisper model variants.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -70,7 +77,7 @@ impl WhisperModel {
 
 /// Decoder settings. The default (`false`, `None`) leaves
 /// whisper.cpp's own value.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DecoderSettings {
     /// Keep one `WhisperState` for every window instead of making one per window.
     pub reuse_state: bool,
@@ -125,49 +132,55 @@ pub fn loaded_model() -> Option<PathBuf> {
 
 /// A Songs start's recogniser: a model must be loaded. None may be on its way in: the one
 /// loaded now would leave under the running session. That is asked first, for the load holds the
-/// engine.
+/// engine. Without a card nothing says that one is on its way, and it is soon in: the start waits.
 pub async fn arm(engine: &tokio::sync::Mutex<TranscriptionEngine>) -> Result<(), String> {
     if gpu::getting_ready().is_some() {
         return Err(gpu::GETTING_READY.into());
     }
-    match engine.lock().await.current_model() {
+    if !cfg!(feature = "gpu-vulkan") {
+        drop(LOADS.lock().await);
+    }
+    let mut engine = engine.lock().await;
+    engine.songs(Instant::now());
+    match engine.current_model() {
         Some(_) => Ok(()),
         None => Err("No Whisper model loaded. Download one from the Models tab first.".into()),
     }
 }
 
+/// One load at a time, or two would share the card.
+static LOADS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Loads `model` for the app. The card is tried without the engine's lock, so the status line, the
-/// moves and Blank go on meanwhile; one load at a time, or two would share the card.
+/// moves and Blank go on meanwhile.
 pub async fn load(
     engine: &tokio::sync::Mutex<TranscriptionEngine>,
     model: &WhisperModel,
 ) -> Result<()> {
-    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    let _one = ONE.lock().await;
+    let _one = LOADS.lock().await;
     let mut free = engine.lock().await;
-    let before = free.current_model.clone().filter(|_| free.on_card);
-    let (dir, models) = (free.model_dir.clone(), free.make_room(model)?);
+    let before = free.current_model.clone().filter(|_| free.helper.is_some());
+    let models = free.make_room(model)?;
     drop(free);
     if models.is_empty() {
         return Ok(());
     }
     let _getting = cfg!(feature = "gpu-vulkan").then(gpu::Getting::ready);
-    let opened = try_and_open(engine, dir.clone(), models).await;
+    let opened = try_and_open(engine, models).await;
     // Every file was bad: the model that left the card for them goes back, tried like any other.
     if let (Err(_), Some(m)) = (&opened, before) {
-        let _ = try_and_open(engine, dir, vec![m]).await;
+        let _ = try_and_open(engine, vec![m]).await;
     }
     opened
 }
 
 async fn try_and_open(
     engine: &tokio::sync::Mutex<TranscriptionEngine>,
-    dir: PathBuf,
     models: Vec<WhisperModel>,
 ) -> Result<()> {
-    let ladder = models.clone();
-    let card = move || gpu::try_card(&dir, &ladder, &mut Vec::new());
-    let tried = tokio::task::spawn_blocking(card).await;
+    let (card, ladder) = (engine.lock().await.card.clone(), models.clone());
+    let tried = move || cards::try_card(&*card?, &ladder);
+    let tried = tokio::task::spawn_blocking(tried).await;
     let mut engine = engine.lock().await;
     engine.open(&models, tried.unwrap_or_default())
 }
@@ -180,7 +193,14 @@ pub struct TranscriptionEngine {
     language: Option<String>,
     decoder: Option<DecoderSettings>,
     state: Option<whisper_rs::WhisperState>,
-    on_card: bool,
+    card: Option<Arc<Card>>,
+    /// The listener on the card. While there is one, nothing is loaded in this process.
+    helper: Option<Helper>,
+    /// What follows a fault of the card; a load begins without one.
+    back: Arc<Mutex<Back>>,
+    changed: Option<Change>,
+    /// Whether somebody still waits for the words.
+    run: Box<dyn Fn() -> bool + Send>,
 }
 
 impl Default for TranscriptionEngine {
@@ -201,14 +221,23 @@ impl TranscriptionEngine {
     /// An engine keeping its models in `model_dir` (tests use a temp dir).
     pub fn with_model_dir(model_dir: PathBuf) -> Self {
         Self {
+            card: gpu::card(&model_dir),
             model_dir,
             current_model: None,
             ctx: None,
             language: None,
             decoder: None,
             state: None,
-            on_card: false,
+            helper: None,
+            back: Arc::default(),
+            changed: None,
+            run: Box::new(|| true),
         }
+    }
+
+    /// Another card (tests: one with made-up helpers).
+    pub fn set_card(&mut self, card: Card) {
+        self.card = Some(Arc::new(card));
     }
 
     pub fn set_decoder(&mut self, decoder: DecoderSettings) {
@@ -216,10 +245,26 @@ impl TranscriptionEngine {
     }
 
     /// What a pass runs with: the settings set (`voxxad`'s flags), else the app's for the model in
-    /// memory, so one changed during Songs brings its own.
+    /// memory, so one changed during Songs brings its own. While the processor bridges a fault of the card
+    /// it has two threads. whisper.cpp's four wait for each other in a loop that never gives the processor
+    /// away: beside other busy programs a pass then takes a minute or more, and the new helper waits for it.
     pub fn decoder(&self) -> DecoderSettings {
-        let app = self.current_model().map(DecoderSettings::app);
-        self.decoder.clone().or(app).unwrap_or_default()
+        let app = self.current_model().map(|m| self.decoder_for(m));
+        let mut set = app.or(self.decoder.clone()).unwrap_or_default();
+        set.n_threads = set.n_threads.or(self.bridges().then_some(2));
+        set
+    }
+
+    /// A size of the encoder that was set is meant for the model that was loaded. One that listens after a
+    /// fault has the app's, or `voxxad` would hear and time another Tiny than the app.
+    fn decoder_for(&self, model: &WhisperModel) -> DecoderSettings {
+        let app = DecoderSettings::app(model);
+        let mut set = self.decoder.clone().unwrap_or_else(|| app.clone());
+        let loaded = helper::lock(&self.back).loaded.clone();
+        if loaded.is_some_and(|loaded| loaded != *model) {
+            set.audio_ctx = set.audio_ctx.and(app.audio_ctx);
+        }
+        set
     }
 
     /// Get the directory where models are stored.
@@ -236,12 +281,8 @@ impl TranscriptionEngine {
     /// (if any) is currently in memory and ready for transcription.
     pub fn model_status(&self) -> Vec<(WhisperModel, bool, bool)> {
         let active = self.current_model.as_ref();
-        (WhisperModel::ALL.into_iter())
-            .map(|m| {
-                let downloaded = self.is_model_downloaded(&m);
-                let loaded = active == Some(&m);
-                (m, downloaded, loaded)
-            })
+        (WhisperModel::ALL.iter())
+            .map(|m| (m.clone(), self.is_model_downloaded(m), active == Some(m)))
             .collect()
     }
 
@@ -255,18 +296,19 @@ impl TranscriptionEngine {
         self.language.as_deref()
     }
 
-    /// Load a Whisper model for transcription: on the graphics card if `card` finds that it runs the
-    /// model or a smaller one (`gpu::try_card`, which `voxxad` asks more than once).
+    /// Load a Whisper model for transcription: on the graphics card if `try_card` finds that it runs
+    /// the model or a smaller one (`gpu::try_card`, which `voxxad` asks more than once).
     pub fn load_model(
         &mut self,
         model: &WhisperModel,
-        card: impl FnOnce(&Path, &[WhisperModel]) -> Option<usize>,
+        try_card: impl FnOnce(&Card, &[WhisperModel]) -> Option<(usize, Helper)>,
     ) -> Result<()> {
         let models = self.make_room(model)?;
         if models.is_empty() {
             return Ok(());
         }
-        self.open(&models, card(&self.model_dir, &models))
+        let picked = self.card.as_ref().and_then(|c| try_card(c, &models));
+        self.open(&models, picked)
     }
 
     /// The models to try for `model`; none when it already runs on the card. Another model leaves the
@@ -278,13 +320,15 @@ impl TranscriptionEngine {
                 model.display_name()
             );
         }
-        if self.on_card {
+        if self.helper.is_some() {
             if self.current_model.as_ref() == Some(model) {
                 return Ok(Vec::new());
             }
             self.empty();
         }
-        Ok(if cfg!(feature = "gpu-vulkan") {
+        self.back = Arc::default();
+        fallback::CARD_FAILED.store(false, std::sync::atomic::Ordering::SeqCst);
+        Ok(if self.card.is_some() {
             gpu::ladder(&self.model_dir, model)
         } else {
             vec![model.clone()]
@@ -293,45 +337,49 @@ impl TranscriptionEngine {
 
     fn empty(&mut self) {
         (self.state, self.ctx, self.current_model) = (None, None, None);
-        self.on_card = false;
+        self.helper = None;
         *LOADED.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
-    /// Loads the picked model and, on the card, times it: the one number `hop_for` reads. `start` has
-    /// run one pass, so a cold card's set-up is in neither of these two; other programs only slow a
-    /// pass down, so the faster one counts.
-    fn open(&mut self, models: &[WhisperModel], picked: Option<usize>) -> Result<()> {
-        let (i, backend) = gpu::open(models, picked, |m, at| self.start(m, at))?;
-        let passes = if self.on_card { 0..2 } else { 0..0 };
-        let pass_ms = passes.filter_map(|_| self.pass_of_silence().ok()).min();
-        let model = models[i].clone();
+    /// Takes the helper of the picked model, or loads one on the processor. A helper is timed first,
+    /// with the settings of the loop: the one number `hop_for` reads.
+    fn open(&mut self, models: &[WhisperModel], picked: Option<(usize, Helper)>) -> Result<()> {
+        let (at, mut helper) = picked.unzip();
+        let mut pass_ms = None;
+        let (i, backend) = gpu::open(models, at, |m, _| {
+            let Some(mut helper) = helper.take() else {
+                return self.start(m, Backend::Cpu);
+            };
+            let ms = helper.faster_of_two(&self.decoder_for(m));
+            pass_ms = Some(ms.map_err(std::io::Error::from)?);
+            self.on_card(m.clone(), helper);
+            Ok(())
+        })?;
+        self.note(models[i].clone(), backend, pass_ms);
+        Ok(())
+    }
+
+    /// From here on `helper` listens, and the model in this process goes.
+    fn on_card(&mut self, model: WhisperModel, helper: Helper) {
+        self.empty();
+        cards::listens_on(&helper.card);
+        (self.current_model, self.helper) = (Some(model), Some(helper));
+    }
+
+    /// Says which model listens, and where.
+    fn note(&self, model: WhisperModel, backend: Backend, pass_ms: Option<u128>) {
         let name = model.display_name();
         log::info!("Loaded {name} on {backend:?}, {pass_ms:?} ms a pass");
+        fallback::CARD_FAILED.store(false, std::sync::atomic::Ordering::SeqCst);
         *LOADED.lock().unwrap_or_else(PoisonError::into_inner) = Some(InUse {
             file: self.model_dir.join(model.filename()),
             model,
             backend,
             pass_ms,
         });
-        Ok(())
     }
 
-    /// How long a pass takes on the card, in ms: the helper's answer (`gpu::answer_check`). `start`
-    /// has run one before, so a cold card's set-up is not in it.
-    fn time_on_card(&mut self, model: &WhisperModel) -> Result<u128> {
-        let began = std::time::Instant::now();
-        self.start(model, Backend::Vulkan)?;
-        gpu::fastest(began, || self.pass_of_silence())
-    }
-
-    /// Five seconds of silence through the decoder the loop will use, in ms. The app's keeps its
-    /// state: all the memory a pass needs on the card is taken here, not at the first sung word.
-    fn pass_of_silence(&mut self) -> Result<u128> {
-        let began = std::time::Instant::now();
-        self.words(&vec![0.0; 80_000], None)?;
-        Ok(began.elapsed().as_millis())
-    }
-
+    /// Loads a model in this process: on the processor, or on the card in a helper's.
     fn start(&mut self, model: &WhisperModel, backend: Backend) -> Result<()> {
         let model_path = self.model_dir.join(model.filename());
         let mut params = whisper_rs::WhisperContextParameters::default();
@@ -339,8 +387,9 @@ impl TranscriptionEngine {
         let file = model_path.to_string_lossy();
         let ctx = match whisper_rs::WhisperContext::new_with_params(&file, params) {
             Ok(ctx) => ctx,
-            // The card's fault, not the file's.
-            Err(e) if backend == Backend::Vulkan => return Err(e.into()),
+            // The card's fault, not the file's. After one the PC may be short of memory, and the way
+            // back to the card needs the file.
+            Err(e) if backend == Backend::Vulkan || self.after_a_fault() => return Err(e.into()),
             Err(e) => {
                 // A broken file (an older build saved partial downloads) would
                 // otherwise show as Downloaded forever with no way to fetch it
@@ -359,11 +408,12 @@ impl TranscriptionEngine {
         self.ctx = Some(ctx);
         self.state = None;
         self.current_model = Some(model.clone());
-        self.on_card = backend == Backend::Vulkan;
-        if self.on_card {
-            self.pass_of_silence().inspect_err(|_| self.empty())?;
-        }
         Ok(())
+    }
+
+    /// Each session says it when it begins: once `run` is false, nobody waits for the card any more.
+    pub fn while_running(&mut self, run: impl Fn() -> bool + Send + 'static) {
+        self.run = Box::new(run);
     }
 
     /// Set the target language for transcription (None = auto-detect).
@@ -374,8 +424,28 @@ impl TranscriptionEngine {
     /// Decode one window of 16 kHz mono audio into words, each with its
     /// start in seconds from the window's start (token timestamps) and the
     /// mean probability of its tokens. `prompt` becomes Whisper's
-    /// `initial_prompt`.
+    /// `initial_prompt`. On the card a helper does it. A pass in which the card fails has no words
+    /// and is no error: the next one is heard.
     pub fn words(&mut self, samples: &[f32], prompt: Option<&str>) -> Result<Vec<Word>> {
+        self.come_back();
+        let ask = Ask {
+            language: self.language.clone(),
+            prompt: prompt.map(String::from),
+            decoder: self.decoder(),
+        };
+        let Some(helper) = &mut self.helper else {
+            return self.hear(&ask, samples);
+        };
+        let began = Instant::now();
+        let heard = helper.words(&ask, samples, &*self.run);
+        Ok(heard.unwrap_or_else(|fault| {
+            self.fall_back(fault, began);
+            Vec::new()
+        }))
+    }
+
+    /// A pass in this process.
+    fn hear(&mut self, ask: &Ask, samples: &[f32]) -> Result<Vec<Word>> {
         let ctx = self
             .ctx
             .as_ref()
@@ -393,7 +463,7 @@ impl TranscriptionEngine {
         params.set_print_timestamps(false);
         params.set_suppress_blank(true);
         params.set_suppress_non_speech_tokens(true);
-        if let Some(ref lang) = self.language {
+        if let Some(lang) = &ask.language {
             params.set_language(Some(lang));
         }
         // One segment per window, nothing carried over between windows
@@ -401,7 +471,7 @@ impl TranscriptionEngine {
         params.set_single_segment(true);
         params.set_no_context(true);
         params.set_token_timestamps(true);
-        let d = self.decoder();
+        let d = &ask.decoder;
         if let Some(t) = d.temperature_inc {
             params.set_temperature_inc(t);
         }
@@ -415,7 +485,7 @@ impl TranscriptionEngine {
             params.set_audio_ctx(n.into());
         }
         // A NUL would panic in whisper-rs; slide text never needs one.
-        let prompt = prompt.map(|p| p.replace('\0', ""));
+        let prompt = ask.prompt.as_ref().map(|p| p.replace('\0', ""));
         if let Some(prompt) = &prompt {
             // shortcut: whisper-rs 0.13 leaks this CString on every call while biasing is on; recheck when whisper-rs is bumped.
             params.set_initial_prompt(prompt);
@@ -455,9 +525,10 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 
 /// Download `model` from `url` without holding the engine lock, so the
 /// listening loop keeps transcribing (and slides keep moving) during a long
-/// download. Then load it if no model is loaded yet.
+/// download. Then load it if no model is loaded yet, as every load goes: not
+/// under a running session, and after a rehearsal has ended.
 pub async fn download_and_load<F>(
-    engine: &tokio::sync::Mutex<TranscriptionEngine>,
+    (engine, gate, sessions): (&tokio::sync::Mutex<TranscriptionEngine>, &Gate, &Sessions),
     model: &WhisperModel,
     url: &str,
     progress: F,
@@ -471,9 +542,8 @@ where
     log::info!("Downloading {} to {:?}", model.display_name(), dest);
     download_file(url, &dest, model.sha256(), progress).await?;
     log::info!("Download complete: {}", model.display_name());
-    let none = engine.lock().await.current_model().is_none();
-    if none && gpu::getting_ready().is_none() {
-        if let Err(e) = load(engine, model).await {
+    if engine.lock().await.current_model().is_none() && gpu::getting_ready().is_none() {
+        if let Err(e) = change_model(engine, gate, sessions, model).await {
             log::warn!("auto-load after download failed: {e}");
         }
     }
@@ -491,6 +561,9 @@ where
     // same .part file under the first download and corrupt the model.
     static DOWNLOADS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _one_at_a_time = DOWNLOADS.lock().await;
+    if dest.exists() {
+        return Ok(()); // the one before has brought it
+    }
     let part = with_suffix(dest, ".part");
     match fetch_to(url, &part, sha256, progress).await {
         Ok(()) => std::fs::rename(&part, dest).context("Failed to finish the model file"),

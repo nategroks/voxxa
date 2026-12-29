@@ -2,7 +2,8 @@
 //!
 //! A .pptx is a zip archive; slide text lives in `ppt/slides/slide{N}.xml` as
 //! `<a:t>` elements inside `<a:p>` paragraphs inside `<a:r>` runs. One PPTX slide
-//! becomes one voxxa slide. Slide ordering follows the natural sort of the
+//! becomes one voxxa slide, except a hidden one: PowerPoint steps over it, so a
+//! count of keys leaves it out. Slide ordering follows the natural sort of the
 //! file names, which matches PowerPoint's authoring order.
 
 use crate::aligner::{Slide, Song};
@@ -42,6 +43,9 @@ pub fn parse(bytes: &[u8], fallback_title: &str) -> Result<Song> {
         let mut xml = String::new();
         file.read_to_string(&mut xml)
             .with_context(|| format!("decoding {name} as UTF-8"))?;
+        if is_hidden(&xml) {
+            continue;
+        }
         let text = extract_slide_text(&xml)?;
         slides.push(Slide::new(slides.len(), text.trim().to_string()));
     }
@@ -55,6 +59,14 @@ pub fn parse(bytes: &[u8], fallback_title: &str) -> Result<Song> {
         title: fallback_title.to_string(),
         slides,
         sections: Vec::new(),
+    })
+}
+
+/// `show` is an attribute of the slide's own tag, and absent on a slide that is shown.
+fn is_hidden(xml: &str) -> bool {
+    let tag = (xml.split_once("<p:sld")).and_then(|(_, rest)| rest.split_once('>'));
+    tag.is_some_and(|(attributes, _)| {
+        attributes.contains(r#" show="0""#) || attributes.contains(r#" show="false""#)
     })
 }
 

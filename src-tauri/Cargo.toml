@@ -1,6 +1,6 @@
 [package]
 name = "voxxa"
-version = "0.1.1"
+version = "101.2.0"
 description = "Voice-following slide advancer for church worship, running entirely on-device"
 authors = ["nategroks"]
 license = "GPL-3.0-or-later"

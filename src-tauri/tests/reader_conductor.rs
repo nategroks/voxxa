@@ -60,6 +60,18 @@ impl Room {
         }
     }
 
+    /// The same songs, but this slide is switched off in FreeShow.
+    fn with_off(mut self, song: usize, slide: usize, cfg: ReaderConfig) -> Room {
+        let mut songs = songs(&self.words);
+        songs[song].slides[slide].kind = Some("off".into());
+        let config = SmartConfig {
+            reader: Some(cfg),
+            ..SmartConfig::default()
+        };
+        self.c = Conductor::new(songs, config);
+        self
+    }
+
     /// The slide went up at 0 ms, by the operator's hand, and sound has been heard since.
     fn showing(song: usize, slide: usize, cfg: ReaderConfig) -> Room {
         let mut room = Room::new(Some(cfg));
@@ -248,6 +260,29 @@ fn a_window_moves_the_slide_and_says_why_in_numbers() {
     room.c.anchor(0, 1, room.t0, false);
     assert_eq!(room.say(sung, 10_000), "-");
     assert_eq!(room.here(), Some((0, 1)));
+}
+
+#[test]
+fn a_window_with_the_words_of_an_off_slide_starts_and_moves_nothing() {
+    let mut room = Room::new(None).with_off(0, 1, cfg());
+    let sung = room.line(0, 1, 0, 8);
+    assert_eq!(room.say(sung, 5_000), "-");
+    let mut room = Room::new(None).with_off(0, 1, cfg());
+    room.c.anchor(0, 0, room.t0, false);
+    let sung = room.line(0, 1, 0, 8);
+    assert_eq!(room.say(sung, 10_000), "-");
+    let sung = room.line(0, 2, 0, 4);
+    assert_eq!(room.say(sung, 12_000), "0/2");
+}
+
+/// The next slide that is on follows in the same part of the song, so the move at the end goes there.
+#[test]
+fn at_the_end_of_a_slide_voxxa_steps_over_an_off_slide() {
+    let mut room = Room::new(None).with_off(0, 1, ahead());
+    room.c.anchor(0, 0, room.t0, false);
+    let end = room.line(0, 0, 4, 8);
+    assert_eq!(room.say(end, 10_000), "-");
+    assert_eq!(room.apply(Input::Tick, 10_500), "0/2");
 }
 
 #[test]
@@ -1071,29 +1106,98 @@ fn the_setting_is_absent_from_a_config_without_it_and_can_change_while_it_runs()
     assert_eq!(room.window(10_200), "0/2");
 }
 
-/// Nor does the quicker way back from the dark run there.
+/// The reader runs in the app with these settings and no others, whatever a window has stored. The
+/// moves at the end of a slide (`ahead`, `pace`) and the quicker way back from the dark (`warm`) stay
+/// off there. Every value stands here, so that a changed default is seen.
 #[test]
-fn the_app_never_moves_at_the_end_of_a_slide_whatever_its_config_says() {
-    let stored = r#"{"ahead":true,"key":3,"warm":25}"#;
-    let config = SmartConfig {
-        reader: serde_json::from_str(stored).unwrap(),
-        silence_to_blank_secs: 9.0,
-        ..SmartConfig::default()
-    };
-    let app = config.for_app();
+fn the_app_reads_with_the_same_settings_whatever_its_config_says() {
     let want = ReaderConfig {
-        key: 3,
-        ..ReaderConfig::default()
+        alike: 0.65,
+        alike_from: 4,
+        cut_from: 3,
+        miss: 0.5,
+        end: 2,
+        key: 2,
+        far: 3,
+        skip: 1,
+        deep: 2,
+        lead: 1.0,
+        favour: 0.6,
+        keep: 3,
+        other: 2.0,
+        floor: 5,
+        share: 0.5,
+        dark_lead: 1.0,
+        back: 4,
+        back_open: 2,
+        begin: 6,
+        begin_open: 4,
+        slack: 1.0,
+        cold: 60.0,
+        warm: 0.0,
+        again: 3,
+        agree: 4,
+        dwell: 1.5,
+        song_dwell: 8.0,
+        ahead: false,
+        tail_score: 2.5,
+        tail_ms: 500,
+        pace: false,
+        mem_seen: 2,
+        mem_share: 0.8,
+        mem_other: 2,
+        mem_most: 2,
     };
-    assert_eq!(app.reader, Some(want));
-    assert_eq!(app.silence_to_blank_secs, 9.0);
-    assert_eq!(SmartConfig::default().for_app().reader, None);
-    // The one command that changes the app's config uses nothing else of what the window sends.
-    let commands = include_str!("../src/commands/mod.rs");
+    let reads = r#""reader":{"ahead":true,"pace":true,"key":3,"warm":25},"#;
+    for stored in [reads, r#""reader":null,"#, ""] {
+        let config = format!("{{{stored}\"silence_to_blank_secs\":9.0}}");
+        let mut whole = serde_json::to_value(SmartConfig::default()).unwrap();
+        let config: serde_json::Value = serde_json::from_str(&config).unwrap();
+        let config = config.as_object().unwrap().clone();
+        whole.as_object_mut().unwrap().extend(config);
+        let app = serde_json::from_value::<SmartConfig>(whole).unwrap();
+        let app = app.for_app();
+        assert_eq!(app.reader.as_ref(), Some(&want), "{stored}");
+        assert_eq!(app.silence_to_blank_secs, 9.0);
+    }
+    // The app begins with them, and the one command that changes its config uses nothing else of what
+    // the window sends.
+    let start = include_str!("../src/lib.rs");
+    assert!(start.contains("smart_config: Arc::new(Mutex::new(SmartConfig::default().for_app()))"));
+    // A checkout on Windows may end its lines with \r\n.
+    let commands = include_str!("../src/commands/mod.rs").replace("\r\n", "\n");
     let set = commands.split("fn set_smart_config").nth(1).unwrap();
     let (first, _) = set.split_once("*state.smart_config").unwrap();
     assert!(first.contains("let cfg = cfg.for_app();"));
     assert_eq!(commands.matches("*state.smart_config").count(), 1);
+    // The window never sees them: it would store them, and an older voxxa that is put back would then
+    // run the reader without what it learned.
+    let get = commands.split("fn get_smart_config").nth(1).unwrap();
+    let (get, _) = get.split_once("\n}\n").unwrap();
+    assert!(get.contains("cfg.reader = None;"));
+}
+
+/// Settings has two sliders for another song, and says that they count only for the older of the two
+/// ways to hear one. Five words from the middle of a slide are too few for the reader: there today's rule
+/// moves, and higher values hold it back. From six words on the reader moves, whatever they are.
+#[test]
+fn the_two_sliders_for_another_song_reach_todays_rule_alone() {
+    let hears = |words: usize, song_confidence_floor, min_song_dwell_secs| {
+        let config = SmartConfig {
+            song_confidence_floor,
+            min_song_dwell_secs,
+            ..SmartConfig::default()
+        };
+        let mut room = Room::showing(0, 1, cfg());
+        room.c.set_config(config.for_app());
+        let sung = room.line(2, 1, 2, 2 + words);
+        let reader = room.say(sung.clone(), 10_000);
+        [reader, room.heard(sung, 10_000)]
+    };
+    assert_eq!(hears(5, 0.6, 8.0), ["-", "2/1"]);
+    assert_eq!(hears(5, 0.9, 30.0), ["-", "-"]);
+    assert_eq!(hears(6, 0.6, 8.0), ["2/1", "-"]);
+    assert_eq!(hears(6, 0.9, 30.0), ["2/1", "-"]);
 }
 
 #[test]

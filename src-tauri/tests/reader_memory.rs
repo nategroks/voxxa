@@ -144,7 +144,13 @@ fn slides_with_the_same_words_are_one() {
 
 /// A conductor with a song of six slides in two parts, 0 to 2 and 3 to 5, that reads `known`.
 fn conductor(known: &Known, reader: ReaderConfig) -> Conductor {
+    conductor_without(None, known, reader)
+}
+
+/// The same, but this slide of the song is switched off in FreeShow.
+fn conductor_without(off: Option<usize>, known: &Known, reader: ReaderConfig) -> Conductor {
     let mut song = song("Made up", &known.slides);
+    (off.iter()).for_each(|&i| song.slides[i].kind = Some("off".into()));
     let parts = json!([{ "kind": "verse", "slides": [0, 1, 2] }, { "kind": "chorus", "slides": [3, 4, 5] }]);
     song.sections = serde_json::from_value(parts).unwrap();
     let other = self::song("Other", &slides(6, 2));
@@ -195,6 +201,54 @@ fn the_slide_the_memory_expects_comes_with_two_words() {
     assert_eq!(heard(&known), (Some(4), Some(NEXT), None, None));
     let other = Known::new(&[(&[0, 3], 1)]);
     assert_eq!(heard(&other), (None, None, Some(4), Some(FAR)));
+}
+
+/// On one day of six the learner heard slide 4 after slide 0, and nobody sang it there. It stays one of
+/// the slides that are expected, beside the next in print, which keeps the first place. It still needs
+/// words of its own: two while a slide shows, and out of the dark three of five, its first ones.
+#[test]
+fn a_slide_misheard_on_one_day_still_needs_its_own_words() {
+    let known = Known::new(&[(&[0, 1, 2], 5), (&[0, 4], 1)]);
+    assert_eq!(known.after(&[0], Some(1)), (vec![1, 4], true));
+    let talk = slides(20, 1).remove(0);
+    let heard = |others: usize, own: usize, dark: bool| {
+        let (t0, mut c) = (Instant::now(), conductor(&known, cfg()));
+        c.anchor(0, 0, t0, dark);
+        let others = talk.split(' ').take(others);
+        let words = Vec::from_iter(others.chain(known.slides[4].split(' ').take(own)));
+        slide(c.apply(&window(&words, 10_000), t0 + Duration::from_secs(10)))
+    };
+    assert_eq!(heard(4, 1, false), None);
+    assert_eq!(heard(3, 2, false), Some(4));
+    assert_eq!(heard(3, 2, true), None);
+    assert_eq!(heard(2, 3, true), Some(4));
+}
+
+/// A church's first Sunday: its folder is empty, and the reader moves as it does without a memory.
+#[test]
+fn without_a_folder_the_reader_moves_as_without_a_memory() {
+    let new = Known::new(&[]);
+    let moves = |memory: bool| {
+        let (t0, mut c) = (Instant::now(), conductor(&new, cfg()));
+        c.remember(if memory {
+            vec![new.order.clone(); 2]
+        } else {
+            Vec::new()
+        });
+        c.anchor(0, 0, t0, false);
+        let sung = [1, 2, 4, 1, 3, 5, 0, 1].into_iter();
+        let heard = sung.flat_map(|slide| [(slide, 1), (slide, 2), (slide, 3), (slide, 6)]);
+        let went = heard.zip(1..).map(|((slide, words), n)| {
+            let words = Vec::from_iter(new.slides[slide].split(' ').take(words));
+            let window = window(&words, n * 3_000);
+            let went = c.apply(&window, t0 + Duration::from_secs(n * 3));
+            (self::slide(went), c.reader_move().map(|why| why.rule))
+        });
+        Vec::from_iter(went)
+    };
+    let without = moves(false);
+    assert!(without.iter().filter(|went| went.0.is_some()).count() >= 5);
+    assert_eq!(moves(true), without);
 }
 
 /// The operator saves a setting while voxxa listens: what it knows of the songs stays.
@@ -250,6 +304,22 @@ fn at_the_end_of_a_slide_a_sure_memory_leads_to_any_part() {
     assert_eq!(ended(&[(&[5, 9], 3)], 5), None);
     // The slide is sung again: it stays.
     assert_eq!(ended(&[(&[0, 0], 4), (&[0, 1], 1)], 0), None);
+}
+
+/// Something else was seen once: the move inside the part comes first, over a slide that is off too.
+#[test]
+fn a_step_over_an_off_slide_is_a_move_inside_the_part() {
+    let known = Known::new(&[(&[0, 4], 1)]);
+    let reader = ReaderConfig {
+        ahead: true,
+        ..cfg()
+    };
+    let (t0, mut c) = (Instant::now(), conductor_without(Some(1), &known, reader));
+    let at = |ms| t0 + Duration::from_millis(ms);
+    c.anchor(0, 0, t0, false);
+    let words: Vec<&str> = known.slides[0].split(' ').collect();
+    c.apply(&window(&words, 10_000), at(10_000));
+    assert_eq!(slide(c.apply(&Input::Tick, at(10_500))), Some(2));
 }
 
 /// The learner cannot hear a slide of two words, so it knows only the step across it. With `ahead`

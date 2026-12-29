@@ -3,3 +3,12 @@
 .fr-extra input { width: 100%; min-height: 44px; padding: 8px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--r-control); }
 .fr-extra input[aria-invalid] { border-color: var(--danger); }
 .fr-extra input::-ms-reveal { display: none; } /* Edge's own eye: the password is never shown */
+/* The step about the graphics card: its name, and how long a listen takes with a card and without one. */
+.fr-gpu { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.fr-gpu svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--accent); stroke-width: 2; }
+.fr-speed { display: grid; gap: 8px; margin: 0; padding: 8px 0; border: solid var(--border); border-width: 1px 0; font-size: var(--fs-small); }
+.fr-speed div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.fr-speed i { height: 14px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.fr-speed div:nth-of-type(1) i { width: 15%; } /* 224 of 1,506 ms */
+.fr-speed b { font-variant-numeric: tabular-nums; }
+.fr-more { margin-bottom: 4px; }

@@ -6,6 +6,7 @@
     <title>voxxa</title>
     <link rel="stylesheet" href="/src/styles/main.css" />
     <link rel="stylesheet" href="/src/styles/day.css" />
+    <link rel="stylesheet" href="/src/styles/wave.css" />
   </head>
   <body>
     <!-- Advanced: every existing panel. Simple mode (src/simple/) is in front of it. -->
@@ -39,13 +40,13 @@
           <!-- Current slide display -->
           <div class="slide-card current" id="current-slide">
             <div class="slide-label">Current Slide<span class="edit-hint">double-click to edit</span></div>
-            <div class="slide-text" id="current-slide-text" data-slide-offset="0">—</div>
+            <div class="slide-text" id="current-slide-text">—</div>
           </div>
 
           <!-- Next slide preview -->
           <div class="slide-card next" id="next-slide">
             <div class="slide-label">Next Slide<span class="edit-hint">double-click to edit</span></div>
-            <div class="slide-text" id="next-slide-text" data-slide-offset="1">—</div>
+            <div class="slide-text" id="next-slide-text">—</div>
           </div>
 
           <!-- Progress -->
@@ -307,7 +308,7 @@
             <option value="dark">Dark</option>
             <option value="day">Day</option>
           </select>
-          <p class="helper-sub">Dark for a dim booth. Day is the cream-and-teal look for a bright one. voxxa remembers your pick.</p>
+          <p class="helper-sub">Dark for a dim booth. Day is the cream-and-teal look for a bright one. voxxa remembers your pick. Advanced mode stays dark.</p>
         </div>
 
         <!-- Smart-blanking tuning. The defaults are reasonable, but rooms
@@ -328,6 +329,7 @@
           </label>
           <input type="range" id="smart-unrecognized" min="2" max="15" step="0.5" value="5" />
 
+          <p class="helper-sub">I may still go to another song sooner than these two sliders say.</p>
           <label for="smart-confidence">
             Song detection confidence floor
             <span id="smart-confidence-val">60 %</span>

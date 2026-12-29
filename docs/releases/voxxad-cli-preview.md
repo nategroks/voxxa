@@ -1,6 +1,6 @@
 # `voxxad` and `voxxa-eval`: two tools for developers
 
-**Version:** the crate version, 0.1.1.
+**Version:** the crate version, 101.2.0.
 **How it is distributed:** source only. There is **no installer, no tag and no GitHub release**
 for these tools. The church installers (`tauri build`) carry the voxxa app only. The two tools
 need the off-by-default `cli` Cargo feature, so `tauri build` never builds them.

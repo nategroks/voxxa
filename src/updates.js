@@ -1,12 +1,15 @@
 // Advanced > Settings > Updates. Runs only when the operator presses a button:
 // nothing here checks at startup or on a timer. It calls voxxa's own commands; the webview has
 // no updater permission. The backend refuses while voxxa is listening, before any network call.
-import { afterError, afterOutcome, updateView } from "./updates-logic.js";
+import { version } from "../package.json"; // the one of the program: scripts/release/test_version.py
+import { afterError, afterOutcome, shown, updateView } from "./updates-logic.js";
 
 const { invoke } = window.__TAURI__.core;
 const text = document.getElementById("update-text");
 const actions = document.getElementById("update-actions");
 let state = { state: "idle" };
+// Beside the button, so that nobody has to ask for an update to see which version this is.
+const own = Object.assign(document.createElement("span"), { className: "helper-sub", textContent: `voxxa ${shown(version)}` });
 
 function render() {
   const view = updateView(state);
@@ -19,7 +22,7 @@ function render() {
     b.className = id === "update-install" || id === "update-confirm" ? "primary-btn" : "secondary-btn";
     b.addEventListener("click", HANDLERS[id]);
     return b;
-  }));
+  }), own);
 }
 
 async function run(busy, cmd, args) {

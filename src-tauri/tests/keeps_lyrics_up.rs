@@ -294,3 +294,39 @@ fn the_new_bar_is_in_the_settings_and_old_logs_get_it() {
     let texts = [MISHEARD, MISHEARD].concat();
     assert!(hear(&mut c, t0, 2000, 2000, &texts).is_some());
 }
+
+/// The graphics card failed while somebody talked, and for some seconds nothing was heard. What the clocks
+/// counted before that says nothing any more.
+#[test]
+fn another_listener_starts_the_clocks_anew() {
+    let t0 = Instant::now();
+    let talk = &[
+        "good morning church please turn",
+        "in your bibles to romans",
+    ];
+    for changes in [false, true] {
+        let mut c = singing(t0);
+        assert_eq!(hear(&mut c, t0, 9000, 2000, talk), None);
+        if changes {
+            c.hears_anew(at(t0, 17_000));
+        }
+        c.on_speech(at(t0, 17_200));
+        let action = c.tick(at(t0, 17_200));
+        assert_eq!(matches!(action, Action::Blank), !changes, "{action:?}");
+    }
+}
+
+/// The slide that a person put up stays, also when no word follows. `resume` would empty it.
+#[test]
+fn another_listener_leaves_a_slide_that_a_person_put_up() {
+    let t0 = Instant::now();
+    let mut c = singing(t0);
+    c.anchor(0, 2, at(t0, 9000), false);
+    c.on_speech(at(t0, 9200));
+    c.hears_anew(at(t0, 12_000));
+    for ms in (12_200..90_000).step_by(200) {
+        let action = c.tick(at(t0, ms));
+        assert!(matches!(action, Action::Noop), "{ms}: {action:?}");
+    }
+    assert!(!c.is_blank());
+}

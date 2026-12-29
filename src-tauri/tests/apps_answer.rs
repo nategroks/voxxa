@@ -3,127 +3,27 @@
 //! no song: the stand-ins speak only the few lines the drivers ask for.
 
 use std::io::{BufRead, BufReader, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use voxxa_lib::gate::Following;
 use voxxa_lib::gate::{allows, CHECK_TIMEOUT};
+use voxxa_lib::position::manual::{answer, probed, step_on, timed_out};
 use voxxa_lib::readiness::check::{evaluate, App, CanaryResult, Inputs};
 use voxxa_lib::readiness::manifest::Diff;
-use voxxa_lib::setsource::may_refresh;
+use voxxa_lib::setsource::{install_on, may_refresh, BuiltSet, Slot};
+use voxxa_lib::{drive, step, Action, Conductor, Sent, SmartConfig, Song};
 use voxxa_lib::{make_controller, CtlError};
-use voxxa_lib::{PresentationController, PresenterConfig, PresenterKind};
+use voxxa_lib::{PresentationController, PresenterKind};
+
+#[allow(dead_code)]
+#[path = "common/http_app.rs"]
+mod app;
+use app::{connect, connected, Driver, Http, Reply, OPENSONG_IDLE, OPENSONG_SHOWS};
 
 /// The limit OpenSong's `connect` and `answers()` share.
 const STATUS_LIMIT: Duration = Duration::from_secs(2);
-
-/// What the HTTP stand-in does with the next request.
-#[derive(Clone, Copy)]
-enum Reply {
-    With(u16, &'static str),
-    /// An OpenSong that says nothing for this long.
-    Slow(Duration),
-    /// An OpenSong that sends its headers at once and its XML only after this long.
-    SlowBody(Duration),
-}
-
-/// An app with an HTTP remote: one reply for every path, and the asks it got (method, path, and whether a key came with it).
-struct Http {
-    addr: SocketAddr,
-    reply: Arc<Mutex<Option<Reply>>>,
-    asks: Arc<Mutex<Vec<String>>>,
-}
-
-impl Http {
-    fn start(reply: Reply) -> Http {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let addr = listener.local_addr().unwrap();
-        let reply = Arc::new(Mutex::new(Some(reply)));
-        let asks = Arc::new(Mutex::new(Vec::new()));
-        let (now, seen) = (reply.clone(), asks.clone());
-        thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let Some(reply) = *now.lock().unwrap() else {
-                    break; // the listener drops: the port is closed
-                };
-                let seen = seen.clone();
-                thread::spawn(move || serve(stream, reply, &seen));
-            }
-        });
-        Http { addr, reply, asks }
-    }
-    fn now(&self, reply: Reply) {
-        *self.reply.lock().unwrap() = Some(reply);
-    }
-    /// The app quits: a new connection is refused.
-    fn quit(&self) {
-        *self.reply.lock().unwrap() = None;
-        let _ = TcpStream::connect(self.addr);
-        while TcpStream::connect_timeout(&self.addr, Duration::from_millis(100)).is_ok() {
-            thread::sleep(Duration::from_millis(10));
-        }
-    }
-    fn asks(&self) -> Vec<String> {
-        self.asks.lock().unwrap().clone()
-    }
-}
-
-fn serve(mut stream: TcpStream, reply: Reply, asks: &Mutex<Vec<String>>) {
-    let mut ask = String::new();
-    let mut key = "";
-    let mut reader = BufReader::new(stream.try_clone().unwrap());
-    let mut line = String::new();
-    while reader.read_line(&mut line).unwrap_or(0) > 0 && line != "\r\n" {
-        if ask.is_empty() {
-            ask = line.rsplit_once(' ').map_or("", |(a, _)| a).to_string();
-        }
-        if line.to_lowercase().starts_with("authorization: basic ") {
-            key = " with a key";
-        }
-        line.clear();
-    }
-    if ask.is_empty() {
-        return; // `quit`'s own look at the port
-    }
-    asks.lock().unwrap().push(format!("{ask}{key}"));
-    let (status, body, before, between) = match reply {
-        Reply::With(status, body) => (status, body, Duration::ZERO, Duration::ZERO),
-        Reply::Slow(wait) => (200, OPENSONG_IDLE, wait, Duration::ZERO),
-        Reply::SlowBody(wait) => (200, OPENSONG_IDLE, Duration::ZERO, wait),
-    };
-    let len = body.len();
-    let head = format!("HTTP/1.1 {status} x\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n");
-    thread::sleep(before);
-    let _ = stream.write_all(head.as_bytes());
-    thread::sleep(between);
-    let _ = stream.write_all(body.as_bytes());
-}
-
-type Driver = Box<dyn PresentationController>;
-
-async fn connected(kind: PresenterKind, addr: SocketAddr, password: Option<&str>) -> Driver {
-    let (d, said) = connect(kind, addr, password).await;
-    said.unwrap();
-    d
-}
-
-/// A new driver, and what its `connect` said.
-async fn connect(
-    kind: PresenterKind,
-    addr: SocketAddr,
-    password: Option<&str>,
-) -> (Driver, Result<(), CtlError>) {
-    let mut d = make_controller(kind);
-    let cfg = PresenterConfig {
-        host: Some(addr.ip().to_string()),
-        port: Some(addr.port()),
-        password: password.map(String::from),
-        ..Default::default()
-    };
-    let said = d.connect(cfg).await;
-    (d, said)
-}
 
 /// The check with all else green and the app's row from the driver's own answer, as `readiness::gui`
 /// asks it (every app but FreeShow and the keys is `other` there): the row's code, and whether Start
@@ -143,10 +43,7 @@ async fn check(d: &dyn PresentationController) -> (u8, bool) {
         songs: 5,
         plan_date_ok: Some(true),
         statuses: vec![0; 5],
-        manifest: Some(Diff {
-            songs: vec![0; 5],
-            ..Default::default()
-        }),
+        manifest: Some(Diff::default()),
         manifest_age_days: Some(1.0),
         hold: 0,
         sessions_writable: true,
@@ -172,12 +69,6 @@ const GREEN: (u8, bool) = (0, true);
 /// "Isn't answering": red, and the big button is off.
 const BLOCKED: (u8, bool) = (3, false);
 
-/// OpenSong's own status XML, as its API page gives it (opensong.org/development/api): no presentation
-/// runs, as before a service, and one that does.
-const OPENSONG_IDLE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<response resource="presentation" action="status"><presentation running="0"/></response>"#;
-const OPENSONG_SHOWS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<response resource="presentation" action="status"><presentation running="1"><screen mode="N">normal</screen><slide itemnumber="1"><name>n</name><title>t</title></slide></presentation></response>"#;
 const OPENSONG_UP: Reply = Reply::With(200, OPENSONG_IDLE);
 
 #[tokio::test]
@@ -472,6 +363,263 @@ async fn propresenter_7_9_and_openlp_answer_as_they_did() {
         app.quit();
         assert_eq!(check(d.as_ref()).await, BLOCKED, "{kind:?}");
     }
+}
+
+// --- A key without an answer in time ---
+
+/// Longer than a driver waits for an answer.
+const LATE: Duration = Duration::from_secs(4);
+/// OpenSong's and OpenLP's answer to a key that they did.
+const DONE: Reply = Reply::With(200, "OK");
+
+/// The listening loop's own move to slide `n` of the one song, and what came of it.
+async fn auto(d: &dyn PresentationController, sent: &mut Sent, n: usize) -> Result<(), String> {
+    let to = Action::Goto {
+        song_index: 0,
+        slide_in_song: n,
+        global_index: n,
+        slide_text: String::new(),
+        next_slide_text: None,
+        song_title: "Alpha Hymn".into(),
+    };
+    let r = drive(d, sent, &to, false, false, None).await;
+    r.map_err(|e| e.to_string())
+}
+
+/// An app that takes only Next and Back, with the first slide up.
+async fn first_slide_up(kind: PresenterKind) -> (Http, Driver, Sent) {
+    let app = Http::start(DONE);
+    let d = connected(kind, app.addr, None).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0).await.unwrap();
+    (app, d, sent)
+}
+
+/// How many times the app was told Next: also one that it answered too late has arrived.
+fn nexts(app: &Http) -> usize {
+    app.asks().iter().filter(|a| a.ends_with("/next")).count()
+}
+
+/// The next slide is sung, and the app does the Next and says so too late.
+async fn a_late_next(kind: PresenterKind, late: Reply) -> (Http, Driver, Sent, Result<(), String>) {
+    let (app, d, mut sent) = first_slide_up(kind).await;
+    app.now(late);
+    let r = auto(d.as_ref(), &mut sent, 1).await;
+    assert!(timed_out(&r), "{kind:?}: {r:?}");
+    app.now(DONE);
+    (app, d, sent, r)
+}
+
+async fn a_late_next_is_not_sent_twice(kind: PresenterKind, late: Reply) {
+    let (app, d, mut sent, _) = a_late_next(kind, late).await;
+    assert_eq!(sent.global, Some(0), "counted to the last answered key");
+    assert!(sent.position_uncertain(), "{kind:?}");
+    // The app is quick again, and the same slide is still sung.
+    assert!(auto(d.as_ref(), &mut sent, 1).await.is_err());
+    assert_eq!(nexts(&app), 1, "{kind:?}: two slides for one");
+}
+
+#[tokio::test]
+async fn a_next_that_opensong_took_but_answered_late_is_not_sent_twice() {
+    a_late_next_is_not_sent_twice(PresenterKind::OpenSong, Reply::Slow(LATE)).await;
+    a_late_next_is_not_sent_twice(PresenterKind::OpenSong, Reply::SlowBody(LATE)).await;
+}
+
+#[tokio::test]
+async fn a_next_that_openlp_took_but_answered_late_is_not_sent_twice() {
+    a_late_next_is_not_sent_twice(PresenterKind::OpenLpV2, Reply::Slow(LATE)).await;
+}
+
+#[tokio::test]
+async fn a_person_confirms_and_voxxa_goes_on() {
+    for kind in [PresenterKind::OpenSong, PresenterKind::OpenLpV2] {
+        let (app, d, mut sent, r) = a_late_next(kind, Reply::Slow(LATE)).await;
+        // The probe's short hold is lifted by the probe alone, and it has no line to these apps.
+        let pres = tokio::sync::Mutex::new(d);
+        assert!(!probed(&pres, &r).await, "{kind:?}: nothing would lift it");
+        // "Is this line on the screen right now?" "No, it's ahead." The card asks about the next line: "Yes."
+        assert!(sent.resume(0, 1) && sent.resume(1, 0));
+        auto(pres.lock().await.as_ref(), &mut sent, 2)
+            .await
+            .unwrap();
+        assert_eq!((nexts(&app), sent.global), (2, Some(2)), "{kind:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_persons_next_does_not_tell_whether_the_late_one_arrived() {
+    let (app, d, sent, _) = a_late_next(PresenterKind::OpenSong, Reply::Slow(LATE)).await;
+    let song: Song = serde_json::from_value(serde_json::json!({ "title": "Alpha Hymn", "slides": [
+        { "id": 0, "text": "alpha bravo" }, { "id": 1, "text": "golf hotel" },
+        { "id": 2, "text": "kilo lima" }, { "id": 3, "text": "oscar papa" }
+    ] }))
+    .unwrap();
+    let mut conductor = Conductor::new(vec![song], SmartConfig::default());
+    conductor.jump_to_song(0, Instant::now());
+    let parts = (
+        tokio::sync::Mutex::new(Some(conductor)),
+        tokio::sync::Mutex::new(sent),
+    );
+    let pres = tokio::sync::Mutex::new(d);
+    // The late Next arrived: slide 1 is up and voxxa counts 0. The person's own Next goes out, one key.
+    let (r, _) = step_on(&pres, (&parts.0, &parts.1), 1, false).await;
+    assert_eq!((r, nexts(&app)), (Ok(()), 2));
+    // Now slide 2 is up and voxxa counts 1. Slide 3 is sung: from its count voxxa would send two.
+    let (d, mut sent) = (pres.into_inner(), parts.1.into_inner());
+    assert!(auto(d.as_ref(), &mut sent, 3).await.is_err());
+    assert_eq!(nexts(&app), 2, "a wrong slide from a wrong count");
+    assert!(sent.resume(1, 1) && sent.resume(2, 0));
+    auto(d.as_ref(), &mut sent, 3).await.unwrap();
+    assert_eq!((nexts(&app), sent.global), (3, Some(3)));
+}
+
+/// Nobody can count how many late keys arrived, or whether a person moved the slide in between. So "ahead"
+/// and "behind" move the count by one line and the card asks about that line, until it is the one that is up.
+#[tokio::test]
+async fn after_late_keys_the_card_asks_until_a_person_says_yes() {
+    let (app, d, mut sent, _) = a_late_next(PresenterKind::OpenSong, Reply::Slow(LATE)).await;
+    app.now(Reply::Slow(LATE));
+    assert!(step(d.as_ref(), &mut sent, 1, false).await.is_err());
+    app.now(DONE);
+    // Both arrived: slide 2 is up, and voxxa counts 0.
+    assert_eq!((nexts(&app), sent.global), (2, Some(0)));
+    for counted in [1, 2] {
+        assert!(sent.resume(counted - 1, 1), "No, it's ahead");
+        assert_eq!(sent.global, Some(counted));
+        assert!(sent.position_uncertain(), "is slide {counted} up?");
+        assert!(auto(d.as_ref(), &mut sent, 3).await.is_err());
+    }
+    assert!(sent.resume(2, 0), "Yes");
+    auto(d.as_ref(), &mut sent, 3).await.unwrap();
+    assert_eq!((nexts(&app), sent.global), (3, Some(3)));
+}
+
+/// The first slide of the set and "behind": there is no line before it, but every answer still counts, so a
+/// person gets back to a line of the set, and "Yes" ends the doubt wherever the count is.
+#[tokio::test]
+async fn an_answer_that_leaves_the_set_can_be_taken_back() {
+    let (_app, _d, mut sent, _) = a_late_next(PresenterKind::OpenSong, Reply::Slow(LATE)).await;
+    assert!(sent.resume(0, -1));
+    assert_eq!((sent.global, sent.position_uncertain()), (Some(-1), true));
+    let mut there = sent;
+    assert!(there.resume(-1, 0) && !there.position_uncertain());
+    assert!(sent.resume(-1, 1) && sent.resume(0, 0));
+    assert_eq!((sent.global, sent.position_uncertain()), (Some(0), false));
+}
+
+/// The card asks about one line, and the answer is about that one. A Next that came in between moved the
+/// count, so the answer changes nothing, and the card asks again, about the count of now.
+#[tokio::test]
+async fn an_answer_about_another_slide_than_the_one_counted_now_changes_nothing() {
+    let (_app, d, mut sent, _) = a_late_next(PresenterKind::OpenSong, Reply::Slow(LATE)).await;
+    let asked = 0;
+    step(d.as_ref(), &mut sent, 1, false).await.unwrap();
+    for delta in [0, 1, -1] {
+        assert!(!sent.resume(asked, delta), "{delta}");
+        assert_eq!((sent.global, sent.position_uncertain()), (Some(1), true));
+    }
+    assert!(sent.resume(1, 0));
+    assert_eq!((sent.global, sent.position_uncertain()), (Some(1), false));
+}
+
+/// "Yes" is about the screen of the moment it was given. Meanwhile a person's own Next was on its way, and that one
+/// ends without an answer in time: whether it arrived nobody knows, so the doubt goes on, and the card asks again.
+#[tokio::test]
+async fn a_yes_while_a_persons_next_is_on_its_way_does_not_end_the_doubt_after_it() {
+    let (app, d, sent, _) = a_late_next(PresenterKind::OpenSong, Reply::Slow(LATE)).await;
+    app.now(Reply::Slow(LATE));
+    let (pres, sent) = (tokio::sync::Mutex::new(d), tokio::sync::Mutex::new(sent));
+    let conductor = tokio::sync::Mutex::new(None);
+    let ((next, _), yes) = tokio::join!(step_on(&pres, (&conductor, &sent), 1, false), async {
+        while nexts(&app) < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        answer(&sent, 0, 0)
+    });
+    assert!(next.is_err());
+    {
+        let sent = sent.lock().await;
+        assert_eq!((sent.global, sent.position_uncertain()), (Some(0), true));
+    }
+    assert!(!yes, "it changed nothing");
+    // The card asks again, and with nothing on its way the answers count.
+    assert!(answer(&sent, 0, 1) && answer(&sent, 1, 0));
+    assert!(!sent.lock().await.position_uncertain());
+}
+
+#[tokio::test]
+async fn a_persons_next_without_an_answer_confirms_nothing() {
+    let (app, d, mut sent) = first_slide_up(PresenterKind::OpenSong).await;
+    app.now(Reply::Slow(LATE));
+    assert!(step(d.as_ref(), &mut sent, 1, false).await.is_err());
+    assert_eq!((sent.global, sent.position_uncertain()), (Some(0), true));
+    // Another app was told nothing yet, so there the next press confirms as always.
+    app.now(DONE);
+    sent.reconnect();
+    step(d.as_ref(), &mut sent, 1, false).await.unwrap();
+    assert!(!sent.position_uncertain());
+}
+
+#[tokio::test]
+async fn a_late_key_leaves_no_doubt_about_a_count_that_is_not_there() {
+    // The question about the line on the screen needs a slide that voxxa counts: a doubt without
+    // one could never end. Before the first slide a person's Next is a key like any other.
+    let app = Http::start(DONE);
+    let d = connected(PresenterKind::OpenSong, app.addr, None).await;
+    let mut sent = Sent::default();
+    app.now(Reply::Slow(LATE));
+    assert!(step(d.as_ref(), &mut sent, 1, false).await.is_err());
+    assert_eq!((sent.global, sent.position_uncertain()), (None, false));
+
+    // Other songs go in: the count is gone, and the doubt with it, at a person's next move.
+    let (_app, d, sent, _) = a_late_next(PresenterKind::OpenSong, Reply::Slow(LATE)).await;
+    assert!(sent.position_uncertain());
+    let (conductor, sent) = (tokio::sync::Mutex::new(None), tokio::sync::Mutex::new(sent));
+    let song: Song = serde_json::from_value(serde_json::json!({ "title": "Bravo Hymn",
+        "slides": [{ "id": 0, "text": "sierra tango" }] }))
+    .unwrap();
+    let set = BuiltSet::plain(vec![song]);
+    let cfg = SmartConfig::default();
+    install_on(
+        &Slot::default(),
+        (&conductor, &sent),
+        set,
+        Vec::new(),
+        cfg,
+        false,
+    )
+    .await;
+    let mut sent = sent.into_inner();
+    step(d.as_ref(), &mut sent, 1, false).await.unwrap();
+    assert!(!sent.position_uncertain());
+}
+
+#[tokio::test]
+async fn a_refused_connection_is_still_certain() {
+    for kind in [PresenterKind::OpenSong, PresenterKind::OpenLpV2] {
+        let (app, d, mut sent) = first_slide_up(kind).await;
+        app.quit();
+        let r = auto(d.as_ref(), &mut sent, 1).await;
+        assert!(r.is_err() && !timed_out(&r), "{kind:?}: {r:?}");
+        assert!(!sent.position_uncertain(), "{kind:?}: no key arrived");
+    }
+}
+
+#[tokio::test]
+async fn a_jump_that_propresenter_answered_late_goes_again_and_marks_nothing() {
+    let (kind, hello, _) = PROPRESENTER_7_9;
+    let app = Http::start(Reply::With(200, hello));
+    let d = connected(kind, app.addr, None).await;
+    let mut sent = Sent::default();
+    (sent.global, sent.song) = (Some(0), Some(0));
+    app.now(Reply::Slow(LATE));
+    let r = auto(d.as_ref(), &mut sent, 1).await;
+    assert!(timed_out(&r), "{r:?}");
+    assert!(!sent.position_uncertain(), "a number, so no slide too many");
+    app.now(Reply::With(200, ""));
+    auto(d.as_ref(), &mut sent, 1).await.unwrap();
+    let jump = "GET /v1/presentation/active/1/trigger";
+    assert_eq!(app.asks()[1..], [jump, jump]);
 }
 
 // --- ProPresenter 6 and 7.0 to 7.8: the WebSocket remote ---

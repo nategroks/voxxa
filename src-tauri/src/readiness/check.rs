@@ -4,6 +4,7 @@
 //! inputs their own way and nothing here dispatches.
 
 use super::manifest::Diff;
+use crate::evidence::reader::Order;
 use crate::setsource::SetCheck;
 use serde_json::{json, Value};
 
@@ -66,7 +67,8 @@ pub struct Inputs {
     pub app: App,
     pub songs: usize,
     pub plan_date_ok: Option<bool>,
-    /// Per song: 0 a rehearsal is on record, else it is new (from the manifest; all 1 without one).
+    /// For each song how well voxxa knows it, from what it heard before (`carry::knows`): 0 it is known,
+    /// 1 nothing of it was heard, 2 a part of it.
     pub statuses: Vec<u8>,
     pub manifest: Option<Diff>,
     pub manifest_age_days: Option<f64>,
@@ -113,6 +115,13 @@ impl Row {
     }
 }
 
+/// [`Inputs::statuses`] of so many songs, from what the memory says of each. One without an answer is
+/// new: a memory that is late or lost never says that voxxa knows a song.
+pub fn statuses(songs: usize, known: Vec<(Order, u8)>) -> Vec<u8> {
+    let known = known.iter().map(|song| song.1);
+    known.chain(std::iter::repeat(1)).take(songs).collect()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
     pub rows: [Row; 6],
@@ -121,8 +130,10 @@ pub struct Report {
     pub health: u8,
     /// The blocking list (`gate::allows`): a red Slides-app or Songs row blocks a start.
     pub can_start: bool,
-    /// The songs with no rehearsal on record, by their place in the list; never a title.
+    /// The songs that voxxa does not know well yet, by their place in the list; never a title.
     pub new: Vec<usize>,
+    /// Those of them of which it heard a part.
+    pub part: Vec<usize>,
     /// The same for the songs FreeShow does not have: the page can leave one out of the set.
     pub missing: Vec<usize>,
 }
@@ -178,8 +189,11 @@ pub fn evaluate(i: &Inputs) -> Report {
         (n, ..) => Row::new(0, Some(n as f64)),
     };
     // Practice: how many songs are new, of how many; none, the manifest's age; never red.
-    let places = i.statuses.iter().enumerate().filter(|(_, &s)| s != 0);
-    let new: Vec<usize> = places.map(|(n, _)| n).collect();
+    let places = |of: fn(u8) -> bool| {
+        let songs = i.statuses.iter().enumerate().filter(|(_, &s)| of(s));
+        Vec::from_iter(songs.map(|(n, _)| n))
+    };
+    let (new, part) = (places(|s| s != 0), places(|s| s == 2));
     let practice = match (i.songs, new.len()) {
         (0, _) => Row::new(2, None),
         (_, 0) => Row::new(0, i.manifest_age_days),
@@ -213,12 +227,14 @@ pub fn evaluate(i: &Inputs) -> Report {
             )
         }
     };
-    // The manifest: red when the build, model, backend or FreeShow version is not
-    // the rehearsal's; the number says which (1 build, 2 model, 4 backend, 8 FreeShow).
+    // The manifest: red when the build, backend or FreeShow version is not the
+    // rehearsal's, a note when only the model is not; the number says which (1 build, 2 model,
+    // 4 backend, 8 FreeShow).
     let m = i.manifest.as_ref();
     let which = m.map(|d| [d.build, d.model, d.backend, d.freeshow].map(u8::from));
     let mask = which.map(|w| f64::from(w[0] + 2 * w[1] + 4 * w[2] + 8 * w[3]));
-    let manifest = Row::new(3 * u8::from(m.is_some_and(|d| d.red)), mask);
+    let differs = m.map_or(0, |d| if d.red { 3 } else { u8::from(d.model) });
+    let manifest = Row::new(differs, mask);
     let hidden = [remote, reboot, vram, canary, manifest];
     let worst = (rows.iter().enumerate().map(|(n, r)| rank(r.colour(n))))
         .chain(hidden.iter().map(|r| rank(r.colour(0))))
@@ -230,6 +246,7 @@ pub fn evaluate(i: &Inputs) -> Report {
         health: worst,
         can_start: crate::gate::allows(&rows),
         new,
+        part,
         missing: i.set.as_ref().map_or(vec![], |s| s.missing.clone()),
     }
 }
@@ -246,7 +263,7 @@ impl Report {
             .collect();
         json!({
             "rows": rows, "hidden": hidden, "health": self.health, "can_start": self.can_start,
-            "new": self.new, "missing": self.missing,
+            "new": self.new, "part": self.part, "missing": self.missing,
         })
     }
 

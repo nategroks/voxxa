@@ -2,10 +2,13 @@
 //! cut or another order costs nothing that was learned. Nothing of it is stored: a better rule reads
 //! the same runs again.
 
-use super::store::{Kind, Run, Sung};
+use super::store::{once, read, Kind, Run, Sung};
 use crate::aligner::evidence::{ratio, reader::Order, tokens};
 use crate::aligner::Song;
-use std::{cmp::Reverse, collections::BTreeMap, collections::BTreeSet};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+use std::{cmp::Reverse, collections::BTreeMap, collections::BTreeSet, path::PathBuf, thread};
+use tokio::{task::spawn_blocking, time::timeout};
 
 /// A slide's words.
 type Slide = Vec<String>;
@@ -20,30 +23,124 @@ pub const GONE: u64 = 40_000;
 /// One whole window, in ms.
 const WINDOW: u64 = 5_000;
 
-/// What the memory knows of each of today's songs. Every run that is the song's adds to it.
-pub fn recall(runs: &[Run], songs: &[Song]) -> Vec<Order> {
-    let known = |song: &Song| {
-        let today = Vec::from_iter(song.slides.iter().map(|slide| tokens(&slide.text)));
-        // A song has the same words on most days, and they are lined up once.
-        let (mut order, mut lined_up) = (Order::new(&today), BTreeMap::new());
-        for run in runs {
-            let is = (lined_up.entry(&run.slides)).or_insert_with(|| line_up(&run.slides, &today));
-            let Some(is) = is else { continue };
-            // Whether the song went on from the one slide to the other. In a rehearsal the band stops
-            // and starts again where it likes: there a window without the song is a stop, unless the
-            // next slide in print comes after it or a step that is known.
-            let on = |a: &Sung, b: &Sung| {
-                let gap = b.first.saturating_sub(a.last);
-                let near = gap < WINDOW || run.kind == Kind::Service || b.slide == a.slide + 1;
-                gap < GONE && (near || order.knows(&is[a.slide].concat(), &is[b.slide].concat()))
-            };
-            for sung in Vec::from_iter(run.sung.chunk_by(on)) {
-                order.sung(&run.day, &place(is, sung), |x| [x.first, x.last]);
-            }
+/// The runs that were read last. Each learner holds it for as long as it lives.
+pub type Last = Arc<Mutex<Vec<Run>>>;
+
+/// How long a start waits for the folder: it may be on a disk that sleeps, or on another PC.
+const WAIT: Duration = Duration::from_secs(2);
+
+/// What the memory in this folder knows of each of today's songs, and its code (see [`knows`]). A folder
+/// that fails, or does not answer in time, takes nothing away: then the runs that were read
+/// `last` count. When a file of it cannot be read, as while a backup holds it, they count beside those
+/// that can. While no session runs (`idle`) a learner that lives still writes the last song of the
+/// session before: half of the time is for it.
+pub async fn known(
+    songs: &[Song],
+    folder: impl FnOnce() -> Result<PathBuf, String> + Send + 'static,
+    last: &Last,
+    idle: bool,
+) -> Vec<(Order, u8)> {
+    let (learner, began) = (Arc::downgrade(last), Instant::now());
+    let reads = spawn_blocking(move || {
+        while idle && learner.strong_count() > 1 && began.elapsed() < WAIT / 2 {
+            thread::sleep(Duration::from_millis(10));
         }
-        order
+        let (runs, skipped) = read(&folder().ok()?, None);
+        (!runs.is_empty() || skipped.is_empty()).then_some((runs, skipped.len()))
+    });
+    let read = timeout(WAIT, reads).await;
+    let (songs, last) = (songs.to_vec(), last.clone());
+    let known = move || {
+        let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+        // No path, file or title: the log goes into the help file.
+        match read {
+            Ok(Ok(Some((runs, skipped)))) => {
+                let count = runs.len();
+                log::info!("[PRACTICE] {count} earlier songs read, {skipped} lines skipped");
+                // One line that is damaged for good must not keep out what was sung since.
+                let before = last.drain(..).filter(|_| skipped > 0);
+                *last = once(before.chain(runs).collect());
+            }
+            _ => log::warn!("[PRACTICE] earlier days could not be read: what was read last counts"),
+        }
+        songs.iter().map(|song| one(&last, song)).collect()
     };
-    songs.iter().map(known).collect()
+    spawn_blocking(known).await.unwrap_or_default()
+}
+
+/// What the memory knows of each of today's songs.
+pub fn recall(runs: &[Run], songs: &[Song]) -> Vec<Order> {
+    songs.iter().map(|song| one(runs, song).0).collect()
+}
+
+/// How well voxxa knows each of today's songs, the same code everywhere: 0 it is known, 1 nothing of it
+/// was heard, 2 a part of it.
+pub fn knows(runs: &[Run], songs: &[Song]) -> Vec<u8> {
+    songs.iter().map(|song| one(runs, song).1).collect()
+}
+
+/// The runs that are of one of today's songs; the others say nothing of them. To look through a large
+/// memory takes a second, so whoever asks again and again asks these.
+pub fn only(runs: &[Run], songs: &[Song]) -> Vec<Run> {
+    let (today, mut seen) = (Vec::from_iter(songs.iter().map(words)), BTreeMap::new());
+    let is_one = |old: &Vec<String>| today.iter().any(|song| line_up(old, song, song).is_some());
+    let mut ours = |old| *seen.entry(old).or_insert_with(|| is_one(old));
+    Vec::from_iter(runs.iter().filter(|run| ours(&run.slides)).cloned())
+}
+
+/// All the words that a song prints, off or on.
+fn words(song: &Song) -> Vec<Slide> {
+    song.slides.iter().map(|x| tokens(&x.text)).collect()
+}
+
+/// The order of one song, and its code. No step leads to a slide that is switched off. A switch takes
+/// back nothing that was heard: the song is known when it is so with the slides that are on, or would be
+/// with all of them, and also when nothing is left on that voxxa could learn.
+fn one(runs: &[Run], song: &Song) -> (Order, u8) {
+    let printed = words(song);
+    let on = (song.slides.iter()).map(|x| tokens(if x.is_off() { "" } else { &x.text }));
+    let on = Vec::from_iter(on);
+    let seen = |today: &[Slide]| heard(runs, song, &printed, today);
+    let (order, now) = seen(&on);
+    let all = if on == printed { now } else { seen(&printed).1 };
+    let known = |[heard, of]: [usize; 2]| 10 * heard >= 7 * of;
+    let code = match all {
+        [_, 0] => 1,
+        _ if known(now) || known(all) => 0,
+        [heard, _] => 1 + u8::from(heard > 0),
+    };
+    (order, code)
+}
+
+/// The order of the slides `today`, to which every run that is the song's adds, and how many of them were
+/// heard, of how many. Those with the same words are one; the credits, slides that are off, and slides
+/// too short to be heard, do not count.
+fn heard(runs: &[Run], song: &Song, printed: &[Slide], today: &[Slide]) -> (Order, [usize; 2]) {
+    // A song has the same words on most days, and they are lined up once.
+    let (mut order, mut lined_up) = (Order::new(today), BTreeMap::new());
+    let mut heard = BTreeSet::new();
+    for run in runs {
+        let is =
+            (lined_up.entry(&run.slides)).or_insert_with(|| line_up(&run.slides, printed, today));
+        let Some(is) = is else { continue };
+        // Whether the song went on from the one slide to the other. In a rehearsal the band stops
+        // and starts again where it likes: there a window without the song is a stop, unless the
+        // next slide in print comes after it or a step that is known.
+        let on = |a: &Sung, b: &Sung| {
+            let gap = b.first.saturating_sub(a.last);
+            let near = gap < WINDOW || run.kind == Kind::Service || b.slide == a.slide + 1;
+            gap < GONE && (near || order.knows(&is[a.slide].concat(), &is[b.slide].concat()))
+        };
+        for sung in Vec::from_iter(run.sung.chunk_by(on)) {
+            let placed = place(is, sung);
+            heard.extend(placed.iter().filter_map(|x| Some(&today[x.1?])));
+            order.sung(&run.day, &placed, |x| [x.first, x.last]);
+        }
+    }
+    let all = (today.iter().zip(&song.slides))
+        .filter(|(words, slide)| words.len() >= BESIDE && slide.kind.as_deref() != Some("credit"));
+    let all = BTreeSet::from_iter(all.map(|x| x.0));
+    (order, [all.intersection(&heard).count(), all.len()])
 }
 
 /// What a run sang, each time with the slide of today; `None` is one that today's song lacks.
@@ -68,14 +165,16 @@ pub fn place<'a>(is: &LinedUp, sung: &'a [Sung]) -> Vec<(&'a Sung, Option<usize>
 
 /// The slides `old` of a run in today's; nothing when it is another song's. It is this one's when most
 /// of its slides fit today's, or most of today's fit its: a song may have been cut short. Slides with
-/// the same words count once, and those too short to fit any do not count.
-pub fn line_up(old: &[String], today: &[Slide]) -> Option<LinedUp> {
+/// the same words count once, and those too short to fit any do not count. All that is `printed` today
+/// tells whose run it is, off or on; then it is lined up with `today`, which has no words where a slide
+/// is off.
+pub fn line_up(old: &[String], printed: &[Slide], today: &[Slide]) -> Option<LinedUp> {
     let old = Vec::from_iter(old.iter().map(|slide| tokens(slide)));
     // Which old slide fits which of today's, and how many words they share.
     let mut fits = BTreeMap::new();
     for (n, a) in old.iter().enumerate() {
         let fit = |(j, b): (usize, &Slide)| Some(((n, j), fit(a, b))).filter(|x| x.1 > 0);
-        fits.extend(today.iter().enumerate().filter_map(fit));
+        fits.extend(printed.iter().enumerate().filter_map(fit));
     }
     let most = |slides: &[Slide], fits: &dyn Fn(usize) -> bool| {
         let all = (slides.iter().enumerate()).filter(|(_, words)| words.len() >= BESIDE);
@@ -83,9 +182,10 @@ pub fn line_up(old: &[String], today: &[Slide]) -> Option<LinedUp> {
         2 * all.iter().filter(|x| x.1).count() > all.len()
     };
     let ours = most(&old, &|n| fits.keys().any(|x| x.0 == n));
-    if !ours && !most(today, &|j| fits.keys().any(|x| x.1 == j)) {
+    if !ours && !most(printed, &|j| fits.keys().any(|x| x.1 == j)) {
         return None;
     }
+    fits.retain(|x, _| !today[x.1].is_empty());
     // Each song as one text: the neighbours of a slide say where it is, and each word counts once.
     let of = |song: &[Slide]| Vec::from_iter((0..song.len()).flat_map(|n| vec![n; song[n].len()]));
     let (a, b, mut shared) = (of(&old), of(today), BTreeMap::new());

@@ -37,9 +37,9 @@ class TheFile(unittest.TestCase):
 
     def test_it_names_what_is_no_crate(self):
         for what in ("whisper.cpp and ggml", "ONNX Runtime", "Silero VAD", "Whisper speech models", "SQLite", "Rust standard library",
-                     "WebView2", "Fonts and pictures"):
+                     "WebView2", "Vulkan headers", "Fonts and pictures"):
             self.assertRegex(self.text, rf"(?m)^{re.escape(what)}")
-        for name in ("onnxruntime.txt", "onnxruntime-third-party.txt", "silero-vad.txt", "openai-whisper.txt"):
+        for name in ("onnxruntime.txt", "onnxruntime-third-party.txt", "silero-vad.txt", "openai-whisper.txt", "vulkan-headers.txt"):
             words = " ".join((notices.STORE / name).read_text(encoding="utf-8").split())
             self.assertIn(words, " ".join(self.text.split()), name)
 

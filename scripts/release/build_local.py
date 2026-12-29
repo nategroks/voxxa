@@ -4,6 +4,7 @@
   python -I scripts/release/build_local.py --check    only look whether this PC can make it: seconds
   python -I scripts/release/build_local.py            make it: about an hour, and the PC is busy all that time
   python -I scripts/release/build_local.py --try      the same from a commit that is not on main yet: to try, not to hand on
+  python -I scripts/release/build_local.py --card     the voxxa that can use a graphics card, from any commit: to try, not to hand on
   python -I scripts/release/build_local.py --program FILE    only look at a voxxa.exe that is made already, as build.yml does
 
 It ends with a folder release/VERSION: the setup file, its SHA-256, the licence texts of others and a text for the release
@@ -17,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,6 +46,18 @@ DLLS = set("""
     api-ms-win-crt-time-l1-1-0.dll api-ms-win-crt-utility-l1-1-0.dll
     msvcp140.dll msvcp140_1.dll
 """.split())  # the last line is Microsoft's C++ library: the setup file gets it (src-tauri/installer/cxx-library.nsh)
+# It comes with the driver of a graphics card, so not every PC has it. voxxa may ask for it later, when it tries the card, and
+# only in the build that can use one; never at the start.
+CARD_DLL = "vulkan-1.dll"
+
+# The kit for that build, the Vulkan SDK, as LunarG's own list names it (https://vulkan.lunarg.com/sdk/files.json).
+SDK = "1.4.363.0"
+SDK_FILE, SDK_SHA256 = f"vulkansdk-windows-X64-{SDK}.exe", "94a82d378f7a5e3e54c9db7d2fb7016af136e14ac0a18dbf0f2f67a36352d141"
+# What it puts into voxxa: the compiler of the card's programs, and the names in the driver's DLL. SHA-256 of both once installed.
+SDK_PARTS = {
+    "Bin/glslc.exe": "644fe20877b3f54bc8ec7b421632db56f04555f3251bd053919d87e157ad856f",
+    "Lib/vulkan-1.lib": "02caa31b8665a79f327cbfe97286fd7d0017c0b1f9b39eb78687b7a509de52b3",
+}
 
 # Settings of this PC that would make another program than the one from GitHub, or that hold a key.
 NOT_OURS = re.compile(
@@ -124,6 +138,18 @@ def check_library(tools, who):
                  "raise the number in src-tauri/installer/cxx-library.nsh and cxx-library.wxs first.")
 
 
+def sdk():
+    return Path(os.environ.get("VULKAN_SDK") or f"C:/VulkanSDK/{SDK}")
+
+
+def check_sdk():
+    for name, sha in SDK_PARTS.items():
+        part = sdk() / name
+        if sdk().name != SDK or not part.is_file() or sha256_of(part).lower() != sha:
+            sys.exit(f"{part} is not the one of the Vulkan SDK {SDK}: get {SDK_FILE} from https://vulkan.lunarg.com/sdk/home, "
+                     f"look whether its SHA-256 is {SDK_SHA256}, and open it.")
+
+
 def check_packages():
     """node_modules is what package-lock.json says. npm ci makes it so, but it deletes the folder first: that is for you to do."""
     lock = json.loads(read("package-lock.json"))["packages"]
@@ -148,10 +174,16 @@ def check_tree(when=""):
     fine, ignored = asked("git", "status", "--ignored", "--porcelain", "--", "public", "src", "src-tauri", "index.html", "stage.html", ".env*")
     if not fine:
         sys.exit(f"git gave no answer: {ignored}")
-    names = [line[3:] for line in ignored.splitlines() if line != "!! src-tauri/target/"]
+    # The plugin that paints the setup is not in git either, but every build makes it new.
+    names = [line[3:] for line in ignored.splitlines() if line[3:] not in ("src-tauri/target/", "src-tauri/installer/look/voxxalook.dll")]
     if names:
         sys.exit(f"Git ignores these files, but they could get into the setup file{when}: {', '.join(names)}. "
                  "Move them out of the repository.")
+
+
+def as_read(version):
+    """A version as people read it (docs/RELEASING.md, section 2): 101.2.0 is R101.2, and one before 101 stays as it is."""
+    return "R" + version.removesuffix(".0") if int(version.split(".")[0]) >= 101 else version
 
 
 def check_commit(commit, version):
@@ -163,7 +195,7 @@ def check_commit(commit, version):
         sys.exit(f"voxxa {version} is out already, from another commit: raise the version first (docs/RELEASING.md, section 2).")
 
 
-def first_checks(now, only_try):
+def first_checks(now, only_try, card):
     """(version, commit), or the first thing that is wrong, in one sentence."""
     if sys.platform != "win32":
         sys.exit("This makes the setup file for Windows, and only on Windows.")
@@ -171,6 +203,8 @@ def first_checks(now, only_try):
     if now.weekday() == 6 and 5 <= now.hour < 13:
         sys.exit("It is Sunday morning, and a PC may be needed for a service: start again after 13:00.")
     check_tools()
+    if card:
+        check_sdk()
     check_packages()
     check_tree()
     commit = asked("git", "rev-parse", "HEAD")[1]
@@ -187,15 +221,17 @@ def first_checks(now, only_try):
 
 # --- the build ---
 
-def environment(mine):
+def environment(mine, card=False):
     """The environment of the build: this PC's, without what is not ours, and with build.yml's settings for whisper.cpp."""
     env = {name: value for name, value in mine.items() if not NOT_OURS.fullmatch(name)}
+    if card:
+        env["VULKAN_SDK"] = str(sdk())
     return {
         **env,
         "CMAKE_C_FLAGS_RELEASE": OPTIMISED,
         "CMAKE_CXX_FLAGS_RELEASE": OPTIMISED,
-        # For every processor with AVX2, not for this PC's.
-        "CMAKE_PROJECT_INCLUDE": f"{ROOT.as_posix()}/src-tauri/cmake/ggml-portable.cmake",
+        # For every processor with AVX2, not for this PC's. The card's file brings the same along.
+        "CMAKE_PROJECT_INCLUDE": f"{ROOT.as_posix()}/src-tauri/cmake/{'gpu-vulkan' if card else 'ggml-portable'}.cmake",
         "CARGO_TARGET_DIR": str(ROOT / "src-tauri/target"),
         # Empty, not absent: cargo takes it instead of the rustflags in its settings file, where target-cpu=native may stand.
         "CARGO_ENCODED_RUSTFLAGS": "",
@@ -210,13 +246,16 @@ def whisper_caches():
     return list(release_folder().glob("build/whisper-rs-sys-*/out/build/CMakeCache.txt"))
 
 
-def whisper_trouble():
+def whisper_trouble(card):
     """Why the whisper.cpp that is built here must not go to a church, or ""."""
     caches = whisper_caches()
     if len(caches) != 1:
         return f"there are {len(caches)} builds of whisper.cpp, and one was expected"
-    if not re.search(r"^GGML_NATIVE:BOOL=OFF$", caches[0].read_text(encoding="utf-8", errors="replace"), re.M):
+    settings = caches[0].read_text(encoding="utf-8", errors="replace")
+    if not re.search(r"^GGML_NATIVE:BOOL=OFF$", settings, re.M):
         return "whisper.cpp is built for the processor of this PC (GGML_NATIVE)"
+    if bool(re.search(r"^GGML_VULKAN:\w+=ON$", settings, re.M)) != card:
+        return f"whisper.cpp is built {'without' if card else 'with'} the graphics card"
     projects = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in caches[0].parent.rglob("*.vcxproj"))
     kinds = set(re.findall(r"<EnableEnhancedInstructionSet>(.*?)<", projects)) | set(re.findall(r"[-/](?:arch:|march=)[\w.-]+", projects))
     if kinds != {"AdvancedVectorExtensions2"}:
@@ -226,7 +265,7 @@ def whisper_trouble():
 
 
 def program(data):
-    """(version of the linker, names of the DLLs) of a 64-bit Windows program.
+    """(version of the linker, DLLs asked for at the start, DLLs asked for later, when first used) of a 64-bit Windows program.
 
     https://learn.microsoft.com/en-us/windows/win32/debug/pe-format has the numbers."""
     def number(at, size=4):
@@ -245,8 +284,8 @@ def program(data):
         def place(address):
             return next(address - first + there for first, size, there in sections if first <= address < first + size)
 
-        names = set()
-        for table, row, name in (1, 20, 12), (13, 32, 4):  # asked for at the start; asked for later, when first used
+        first, late = set(), set()
+        for names, table, row, name in (first, 1, 20, 12), (late, 13, 32, 4):
             address = number(head + 112 + 8 * table)
             at = place(address) if address else 0
             while at and number(at + name):
@@ -255,49 +294,80 @@ def program(data):
                 at += row
     except (ValueError, StopIteration):
         sys.exit("voxxa.exe is not a 64-bit Windows program.")
-    return f"{data[head + 2]}.{data[head + 3]}", names
+    return f"{data[head + 2]}.{data[head + 3]}", first, late
 
 
-def check_program(path):
+def check_program(path, card=False):
     """Would this voxxa.exe start on a church's PC, with the C++ library that the setup file asks for? The linker's version."""
     if not path.is_file():
         sys.exit(f"There is no {path}.")
-    linker, names = program(path.read_bytes())
+    linker, first, late = program(path.read_bytes())
     check_library(linker, "voxxa.exe is linked with C++ build tools")
-    if names - DLLS:
-        sys.exit(f"voxxa.exe asks for a DLL that nobody has looked at: {', '.join(sorted(names - DLLS))} (DLLS in scripts/release/build_local.py)")
+    strange = first - DLLS | late - DLLS - ({CARD_DLL} if card else set())
+    if strange:
+        sys.exit(f"voxxa.exe asks for a DLL that nobody has looked at: {', '.join(sorted(strange))} (DLLS in scripts/release/build_local.py)")
+    if card and CARD_DLL not in late:
+        sys.exit(f"voxxa.exe is built without the graphics card: it never asks for {CARD_DLL}.")
     return linker
 
 
-def check_result():
-    trouble = whisper_trouble()
+def card_answer(voxxa, limit=60):
+    """voxxa's own question to the graphics card, with a file that is not there. Its exit code, or None after `limit` seconds."""
+    # Its input stays open meanwhile: when that closes, voxxa's helper takes it that voxxa itself is gone, and ends.
+    with tempfile.TemporaryDirectory() as empty, subprocess.Popen(
+            [voxxa, "--gpu-listen", empty, "ggml-tiny.bin"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW) as helper:
+        try:
+            return helper.wait(limit)
+        except subprocess.TimeoutExpired:
+            helper.kill()
+
+
+def check_result(card):
+    trouble = whisper_trouble(card)
     if trouble:
         sys.exit(f"The setup file is not good: {trouble}.")
-    check_program(release_folder() / "voxxa.exe")
+    voxxa = release_folder() / "voxxa.exe"
+    check_program(voxxa, card)
+    if card:
+        code = card_answer(voxxa)
+        if code != 3:  # "that did not work", said in good order
+            sys.exit(f"voxxa.exe --gpu-listen should end with 3 when its file is not there, and it "
+                     f"{'did not end' if code is None else f'ended with {code}'}.")
 
 
-def build(commit):
+def put_back():
+    """The build writes these files again, with other line ends, and for git that is a change."""
+    asked("git", "checkout", "--", "src-tauri/gen/schemas")
+    # A person writes in this one. When its words changed meanwhile it stays, and check_tree stops at it.
+    if asked("git", "diff", "--quiet", "--", "src-tauri/Cargo.toml")[0]:
+        asked("git", "checkout", "--", "src-tauri/Cargo.toml")
+
+
+def build(commit, card):
     """Build, look at what came out, and return the setup file."""
-    env = environment(os.environ)
-    if whisper_caches() and whisper_trouble():
+    env = environment(os.environ, card)
+    if whisper_caches() and whisper_trouble(card):
         # cargo does not build whisper.cpp again when only its settings change.
         if not shown(["cargo", "clean", "--manifest-path", "src-tauri/Cargo.toml", "--release", "--target", TARGET, "-p", "whisper-rs-sys"], env):
             sys.exit("cargo could not throw away the old whisper.cpp.")
+    if not shown([sys.executable, "-I", "scripts/release/setup_look.py"], env):
+        sys.exit("The plugin that paints the setup's pages did not compile (scripts/release/setup_look.py): the reason is above.")
     # An older setup file is never taken for the new one.
     setups = release_folder() / "bundle/nsis"
     for old in setups.glob("*-setup.exe"):
         old.unlink()
     try:
-        built = shown(["npm", "run", "tauri", "--", "build", "--target", TARGET, "--bundles", "nsis", "--ci", "--no-sign"], env)
+        built = shown(["npm", "run", "tauri", "--", "build", "--target", TARGET, "--bundles", "nsis", "--ci", "--no-sign",
+                       *["--features", "gpu-vulkan"] * card], env)
     finally:
-        # The build writes these files again, with other line ends.
-        asked("git", "checkout", "--", "src-tauri/gen/schemas")
+        put_back()
     if not built:
         sys.exit("The build stopped: the reason is above.")
     check_tree(" since the build began")
     if asked("git", "rev-parse", "HEAD")[1] != commit:
         sys.exit("The repository went to another commit during the build: start again.")
-    check_result()
+    check_result(card)
     made = list(setups.glob("*-setup.exe"))
     if len(made) != 1:
         sys.exit(f"There are {len(made)} setup files in {setups}, and one was expected.")
@@ -309,26 +379,28 @@ def main(args, now=None):
     p.add_argument("--check", action="store_true", help="only the first checks; make nothing")
     p.add_argument("--try", action="store_true", dest="only_try", help="from a commit that is not on main yet; not to hand on")
     p.add_argument("--program", type=Path, metavar="FILE", help="only look at this voxxa.exe: its linker and its DLLs")
+    p.add_argument("--card", action="store_true", help="the voxxa that can use a graphics card; from any commit, not to hand on")
     a = p.parse_args(args)
     if a.program:
-        print(f"{a.program}: linked with {check_program(a.program)}, and it asks for no DLL that nobody has looked at.")
+        print(f"{a.program}: linked with {check_program(a.program, a.card)}, and it asks for no DLL that nobody has looked at.")
         return
-    version, commit = first_checks(now or datetime.datetime.now(), a.only_try)
-    folder = ROOT / "release" / (f"{version}-try" if a.only_try else version)
+    only_try = a.only_try or a.card
+    version, commit = first_checks(now or datetime.datetime.now(), only_try, a.card)
+    folder = ROOT / "release" / (version + ("-card" if a.card else "-try" if a.only_try else ""))
     if folder.exists():
         sys.exit(f"{folder} is there already: move it away or delete it.")
     print(f"voxxa {version} from {commit[:9]}: this PC can make it.", flush=True)
     if a.check:
         return
 
-    setup = build(commit)
+    setup = build(commit, a.card)
     sha = sha256_of(setup)
-    text = fill(read("docs/releases/setup-file-body.md"), {"__VERSION__": version, "__FILE__": setup.name, "__SHA256__": sha, "__COMMIT__": commit})
+    text = fill(read("docs/releases/setup-file-body.md"), {"__VERSION__": as_read(version), "__FILE__": setup.name, "__SHA256__": sha, "__COMMIT__": commit})
     folder.mkdir(parents=True)
     shutil.copy2(setup, folder)
     shutil.copy2(ROOT / "THIRD-PARTY-NOTICES.txt", folder)
     (folder / f"{setup.name}.sha256").write_bytes(f"{sha}  {setup.name}\n".encode())
-    if a.only_try:
+    if only_try:
         print(f"\n{folder}\nThis one is only to try. Do not hand it on.")
         return
     (folder / "release-text.md").write_bytes(text.encode("utf-8"))

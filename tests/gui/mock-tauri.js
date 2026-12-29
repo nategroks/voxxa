@@ -15,9 +15,12 @@
     help: { words: "Words voxxa heard in the last 2 minutes of session-20261119-1000.jsonl, in seconds from its start.\n\n60.0 s  alpha bravo charlie delta\n",
       previewDelay: 200, writeDelay: 200, writeError: null, openError: null, pending: null, written: [], opened: 0, storage: null },
     runbooks: [],
+    // A build with the graphics card has `card` (the test-only key gives it at launch): `says` is how its next trial ends after `takes` ms,
+    // `now` what the last one said, `late` the ms before a trial shows; null: a build without it.
+    card: JSON.parse(localStorage.getItem("__mock.card")),
     // The health check: the page reads codes and numbers, never sentences; `error` makes
     // the command throw. Rows: Sound, Slides app, Songs, Songs I know, Pedal or key, Saving as [code, value, extra].
-    health: { result: { rows: [[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [5, 0, 0], [0, 1, 0]], hidden: [["remote_session", 0, 0], ["pending_reboot", 0, 0], ["vram_mib", 0, null], ["canary_ms", 0, null], ["manifest", 0, 0]], new: [], health: 2, pass_p95: null }, error: null }, // the last session's pass p95
+    health: { result: { rows: [[0, -12, 0], [0, 1, 0], [0, 5, 0], [0, 1, 0], [5, 0, 0], [0, 1, 0]], hidden: [["remote_session", 0, 0], ["pending_reboot", 0, 0], ["vram_mib", 0, null], ["canary_ms", 0, null], ["manifest", 0, 0]], new: [], part: [], health: 2, pass_p95: null }, error: null }, // the last session's pass p95
     // Check for updates: scripted answers only, never a network call. `error` makes
     // the next check or install throw it; `delay` keeps the busy state visible for a moment.
     update: { check: { status: "up_to_date", current: "0.1.0" }, install: { status: "listening" }, error: null, delay: 200 },
@@ -39,7 +42,22 @@
   const titleAt = (i) => { let n = 0; for (const s of st.songs || []) { n += s.slides.length; if (i < n) return s.title; } return null; };
   const presenterOf = (kind) => ({ keystroke: "Keystroke (any app)", pro_presenter7_rest: "ProPresenter 7.9+ (REST API)", free_show: "FreeShow", open_lp_v2: "OpenLP (Web Remote v2)" }[kind] || kind);
 
+  // The trial, as the backend runs it with every load: the status counts it, and its answer stands afterwards.
+  const tryCard = async () => {
+    if (!st.card) return;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await wait(st.card.late || 0);
+    st.gettingReady = 0;
+    const began = performance.now(), count = setInterval(() => { st.gettingReady = performance.now() - began; }, 50);
+    await wait(st.card.takes || 0);
+    clearInterval(count);
+    st.card.now = st.card.says;
+    st.gettingReady = null;
+  };
+
   const handlers = {
+    card_status: () => st.card && { found: st.gettingReady != null ? "looking" : st.card.now || "nofile", name: st.card.name, ms: st.gettingReady ?? null },
+    open_driver_page: () => null,
     // `st.statusDelay` holds the answer back: the real one can wait for a send to the slides app.
     get_status: async () => (st.statusDelay && await new Promise((r) => setTimeout(r, st.statusDelay)), {
       is_running: st.running, model_loaded: models.some((m) => m.loaded), current_slide: st.current,
@@ -49,6 +67,7 @@
       sent_slide: st.sent ?? st.current, // Sent::global: `st.sent` scripts a count that trails the conductor's slide
       getting_ready_ms: st.gettingReady ?? null, // ms the graphics card has been tried
       hold_reason: st.holdReason || 0, heard_voice: st.heardVoice !== false, // the named hold and "heard anything yet"
+      card_failed: !!st.cardFailed, // the processor listens because the graphics card stopped
     }),
     get_presenter_info: async () => (st.presenterDelay && await new Promise((r) => setTimeout(r, st.presenterDelay)), { ...st.presenter, capabilities: st.presenter.capabilities || {} }), // `st.presenterDelay`: the presenter's lock held by a read
     list_presenters: () => ["keystroke", "pro_presenter7_rest", "free_show", "open_lp_v2"].map((kind) => ({ kind, display_name: presenterOf(kind) })),
@@ -70,13 +89,20 @@
     // The gate's mic-changed bit: another device while a session runs; the same one changes nothing.
     select_audio_device: async ({ device }) => { if (st.inputDelay) await new Promise((r) => setTimeout(r, st.inputDelay)); if (st.running && device !== st.device) st.micChanged = true; st.device = device; return null; },
     get_model_status: () => models.map((m) => ({ ...m })),
-    load_model: ({ modelName }) => { const m = models.find((x) => x.name === modelName); if (!m || !m.downloaded) throw "model file missing"; const used = models.find((x) => x.name === (st.fits || modelName)); models.forEach((x) => (x.loaded = x === used)); return st.fits ? { model: used.name, backend: st.backend || "vulkan" } : null; }, // `st.fits`: the model the graphics card runs instead
-    // `st.downloadError` stops the download at 40 % (no internet).
+    load_model: async ({ modelName }) => { if (st.loadRefused) throw st.loadRefused; await tryCard(); const m = models.find((x) => x.name === modelName); if (!m || !m.downloaded) throw "model file missing"; const used = models.find((x) => x.name === (st.fits || modelName)); models.forEach((x) => (x.loaded = x === used)); return st.fits ? { model: used.name, backend: st.backend || "vulkan" } : null; }, // `st.fits`: the model the graphics card runs instead
+    // `st.downloadError` stops the download at 40 % (no internet); `st.downloadSteps`: its numbers; `st.downloadHold`: it stands at that
+    // one until the test takes it away; `st.noSize`: the server did not say how big the file is.
     download_model: async ({ modelName }) => {
-      for (const percent of [10, 40, 75, 100]) { if (st.downloadError && percent > 40) throw st.downloadError; emit("download-progress", { downloaded: percent, total: 100, percent }); await new Promise((r) => setTimeout(r, 100)); }
+      for (const percent of st.downloadSteps || [10, 40, 75, 100]) {
+        if (st.downloadError && percent > 40) throw st.downloadError;
+        emit("download-progress", { downloaded: percent, total: st.noSize ? 0 : 100, percent: st.noSize ? 0 : percent });
+        do await new Promise((r) => setTimeout(r, 100)); while (st.downloadHold === percent);
+      }
       const m = models.find((x) => x.name === modelName);
       m.downloaded = true;
-      if (!models.some((x) => x.loaded)) m.loaded = true;
+      if (models.some((x) => x.loaded)) return;
+      await tryCard();
+      m.loaded = true;
     },
     set_language: () => null, get_language: () => null,
     // With no JSON, today's set at launch (setsource::today_app): the songs the test seeded under the
@@ -114,15 +140,15 @@
     // mic (op 4, no new session); after a mic change in the session (`st.micChanged`, set by select_audio_device while a
     // session runs) the old session ends, its loop's tail emits `listening-stopped` (before the start returns, or after
     // it with `st.handbackStop = "after"`), and a new session begins. `st.startError` scripts a refusal; a
-    // STOP since the start began refuses it as the counted op 4 does ("STOP came first").
+    // STOP or an Off since the start began refuses it, as the backend's note of the press does ("STOP came first").
     start_listening: async () => {
-      const noted = st.stops || 0;
+      const noted = st.stops || 0, offs = st.offs;
       await new Promise((r) => setTimeout(r, st.startDelay));
       if (st.startError) throw st.startError;
       if (!st.songs) throw "No setlist loaded. Load a setlist first.";
       if (!models.some((m) => m.loaded)) throw "No Whisper model loaded. Download one from the Models tab first.";
       if (st.running && (st.following || 0) !== 2) throw "I'm already following.";
-      const stopped = (st.stops || 0) !== noted || (st.running && (st.stops || 0) !== (st.checkedStops || 0));
+      const stopped = (st.stops || 0) !== noted || st.offs !== offs || (st.running && (st.stops || 0) !== (st.checkedStops || 0));
       if (stopped) throw "You pressed “STOP”, so I didn't start. When you want me, press “Let voxxa change slides”.";
       const handback = st.running && st.micChanged;
       if ((!st.running || handback) && st.device && !st.devices.includes(st.device)) throw "I can't find the microphone you chose. Check its cable to this PC, then try again.";
@@ -139,8 +165,8 @@
     },
     // One line of the console, numbers and verbs only; a real one is session/mod.rs's.
     log_console: () => null,
-    stop_listening: () => { if (st.stopError) throw st.stopError; st.micChanged = false; if (st.running) { st.running = false; setTimeout(() => emit("listening-stopped", { disconnected: false }), 20); } },
-    get_smart_config: () => ({ silence_to_blank_secs: 3, unrecognized_speech_to_blank_secs: 5, song_confidence_floor: 0.6, min_song_dwell_secs: 8 }),
+    stop_listening: () => { st.offs = (st.offs || 0) + 1; if (st.stopError) throw st.stopError; st.micChanged = false; if (st.running) { st.running = false; setTimeout(() => emit("listening-stopped", { disconnected: false }), 20); } },
+    get_smart_config: () => ({ silence_to_blank_secs: 3, unrecognized_speech_to_blank_secs: 5, song_confidence_floor: 0.6, min_song_dwell_secs: 8, slide_advance_debounce_ms: 700 }),
     set_smart_config: () => null,
     get_network_stats: () => ({ outbound_requests: 0 }),
     get_http_api_status: () => ({ running: false, port: 7575 }),
@@ -179,6 +205,16 @@
       return r;
     },
     release_hotkeys: () => { st.health.released = (st.health.released || 0) + 1; },
+    // A rehearsal: `st.rehearsal` is the number of the card whose rehearsal listens; the test sends the events itself.
+    // `st.rehearsalError` scripts a refusal (`running`, `check`, `sound` or the sentence about the microphone), or a promise of one that comes late.
+    // end_rehearsal is back at once and the last event comes a moment later (`st.endDelay` ms), as after the last pass; `st.unsaved`: a song could
+    // not be saved.
+    start_rehearsal: async ({ n }) => { if (st.rehearsalError) throw await st.rehearsalError; st.rehearsal = n; },
+    end_rehearsal: () => {
+      const n = st.rehearsal;
+      st.rehearsal = null;
+      if (n) setTimeout(() => emit("rehearsal", { n, end: 1, saved: !st.unsaved }), st.endDelay ?? 50);
+    },
     // The set re-sliced from FreeShow's slides; the mock hands the loaded songs back, after `st.refreshDelay` ms.
     refresh_set_from_freeshow: async () => { if (st.refreshDelay) await new Promise((r) => setTimeout(r, st.refreshDelay)); st.refreshed = (st.refreshed || 0) + 1; if (st.refreshError) throw st.refreshError; if (!st.songs) throw "No setlist loaded"; return st.songs; },
     check_for_update: async () => { await new Promise((r) => setTimeout(r, st.update.delay)); if (st.update.error) throw st.update.error; return st.update.check; },
@@ -188,10 +224,12 @@
     // slide when a song is on screen and writes the operator trace 7 (Next) or 8 (Back one), as commands::manual_step does.
     step_manual: ({ delta }) => { if (st.stepError) throw st.stepError; if (st.current !== null && st.running) window.__mock.goto(Math.max(0, Math.min(total() - 1, st.current + delta))); window.__mock.hold(delta > 0 ? 7 : 8, 2); return null; },
     // The screen commands: STOP (Sent::follow's code 3; `follow` takes no argument) and the
-    // Resume card's answer (the count moves by the answer, the flag clears, the trace 9 / 10 / 11 goes out; no key).
+    // Resume card's answer (the count moves by the answer, the trace 9 / 10 / 11 goes out; no key).
     follow: async () => { window.__mock.follow(3, 2); if (st.followDelay) await new Promise((r) => setTimeout(r, st.followDelay)); }, // `st.followDelay`: a late answer
-    // Sent::resume: only while uncertain and only by one slide; a late answer changes nothing and writes no trace.
-    confirm_position: ({ delta }) => { if (!st.uncertain || ![-1, 0, 1].includes(delta)) return; st.sent = (st.sent ?? st.current) + delta; st.uncertain = false; window.__mock.hold(delta < 0 ? 10 : delta > 0 ? 11 : 9, 2); },
+    // Sent::resume: only while uncertain, only about the slide that is counted now and only by one slide; any other answer changes
+    // nothing and writes no trace. After a key that the app answered too late (`st.lateKey`) only "Yes" ends the doubt; the other
+    // two move the count by one line.
+    confirm_position: ({ slide, delta }) => { if (!st.uncertain || slide !== (st.sent ?? st.current) || ![-1, 0, 1].includes(delta)) return; st.sent = slide + delta; st.uncertain = st.lateKey = !!st.lateKey && delta !== 0; window.__mock.hold(delta < 0 ? 10 : delta > 0 ? 11 : 9, 2); },
     blank_manual: () => { if (st.blankError) throw st.blankError; return null; }, // `st.blankError` scripts a refused Blank
     // With `st.askOnSongChange` (WorshipTools) the backend sends no key: it records the
     // song's first slide, tells the GUI (slide-advanced), then returns the amber ask.

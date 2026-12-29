@@ -12,7 +12,7 @@
     </Property>
     <!-- The version is a text such as v14.50.35719.00, and Windows Installer compares it letter by letter. That is right as long
          as the second number has two digits or is 0. "Installed": taking voxxa off always works. -->
-    <Condition Message="voxxa needs a free part from Microsoft. Get it from https://aka.ms/vc14/vc_redist.x64.exe and open it. Then open this file again."><![CDATA[Installed OR VOXXACXXLIBRARY >= "v14.44"]]></Condition>
+    <Condition Message="voxxa needs a free helper file from Microsoft. Get it from https://aka.ms/vc14/vc_redist.x64.exe and open it. Then open this file again."><![CDATA[Installed OR VOXXACXXLIBRARY >= "v14.44"]]></Condition>
     <!-- Empty: naming it in tauri.conf.json is what puts this file into the MSI. -->
     <ComponentGroup Id="VoxxaCxxLibrary" />
   </Fragment>

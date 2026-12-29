@@ -1,12 +1,15 @@
 use crate::aligner::{Action, MachineState, Setlist, SmartConfig, Song};
 use crate::discovery::{self, DiscoveredService};
 use crate::dispatch;
+use crate::gate::Gate;
 use crate::hymnary::{HymnaryClient, HymnaryResult};
 use crate::importers::{self, ImportFormat};
 use crate::listen::{self, DetectionRow, Event, Input};
 use crate::net_stats::{self, NetworkStats};
 use crate::planning_center::{PcoClient, PcoImport, PcoPlan, PcoServiceType};
 use crate::position::anchor::By;
+use crate::position::start::{self, start, Mic, Press};
+use crate::practice::{carry, learn, store};
 use crate::presenters::{
     hotkeys, logged, make_controller, Capabilities, KeystrokeProfile, PresentationController,
     PresenterConfig, PresenterKind, PresenterState,
@@ -14,11 +17,11 @@ use crate::presenters::{
 use crate::session::{self, Session};
 use crate::setsource;
 use crate::transcription::recognizer::{hop_for, PassTimes};
-use crate::transcription::{gpu, in_use, DecoderSettings, InUse, Rolling, WhisperModel};
+use crate::transcription::{fallback, gpu, in_use, DecoderSettings, InUse, Rolling, WhisperModel};
 use crate::{AppState, Conductor, Sent, TranscriptionEngine};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, State};
@@ -52,6 +55,8 @@ pub struct StatusInfo {
     pub heard_voice: bool,
     /// How long the graphics card has been tried by now: Start is off until it is over.
     pub getting_ready_ms: Option<u64>,
+    /// The graphics card stopped, and the processor listens instead.
+    pub card_failed: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -193,7 +198,7 @@ pub async fn load_setlist(
 pub async fn refresh_set_from_freeshow(state: State<'_, AppState>) -> Result<Vec<Song>, String> {
     let _one = state.readiness.gate.changing().await;
     setsource::may_refresh_app(&state).await?;
-    let songs = (state.sessions.set.lock().unwrap().as_ref()).map(|s| s.songs.clone());
+    let songs = (setsource::lock(&state.sessions.set).as_ref()).map(|s| s.songs.clone());
     Ok(setsource::load_app(&state, songs.ok_or("No setlist loaded")?).await)
 }
 
@@ -213,9 +218,13 @@ pub async fn update_slide_text(
     setsource::edit_on(parts, global_index, text, dir.as_deref()).await
 }
 
+/// Without the reader: the window would store its settings, and an older voxxa that is put back would
+/// then run it without what was learned.
 #[tauri::command]
 pub async fn get_smart_config(state: State<'_, AppState>) -> Result<SmartConfig, String> {
-    Ok(state.smart_config.lock().await.clone())
+    let mut cfg = state.smart_config.lock().await.clone();
+    cfg.reader = None;
+    Ok(cfg)
 }
 
 /// Update smart-blanking thresholds. Hot-swaps into the active conductor so
@@ -236,80 +245,50 @@ pub async fn start_listening(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    start_listening_with_state(&state, &app).await
+    let at = Press::now(&state.sent, &state.sessions).await;
+    start_listening_with_state(&state, &app, at).await
 }
 
 /// Same as `start_listening` but callable from any code path that has a
 /// borrow of AppState — the HTTP API routes use this so they don't have to
-/// re-implement the audio loop.
+/// re-implement the audio loop. `at` is the press that asked for it; the order is `position::start`'s.
 pub async fn start_listening_with_state(
     state: &AppState,
     app: &tauri::AppHandle,
+    at: Press,
 ) -> Result<(), String> {
-    let _one = setsource::ARMING.lock().await;
-    if state.conductor.lock().await.is_none() {
-        return Err(crate::gate::NO_SETLIST.into());
-    }
-    // The start gate: a fresh Ready with no change since, and not following; decided before
-    // the microphone opens, as the re-arm after STOP FOLLOWING was.
-    let mode = crate::gate::following(state).await;
-    state.readiness.gate.admit(Instant::now(), mode)?;
-    // A STOP counts against this start from the note, taken before the keys are bound so that a
-    // press as they bind is not swallowed by op 4; from here to the return they stay bound.
-    let noted = state.sent.lock().await.stops();
-    let _keys = hotkeys::keep(app);
-    // Manual re-arms in place on the session's own mic, whose decoder is armed: it waits on no
-    // engine lock, which the live loop holds for a whole pass. First it
-    // re-anchors on the app's slide.
-    if mode == crate::gate::Following::Manual && state.readiness.gate.new_mic().is_none() {
-        crate::position::reanchor(state, Instant::now(), noted).await?;
-        return crate::position::rearm(app, noted).await;
-    }
-    // The app's decoder, as voxxad's flags set it; on the hand-back,
-    // before the old session ends, so a refusal here leaves it running.
-    crate::transcription::arm(&state.transcription).await?;
-    // After a mic change a new session begins on the selected mic, anchored on the app's slide
-    // while the old session still runs; the anchor ends the old run.
-    if mode == crate::gate::Following::Manual {
-        crate::position::reanchor(state, Instant::now(), noted).await?;
-        stop_session(state).await;
-    }
-    // A new session begins only after the last loop's exit tail has run.
-    let idle = state.sessions.idle.clone().lock_owned().await;
-    // Songs armed: the set re-sliced from FreeShow as Refresh does, unless inside a song.
-    if let Some(songs) = setsource::at_songs_app(state).await {
-        let _ = app.emit("set-refreshed", songs);
-    }
-    // The counted op 4 before the mic opens: a STOP since `admit` refuses the start here.
-    crate::position::rearm(app, noted).await?;
-    let (rx, run) = {
-        let mut audio = state.audio.lock().await;
-        state
-            .sessions
-            .begin(|| audio.start().map_err(|e| e.to_string()))?
+    let Some(begun) = start(app, at).await? else {
+        return Ok(());
     };
+    let (manual, run) = (begun.from == crate::gate::Following::Manual, begun.run);
     // Off then Songs inside a song keeps the slide: the conductor's clocks start now. Not on
     // the hand-back, whose anchor waits for a voice.
-    if let (crate::gate::Following::Off, Some(c)) = (mode, state.conductor.lock().await.as_mut()) {
+    if let (false, Some(c)) = (manual, state.conductor.lock().await.as_mut()) {
         c.resume(Instant::now());
     }
     // The app's own Sunday log: voxxad's lines with no hypothesis or window line;
     // the set's fingerprint and file, and the decoder, as voxxad's start line has them.
     let (setlist, set_file) = setsource::start_info(&state.sessions.set);
     let ears = in_use();
+    let on = run.clone();
+    (state.transcription.lock().await).while_running(move || on.load(Ordering::SeqCst));
     let mut rolling = Rolling::new(state.transcription.clone());
     rolling.hop_ms = hop_for(ears.as_ref().and_then(|e| e.pass_ms));
-    let info = json!({ "mode": "gui", "shadow": false, "config": state.smart_config.lock().await.clone(),
+    let info = json!({ "mode": "gui", "version": env!("CARGO_PKG_VERSION"), "shadow": false,
+        "config": state.smart_config.lock().await.clone(),
         "presenter": state.presenter.lock().await.kind(), "setlist": setlist, "set_file": set_file,
         "decoder": ears.as_ref().map(|e| DecoderSettings::app(&e.model)), "hop_ms": rolling.hop_ms,
         "model": ears.as_ref().map(|e| e.model.filename()), "backend": ears.as_ref().map(|e| e.backend) });
-    *state.sessions.log.lock().unwrap() = Session::app(info);
+    // What is sung teaches the order of each song, also in Manual.
+    let last = state.sessions.learned.clone();
+    let mut learn = learn::live(info.clone(), Instant::now(), store::this_pc, last);
+    session::put(&state.sessions.log, Session::app(info));
     // The watchdog thread reads the heartbeat the sink and recogniser wrappers below feed.
     let readiness = state.readiness.clone();
     let _watchdog = readiness.watch(state.sent.clone(), run.clone());
     // The presenter probe: a lost app puts voxxa in Manual with a flag, for this session only.
     // A hand-back keeps the baseline it anchored.
-    crate::position::spawn(app, run.clone(), mode == crate::gate::Following::Manual);
+    crate::position::spawn(app, run.clone(), manual);
 
     let vad = state.vad.clone();
     let (conductor, sessions) = (state.conductor.clone(), state.sessions.clone());
@@ -318,7 +297,7 @@ pub async fn start_listening_with_state(
     // without building a fresh runtime each iteration.
     let rt_handle = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
-        let _idle = idle;
+        let _idle = begun.idle;
         let mut emit = |name: &'static str, payload: String| {
             let _ = app.emit_str(name, payload);
         };
@@ -333,8 +312,10 @@ pub async fn start_listening_with_state(
             r
         };
         // The log's lines are held through the event's dispatch and written after
-        // it: no disk write waits in front of a key, and `t` never goes back.
+        // it: no disk write waits in front of a key, and `t` never goes back. The learner
+        // hears it first: a slides app that is slow takes no word away.
         let sink = readiness.observe(|now, event| {
+            learn(now, &event, &sessions.set);
             session::hold_into(&sessions.log, now, &event);
             gui_sink(event, &mut emit, &mut send);
             session::flush_into(&sessions.log);
@@ -344,34 +325,21 @@ pub async fn start_listening_with_state(
         // for `listening-stopped` so it can re-arm the start button either way.
         // The recogniser is kept for the stop line's `passes` (its `pass_ms`, as voxxad's).
         let mut hop = readiness.timed(rolling);
-        let disconnected = listen::run(
-            readiness.relay(rx),
-            &run,
-            &vad,
-            None,
-            &conductor,
-            &mut hop,
-            |_| Instant::now(),
-            sink,
-        );
-        // Reset the running state on loop exit (also after a device dropout),
-        // unless a newer session has started meanwhile.
-        if !sessions.end(&run) {
+        let sound = readiness.relay(begun.sound);
+        let ended = listen::caught(&run, || {
+            let clock = |_| Instant::now();
+            listen::run(sound, &run, &vad, None, &conductor, &mut hop, clock, sink)
+        });
+        // The stop line carries `passes` as voxxad's does, over every pass of the session;
+        // the health page reads its p95 from the heartbeat instead.
+        let passes = PassTimes::of(&mut hop.inner.pass_ms);
+        if !start::end(&app, &run, ended, passes) {
             // A newer session started meanwhile; this one's end is not news.
             return;
         }
-        // The stop line carries `passes` as voxxad's does, over every pass of the session;
-        // the health page reads its p95 from the heartbeat instead.
-        session::close(
-            &sessions.log,
-            ["stopped", "device_lost"][usize::from(disconnected)],
-            PassTimes::of(&mut hop.inner.pass_ms),
-        );
         hotkeys::unbind(&app);
-        let _ = app.emit(
-            "listening-stopped",
-            serde_json::json!({ "disconnected": disconnected }),
-        );
+        let stopped = json!({ "disconnected": ended.0 });
+        let _ = app.emit("listening-stopped", stopped);
     });
 
     Ok(())
@@ -381,10 +349,8 @@ pub async fn start_listening_with_state(
 /// land in voxxa itself.
 fn voxxa_focused(app: &tauri::AppHandle) -> bool {
     use crate::presenters::keystroke;
-    let webview = app
-        .webview_windows()
-        .values()
-        .any(|w| w.is_focused().unwrap_or(false));
+    let ours = app.webview_windows();
+    let webview = ours.values().any(|w| w.is_focused().unwrap_or(false));
     keystroke::own_window_focused(keystroke::foreground_pid(), webview)
 }
 
@@ -481,14 +447,17 @@ pub async fn follow(app: tauri::AppHandle) {
     set_following(&app, 3, 2).await;
 }
 
-/// The Resume card's answer (`Sent::resume`): the screen shows the slide
-/// voxxa counts (`delta` 0), the one before it (-1) or the one after (1). The
-/// count moves by the answer and the flag clears; no key is sent, and the next
-/// conductor move steps from the corrected count. A late answer (the flag
-/// already cleared) or any other delta changes nothing and writes no trace.
+/// The Resume card's answer (`Sent::resume`): the screen shows `slide`,
+/// the one the card asked about (`delta` 0), the one before it (-1) or the one
+/// after (1). The count moves by the answer; no key is sent. The flag clears,
+/// after a late key only with 0, and the next conductor move steps from the
+/// corrected count. A late answer (the flag already cleared, or the count
+/// another by then), one given while a send is on its way or any other delta
+/// changes nothing and writes no trace.
 #[tauri::command]
-pub async fn confirm_position(app: tauri::AppHandle, delta: i64) {
-    if app.state::<AppState>().sent.lock().await.resume(delta) {
+pub async fn confirm_position(app: tauri::AppHandle, slide: i64, delta: i64) {
+    let s = app.state::<AppState>();
+    if crate::position::manual::answer(&s.sent, slide, delta) {
         operator_trace(&app, 9 + u8::from(delta < 0) + 2 * u8::from(delta > 0), 2);
     }
 }
@@ -500,11 +469,14 @@ pub async fn confirm_position(app: tauri::AppHandle, delta: i64) {
 pub struct Sessions {
     running: AtomicBool,
     current: std::sync::Mutex<Arc<AtomicBool>>,
+    offs: AtomicU32,
     /// The app's own session log, open while a session runs.
     pub log: session::Slot,
     /// The set as built: the songs the conductor runs, their FreeShow ids
     /// and fingerprints, the set file's name.
     pub set: setsource::Slot,
+    /// What was read last of the songs of earlier days; each learner holds it while it lives.
+    pub learned: carry::Last,
     /// Held by a session's listening loop until its exit tail has run.
     pub idle: Arc<tokio::sync::Mutex<()>>,
 }
@@ -552,22 +524,33 @@ impl Sessions {
         let run = self.current.lock().unwrap().clone();
         let _ = self.end(&run);
     }
-}
 
-/// Stop listening: the GUI button and the HTTP API.
-pub async fn stop_session(state: &AppState) {
-    // Take the audio lock first, so a Start in progress finishes before it
-    // is stopped instead of having its new stream dropped underneath it.
-    let mut audio = state.audio.lock().await;
-    state.sessions.stop();
-    audio.stop();
-    drop(audio);
-    state.vad.lock().await.reset();
+    /// How many times a person turned voxxa Off.
+    pub fn offs(&self) -> u32 {
+        self.offs.load(Ordering::SeqCst)
+    }
+
+    /// Off, a person's own press. Counted before it waits for anything, so it ends a start too that
+    /// has no microphone yet.
+    pub async fn off(&self, mic: &Mutex<impl Mic>) {
+        self.offs.fetch_add(1, Ordering::SeqCst);
+        self.close(mic).await;
+    }
+
+    /// The session ends and its microphone closes. The audio lock first, so a start that opens the
+    /// microphone finishes before it is stopped instead of having its new stream dropped underneath it.
+    pub async fn close(&self, mic: &Mutex<impl Mic>) {
+        let mut mic = mic.lock().await;
+        self.stop();
+        mic.close();
+    }
 }
 
 #[tauri::command]
 pub async fn stop_listening(state: State<'_, AppState>) -> Result<(), String> {
-    stop_session(&state).await;
+    crate::rehearsal::stop();
+    state.sessions.off(&state.audio).await;
+    state.vad.lock().await.reset();
     Ok(())
 }
 
@@ -625,6 +608,7 @@ pub async fn status_on(
         hold_reason: sent.hold_reason(),
         heard_voice: readiness.heartbeat.beat().voice.is_some(),
         getting_ready_ms: getting_ready.map(|d| d.as_millis() as u64),
+        card_failed: fallback::CARD_FAILED.load(Ordering::SeqCst),
     }
 }
 
@@ -671,24 +655,33 @@ pub async fn load_model(
     model_name: String,
 ) -> Result<Option<InUse>, String> {
     let model = parse_model(&model_name)?;
-    if !cfg!(feature = "gpu-vulkan") {
-        let loaded = crate::transcription::load(&state.transcription, &model).await;
-        return loaded.map_err(logged).map(|()| in_use());
-    }
-    // The model leaves the card before the next one is tried, and the loop would hear nothing. So a
-    // new start is refused from the marker on (`arm`), one in progress ends first and wins, and a
-    // check made before the load's end does not count (`Gate::changing`).
-    let songs_off = || match state.sessions.is_running() {
+    let gate = &state.readiness.gate;
+    change_model(&state.transcription, gate, &state.sessions, &model).await?;
+    Ok(in_use())
+}
+
+/// Another model, never under a running session, in every build. On the card the old one leaves before
+/// the new one is tried, and the loop would hear nothing. So a new start is refused from the marker on
+/// (without a card it waits for the load, `arm`), one in progress ends first and wins, a rehearsal is
+/// ended as by a check, and a check made before the load's end does not count (`Gate::changing`).
+pub async fn change_model(
+    engine: &Mutex<TranscriptionEngine>,
+    gate: &Gate,
+    sessions: &Sessions,
+    model: &WhisperModel,
+) -> Result<(), String> {
+    let songs_off = || match sessions.is_running() {
         true => Err("Turn Songs off first, then change the model.".to_string()),
         false => Ok(()),
     };
     songs_off()?;
-    let _getting = gpu::Getting::ready();
-    drop(state.readiness.gate.changing().await);
+    let _getting = cfg!(feature = "gpu-vulkan").then(gpu::Getting::ready);
+    drop(gate.changing().await);
+    crate::rehearsal::over().await;
     songs_off()?;
-    let loaded = crate::transcription::load(&state.transcription, &model).await;
-    drop(state.readiness.gate.changing().await);
-    loaded.map_err(logged).map(|()| in_use())
+    let loaded = crate::transcription::load(engine, model).await;
+    drop(gate.changing().await);
+    loaded.map_err(logged)
 }
 
 #[tauri::command]
@@ -747,7 +740,7 @@ pub async fn download_model(
     // Downloads without holding the transcription lock, then auto-loads the
     // model if none is loaded, so the operator need not press "Use".
     crate::transcription::download_and_load(
-        &state.transcription,
+        (&state.transcription, &state.readiness.gate, &state.sessions),
         &model,
         &model.download_url(),
         progress,

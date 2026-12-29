@@ -4,12 +4,13 @@ Church id: ______________  Tech lead: ______________  Date: __________  Kit tag 
 
 Tick each box. Agents tick only the boxes marked (agent); everything else is done by a person at the booth PC.
 
-**Set voxxa up with voxxa.** The set-up guide opens by itself the first time you open voxxa. Two pages go with it, and
+**Set voxxa up with voxxa.** The set-up guide opens by itself the first time you open voxxa. Three pages go with it, and
 this list does not repeat them:
 
 - [New church: set-up day](../../docs/playbooks/new-church-set-up-day.md): the sound, the presentation app, the
   install, the guide, the songs, the keys, the check;
-- [Before the first Sunday](../../docs/playbooks/before-the-first-sunday.md): the week before, and the rehearsal.
+- [Before the first Sunday](../../docs/playbooks/before-the-first-sunday.md): the week before, and practice with moving slides;
+- [Rehearsal](../../docs/playbooks/rehearsal.md): voxxa learns the songs.
 
 All pages are listed in [docs/playbooks](../../docs/playbooks/README.md). This list holds what they leave out: the
 church's records, licences, consent and private folder.
@@ -30,7 +31,7 @@ church's records, licences, consent and private folder.
       downloaded
 - [ ] `winget install Gyan.FFmpeg` (for the sound check in § 8)
 - [ ] Nothing else. voxxa's command-line programs are coming and are in no download (`kit/README.md` "Tools and when
-      they arrive"), so there is no practice session, recording intake or layout check to install for
+      they arrive"), so there is no recording intake or layout check to install for
 - [ ] Hardware check, paste only these lines into `church-profile.json`:
       `Get-CimInstance Win32_Processor | Select Name, NumberOfCores`
       `Get-CimInstance Win32_VideoController | Select Name, AdapterRAM`

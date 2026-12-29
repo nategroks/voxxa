@@ -18,6 +18,7 @@ pub mod position;
 pub mod practice;
 mod presenters;
 pub mod readiness;
+pub mod rehearsal;
 pub mod session;
 pub mod setsource;
 pub mod transcription;
@@ -29,11 +30,12 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub use aligner::{evidence, Action, Conductor, MachineState, Setlist, Slide, SmartConfig, Song};
-pub use audio::{choose_config, downmix, AudioEngine, Resampler};
-pub use commands::{gui_event, gui_sink, presenter_error, status_on, GuiEvent, Sessions};
+pub use audio::{choose_config, downmix, inputs, AudioEngine, Resampler};
+pub use commands::{change_model, gui_event, gui_sink, presenter_error, status_on};
+pub use commands::{GuiEvent, Sessions};
 pub use diagnostics::{init_logger, recent_log};
 pub use dispatch::{drive, step, tell_gui, Sent};
-pub use http_api::{authorize, resolve_token, state_json};
+pub use http_api::{authorize, bind_local, resolve_token, state_json};
 pub use presenters::{
     hotkeys, logged, make_controller, Capabilities, CtlError, KeystrokeProfile,
     PresentationController, PresenterConfig, PresenterKind, PresenterState,
@@ -89,12 +91,8 @@ pub fn run() {
             ..Default::default()
         };
         // Connect is async; we're in sync `run()`. The keystroke connect doesn't
-        // actually do I/O, so block_on a tiny runtime.
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("tokio rt");
-        let _ = rt.block_on(keystroke.connect(cfg));
+        // actually do I/O, so nothing waits here.
+        let _ = tauri::async_runtime::block_on(keystroke.connect(cfg));
     }
     let presenter = Arc::new(Mutex::new(keystroke));
 
@@ -104,7 +102,7 @@ pub fn run() {
         vad: Arc::new(Mutex::new(VadEngine::new())),
         conductor: Arc::new(Mutex::new(None)),
         presenter: presenter.clone(),
-        smart_config: Arc::new(Mutex::new(SmartConfig::default())),
+        smart_config: Arc::new(Mutex::new(SmartConfig::default().for_app())),
         sent: Arc::new(Mutex::new(Sent::default())),
         sessions: Arc::default(),
         http_api: Arc::new(Mutex::new(http_api::HttpApiServer::new())),
@@ -171,10 +169,22 @@ pub fn run() {
             help::open_runbook,
             readiness::gui::check_ready,
             readiness::gui::release_hotkeys,
+            rehearsal::start_rehearsal,
+            rehearsal::end_rehearsal,
             session::log_console,
+            transcription::cards::card_status,
+            transcription::cards::open_driver_page,
             updater::check_for_update,
             updater::install_update,
         ])
+        // The X ends voxxa, as Quit in the tray does. Else the hidden stage window keeps it running, and
+        // it goes on moving slides with no window, and with a STOP in the tray that reaches nobody.
+        .on_window_event(|window, event| {
+            use tauri::{Manager, WindowEvent::CloseRequested};
+            if window.label() == "main" && matches!(event, CloseRequested { .. }) {
+                window.app_handle().exit(0);
+            }
+        })
         .setup(|app| {
             tray::create_tray(app)?;
             log::info!("voxxa started successfully");

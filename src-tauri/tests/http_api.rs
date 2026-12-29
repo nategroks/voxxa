@@ -2,7 +2,7 @@
 //! rebinding) and always needs a bearer token.
 
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use voxxa_lib::{authorize, resolve_token, state_json, Sent};
+use voxxa_lib::{authorize, bind_local, resolve_token, state_json, Sent};
 
 const PORT: u16 = 7575;
 const TOKEN: &str = "0123456789abcdef0123456789abcdef";
@@ -120,4 +120,35 @@ fn state_route_is_numbers_only() {
         3,
         "the last check's code"
     );
+}
+
+/// The listener on the graphics card is a child of voxxa that lives for hours, and Windows gives a child each
+/// handle that can be inherited. The API stops and starts again meanwhile, and whoever asked it sees the end.
+#[tokio::test]
+async fn a_program_that_voxxa_started_keeps_no_socket_of_the_api() {
+    use tokio::io::AsyncReadExt;
+    let api = bind_local(0).unwrap();
+    let port = api.local_addr().unwrap().port();
+    let asker = tokio::net::TcpStream::connect(("127.0.0.1", port));
+    let (asker, answerer) = tokio::join!(asker, api.accept());
+    let (mut asker, (answerer, _)) = (asker.unwrap(), answerer.unwrap());
+    // The program itself, not a shell around it: ending a shell leaves its child.
+    let (name, args) = if cfg!(windows) {
+        ("ping", &["-n", "30", "127.0.0.1"][..])
+    } else {
+        ("sleep", &["30"][..])
+    };
+    let mut child = std::process::Command::new(name);
+    // With pipes, as the listener has them: they are what makes Windows hand the handles on.
+    let child = child.args(args).stdout(std::process::Stdio::piped());
+    let mut child = child.spawn().unwrap();
+    drop((api, answerer));
+    let mut byte = [0];
+    let end = asker.read(&mut byte);
+    let end = tokio::time::timeout(std::time::Duration::from_secs(5), end).await;
+    let again = bind_local(port).map(drop);
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(again.is_ok(), "{again:?}");
+    assert!(end.is_ok(), "the child holds the connection");
 }

@@ -347,6 +347,9 @@
     const label = document.getElementById('download-label');
     const versionEl = document.getElementById('download-version');
 
+    // The tag v101.2.0 is R101.2 for people (RELEASING.md, section 2). One before 101 stays as it is.
+    const shown = (tag) => parseInt(tag.slice(1), 10) >= 101 ? 'R' + tag.slice(1).replace(/^(\d+\.\d+)\.0$/, '$1') : tag;
+
     function detectOS() {
       const ua = navigator.userAgent.toLowerCase();
       const platform = navigator.platform?.toLowerCase() || '';
@@ -380,7 +383,7 @@
         const installers = document.getElementById('installers');
         installers.hidden = false;
         document.getElementById('no-installer').hidden = true;
-        versionEl.textContent = release.tag_name + ' · ';
+        versionEl.textContent = shown(release.tag_name) + ' · ';
 
         const assets = release.assets;
         const find = (pattern) => assets.find(a => pattern.test(a.name));

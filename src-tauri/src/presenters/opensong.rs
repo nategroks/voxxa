@@ -37,6 +37,7 @@ impl OpenSongDriver {
             api_key: None,
             client: Client::builder()
                 .timeout(Duration::from_secs(3))
+                .connect_timeout(super::FAR_CONNECT)
                 // OpenSong looks up "Authorization"; whether another case finds it is not known.
                 .http1_title_case_headers()
                 .build()
@@ -89,11 +90,11 @@ impl OpenSongDriver {
             .auth(self.client.post(&url))
             .send()
             .await
-            .map_err(|e| CtlError::Network(e.to_string()))?;
+            .map_err(|e| super::failed(e, true))?;
         let status = res.status();
         // A done action says `OK`. 2.0 beta 2 answers `slide/next` with a slide's XML and moves nothing;
         // that text holds the song's words, so no error repeats it.
-        let said = res.text().await.unwrap_or_default();
+        let said = res.text().await.map_err(|e| super::failed(e, true))?;
         if status.is_success() && said.trim() == "OK" {
             return Ok(());
         }
@@ -170,6 +171,7 @@ impl PresentationController for OpenSongDriver {
         if now.contains("mode=\"B\"") {
             return Ok(());
         }
+        crate::position::manual::unless_stopped()?; // a STOP during that read
         self.post("/presentation/screen/black").await?;
         log::info!("[OPENSONG] blank");
         Ok(())

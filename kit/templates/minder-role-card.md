@@ -15,7 +15,7 @@ Sunday: __________  Minder: ______________
 
 - **Grey:** off. The sentence beside it says what is missing.
 - **Amber:** listening and waiting. Nothing to do. If it asks you to bring Presenter to the front or put a song live, do that one thing, then leave the keys. If it says "Please take over", run the slides yourself.
-- **Green:** "I'm changing slides". Nothing to do.
+- **Green:** "I'm changing slides". Nothing to do, unless the line asks you to watch the screen.
 - **Red:** "You're in charge", or the microphone or Presenter has a problem. Run the slides yourself.
 
 ## During the service: three rules

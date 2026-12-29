@@ -18,7 +18,8 @@
 //! - `get_show` answers the whole show (`actions/apiGet.ts:16-19`), built here
 //!   from made-up words in the shapes of `types/Show.ts:18-64`,
 //!   `:89-112` and `:320-327`: parents with `children`, one
-//!   disabled layout entry, one slide over 3 lines, one formatter stamp.
+//!   disabled layout entry (and those a test names), one slide over 3 lines, one
+//!   formatter stamp; `get_show_layout` gives the same mark in each ref's `data`.
 //!
 //! Reply bodies: `tests/fixtures/freeshow/*.json`.
 
@@ -178,9 +179,9 @@ fn show_lines(show: &str) -> &'static [Lines] {
 /// `get_show`'s reply for `show`: the fixture's shape with the slides and the
 /// active layout filled from the lines table (`n` entries when the layout length
 /// is overridden, all parents then; else the table, children as children), the
-/// sentinel in `meta` and every `notes`, the stamp on `SHOW_B`, and one more
-/// line on the first slide when `extra_line` names this show.
-fn show_body(show: &str, n: Option<usize>, extra_line: bool) -> Value {
+/// sentinel in `meta` and every `notes`, the stamp on `SHOW_B`, one more line on
+/// the first slide when `extra_line` names this show, and the marks of [`State::is_off`].
+fn show_body(show: &str, n: Option<usize>, extra_line: bool, off: impl Fn(usize) -> bool) -> Value {
     let mut body: Value = serde_json::from_str(GET_SHOW).unwrap();
     let layout = active_layout(show);
     let table = show_lines(show);
@@ -213,12 +214,10 @@ fn show_body(show: &str, n: Option<usize>, extra_line: bool) -> Value {
                     None => parent["children"] = json!([id]),
                 }
             }
+            None if off(i) => refs.push(json!({ "id": id, "disabled": true })),
             None => refs.push(json!({ "id": id })),
         }
         slides.insert(id, slide);
-    }
-    if n.is_none() && show_lines(show) == SONG_C {
-        refs.last_mut().unwrap()["disabled"] = true.into();
     }
     if show == SHOW_B {
         body["data"]["meta"]["voxxaFormat"] = json!({ "v": 1, "hash": STAMP });
@@ -255,7 +254,8 @@ pub struct State {
     pub locked: bool,
     /// Requests with these actions are in, and their answers wait until the list is empty.
     pub holds: Vec<&'static str>,
-    /// Getters answer this late once `moves` reached `delay_from_move`.
+    /// Getters answer this late once `moves` reached `delay_from_move`; a move that a locked output
+    /// drops counts too.
     pub delay: Duration,
     pub delay_from_move: usize,
     pub moves: usize,
@@ -269,6 +269,9 @@ pub struct State {
     /// This show's first slide carries one more line from now on (an edit in
     /// FreeShow after the set was built).
     pub extra_line: Option<String>,
+    /// Slides switched off in FreeShow: (show id, 0-based index). The third show's last one is too.
+    /// Not for a child slide, whose mark FreeShow keeps elsewhere.
+    pub off: Vec<(&'static str, usize)>,
     /// `get_show` answers this show's data for any id (a show
     /// with every case `ref()` handles).
     pub show: Option<Value>,
@@ -286,6 +289,9 @@ pub struct State {
     /// How many more `get_output` requests answer only after 1.5 s, past the 750 ms read
     /// (`usize::MAX`: every one); every other request answers as usual.
     pub silent: usize,
+    /// The next `get_output` answers show these, in order, whatever is up: FreeShow has accepted a
+    /// move and still shows what was there before. One that is late uses none up.
+    pub reads: Vec<Option<(String, String, u32)>>,
     /// Every request of these actions is answered only after voxxa has stopped waiting for it (3 s).
     pub slow: Vec<&'static str>,
     /// The next request of each of these actions is dropped unanswered, once.
@@ -308,12 +314,14 @@ impl Default for State {
             land_on: None,
             layout_len: None,
             extra_line: None,
+            off: Vec::new(),
             show: None,
             down: false,
             status: None,
             closed: false,
             held: false,
             silent: 0,
+            reads: Vec::new(),
             slow: Vec::new(),
             misses: Vec::new(),
             names: Vec::new(),
@@ -324,7 +332,7 @@ impl Default for State {
 
 /// A layout ref per slide, as `getLayoutRef` builds them (`types/Show.ts:180-194`):
 /// ids, indices and flags, never text. The fixture holds the shape.
-fn layout_refs(show: &str, n: usize) -> Value {
+fn layout_refs(show: &str, n: usize, off: impl Fn(usize) -> bool) -> Value {
     let fixture: Value = serde_json::from_str(GET_SHOW_LAYOUT).unwrap();
     let template = fixture["data"][0].clone();
     let refs: Vec<Value> = (0..n)
@@ -335,6 +343,9 @@ fn layout_refs(show: &str, n: usize) -> Value {
             r["layoutIndex"] = i.into();
             r["id"] = format!("s{i}x{show}").into();
             r["data"]["id"] = r["id"].clone();
+            if off(i) {
+                r["data"]["disabled"] = true.into();
+            }
             r
         })
         .collect();
@@ -347,6 +358,10 @@ impl State {
             password: Some(password.into()),
             ..Default::default()
         }
+    }
+    fn is_off(&self, show: &str, i: usize) -> bool {
+        let last = self.layout_len.is_none() && show_lines(show) == SONG_C;
+        last && i + 1 == SONG_C.len() || self.off.contains(&(show, i))
     }
 }
 
@@ -507,7 +522,11 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
     match action {
         "get_output" => {
             let mut reply: Value = serde_json::from_str(GET_OUTPUT).unwrap();
-            reply["data"] = match &st.out {
+            let shown = match st.silent == 0 && !st.reads.is_empty() {
+                true => st.reads.remove(0),
+                false => st.out.clone(),
+            };
+            reply["data"] = match &shown {
                 Some((id, layout, index)) => {
                     let mut data = reply["data"].clone();
                     data["slide"] =
@@ -533,7 +552,8 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
         "get_show_layout" => {
             let show = body["id"].as_str().unwrap_or("");
             let n = st.layout_len.unwrap_or(show_lines(show).len());
-            (200, Some(layout_refs(show, n)), delay)
+            let refs = layout_refs(show, n, |i| st.is_off(show, i));
+            (200, Some(refs), delay)
         }
         "get_show" if st.show.is_some() => {
             let data = st.show.clone();
@@ -543,7 +563,8 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
         "get_show" => {
             let show = body["id"].as_str().unwrap_or("");
             let extra = st.extra_line.as_deref() == Some(show);
-            (200, Some(show_body(show, st.layout_len, extra)), delay)
+            let body = show_body(show, st.layout_len, extra, |i| st.is_off(show, i));
+            (200, Some(body), delay)
         }
         // The fields are read at the top level, the index decremented: a body
         // without a top-level `index` (one nested under `data`) moves nothing.
@@ -556,6 +577,10 @@ fn respond(state: &Mutex<State>, request: Request) -> (u16, Option<Value>, Durat
                 st.out = Some((show.to_string(), layout, index));
                 st.moves += 1;
             }
+            (204, None, Duration::ZERO)
+        }
+        "index_select_slide" | "next_slide" | "previous_slide" if st.locked => {
+            st.moves += 1;
             (204, None, Duration::ZERO)
         }
         "clear_slide" => {

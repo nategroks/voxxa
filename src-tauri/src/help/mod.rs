@@ -167,7 +167,7 @@ fn qa_dir() -> Option<PathBuf> {
 }
 
 #[allow(deprecated)] // the shell plugin's open: no new crate, no webview capability
-fn open(app: &AppHandle, target: &str) -> Result<(), String> {
+pub(crate) fn open(app: &AppHandle, target: &str) -> Result<(), String> {
     use tauri_plugin_shell::ShellExt;
     app.shell().open(target, None).map_err(|e| e.to_string())
 }

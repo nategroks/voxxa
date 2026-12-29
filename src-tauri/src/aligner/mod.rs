@@ -20,9 +20,10 @@ use std::time::{Duration, Instant};
 pub struct Slide {
     pub id: usize,
     pub text: String,
-    /// `"credit"` on a credit slide (the `.txt` importer); absent
-    /// and then not written on every other slide, so old setlists and session
-    /// logs serialise byte for byte (like `sections`).
+    /// `"credit"` on a credit slide (the `.txt` importer), `"off"` on
+    /// one that is switched off in FreeShow; absent and then not written on every
+    /// other slide, so old setlists and session logs serialise byte for byte (like
+    /// `sections`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
 }
@@ -36,6 +37,11 @@ impl Slide {
             kind: None,
         }
     }
+    /// Switched off in FreeShow: it keeps its number there and its words in the set, and is never
+    /// a target.
+    pub fn is_off(&self) -> bool {
+        self.kind.as_deref() == Some("off")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +52,13 @@ pub struct Song {
     /// then not written, so their JSON and replay fingerprint are unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
+}
+
+impl Song {
+    /// The first slide from `from` on that is not switched off.
+    pub fn on_from(&self, from: usize) -> Option<usize> {
+        (from..self.slides.len()).find(|&i| !self.slides[i].is_off())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -94,18 +107,20 @@ pub struct SmartConfig {
     /// `evidence.min_dwell_ms` and `evidence.margin` replace them.
     #[serde(default)]
     pub evidence: EvidenceConfig,
-    /// The reader of whole windows. None by default: today's rule alone, and a
-    /// config without a word of it.
+    /// The reader of whole windows. None by default, and in what the window gets:
+    /// the older rule alone, and a config without a word of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reader: Option<ReaderConfig>,
 }
 
 impl SmartConfig {
-    /// This config as the app may run it. The app moves slides, and the move at the end of a slide
-    /// and the quicker way back from the dark are for `voxxad`'s shadow
-    /// run alone, whatever the window has stored.
+    /// This config as the app may run it: with the reader, whose settings come from here alone,
+    /// whatever the window has stored. The app moves slides, so the moves at the end of a slide,
+    /// before a word of the next is heard, and the quicker way back from the dark are off. They are
+    /// for `voxxad`'s shadow run. This is the one place that says so.
     pub fn for_app(mut self) -> Self {
-        (self.reader.iter_mut()).for_each(|r| (r.ahead, r.warm) = (false, 0.0));
+        let reader = self.reader.insert(ReaderConfig::default());
+        (reader.ahead, reader.pace, reader.warm) = (false, false, 0.0);
         self
     }
 }
@@ -277,7 +292,11 @@ pub struct Conductor {
 }
 
 impl Conductor {
-    pub fn new(songs: Vec<Song>, config: SmartConfig) -> Self {
+    /// A slide that is switched off has no words here, and one without words is never heard, shown
+    /// by its words or held.
+    pub fn new(mut songs: Vec<Song>, config: SmartConfig) -> Self {
+        let slides = songs.iter_mut().flat_map(|song| &mut song.slides);
+        (slides.filter(|slide| slide.is_off())).for_each(|slide| slide.text.clear());
         let mut song_offsets = Vec::with_capacity(songs.len());
         let mut total = 0usize;
         for s in &songs {
@@ -368,15 +387,14 @@ impl Conductor {
     }
 
     /// Operator-initiated jump to a specific song. Resets to the song's
-    /// first slide, clears the rolling transcript buffer (so a previous
+    /// first slide that is on, clears the rolling transcript buffer (so a previous
     /// song's lyrics don't pollute matching), and arms the dwell clock so
     /// the conductor won't immediately re-detect a different song.
-    /// Returns the Goto action the audio loop should dispatch.
+    /// Returns the Goto action the audio loop should dispatch; `Noop`, and the
+    /// place stays, for a song without a slide to go to.
     pub fn jump_to_song(&mut self, song_idx: usize, now: Instant) -> Action {
-        if song_idx >= self.songs.len() {
-            return Action::Noop;
-        }
-        self.start_song(song_idx, 0, now)
+        let first = self.songs.get(song_idx).and_then(|song| song.on_from(0));
+        first.map_or(Action::Noop, |slide| self.start_song(song_idx, slide, now))
     }
 
     /// The song and slide at a set-global index; `None` out of range.
@@ -393,7 +411,8 @@ impl Conductor {
         let Some((song, slide)) = self.place(global) else {
             return false;
         };
-        self.songs[song].slides[slide].text = text;
+        let slide = &mut self.songs[song].slides[slide];
+        slide.text = if slide.is_off() { "".into() } else { text };
         if let Some(reader) = &mut self.reader {
             reader.set = Set::new(&self.songs);
         }
@@ -442,14 +461,23 @@ impl Conductor {
     /// first ticks do not blank the slide off a clock that ran while listening was off. Nor is
     /// anything due that was then, and the new stream's times are not the old one's.
     pub fn resume(&mut self, now: Instant) {
+        self.hears_anew(now);
+        self.unsung &= !self.in_a_song();
+    }
+
+    /// Another listener, after seconds in which nothing was heard: the clocks start anew as for
+    /// `resume`, but a slide that a person put up stays until something is sung.
+    pub fn hears_anew(&mut self, now: Instant) {
         (self.reader.iter_mut()).for_each(|r| (r.due, r.pace.now) = ([None; 2], None));
-        if matches!(
-            self.state,
-            MachineState::Singing | MachineState::InterVerseSilence
-        ) {
-            (self.last_speech, self.unsung) = (Some(now), false);
+        if self.in_a_song() {
+            self.last_speech = Some(now);
             (self.unmatched_since, self.unmatched_again) = (None, false);
         }
+    }
+
+    fn in_a_song(&self) -> bool {
+        use MachineState::{InterVerseSilence, Singing};
+        matches!(self.state, Singing | InterVerseSilence)
     }
 
     /// The start from Manual anchors on the slide the operator left in the app.
@@ -756,8 +784,7 @@ impl Conductor {
         self.song_started_at = Some(now);
         self.buffer_words.clear();
         (self.unmatched_since, self.unsung) = (None, false);
-        self.last_advance = Some(now);
-        self.is_blank = false;
+        (self.last_advance, self.is_blank) = (Some(now), false);
         self.transition(MachineState::Singing, now);
         self.goto_action_for_current().unwrap_or(Action::Noop)
     }
@@ -767,10 +794,8 @@ impl Conductor {
         let song = self.songs.get(song_index)?;
         let slide = song.slides.get(self.current_slide_in_song)?;
         let global = self.song_offsets[song_index] + self.current_slide_in_song;
-        let next_slide_text = song
-            .slides
-            .get(self.current_slide_in_song + 1)
-            .map(|s| s.text.clone());
+        let next = song.on_from(self.current_slide_in_song + 1);
+        let next_slide_text = next.map(|i| song.slides[i].text.clone());
         Some(Action::Goto {
             song_index,
             slide_in_song: self.current_slide_in_song,
@@ -819,25 +844,25 @@ impl Conductor {
         self.tracker.at = None;
     }
 
-    /// Operator-initiated manual step within the current song. Bounded by the
-    /// song's slide count. Returns the Goto action for the new position, or
-    /// `Noop` if we're not in a song (so the caller can fall back to a raw
-    /// presenter keystroke) or if the step would land out of bounds and we're
-    /// already at the boundary.
+    /// Operator-initiated manual step within the current song, over slides that
+    /// are switched off. Bounded by the song's slides. Returns the Goto action
+    /// for the new position, or `Noop` if we're not in a song (so the caller can
+    /// fall back to a raw presenter keystroke) or if no slide that is on is left
+    /// that way.
     pub fn manual_step(&mut self, delta: i32, now: Instant) -> Action {
-        let Some(song_idx) = self.current_song else {
+        let Some(song) = self.current_song.and_then(|i| self.songs.get(i)) else {
             return Action::Noop;
         };
-        let song = self.songs.get(song_idx);
-        let song_len = song.map_or(0, |s| s.slides.len() as i32);
-        if song_len == 0 {
+        let here = self.current_slide_in_song;
+        let way: Vec<usize> = match delta > 0 {
+            true => (here + 1..song.slides.len()).collect(),
+            false => (0..here).rev().collect(),
+        };
+        let on = way.into_iter().filter(|&i| !song.slides[i].is_off());
+        let Some(to) = on.take(delta.unsigned_abs() as usize).last() else {
             return Action::Noop;
-        }
-        let target = (self.current_slide_in_song as i32 + delta).clamp(0, song_len - 1);
-        if (target as usize) == self.current_slide_in_song {
-            return Action::Noop;
-        }
-        self.current_slide_in_song = target as usize;
+        };
+        self.current_slide_in_song = to;
         self.last_advance = Some(now);
         self.unmatched_since = None;
         self.is_blank = false;

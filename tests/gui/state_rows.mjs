@@ -116,6 +116,8 @@ export default async function stateRows({ ev, click, waitFor, load, shot, sleep,
     "talk": [`__mock.machine("blank_hold", true)`, "No song right now / The big screen stays empty"],
     "got-it": [`__mock.hold(7, 2)`, "I'm changing slides / Got it."],
     "wait": [`__mock.machine("listening", false)`, "I'm ready / When they sing"],
+    "card-gone": [`__mock.st.cardFailed = true`, "I'm changing slides / My graphics card stopped, so I'm going on without it. Slides may change later as a result."],
+    "work-new": [`Object.assign(__mock.st.health.result, { new: [0] }); document.getElementById("run-check").click(); await new Promise((r) => setTimeout(r, 600)); document.getElementById("h-close").click()`, "I'm changing slides / I don't know this song well yet"],
     "work": ["", "I'm changing slides / Placeholder song 1, slide 2 of 3"],
   };
   check("big word: every state of the table is brought up here", Object.keys(BRINGS).sort().join() === [...new Set(STATES.map(([id]) => id))].sort().join(), STATES.map(([id]) => id).join());
@@ -127,6 +129,50 @@ export default async function stateRows({ ev, click, waitFor, load, shot, sleep,
     const there = await waitFor(`return [document.getElementById("s-word").textContent, document.getElementById("s-sentence").textContent].join(" / ").startsWith(${JSON.stringify(line)})`, 4000);
     check(`big word: ${id}`, there && (await ev(`const w = document.getElementById("s-word"); return w.checkVisibility() && w.textContent.trim().length > 3 && w.getBoundingClientRect().height > 0`)), await says());
   }
+
+  // The last check says which songs voxxa does not know well yet, and the window says it while one of them is sung: by its title, since a
+  // start with FreeShow loads the songs again. Each way to ask for a check counts, the two that open no page too.
+  const NEW = "I'm changing slides / I don't know this song well yet, so keep an eye on the screen.", SUNG = (n) => `I'm changing slides / Placeholder song ${n}, slide 1 of 3`;
+  const fresh = (...places) => ev(`Object.assign(__mock.st.health.result, ${JSON.stringify({ new: places })}); __mock.st.health.result.rows[3] = ${JSON.stringify(places.length ? [1, places.length, 2] : [0, 1, 0])}; return true`);
+  const sing = async (place, line) => { await ev(`__mock.goto(${3 * place}); return true`); return shows(line); };
+  const songsNow = (list) => ev(`__mock.st.songs = ${JSON.stringify(list)}; __mock.emit("set-refreshed", ${JSON.stringify(list)}); return true`);
+  const LATER = [3, 4].map((n) => ({ ...SONGS[0], title: `Placeholder song ${n}` }));
+  await open(app("free_show", "FreeShow"));
+  await fresh(1);
+  await start();
+  check("a song I don't know well: another song says its title", await sing(0, SUNG(1)), await says());
+  check("a song I don't know well: the light says it, green", (await sing(1, NEW)) && (await ev(`return document.getElementById("s-light").classList.contains("green")`)), await says());
+  await shot("work-new");
+  await songsNow([...SONGS].reverse());
+  check("a song I don't know well: and still when the songs were loaded again, by its title", (await sing(1, SUNG(1))) && (await sing(0, NEW)), await says());
+  await click("#run-stop");
+  await shows(YOU);
+  await songsNow(LATER);
+  await fresh(0);
+  await sleep(1100); // a press just after the flip was meant for STOP
+  await click("#run-stop");
+  check("a song I don't know well: other songs while a person was in charge: the big button's check, which opens no page, says which", (await waitFor(`return document.getElementById("run-stop").dataset.face === "stop"`, 4000)) && !(await ev(`return !!document.getElementById("health")?.checkVisibility()`)) && (await sing(1, SUNG(4))) && (await sing(0, NEW)), await says());
+  await click("#run-stop");
+  await shows(YOU);
+  await fresh(1);
+  const deck = (ticket) => ev(`__mock.emit("gate-check", { ticket: ${ticket} }); return true`), toldDeck = (ticket) => waitFor(`return (__mock.st.emitted || []).some((e) => JSON.stringify(e).includes('"ticket":${ticket}'))`, 4000);
+  await deck(320);
+  const told320 = await toldDeck(320);
+  await ev(`__mock.follow(4, 2); return true`);
+  check("a song I don't know well: a Stream Deck's check says it too", told320 && (await sing(0, SUNG(3))) && (await sing(1, NEW)), `${told320} ${await says()}`);
+  // Two checks at once, the first one slow and about songs that are gone: its answer comes last and says nothing any more.
+  await click("#run-stop");
+  await shows(YOU);
+  await ev(`__mock.st.health.delay = 1500; return true`);
+  await deck(321);
+  await sleep(300);
+  await songsNow(SONGS);
+  await ev(`__mock.st.health.delay = 50; return true`);
+  await deck(322);
+  const told321 = await toldDeck(321);
+  await ev(`__mock.follow(4, 2); return true`);
+  check("a song I don't know well: an older check that answers last changes nothing", told321 && (await sing(0, SUNG(1))) && (await sing(1, NEW)), `${told321} ${await says()}`);
+  await fresh();
 
   // The slides app's own words are for Advanced mode and the log: elsewhere the state says it, and a notice neither repeats nor replaces that.
   const RAW = "network error: placeholder (http://127.0.0.1:5505/) 401", NO = "FreeShow didn't change the slide. If it's open, use “Next” or “Back one”.", LOST = "I lost the sound. Check the microphone's cable.";
@@ -307,6 +353,18 @@ export default async function stateRows({ ev, click, waitFor, load, shot, sleep,
   check("the card and the last change: away after a change that the app refused", (await shows(`Please take over / ${NO}`)) && (await drawn()) === "false,false", await drawn());
   await ev(`__mock.st.sent = null; __mock.goto(2); return true`);
   check("the card: back with the next slide that went out", await cardShows("NOW · slide 3 of 3 / Song 1 line 3 | NEXT · End of song"), await cardText());
+  // A slide that is switched off in FreeShow keeps its number and is never the next one.
+  await at(`__mock.st.songs[0].slides[1].kind = "off"; __mock.goto(0)`);
+  check("the card: the next slide is the next one that is on", await cardShows("NOW · slide 1 of 3 / Song 1 line 1 | NEXT · maybe / Song 1 line 3"), await cardText());
+  // "likely" is the follower's word for the slide it expects, whatever voxxa knows of the song; without it the next slide that is on is a maybe.
+  const expects = (next) => ev(`__mock.emit("trace", { kind: "follow", t: Date.now(), why: 1, certainty: 2, next: ${next} }); return true`);
+  await expects(2);
+  check("the card: the slide that is expected is a likely one, past the one that is off", await cardShows("NOW · slide 1 of 3 / Song 1 line 1 | NEXT · slide 3 of 3 · likely / Song 1 line 3"), await cardText());
+  await expects(null);
+  check("the card: with none expected the same slide is a maybe", await cardShows("NOW · slide 1 of 3 / Song 1 line 1 | NEXT · maybe / Song 1 line 3"), await cardText());
+  await ev(`__mock.st.songs[0].slides[2].kind = "off"; return true`);
+  check("the card: with only slides behind it that are off the song is at its end", await cardShows("NOW · slide 1 of 3 / Song 1 line 1 | NEXT · End of song"), await cardText());
+  await ev(`__mock.st.songs[0].slides.forEach((slide) => delete slide.kind); return true`);
 
   // A sentence that names buttons can be followed at every size: each name stands on the page as text, one page after the other. An icon
   // with the name for a screen reader only is not enough (Windows 125 % = 336 px, 200 % = 210 px).

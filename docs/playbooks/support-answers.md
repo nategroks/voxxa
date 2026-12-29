@@ -15,9 +15,9 @@ Do not try to repair anything during a service. If voxxa is in the way, they cho
 
 ## 2. Ask four things
 
-1. Which presentation app do you use, and which version of voxxa? The version stands in Windows under Settings > Apps >
-   Installed apps, and in the report.
-   **Check for updates** names the version only once a full release is out.
+1. Which presentation app do you use, and which version of voxxa? It stands in voxxa under **Advanced mode** > **Settings**,
+   beside **Check for updates**. If voxxa does not open, look in Windows under Settings > Apps > Installed apps: 101.2.0 is
+   R101.2. It stands in the report too.
 2. What does the top line of the check say?
 3. Read me the red row, word for word.
 4. When did it happen, in which song number, at which slide number?
@@ -47,11 +47,12 @@ words the app heard**. Read the report first, then the settings.
 | **… didn't change the slide.** | voxxa's window has the keyboard, and the app gets keys | Click into the presentation app, and again after every click in voxxa |
 | **The slides will work, but this PC may be full.** | full disk | Free some space. voxxa still works |
 | **This PC is slow, so I may change slides late.** | one listen takes more than a second: no graphics card, or a big model | Close other programs, use the Tiny model. See [hardware](../hardware.md) |
+| **My graphics card stopped, so I'm going on without it. Slides may change later as a result.** | the card had too much to do, often for another program | Nothing: voxxa tries the card again by itself. Too late for your church? **STOP** and change the slides yourself. After the service close what else draws on that PC, and tell us |
 | **I'm behind** | a busy PC, or someone connected from outside | Close other programs. Nobody connects during a service |
 | **The check didn't finish. Press “Check again”.** | the PC or the sound input is stuck | **Check again** once, then close voxxa and open it again |
 
-**… new to me, so I may miss a slide.** is no fault. voxxa moves every song on the list. It keeps no record of rehearsals yet, so every
-song counts as new. Say so if a church asks.
+**I don't know … well yet, so I may miss a slide.** is no fault. voxxa moves every song on the list. voxxa knows a song when it has heard
+at least seven in ten of its slides, at a rehearsal or in a service.
 
 ## 4. Never ask for
 
@@ -72,4 +73,6 @@ If a church sends one of these, do not open it. Delete it, and tell them that yo
 
 ## If they ask about learning
 
-"Does it get better each week?" Not yet. The framework file, which voxxa will build by listening to a set, is coming. Do not promise a date.
+"Does it get better each week?" voxxa learns how your church sings a song each time it listens, and uses that the next time: it writes a
+framework file on that PC. A church can also teach it the songs before the service: see [Rehearsal](rehearsal.md). How much it helps a
+church we have not measured in the app yet. Do not promise a number.

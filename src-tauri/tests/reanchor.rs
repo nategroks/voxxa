@@ -611,9 +611,17 @@ async fn the_operators_next_goes_out_when_the_conductor_moved_before_its_send() 
 #[tokio::test]
 async fn next_and_back_after_a_check_that_came_too_late_go_from_the_slide_on_screen() {
     // The second reading: with the reader on, voxxa's jump from slide 1 to slide 2 lands
-    // and its read-back comes too late, or a locked output swallows it. The conductor is put back
-    // on slide 1. Next and Back count from the slide FreeShow shows, whichever it is.
-    for (locked, delta, up) in [(false, 1, 3), (false, -1, 1), (true, 1, 2), (true, -1, 0)] {
+    // and its read-backs come too late, or a locked output swallows it. Two that show slide 1 put
+    // the conductor back on it; after two that are late the jump counts as up.
+    // Next and Back count from the slide FreeShow shows, whichever it is.
+    for (locked, late, delta, up) in [
+        (false, 1500, 1, 3),
+        (false, 1500, -1, 1),
+        (true, 0, 1, 2),
+        (true, 0, -1, 0),
+        (true, 1500, 1, 2),
+        (true, 1500, -1, 0),
+    ] {
         let mut b = Booth::manual(1).await;
         assert_eq!(b.rearm(b.noted().await).await, Ok(()));
         let reader = Some(ReaderConfig::default());
@@ -627,19 +635,32 @@ async fn next_and_back_after_a_check_that_came_too_late_go_from_the_slide_on_scr
                 ..SmartConfig::default()
             });
         let go = b.next().await;
-        answers(&b.stub, locked, Duration::from_millis(1500));
-        assert!(b.conduct(&go).await.is_err(), "not checked");
+        answers(&b.stub, locked, Duration::from_millis(late));
+        let checked = b.conduct(&go).await;
         answers(&b.stub, false, Duration::ZERO);
-        let sent = *b.sent.lock().await;
-        take_back(&b.conductor, sent, &go, 3).await;
-        assert_eq!(b.at().await, (1, Some(1), Some(0)), "put back");
-        let shown = if locked { 1 } else { 2 };
-        assert_eq!(b.stub.out(), Some((SHOW_A.into(), LAYOUT_A.into(), shown)));
+        if late == 0 {
+            assert!(checked.is_err(), "another slide, twice");
+            let sent = *b.sent.lock().await;
+            take_back(&b.conductor, sent, &go, 3).await;
+            assert_eq!(b.at().await, (1, Some(1), Some(0)), "put back");
+        } else {
+            assert_eq!(checked, Ok(()), "no answer says nothing about the slide");
+            assert_eq!(b.at().await, (2, Some(2), Some(0)));
+        }
+        let shown = Some((SHOW_A.into(), LAYOUT_A.into(), if locked { 1 } else { 2 }));
+        assert_eq!(b.stub.out(), shown);
         let pres = b.presenter();
         let parts = (&b.conductor, &b.sent);
+        if locked && late > 0 {
+            // The slide that counted as up is not there: refused once, and that press is Manual.
+            assert!(step_on(&pres, parts, delta, false).await.0.is_err());
+            assert_eq!(b.stub.out(), shown, "nothing went");
+            let running = b.sessions.is_running();
+            enter_manual(&mut *b.sent.lock().await, 3, 2, running, ManualBy::Moved);
+        }
         assert_eq!(step_on(&pres, parts, delta, false).await.0, Ok(()));
         let up = Some((SHOW_A.into(), LAYOUT_A.into(), up));
-        assert_eq!(b.stub.out(), up, "locked {locked}, {delta}");
+        assert_eq!(b.stub.out(), up, "locked {locked}, late {late}, {delta}");
     }
 }
 
@@ -677,7 +698,7 @@ async fn handback() -> Booth {
 }
 
 impl Booth {
-    /// The rest of the hand-back's order: `stop_session`'s `Sessions::stop`, the
+    /// The rest of the hand-back's order: the old session's end (`Sessions::stop`), the
     /// counted op 4, then `begin` on the new mic, with no `Conductor::resume`.
     async fn begin_new(&self, noted: u32) -> Result<Arc<AtomicBool>, String> {
         self.sessions.stop();
@@ -890,7 +911,7 @@ async fn other_songs_in_manual_and_the_hand_back_after_them_send_nothing() {
     let (selects, out) = (b.stub.selects().len(), b.stub.out());
     let slot = Slot::new(Some(b.set.clone()));
     let (parts, cfg) = ((&b.conductor, &b.sent), SmartConfig::default());
-    install_on(&slot, parts, new.clone(), cfg, true).await;
+    install_on(&slot, parts, new.clone(), Vec::new(), cfg, true).await;
     b.set = new;
     let there = (b.global(1, 1), Some(b.global(1, 1) as i64), Some(1));
     assert_eq!(b.at().await, there, "the same slide, in the new numbers");

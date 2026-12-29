@@ -1,0 +1,24 @@
+/* The rehearsal's card (src/rehearsal/): a card like the Run card's three (run.css), with the audio line of Simple mode (in the light look
+   the wave, wave.css) and the dots of the check. Every colour is a main.css token (tokens v2). It covers the whole window,
+   the group at its foot too, for voxxa is off; and it lies over those three and over the STOP they lift (cover.js). */
+#rehearsal { bottom: 0; z-index: 8; padding-bottom: 16px; }
+#rehearsal .card { --pad: 20px; padding: var(--pad); }
+#rehearsal .s-bar { flex: none; margin: 0; }
+.rh-songs { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.rh-songs:empty { display: none; }
+.rh-songs li { display: grid; grid-template-columns: 14px 1fr auto; gap: 0 8px; align-items: baseline; }
+.rh-songs .h-dot { align-self: start; margin-top: 5px; }
+.rh-title { overflow-wrap: anywhere; }
+.rh-state { color: var(--text-dim); font-size: var(--fs-small); }
+/* The two buttons stay at the card's foot however many songs there are. The foot covers the card's own edge at the sides and under it,
+   so no song shows beside or below them. */
+#rehearsal .card-buttons { position: sticky; bottom: calc(-1 * var(--pad)); margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad)); padding: 4px var(--pad) var(--pad); background: var(--surface-3); }
+/* At 200 % (210 CSS px) what voxxa knows of a song stands under its title, the buttons one under the other, and the edge is thinner:
+   so the sentence is seen whole over the buttons. */
+@media (max-width: 300px) {
+  #rehearsal .card { --pad: 8px; }
+  #rehearsal .card-buttons { grid-template-columns: 1fr; }
+  .rh-songs li { grid-template-columns: 14px 1fr; }
+  .rh-state { grid-column: 2; }
+}
+@media (max-height: 400px) { #rehearsal { padding-bottom: 4px; } }

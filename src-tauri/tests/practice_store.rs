@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
 use std::time::Instant;
-use std::{fs, io::Write, thread};
+use std::{fs, io, io::Write, iter, thread};
 use time::{Date, OffsetDateTime, UtcOffset};
-use voxxa_lib::practice::store::{folder, read, Kind, Run, Store, Sung, VERSION};
+use voxxa_lib::practice::store::{folder, listed, read, Kind, Run, Store, Sung, VERSION};
 use voxxa_lib::session::{expired, Session};
 use voxxa_lib::setsource::{write_set, BuiltSet};
 
@@ -189,6 +189,20 @@ fn a_line_that_cannot_be_read_costs_only_itself() {
     let want = [(1000, 2), (1000, 3), (1000, 4), (1000, 6), (1001, 1)];
     assert_eq!(skipped, want.map(|(made, n)| line(made, n)));
     assert_eq!(fs::read(dir.path().join(name)).unwrap(), text);
+}
+
+/// The disk drops out while the folder is listed. What came before that counts, and the reading knows
+/// that it was not all: else half a folder looks like a smaller memory.
+#[test]
+fn a_listing_that_breaks_off_is_not_the_whole_folder() {
+    let files = |files: Vec<io::Result<u32>>| listed(Ok(files.into_iter()));
+    let error = || io::Error::from(io::ErrorKind::TimedOut);
+    assert_eq!(files(vec![Ok(1), Ok(2)]), (vec![1, 2], true));
+    assert_eq!(files(vec![Ok(1), Err(error())]), (vec![1], false));
+    // Before the first song there is no folder, and that is an empty memory.
+    let none = |kind: io::ErrorKind| listed(Err::<iter::Empty<io::Result<u32>>, _>(kind.into()));
+    assert_eq!(none(io::ErrorKind::NotFound), (vec![], true));
+    assert_eq!(none(io::ErrorKind::PermissionDenied), (vec![], false));
 }
 
 #[test]

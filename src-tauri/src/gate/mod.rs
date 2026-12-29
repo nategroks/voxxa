@@ -7,7 +7,7 @@ pub mod http;
 use crate::flags::{self, Flag};
 use crate::readiness::check::{Inputs, Row};
 use crate::readiness::{heartbeat::Beat, manifest::sha256_file};
-use crate::{AppState, PresenterKind};
+use crate::{AppState, PresenterKind, Sent, Sessions};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -102,8 +102,13 @@ impl Check<'_> {
 
 /// Where voxxa stands, from whether a session runs and `Sent`'s STOP.
 pub async fn following(state: &AppState) -> Following {
-    let stopped = state.sent.lock().await.following() == 2;
-    match (state.sessions.is_running(), stopped) {
+    following_on(&state.sent, &state.sessions).await
+}
+
+/// `following` on the parts.
+pub async fn following_on(sent: &tokio::sync::Mutex<Sent>, sessions: &Sessions) -> Following {
+    let stopped = sent.lock().await.following() == 2;
+    match (sessions.is_running(), stopped) {
         (false, _) => Following::Off,
         (true, false) => Following::On,
         (true, true) => Following::Manual,
@@ -187,6 +192,21 @@ impl Gate {
             ready: false,
         }
     }
+    /// A check that must wait for a rehearsal to end (`first`), within its limit. It has begun at once,
+    /// so a Companion start sees it in time; the one that counts begins after the wait, for the
+    /// rehearsal's own start is a change.
+    pub async fn checking_after(
+        &self,
+        first: impl std::future::Future<Output = ()>,
+    ) -> Result<Check<'_>, String> {
+        let begun = self.checking();
+        let wait = async {
+            first.await;
+            Ok::<_, String>(())
+        };
+        begun.timed(wait).await?;
+        Ok(self.checking())
+    }
     /// `Sent::follow`'s code as applied: STOP (3) while a session runs voids a Ready, so a
     /// start from Manual needs a check since; a STOP with no session (the check page's key test)
     /// leaves it. The re-arm (4) ends a mic change: the next session opens the selected mic.
@@ -205,7 +225,7 @@ impl Gate {
             _arming: arming,
         }
     }
-    /// Inside `ARMING`, in `start_listening_with_state`: `decide(Way::Window, ..)` as a Result.
+    /// Inside `ARMING`, in `position::start`: `decide(Way::Window, ..)` as a Result.
     pub fn admit(&self, now: Instant, following: Following) -> Result<(), String> {
         let g = self.lock();
         match decide(Way::Window, g.last, g.epoch, now, following, false) {

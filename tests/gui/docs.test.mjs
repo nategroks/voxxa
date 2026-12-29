@@ -58,8 +58,23 @@ test("a page that has a person click a slide in WorshipTools Presenter says that
 
 // [page, what it says, the source it comes from, the line there]. When the source changes, read the page again.
 const SAID = [
-  ["playbooks/sunday-morning.md", /new to me, so I may miss a slide\.\*\*[\s\S]*voxxa\s+moves\s+those\s+songs\s+too/, "src/health/logic.js", /songs are`\} new to me, so I may miss a slide\./],
+  ["playbooks/sunday-morning.md", /\*\*I don't know … well yet, so I may miss a slide\.\*\*[\s\S]*voxxa\s+moves\s+those\s+songs\s+too/, "src/health/logic.js", /songs`\} well yet, so I may miss a slide\./],
+  // The card of a rehearsal that ended by itself stands until somebody presses Done, and covers the first page.
+  ["playbooks/sunday-morning.md", /Does\s+a\s+card\s+about\s+a\s+rehearsal\s+cover\s+the\s+page\?\s+Press\s+\*\*Done\*\*/, "src/rehearsal/rehearsal.js", /if \(p\.end === 1 && p\.saved\) return closeCard\(\);/],
+  ["playbooks/sunday-morning.md", /Leave\s+\*\*Start\s+rehearsal\*\*\s+alone,\s+unless\s+the\s+band\s+is\s+practicing\s+now\./, "src/health/logic.js", /Press “Start rehearsal” and have the singers sing/],
   ["playbooks/before-the-first-sunday.md", /even when that app is\s+closed/, "src-tauri/src/readiness/gui.rs", /PresenterKind::Keystroke => None/],
+  // The app learns in each session and reads it again at each load and start; a song is known when most of its slides were heard.
+  ["framework-files.md", /The\s+voxxa\s+app\s+learns\s+by\s+itself\s+whenever\s+it\s+listens/, "src-tauri/src/commands/mod.rs", /learn\(now, &event, &sessions\.set\);/],
+  ["playbooks/before-the-first-sunday.md", /seven\s+in\s+ten\s+of\s+its\s+slides/, "src-tauri/src/practice/carry.rs", /10 \* heard >= 7 \* of;/],
+  ["playbooks/rehearsal.md", /seven\s+in\s+ten\s+of\s+the\s+song's\s+slides/, "src-tauri/src/practice/carry.rs", /10 \* heard >= 7 \* of;/],
+  // Before Sunday the check asks about the day of the songs, above the button: a careful reader would take out the songs to rehearse.
+  ["playbooks/rehearsal.md", /\*\*These songs are for …\*\*\? If that is the service you rehearse for, go on and leave the songs as they are\./, "src/health/logic.js", /`These songs are for \$\{s\.day\}\. If that isn't today, press “Change today's songs”\.`/],
+  // The check names the songs that it does not know well; the others it does not name.
+  ["playbooks/rehearsal.md", /On Sunday the check names the songs voxxa does not know well yet\./, "src/health/logic.js", /1: \(v, x\) => \["amber", newSongs\(v, x\)\], \/\/ the titles stand under it/],
+  ["playbooks/rehearsal.md", /The singers sing each song once, some songs twice, and voxxa learns them\./, "src-tauri/src/practice/carry.rs", /10 \* heard >= 7 \* of;/],
+  ["framework-files.md", /voxxa\s+knows\s+a\s+song\s+when\s+it\s+has\s+heard\s+at\s+least\s+seven\s+in\s+ten\s+of\s+its\s+slides\./, "src-tauri/src/practice/carry.rs", /10 \* heard >= 7 \* of;/],
+  ["playbooks/rehearsal.md", /After\s+20\s+minutes\s+without\s+one\s+of\s+the\s+songs/, "src-tauri/src/rehearsal.rs", /QUIET_MS: u64 = 20 \* 60_000;/],
+  ["playbooks/before-the-first-sunday.md", /learns\s+on\s+after\s+\*\*STOP\*\*/, "src-tauri/src/commands/mod.rs", /What is sung teaches the order of each song, also in Manual\./],
   ["playbooks/new-church-set-up-day.md", /\*\*Keystroke \(any app\)\*\*[\s\S]*\*\*Key profile\*\*/, "index.html", /<option value="easy_worship">/],
   ["playbooks/new-church-set-up-day.md", /With\s+FreeShow,\s+type\s+its\s+password\s+there\s+and\s+press\s+\*\*Connect\*\*/, "src/setup/firstrun.js", /button\("Connect"\)/],
   ["playbooks/new-church-set-up-day.md", /\*\*I\s+can't\s+find\s+your\s+slides\s+app\.[\s\S]*voxxa\s+presses\s+its\s+keys/, "src/setup/firstrun.js", /nothingFound\(savedPresenter\(\), apps\)/],
@@ -68,13 +83,16 @@ const SAID = [
   ["playbooks/new-church-set-up-day.md", /\*\*Start\s+the\s+20-second\s+test\*\*\.\s+The\s+check\s+opens[\s\S]*\*\*Let\s+voxxa\s+change\s+slides\*\*/, "src/setup/firstrun.js", /await openHealth\(null\)/],
   ["playbooks/new-church-set-up-day.md", /the check cannot see that app[\s\S]*\*\*Is … open\?\*\*/, "src/health/logic.js", /5: \(v, x, s\) => \["amber", `Is \$\{s\.app \|\| YOURS\} open\?/],
   ["playbooks/support-answers.md", /older than 7\.9 that was closed also needs \*\*Connect\*\* again/, "src-tauri/src/presenters/propresenter7_ws.rs", /self\.is_connected\(\)/],
-  ["playbooks/support-answers.md", /Installed apps/, "src/updates-logic.js", /case "error":\n\s+return \{ kind: "error", text: s\.error,/],
+  // The window names its own version without being asked for an update. Windows' list has the plain number.
+  ["playbooks/support-answers.md", /beside\s+\*\*Check for updates\*\*[\s\S]*Installed apps[\s\S]*101\.2\.0\s+is\s+R101\.2/, "src/updates.js", /`voxxa \$\{shown\(version\)\}`/],
   ["runbooks/watchdog-tripped.md", /gap 2,000 ms, stall 20,000 ms, slow 4,000 ms[\s\S]*30 s[\s\S]*10 dB[\s\S]*clear 10 s/, "src-tauri/src/readiness/watchdog.rs",
     /gap_ms: 2000,[\s\S]*stall_ms: 20_000,\s+slow_p95_ms: 4000,\s+p95_window_ms: 30_000,\s+sound_no_words_ms: 30_000,\s+sound_over_floor_db: 10\.0,\s+clear_ms: 10_000,/],
   ["hardware.md", /cannot move the\s+slides/, "src-tauri/src/commands/mod.rs", /refuse_keys_from_voxxa\(state, app\)\.await\?/],
   ["SETLIST_FORMATS.md", /whole set[\s\S]*load it\s+alone/, "src/main.js", /files\.length === 1/],
   ["playbooks/week-by-week.md", /\*\*Change today's songs\*\*[\s\S]*stay until the new ones are in/, "src/main.js", /setlistLoader\.hidden = loaded && !songsBack/],
   ["playbooks/week-by-week.md", /hymn[\s\S]*goes in after the songs/, "src/main.js", /addSong\(currentSongs, song\)/],
+  // The two lines about speed have nothing there, and neither has the usual model without a card.
+  ["playbooks/week-by-week.md", /For the last two, \*\*For the tech lead\*\* [^.]* which model runs, unless it is Tiny on the processor\./, "src/health/logic.js", /if \(late\(ears\)\) return ears\.model === "Tiny" \? null :/],
   ["playbooks/week-by-week.md", /\*\*Recent setlists\*\* keeps every list/, "src/songs.js", /nothing ever falls off the end/],
   ["playbooks/week-by-week.md", /about 4\.5 million letters[\s\S]*not in the list[\s\S]*\*\*Export\*\*/, "src/songs.js", /ROOM = 4_500_000/],
   ["SETLIST_FORMATS.md", /about 4\.5 million letters[\s\S]*not in the list[\s\S]*Export/, "src/songs.js", /ROOM = 4_500_000/],
@@ -82,14 +100,29 @@ const SAID = [
   ["playbooks/sunday-morning.md", /\*\*Choose\s+today's\s+songs\*\*[\s\S]*\*\*Recent setlists\*\*/, "src/songs.js", /choose: "Choose today's songs"/],
   ["quick-start.md", /\*\*Change today's songs\*\*[\s\S]*stay until the new ones are in/, "src/songs.js", /change: "Change today's songs"/],
   ["../README.md", /\*\*Make a help file\*\*[\s\S]*sends\s+nothing/, "src-tauri/src/help/mod.rs", /voxxa-help-\{stamp\}\.zip/],
+  // Two setup files can be made today, and only the one without the card is for churches.
+  ...["../README.md", "hardware.md"].map((page) =>
+    [page, /setup\s+file\s+for\s+churches[\s\S]{0,120}\[only\s+to\s+try\]\((docs\/)?RELEASING\.md#8-/, "scripts/release/build_local.py", /"--card",.*the voxxa that can use a graphics card;.*not to hand on/]),
   ["SETLIST_FORMATS.md", /Two\s+or\s+three\s+lines[\s\S]*A\s+slide\s+may\s+have\s+more/, "src/health/logic.js", /2 or 3 lines work best\./],
   ["../kit/templates/service-day-checklist.md", /If you have none, press\s+\*\*No, or not sure\*\*[\s\S]*New songs[\s\S]*press Next, then\s+\*\*Let\s+voxxa\s+change\s+slides\*\*/, "src/health/logic.js", /Did someone show you a pedal or key that stops me\?/],
+  // Whoever asks when the microphone is open gets every answer: a service, a rehearsal, the check, the guide's test.
+  ["runbooks/no-audio-device.md", /listens\s+only\s+while\s+the\s+switch\s+is\s+on\s+\*\*Songs\*\*,\s+in\s+a\s+rehearsal\s+that\s+you\s+started,\s+for\s+a\s+few\s+seconds\s+in\s+the\s+check,\s+and\s+in\s+the\s+set-up\s+guide's\s+20-second\s+test\./, "src-tauri/src/readiness/gui.rs", /let rx = audio\.start\(\)\.ok\(\)\?;/],
   // One press is enough, also on an old check.
   ["playbooks/sunday-morning.md", /more than a minute[\s\S]*starts\s+by\s+itself/, "src/health/health.js", /if \(start\) leave\(true\); else answer\(h\);/],
   ["playbooks/during-the-service.md", /\*\*I'm ready\*\*[\s\S]*put\s+the\s+first\s+song\s+up/, "src/simple/logic.js", /kind === "free_show" \? "When they sing[^:]*: "Put the first song up\./],
   // voxxa says nothing after the last song, so this stands by itself and not under what voxxa says.
   ["playbooks/during-the-service.md", /\n\nAfter the last song choose \*\*Off\*\*\./, "src/simple/simple.js", /data-mode="off">Off<\/button>/],
   ["../kit/prompts/06-live-readiness.md", /"Fix the first line if you can\. You can still start\."/, "src/health/logic.js", /"Fix the first line if you can\. You can still start\."/],
+  // Green, and all the same there is something to do.
+  ["playbooks/during-the-service.md", /\| You: this, and what the line under it says \|/, "src/simple/logic.js", /\["work-new", .*"I don't know this song well yet, so keep an eye on the screen\."/],
+  ["quick-start.md", /\*\*Green:\*\* "I'm changing slides"\. Nothing to do, unless the line asks you to watch the screen\./, "src/simple/logic.js", /\["work-new", .*"green"/],
+  ["../kit/templates/minder-role-card.md", /\*\*Green:\*\* "I'm changing slides"\. Nothing to do, unless the line asks you to watch the screen\./, "src/simple/logic.js", /\["work-new", .*"green"/],
+  // Amber, and voxxa goes on: the graphics card stopped.
+  ["quick-start.md", /\*\*Amber:\*\* voxxa waits, asks you to take over, or goes on without its graphics card\. The\s+line\s+under\s+the\s+big\s+words\s+says\s+which\./, "src/simple/logic.js", /My graphics card stopped, so I'm going on without it\./],
+  ...["playbooks/during-the-service.md", "playbooks/when-something-goes-wrong.md"].map((page) =>
+    [page, /\*\*My graphics card stopped\*\*[^\n]*[Nn]othing[^\n]*Slides too late for you\? \*\*STOP\*\*, go on by hand/, "src/simple/logic.js", /My graphics card stopped, so I'm going on without it\./]),
+  ["runbooks/sunday-window.md", /\| 18 \|[^\n]*"My graphics card stopped, so I'm going on without it…"[^\n]*tries the card again by itself[^\n]*press STOP and change them yourself \|/, "src/simple/logic.js", /My graphics card stopped, so I'm going on without it\./],
+  ["playbooks/new-church-set-up-day.md", /\*\*Download one file\*\*[\s\S]*A\s+step\s+about\s+the\s+graphics\s+card\s+may\s+come\s+too:\s+press\s+\*\*Next\*\*,\s+or\s+\*\*Go\s+on\s+without\s+it\*\*\.[\s\S]*\*\*Try it with a song\*\*/, "src/setup/firstrun.js", /STEPS\.splice\(FILE \+ 1, 0, \["card", /],
   // voxxa goes on after a change that the slides app refused, so these big words do not say that it has stopped.
   ["playbooks/during-the-service.md", /\*\*Please take over\*\* \| the slide may be wrong, or stuck \|/, "src/simple/logic.js", /\["app-no", .*"Please take over"/],
   // Only FreeShow gives voxxa its own slides (`setsource`). Every other app is moved by a count, so one slide more on one side puts
@@ -122,7 +155,7 @@ const SAID = [
   // "I'm waiting" also stands there in the middle of a song, over an empty screen: another song opened then puts up a slide of that
   // one, because voxxa looks at the name only when the song changes.
   ["playbooks/during-the-service.md", /\*\*I'm waiting\*\* \|[^|\n]*\| do what it says \|\n/, "src/simple/logic.js", /"I'm waiting", "The big screen is empty\./],
-  ["playbooks/during-the-service.md", /Song over\? ProPresenter: open the next/, "src-tauri/src/dispatch.rs", /if new_song && !selected \{\s+if let Some\(why\) = not_up\(p, title, operator\)\.await/],
+  ["playbooks/during-the-service.md", /Song over\? ProPresenter: open the next/, "src-tauri/src/dispatch.rs", /match new_song && !selected \{\s+true => not_up\(p, title, operator\)\.await,/],
   ["../README.md", /\| ProPresenter 7\.9 and later \|[^\n]*you open each song yourself \|/, "src-tauri/src/presenters/mod.rs", /_title: &str, _conductor: bool\) -> Result<bool, CtlError> \{\s+Ok\(false\)/],
   ["playbooks/when-something-goes-wrong.md", /\*\*In …, open “…” and click its first slide\.\*\*[^\n]*Do both/, "src-tauri/src/presenters/mod.rs", /"In \{app\}, open “\{title\}” and click its first slide\. Then I'll go on\."/],
   // What voxxa learns of a song stands beside the song's own words, so those files are as private as the songs.
@@ -149,13 +182,15 @@ const SAID = [
   ["../README.md", /\| FreeShow \| Native \(network API\): drives and blanks slides, opens the next song, reads the current slide \|/, "src-tauri/src/presenters/freeshow.rs", /Capabilities::FULL/],
   ["LINUX.md", /Proclaim\s+has\s+no\s+driver[\s\S]*OpenSong[\s\S]*not\s+ready\s+for\s+a\s+service/, "src-tauri/src/presenters/keystroke.rs", /^\s+Proclaim,$/m],
   // The churches a page could forget: no sound desk, slides on a Mac (voxxa's setup file is for Windows), songs in two languages, and a
-  // person who may not say yes when Windows asks about Microsoft's part.
+  // person who may not say yes when Windows asks about Microsoft's helper file.
   ...["hardware.md", "playbooks/new-church-set-up-day.md"].map((page) =>
     [page, /USB\s+microphone\s+near\s+the\s+singers\s+\(not\s+measured\)/, "src/setup/logic.js", /I need one file so I can understand singing/]),
   ["hardware.md", /slides\s+app\s+runs\s+on\s+Windows[\s\S]*on\s+a\s+Mac[\s\S]*a\s+Windows\s+PC\s+on\s+the\s+same\s+network/, "src-tauri/src/presenters/mod.rs", /ProPresenter 7\.9\+ official HTTP REST API/],
-  ["hardware.md", /\| Internet \| once, for the installation and the voice model/, "src-tauri/installer/cxx-library.nsh", /voxxa needs a free part from Microsoft/],
-  ["playbooks/new-church-set-up-day.md", /## Before you start[\s\S]*administrator\s+of\s+this\s+PC[\s\S]*free\s+part\s+from\s+Microsoft[\s\S]*## 1\./, "src-tauri/installer/cxx-library.nsh", /Windows will ask if that's OK/],
+  ["hardware.md", /\| Internet \| once, for the installation and the voice model/, "src-tauri/installer/cxx-library.nsh", /voxxa needs a free helper file from Microsoft/],
+  ["playbooks/new-church-set-up-day.md", /## Before you start[\s\S]*administrator\s+of\s+this\s+PC[\s\S]*free\s+helper\s+file\s+from\s+Microsoft[\s\S]*## 1\./, "src-tauri/installer/cxx-library.nsh", /Windows will ask if that's OK/],
   ["playbooks/new-church-set-up-day.md", /two\s+languages[\s\S]*not\s+measured[\s\S]*\*\*Auto-detect\*\*[\s\S]*one\s+such\s+song\s+today/, "index.html", /<option value="">Auto-detect<\/option>/],
+  // The app's reader has its own rule for another song, and the two sliders do not reach it. `reader_conductor.rs` holds what each does.
+  ["../index.html", /I may still go to another song sooner than these two sliders say\.<\/p>\s*<label for="smart-confidence">[\s\S]*<label for="smart-dwell">/, "src-tauri/src/aligner/mod.rs", /pub fn for_app\(mut self\) -> Self \{\s+let reader = self\.reader\.insert\(ReaderConfig::default\(\)\);/],
   // A voxxa that was opened again has sent nothing yet: it takes the song that is sung to be on its blank slide.
   ["playbooks/when-something-goes-wrong.md", /With\s+WorshipTools\s+Presenter,\s+first\s+put\s+the\s+next\s+song\s+on\s+its\s+blank\s+slide,\s+then\s+open\s+voxxa/, "src-tauri/src/presenters/mod.rs", /_ => Ok\(Some\(blank\)\),/],
 ];
@@ -237,6 +272,17 @@ test("every word a playbook puts in bold is on voxxa's screen; \u2026 stands for
   assert.deepEqual([...new Set(labels.filter(([, label]) => !SOON.includes(flat(label)) && !onScreen(label)).map(([page, label]) => `${page}: ${flat(label)}`))], []);
 });
 
+// The rehearsal is in the app. No page may send a reader to the commands that were once planned for it, or say that it is still to come.
+test("the pages know the rehearsal: the way to it, and nothing of the way that was planned before", () => {
+  const under = (folder) => fs.readdirSync(path.join(DOCS, folder), { recursive: true }).map((n) => `${folder}/${n}`.replaceAll("\\", "/")).filter((n) => /\.(md|html|json)$/.test(n));
+  for (const page of ["playbooks/README.md", "playbooks/before-the-first-sunday.md"]) assert.ok(read(page).includes("](rehearsal.md)"), page);
+  assert.deepEqual([...under("."), ...under("../kit")].filter((page) => /--learn\b|--confirm\b/.test(read(page))), []);
+  const planned = (line) => /practice[- ]session|rehearsal learning|steps 7|05 and/i.test(line) && /coming|leave out|not yet|there is no|do not (use|run)/i.test(line);
+  assert.deepEqual(under("../kit").flatMap((page) => read(page).split("\n").filter(planned).map((line) => `${page}: ${line}`)), []);
+  const three = ["prompts/05-practice-session.md", "skills/voxxa-practice-session/SKILL.md", "templates/practice-session-checklist.md"].map((page) => `../kit/${page}`);
+  assert.deepEqual(three.filter((page) => /coming/i.test(read(page)) || !read(page).includes("docs/playbooks/rehearsal.md")), []);
+});
+
 // While there is no release, no page sends a reader to an empty download page. The web page shows its buttons only when the
 // release list names a file. With the first release, docs/RELEASING.md section 4 says which lines to change.
 test("README and the web page say that there is no installer yet, and how to build voxxa", () => {
@@ -246,6 +292,9 @@ test("README and the web page say that there is no installer yet, and how to bui
   assert.match(web, /<p id="no-installer">There is no installer yet\.[\s\S]*?voxxa#development"/);
   assert.match(web, /<div id="installers" hidden>[\s\S]*id="download-btn"[\s\S]*data-os="linux-appimage"/);
   assert.match(web, /if \(!release\.assets\?\.length\) return;[\s\S]*installers\.hidden = false/);
+  const shown = new Function(`return ${web.match(/const shown = (.+);/)[1]}`)();
+  assert.deepEqual(["v101.2.0", "v101.2.1", "v101.2.10", "v0.1.0"].map(shown), ["R101.2", "R101.2.1", "R101.2.10", "v0.1.0"]);
+  assert.ok(web.includes("textContent = shown(release.tag_name)"));
   assert.match(web, /\[hidden\] \{ display: none !important; \}/);
   assert.doesNotMatch(web, /installer above/);
   // On Windows the setup file: it brings Microsoft's C++ library along. The MSI only where a release has no setup file.
@@ -254,7 +303,7 @@ test("README and the web page say that there is no installer yet, and how to bui
   // A plain Tauri build on Windows is slow and made for the processor of that PC: the script of section 8 makes the setup file.
   const way = "RELEASING.md#8-the-local-way-a-windows-setup-file-from-your-own-pc";
   assert.match(read("RELEASING.md"), /^## 8\. The local way: a Windows setup file from your own PC$/m);
-  assert.equal(readme.split(`docs/${way}`).length - 1, 2, "README, Platforms and Development");
+  assert.equal(readme.split(`docs/${way}`).length - 1, 3, "README: the setup file with the card, Platforms and Development");
   assert.ok(web.includes(`voxxa/blob/main/docs/${way}"`) && read("quick-start.md").includes(`](${way})`));
   for (const page of [web, readme, read("quick-start.md")]) assert.doesNotMatch(page, /npm run tauri build|npx tauri build +# build installers$/m);
   // Nothing goes to the web by itself: a person starts the workflow.
@@ -304,10 +353,18 @@ test("no page and no kit file names a control that is gone", () => {
   assert.deepEqual([...pages, "README.md"].flatMap((page) => [...read(`../${page}`).matchAll(gone)].map((m) => `${page}: ${m[0]}`)), []);
 });
 
-test("the playbooks keep the agreed words: no em dash, file formats on one page, framework files coming", () => {
+test("the playbooks keep the agreed words: no em dash, and file formats on one page", () => {
   const hits = (pages, words) => pages.flatMap((page) => [...read(page).matchAll(words)].map((m) => `${page}: ${m[0]}`));
   assert.deepEqual(hits([...PLAYBOOKS, "SETLIST_FORMATS.md"], /\u2014/g), []);
   assert.deepEqual(hits([...PLAYBOOKS, "quick-start.md", "../README.md"], /\.(json|xml|pdf|txt|pptx|pro7?|db)\b|\b(JSON|XML|OpenLyrics|ChordPro)\b/g), []);
-  const paragraphs = [...PLAYBOOKS, "SETLIST_FORMATS.md"].flatMap((page) => read(page).split(/\n\s*\n/).map((text) => [page, text]));
-  assert.deepEqual(paragraphs.filter(([, text]) => /framework file/i.test(text) && !/coming/i.test(text)), []);
+});
+
+// The app learns the songs while it listens (`practice::learn::live`), and uses it from the next load or start on.
+test("no page says that the app does not learn, or that its framework file is still coming", () => {
+  const kit = fs.readdirSync(path.join(DOCS, "../kit"), { recursive: true }).filter((n) => n.endsWith(".md")).map((n) => `../kit/${n}`.replaceAll("\\", "/"));
+  const pages = [...PLAYBOOKS, ...kit, "SETLIST_FORMATS.md", "framework-files.md"];
+  const denies = /learns\s+nothing\s+from\s+(a|it)\b|does\s+not\s+learn\s+(yet|from)|keeps\s+no\s+(such\s+)?record|says\s+this\s+of\s+every\s+song|every\s+song\s+counts\s+as\s+new/gi;
+  assert.deepEqual(pages.flatMap((page) => [...read(page).matchAll(denies)].map((m) => `${page}: ${m[0]}`)), []);
+  const paragraphs = pages.flatMap((page) => read(page).split(/\n\s*\n/).map((text) => [page, text]));
+  assert.deepEqual(paragraphs.filter(([page, text]) => !page.startsWith("../kit") && /framework file/i.test(text) && /\bcoming\b|will\s+build|will\s+later/i.test(text)), []);
 });

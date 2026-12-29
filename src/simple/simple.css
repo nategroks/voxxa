@@ -27,9 +27,10 @@
 .s-circle { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); }
 .s-circle svg { width: 22px; height: 22px; }
 .s-help { border: 1px solid var(--border-strong); border-radius: var(--r-surface); background: var(--surface); } /* the one that must be found first: a bordered card, not a bare circle */
-.s-mark { flex: 1 1 0; min-height: 0; align-self: center; width: auto; max-width: 100%; max-height: 320px; height: auto; overflow: visible; } /* the hero fills what the cards leave while Off, at most 320 px square */
+.s-mark { flex: 1 1 0; min-height: 0; align-self: center; width: auto; max-width: 100%; max-height: 256px; height: auto; } /* the hero fills what the cards leave while Off, at most its own size */
+.s-in { transform-box: fill-box; transform-origin: center; } /* the mark turns about its own middle */
 #simple.running .s-mark { display: none; } /* while Songs is on, the Now/Next card and the bottom group have the room */
-@media (max-height: 400px) { .s-mark { display: none; } } /* 210 × 300 (Windows 200 %): the switch and the card come first */
+@media (max-height: 500px) { .s-mark { display: none; } } /* 210 × 300 (Windows 200 %): the switch and the card come first, and no mark the size of a dot under them */
 .s-mark-working { flex: none; width: 20px; height: 20px; margin-left: 6px; vertical-align: -3px; overflow: visible; color: var(--text); } /* the working mark after the state word (its strokes are currentColor); day.css bobs it */
 .s-mark-working circle { fill: var(--surface-3); } /* the paper disc reads on both cards and in both sets */
 .s-switch { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: var(--inset); padding: var(--inset); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-surface); }
@@ -41,7 +42,7 @@
 /* The status card: the title row (the light in its well, the state word, the working mark), the
    sentence full width at most 3 lines, the reason line, the audio line; the corner link sits outside the live region. */
 .s-status { position: relative; padding: 14px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card, var(--r-surface)); font-size: var(--fs-status); line-height: 1.4; }
-.s-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 48px; padding-right: 64px; }
+.s-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 48px; padding-right: 62px; }
 .s-well { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--surface-3); }
 .s-words { flex: 1 1 0; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; } /* takes the room beside the well, so a long state wraps there, not the whole title under the light */
 #s-word { font-size: var(--fs-state); font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
@@ -70,7 +71,7 @@
 .fr { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px 12px; background: var(--scrim); }
 .fr-card { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 380px; padding: 20px 16px; background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--r-surface); font-size: var(--fs-body); line-height: 1.45; max-height: 100%; overflow-y: auto; scrollbar-gutter: stable; box-shadow: var(--shadow-overlay); accent-color: var(--accent); }
 .fr-card h2 { font-size: var(--fs-title); }
-.fr-lockup { align-self: center; width: 200px; max-width: 100%; height: auto; min-height: 96px; object-fit: contain; padding: 12px; background: var(--text); border-radius: calc(var(--r-surface) - 8px); } /* in a low window it gives way, so the words and the buttons under it stay in sight */
+.fr-lockup { align-self: center; width: 200px; max-width: 100%; height: auto; min-height: 96px; padding: 12px; background: var(--text); border-radius: calc(var(--r-surface) - 8px); } /* in a low window it gives way, so the words and the buttons under it stay in sight */
 .fr-step { font-size: var(--fs-small); color: var(--text-dim); }
 .fr-extra { display: flex; flex-direction: column; gap: 8px; }
 .fr-extra select, .fr-extra progress { width: 100%; }

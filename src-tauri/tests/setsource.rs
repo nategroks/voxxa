@@ -9,12 +9,12 @@ use tokio::sync::Mutex;
 use voxxa_lib::evidence::SectionKind;
 use voxxa_lib::gate::Following;
 use voxxa_lib::setsource::{
-    at_songs, check, check_slot, may_refresh, read_set, rebuild_for, rebuild_into, sections_of,
-    to_json, today_set, write_set, BuiltSet, SetCheck, ShowSlide, Slot, MAX_LINES,
+    at_songs, check, check_slot, may_refresh, parse, read_set, rebuild_for, rebuild_into,
+    sections_of, to_json, today_set, write_set, BuiltSet, SetCheck, ShowSlide, Slot, MAX_LINES,
 };
 use voxxa_lib::{
-    init_logger, make_controller, recent_log, Conductor, PresentationController, PresenterConfig,
-    PresenterKind, Setlist, SmartConfig, Song,
+    init_logger, make_controller, recent_log, Action, Conductor, PresentationController,
+    PresenterConfig, PresenterKind, Setlist, SmartConfig, Song,
 };
 
 #[allow(dead_code)]
@@ -579,22 +579,26 @@ async fn the_order_is_freeshows_ref_and_each_index_lands_on_its_slide() {
     // The same show read twice is the same fingerprint (the readiness row 7 compares them).
     let again = d.show_slides("Song B").await.unwrap().unwrap();
     assert_eq!(again.fingerprint, got.fingerprint);
-    // The wire: every slot, in order, through the driver's jump.
+    // The wire: every slot that is on, in order, through the driver's jump; one that is off is refused.
     assert!(d.select_presentation("Song B", false).await.unwrap());
-    for k in 0..order.len() as u32 {
-        d.goto_slide(k).await.unwrap();
+    for (k, case) in EVERY_CASE.iter().enumerate() {
+        assert_eq!(d.goto_slide(k as u32).await.is_err(), case.3, "slot {k}");
     }
+    let on = |k: &usize| !EVERY_CASE[*k].3;
+    assert!(!(0..order.len()).all(|k| on(&k)), "one of the cases is off");
     let wire: Vec<usize> = (stub.selects().iter().skip(1))
         .map(|b| b["index"].as_u64().unwrap() as usize)
         .collect();
+    let slots: Vec<usize> = (0..order.len()).filter(on).collect();
     assert_eq!(
         wire,
-        (1..=order.len()).collect::<Vec<_>>(),
+        slots.iter().map(|k| k + 1).collect::<Vec<_>>(),
         "1-based on the wire"
     );
     let landed: Vec<&str> = wire.iter().map(|&w| order[w - 1].as_str()).collect();
     assert_eq!(
-        landed, ids,
+        landed,
+        slots.iter().map(|&k| ids[k]).collect::<Vec<_>>(),
         "each voxxa slide lands on the slide it was read from"
     );
     let past = d.goto_slide(order.len() as u32).await.unwrap_err();
@@ -611,6 +615,97 @@ async fn the_order_is_freeshows_ref_and_each_index_lands_on_its_slide() {
         .map(|s| s.text.as_str())
         .collect();
     assert_eq!(texts, EVERY_CASE.iter().map(|e| e.2).collect::<Vec<_>>());
+}
+
+/// The mark of each slide of a song.
+fn marks(song: &Song) -> Vec<Option<&str>> {
+    song.slides.iter().map(|s| s.kind.as_deref()).collect()
+}
+
+#[tokio::test]
+async fn an_off_slide_keeps_its_number_and_its_mark() {
+    // Switched off in FreeShow: the slide stays in the set, in its place and with its words, and the
+    // mark goes into the set file and comes back from it.
+    let state = State {
+        off: vec![(SHOW_C, 0)],
+        ..State::with_password(PASSWORD)
+    };
+    let stub = Stub::start(state);
+    let d = connected(&stub).await;
+    let dir = temp_dir("off");
+    let set = rebuild_into(d.lock().await.as_ref(), songs(), Some(&dir)).await;
+    let c = &set.songs[2];
+    assert_eq!(marks(c), [Some("off"), None, None, None, Some("off")]);
+    let ids: Vec<usize> = c.slides.iter().map(|s| s.id).collect();
+    assert_eq!(ids, [8, 9, 10, 11, 12]);
+    assert!(c.slides.iter().all(|s| !s.text.is_empty()));
+    assert!([0, 1].iter().all(|&i| marks(&set.songs[i]) == [None; 4]));
+    let file = dir.join(set.file.as_deref().unwrap());
+    assert_eq!(read_set(&file).unwrap().songs, set.songs);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_changed_mark_is_a_changed_set() {
+    // Off or on again in FreeShow since the set was built: the check counts the song as changed, and
+    // Refresh brings the mark in.
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = connected(&stub).await;
+    let built = rebuild_into(d.lock().await.as_ref(), songs(), None).await;
+    assert_eq!(check(&d, &built).await.unwrap().changed, 0);
+    stub.state.lock().unwrap().off = vec![(SHOW_A, 1)];
+    assert_eq!(check(&d, &built).await.unwrap().changed, 1);
+    let off = refresh(d.lock().await.as_ref(), built.songs.clone()).await;
+    assert_eq!(marks(&off.songs[0]), [None, Some("off"), None, None]);
+    assert_eq!(check(&d, &off).await.unwrap().changed, 0);
+    stub.state.lock().unwrap().off.clear();
+    assert_eq!(check(&d, &off).await.unwrap().changed, 1);
+    let on = refresh(d.lock().await.as_ref(), off.songs.clone()).await;
+    assert_eq!(on.songs, built.songs);
+}
+
+#[test]
+fn a_set_without_an_off_slide_keeps_the_fingerprint_it_had() {
+    // Set files of before hold these: another number would call every song changed. The number was
+    // worked out by hand with another SHA-256: `0 US Verse US one RS 1 US US two RS`.
+    let slide = |app_index, group: Option<&str>, text: &str| ShowSlide {
+        app_index,
+        group: group.map(String::from),
+        text: text.into(),
+        disabled: false,
+    };
+    let mut slides = [slide(0, Some("Verse"), "one"), slide(1, None, "two")];
+    let on = parse::fingerprint(&slides);
+    assert_eq!(
+        on,
+        "6daa2a1ba467f5d9202cd7209c808f03b5df42abdabe0652d049f5ac9aee2fd5"
+    );
+    slides[1].disabled = true;
+    assert_ne!(parse::fingerprint(&slides), on);
+}
+
+#[tokio::test]
+async fn a_song_with_every_slide_off_is_in_the_set_and_no_word_of_it_starts_it() {
+    // Listed, like a song without slides, but not missing: its show is there, so it may not keep
+    // voxxa from starting. A word of it starts nothing, nor does a press on it.
+    let state = State {
+        off: (0..4).map(|i| (SHOW_A, i)).collect(),
+        ..State::with_password(PASSWORD)
+    };
+    let stub = Stub::start(state);
+    let d = connected(&stub).await;
+    let set = refresh(d.lock().await.as_ref(), songs()).await;
+    assert_eq!(marks(&set.songs[0]), [Some("off"); 4]);
+    let c = check(&d, &set).await.unwrap();
+    assert_eq!((c.missing.as_slice(), c.changed, c.late), (&[][..], 0, 0));
+    let mut conductor = Conductor::new(set.songs.clone(), SmartConfig::default());
+    let now = std::time::Instant::now();
+    for slide in &set.songs[0].slides {
+        let went = conductor.on_transcript(&slide.text, now);
+        assert!(matches!(went, Action::Noop), "it is not followed");
+    }
+    assert!(matches!(conductor.jump_to_song(0, now), Action::Noop));
+    assert_eq!(conductor.current_song(), None);
 }
 
 #[tokio::test]

@@ -1,19 +1,22 @@
 import { AMBER_ASKS, KEY_SAYS, badgeWord, badgeClass } from "./simple/logic.js";
+import { covered } from "./simple/cover.js";
 import { HOLD } from "./health/logic.js";
 import { WINDOW_KEYS, KEY_GROUPS, shortcutLine } from "./keys.js";
-import { FACE_HOLD_MS } from "./run/logic.js";
+import { FACE_HOLD_MS, NOT_STARTED } from "./run/logic.js";
 import { SONGS, addSong, dayOf, putIn, remember, songKey } from "./songs.js";
 import { FOLLOWING_REFUSAL } from "./setup/logic.js";
 
-// The Look setting: "dark" (the default) or "day" (src/styles/day.css
+// The Look setting: "dark" or "day" (src/styles/day.css
 // behind data-theme="day" on <html>), stored as voxxa.theme and applied here, before the first poll and before Simple mode
-// renders. Any other stored value leaves the dark set on.
+// renders. Any other stored value, or none, leaves the dark set on. The first start of all chooses "day" and keeps it: nothing of
+// voxxa's is stored yet. A PC that has used voxxa keeps the look it had.
 const THEME_KEY = "voxxa.theme", THEMES = ["dark", "day"];
 export function applyTheme(value) {
   const v = THEMES.includes(value) ? value : "dark";
   if (v === "day") document.documentElement.dataset.theme = "day"; else delete document.documentElement.dataset.theme;
   return v;
 }
+try { if (!Object.keys(localStorage).some((k) => k.startsWith("voxxa."))) writeJsonStorage(THEME_KEY, "day"); } catch {} // no storage: dark, as ever
 const themeSelect = document.getElementById("select-theme");
 themeSelect.value = applyTheme(readJsonStorage(THEME_KEY));
 themeSelect.addEventListener("change", () => { writeJsonStorage(THEME_KEY, themeSelect.value); applyTheme(themeSelect.value); });
@@ -731,9 +734,12 @@ function unwrapVoxxaSet(text) {
   return text;
 }
 
+// The next slide that can come up: one that is switched off in FreeShow never does.
+const nextIndex = () => slides.findIndex((slide, i) => i > currentSlideIndex && slide.kind !== "off");
+
 function updateSlideDisplay() {
   const curr = slides[currentSlideIndex];
-  const next = slides[currentSlideIndex + 1];
+  const next = slides[nextIndex()];
   const unknown = currentSlideIndex < 0; // no slide of this set is known to be up, so there is no next one either
 
   if (editing?.el !== currentSlideText) currentSlideText.textContent = curr ? curr.text : "—";
@@ -759,8 +765,8 @@ attachSlideEditor(currentSlideText);
 attachSlideEditor(nextSlideText);
 
 function beginEditSlide(el) {
-  const offset = parseInt(el.dataset.slideOffset || "0", 10);
-  const slideIdx = currentSlideIndex + offset;
+  const shown = () => (el === nextSlideText ? nextIndex() : currentSlideIndex);
+  const slideIdx = shown();
   const slide = slides[slideIdx];
   if (!slide || currentSlideIndex < 0 || loading || editing?.el === el) return; // a double-click in the open edit picks a word
 
@@ -787,7 +793,7 @@ function beginEditSlide(el) {
     editing = null;
     const typed = commit && text.trim() && (refused || text !== before);
     const stays = typed && !(await saveSlideEdit(slide, slideIdx, text.trim()));
-    if (!stays || slides[currentSlideIndex + offset] !== slide) updateSlideDisplay();
+    if (!stays || slides[shown()] !== slide) updateSlideDisplay();
   };
 
   const onBlur = () => finish(true);
@@ -841,11 +847,12 @@ const status = () => invoke("get_status").catch(() => ({}));
 const following = (st) => !!st.is_running && st.following !== 2;
 const inGuide = () => !document.getElementById("firstrun").hidden;
 // The backend's reason often ends with what to press already: said once, not twice. The set-up guide does not have that button, and
-// its own line says how to go on: there the notice is the reason alone.
+// its own line says how to go on: there the notice is the reason alone. A start that the person's own STOP ended is no error.
 const shout = (err) => {
-  const why = String(err).replace(/\.?$/, "."), names = (text) => text.includes("“Let voxxa change slides”");
+  const why = String(err).replace(/\.?$/, "."), names = (text) => text.includes("“Let voxxa change slides”"), stopped = why.startsWith("You pressed “STOP”");
   const text = inGuide() ? why.split(/(?<=\.) /).filter((sentence) => !names(sentence)).join(" ") : `${why}${names(why) || why.endsWith("try again.") ? "" : " Press “Let voxxa change slides” to try again."}`;
-  toast(`${/\bI didn't start\b/.test(why) ? "" : "I couldn't start. "}${text}`, "error", 6000);
+  toast(`${/\bI didn't start\b/.test(why) ? "" : NOT_STARTED}${text}`, stopped ? "info" : "error", 6000);
+  return !stopped;
 };
 
 // The press does what the control says. STOP goes out at once: `get_status` can wait for a
@@ -866,24 +873,25 @@ function listenPress() {
   return pressing;
 }
 async function pressed() {
-  const before = offs, stopped = stops, { openHealth, healthOpen, checkArgs, unfinished } = await check();
+  const before = offs, stopped = stops, over = () => offs !== before || stops !== stopped; // a STOP or an Off ends the press before it, from Off too
+  const { openHealth, healthOpen, askCheck, unfinished } = await check();
   if (healthOpen() || inGuide()) return; // the page already open, or the guide's own
   const st = await status();
-  if (offs !== before || (st.is_running && stops !== stopped)) return; // a STOP counts from the press on; it leaves a start from Off alone
+  if (over()) return;
   if (following(st)) return showState(st);
   if (!st.is_running || micChanged) {
     if (!(await openHealth(currentSongs))) return;
     return startNow();
   }
   document.body.dataset.rearm = "1"; // STOP stays live while the re-arm is in flight: the tray's and #run-stop
-  const result = await invoke("check_ready", checkArgs(currentSongs)).catch(unfinished);
-  if (offs !== before || stops !== stopped || (result && result.can_start && (await startNow()))) return;
+  const result = await askCheck(currentSongs).catch(unfinished);
+  if (over() || (result && result.can_start && (await startNow()))) return;
   const manual = (await status()).following === 2; // the backend keeps the 2 after an Off
-  if (offs === before && manual && (await openHealth(currentSongs, false, null, result))) await startNow();
+  if (!over() && manual && (await openHealth(currentSongs, false, null, result))) await startNow();
 }
 
 async function startNow() {
-  const before = offs, stopped = stops, mine = (starting = invoke("start_listening"));
+  const before = offs, stopped = stops, was = last.is_running, mine = (starting = invoke("start_listening"));
   let refused = false;
   advOff.disabled = false; // Turn off voxxa ends a start that still loads, too
   if (last.is_running) document.body.dataset.rearm = "1"; // over a session, whatever made the start (the hand-back, a flag's Open the check): STOP stays live
@@ -891,11 +899,12 @@ async function startNow() {
     await mine;
     micChanged = false;
     if (offs === before && stops === stopped) landed({ is_running: true, following: 0 }, true);
+    // A STOP by key that the backend took just before this start is told here after it: voxxa is then as that STOP would have left it.
+    else if (offs === before && following(await status()) && starting === mine) await (was ? stopFollowing() : endSession());
     return true;
   } catch (err) {
     console.error("start_listening:", err);
-    refused = offs === before; // else refused because of an Off: that is what was asked for
-    if (refused) shout(err);
+    refused = offs === before && shout(err); // after an Off nothing is said: that is what was asked for
     return false;
   } finally {
     if (starting === mine) starting = null;
@@ -1133,22 +1142,18 @@ async function setupListeners() {
   // A refused or failed slide command from the listening loop, or from the pedal.
   await listen("presenter-error", (e) => slideRefused(e.payload));
 
-  // The tray: the big button shows the window and takes the pill's path; STOP does STOP while following, or
-  // while a re-arm is in flight, and nothing otherwise. It asks the backend only when the window does not know
-  // that voxxa follows: the answer can wait for a send to the slides app, and STOP must not.
+  // The tray: the big button shows the window and takes the pill's path; STOP does STOP, whatever voxxa does: also
+  // while it is off, where a start may be on its way that this window does not know of (a Stream Deck's).
   await listen("tray-listen", () => listenPress());
-  await listen("tray-stop", async () => {
-    stops += 1;
-    if (isListening || document.body.dataset.rearm || following(await status())) await stopFollowing();
-  });
+  await listen("tray-stop", () => stopFollowing());
   // F20's and the Stream Deck's STOP reach the window as the operator trace (code 3).
   await listen("trace", (e) => { if (e.payload?.kind === "operator" && e.payload.kind_code === 3) stops += 1; });
   // The tray's Turn off voxxa never asks: the question would open in a window nobody may be looking at.
+  // It goes out while voxxa is off too, for a start on its way.
   await listen("tray-turn-off", async () => {
-    if (!sessionUp() && !(await status()).is_running) return;
+    endSession();
     const { healthOpen, closeHealth } = await check();
     if (healthOpen()) closeHealth();
-    endSession();
   });
 }
 
@@ -1654,10 +1659,9 @@ async function loadSmartConfig() {
   if (!smartSilence) return;
   try {
     smartConfig = await invoke("get_smart_config");
-    // Persisted overrides shadow the backend defaults so the user's last
-    // session-tuned values come back automatically.
-    const stored = readJsonStorage(SMART_STORAGE_KEY);
-    if (stored && typeof stored === "object") {
+    // The sliders come back as they were left. Everything else is the backend's, also after an update.
+    const stored = sliders(readJsonStorage(SMART_STORAGE_KEY));
+    if (Object.keys(stored).length) {
       smartConfig = { ...smartConfig, ...stored };
       // Push back to the backend in case it started with defaults.
       try { await invoke("set_smart_config", { cfg: smartConfig }); } catch {}
@@ -1673,6 +1677,9 @@ async function loadSmartConfig() {
 }
 
 const SMART_STORAGE_KEY = "voxxa.smartConfig";
+const SLIDERS = ["silence_to_blank_secs", "unrecognized_speech_to_blank_secs", "song_confidence_floor", "min_song_dwell_secs"];
+// The sliders' own values among these settings; an entry of an older voxxa holds all of them.
+const sliders = (cfg) => Object.fromEntries(SLIDERS.filter((k) => Number.isFinite(cfg?.[k])).map((k) => [k, cfg[k]]));
 const PRESENTER_STORAGE_KEY = "voxxa.presenterForm";
 
 export function readJsonStorage(key) {
@@ -1716,7 +1723,7 @@ function saveSmartConfigSoon() {
     try {
       await invoke("set_smart_config", { cfg });
       smartConfig = cfg;
-      writeJsonStorage(SMART_STORAGE_KEY, cfg);
+      writeJsonStorage(SMART_STORAGE_KEY, sliders(cfg));
     } catch (err) {
       console.error("set_smart_config:", err);
     }
@@ -1848,9 +1855,9 @@ window.addEventListener("keydown", (e) => { if (e.repeat && e.key === "Enter" &&
 // Mid-service operators tend to keep their hands on the keyboard, so every
 // button they may need in a hurry has a key.
 document.addEventListener("keydown", (e) => {
-  // Not while typing, and not under a card: the page it covers is inert, so its keys are too (simple/cover.js). The pedal's
+  // Not while typing, and not under a card: what it covers is inert, so the window's keys are too (simple/cover.js). The pedal's
   // F13 and F14, and F20, are the backend's and work all the time.
-  if (document.getElementById("app").inert) return;
+  if (covered()) return;
   const target = e.target;
   const tag = target && target.tagName ? target.tagName.toLowerCase() : "";
   if (tag === "input" || tag === "textarea" || tag === "select") return;

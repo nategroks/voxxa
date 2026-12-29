@@ -199,14 +199,13 @@ export async function worshipToolsFound({ ev, click, clickButton, waitFor, shot,
 }
 
 export async function cardBeingTried({ ev, click, waitFor, check, visible }) {
-  // The guide's model step waits for the card too, and offers nothing meanwhile.
+  // The card is tried with the file, so the guide's step about the file is over by then, and offers nothing meanwhile.
   await ev(`__mock.st.gettingReady = 1500; return true`);
   if (await visible("#simple")) await click("#s-advanced");
   await click("#s-guide");
   for (const step of [2, 3]) { await click("#fr-next"); await waitFor(`return document.getElementById("fr-step").textContent === "Step ${step} of 4"`, 3000); }
-  check("ears: the set-up guide says so and offers no other model meanwhile", (await waitFor(`return document.getElementById("fr-msg").textContent === "I'm getting ready. One moment."`, 3000)) && (await ev(`return document.querySelectorAll("#fr-extra button").length`)) === 0);
+  check("ears: the set-up guide has the file and offers no other model meanwhile", (await waitFor(`return /^I have the file\\./.test(document.getElementById("fr-msg").textContent)`, 3000)) && (await ev(`return document.querySelectorAll("#fr-extra button").length`)) === 0, await ev(`return document.getElementById("fr-msg").textContent`));
   await ev(`__mock.st.gettingReady = null; return true`);
-  check("ears: and goes on when it is over", await waitFor(`return /^I have the file\./.test(document.getElementById("fr-msg").textContent)`, 3000), await ev(`return document.getElementById("fr-msg").textContent`));
   await click("#fr-skip");
 }
 
@@ -221,7 +220,7 @@ export async function sizes({ ev, click, clickButton, waitFor, load, shot, sleep
   await choose({ ev, waitFor }, "fr-device", "Desk USB input");
   await tall("the first run, step 1");
   // The lockup on a light tile above the heading, on the first open's device step only.
-  check("The lockup tile shows on the first open's device step, on the light tile", (await visible("#fr-lockup")) && (await style("#fr-lockup", "backgroundColor")) === "rgb(229, 237, 238)" && (await ev(`return document.getElementById("fr-lockup").naturalWidth`)) === 480, `${await style("#fr-lockup", "backgroundColor")} ${await ev(`return document.getElementById("fr-lockup").naturalWidth`)}`);
+  check("The lockup tile shows on the first open's device step, on the light tile", (await visible("#fr-lockup")) && (await style("#fr-lockup", "backgroundColor")) === "rgb(229, 237, 238)", await style("#fr-lockup", "backgroundColor"));
   check("The tile sits above the step line and the heading", await ev(`const t = document.getElementById("fr-lockup").getBoundingClientRect(), s = document.getElementById("fr-step").getBoundingClientRect(); return t.bottom <= s.top`));
   await frShots("step-1");
   await metrics(210, 300, 2);
@@ -388,7 +387,7 @@ export async function download({ ev, click, clickButton, waitFor, load, shot, ch
   await ev(`__mock.st.downloadError = "network error: mock, no route to the host"; return true`);
   for (const time of ["", ", the second time too"]) {
     await clickButton("#fr-extra", /^Download$/);
-    check(`download: the bar shows, under what is loaded${time}`, (await waitFor(`return document.querySelectorAll("#fr-extra progress").length === 1`, 2000)) && /^I need one file so I can understand singing and teaching\./.test(await said()), await said());
+    check(`download: the bar shows, under what I'm doing${time}`, (await waitFor(`return document.querySelectorAll("#fr-extra progress").length === 1`, 2000)) && (await said()) === "I'm getting my file. This can take a few minutes.", await said());
     check(`download failed: what to do, without the program's error${time}`, await says("The download didn't finish. Check the internet, then press “Download” again."), await said());
     check(`download failed: no bar, and Download stands ready${time}`, (await extra()) === "BUTTON focus Download", await extra());
   }
@@ -429,8 +428,176 @@ export async function download({ ev, click, clickButton, waitFor, load, shot, ch
   await ev(`localStorage.clear(); return true`);
 }
 
+// The moving wave (src/wave.js): the light look shows the download and the sound with it, the dark look keeps its bar.
+export async function waves({ ev, click, clickButton, waitFor, load, shot, sleep, check, look, checkOpen, metrics, motion }) {
+  // The wave as a person sees it: null when it is not on the screen; else where its ink line stands (a part of the width, null without
+  // one), whether the paper right of the line is blank, and a mark of the whole picture, which is another one when anything moved.
+  const seen = (sel) => ev(`const c = document.querySelector(${JSON.stringify(sel)}); if (!c?.checkVisibility()) return null;
+    const { width: w, height: h } = c, d = c.getContext("2d").getImageData(0, 0, w, h).data, at = (x, y) => [0, 1, 2].map((i) => d[(y * w + x) * 4 + i]);
+    const ink = (p) => p[0] < 70 && p[1] < 80 && p[2] < 82, rows = [1, h >> 1, h - 2], line = [...Array(w).keys()].filter((x) => rows.every((y) => ink(at(x, y))));
+    const blank = (x) => rows.every((y) => at(x, y)[0] > 215); let mark = 0; for (let i = 0; i < d.length; i += 4) mark = (mark * 31 + d[i] + d[i + 1]) % 1000003;
+    return { line: line.length ? line.reduce((a, b) => a + b) / line.length / w : null, blank: blank(Math.round(w * 0.6)) && blank(w - 8), coloured: !blank(8), mark, height: Math.round(c.getBoundingClientRect().height) };`);
+  const moves = async (sel) => { const a = await seen(sel); await sleep(150); return a?.mark !== (await seen(sel))?.mark; };
+  const bar = () => ev(`const p = document.querySelector("#fr-extra progress"); return p && { value: p.getAttribute("value"), name: p.getAttribute("aria-label"), wide: p.getBoundingClientRect().width > 100 }`);
+  const says = (text) => waitFor(`return document.getElementById("fr-msg").textContent === ${JSON.stringify(text)}`, 4000);
+  const BAR = "#fr-extra canvas.wave", BAND = "#fr-extra canvas.wave-band";
+  const atFile = async (name, set = "") => {
+    await ev(`localStorage.clear(); localStorage.setItem("voxxa.audioDevice", '"Desk USB input"'); localStorage.setItem("voxxa.presenterForm", '{"kind":"keystroke","keystroke_profile":"easy_worship"}'); return true`);
+    await load();
+    await look(name);
+    await ev(`${set}; return true`);
+    await waitFor(`return [...document.querySelectorAll("#fr-extra button")].some((b) => b.textContent === "Download")`, 4000);
+    await clickButton("#fr-extra", /^Download$/);
+  };
+  const HOLD = `__mock.st.downloadSteps = [5, 20, 37, 100]; __mock.st.downloadHold = 37`;
+  for (const name of ["day", "dark"]) {
+    await atFile(name, HOLD);
+    check(`wave (${name}): while the file comes the guide says so`, await says("I'm getting my file. This can take a few minutes."), await ev(`return document.getElementById("fr-msg").textContent`));
+    await waitFor(`return document.querySelector("#fr-extra progress")?.value === 37`, 2000);
+    if (name === "dark") {
+      check("wave (dark): today's bar, and no wave", (await seen(BAR)) === null && JSON.stringify(await bar()) === JSON.stringify({ value: "37", name: "Download", wide: true }), JSON.stringify(await bar()));
+    } else {
+      check("wave (day): it moves while the file comes in", await moves(BAR));
+      await sleep(1200);
+      const now = await seen(BAR);
+      check("wave (day): at 37 % it is uncovered up to 37 %, with the ink line there and blank paper behind it", Math.abs(now.line - 0.37) < 0.006 && now.coloured && now.blank && now.height === 28, JSON.stringify(now));
+      check("wave (day): a second after the last number it stands", !(await moves(BAR)));
+      check("wave (day): the real bar is there for a screen reader, with its name and number, and not for the eye", JSON.stringify(await bar()) === JSON.stringify({ value: "37", name: "Download", wide: false }) && (await ev(`return document.querySelector("#fr-extra canvas").getAttribute("aria-hidden")`)) === "true", JSON.stringify(await bar()));
+    }
+    await shot(`wave-download-${name}`);
+    await ev(`__mock.st.downloadHold = null; return true`);
+    check(`wave (${name}): the bar goes when the file is there`, (await says("I have the file. Press “Next”.")) && (await seen(BAR)) === null && (await bar()) === null);
+  }
+  // The animations of the PC off: the number still shows, and at once.
+  await motion("reduce");
+  await atFile("day", HOLD);
+  await waitFor(`return document.querySelector("#fr-extra progress")?.value === 37`, 2000);
+  await sleep(50);
+  const still = await seen(BAR);
+  await ev(`__mock.emit("download-progress", { downloaded: 37, total: 100, percent: 37 }); return true`);
+  check("wave, animations off: uncovered up to 37 % at once, and nothing slides", Math.abs(still.line - 0.37) < 0.006 && !(await moves(BAR)), JSON.stringify(still));
+  await motion("no-preference");
+  // Nobody knows how big the file is: no line and no number that would say how far it is.
+  await atFile("day", `${HOLD}; __mock.st.noSize = true`);
+  await sleep(400);
+  const whole = await seen(BAR);
+  check("wave, no size known: the whole wave, no line, and a bar without a number", whole.line === null && !whole.blank && whole.coloured && (await bar()).value === null, JSON.stringify([whole, await bar()]));
+  // A download that fails takes its wave with it.
+  await atFile("day", `__mock.st.downloadError = "network error: mock"`);
+  check("wave: a download that failed: no bar, no wave", (await says("The download didn't finish. Check the internet, then press “Download” again.")) && (await seen(BAR)) === null && (await bar()) === null);
+  // 200 % text in the window's own size: the bar comes into sight by itself, and it is lower.
+  await metrics(210, 300, 2);
+  await atFile("day", HOLD);
+  await sleep(300);
+  check("wave, 200 %: the bar is in sight without scrolling, 20 px high", (await seen(BAR)).height === 20 && (await ev(`const c = document.querySelector("#firstrun .fr-card").getBoundingClientRect(), b = document.querySelector("${BAR}").getBoundingClientRect(); return b.top >= c.top && b.bottom <= c.bottom`)));
+  await shot("wave-download-200pct");
+  await metrics(420, 600, 1);
+  // The 20-second test: the sound lifts the wave, silence lets it rest, and it is there only while voxxa listens.
+  for (const name of ["day", "dark"]) {
+    await ev(`localStorage.clear(); localStorage.setItem("voxxa.audioDevice", '"Desk USB input"'); localStorage.setItem("voxxa.presenterForm", '{"kind":"free_show"}'); localStorage.setItem("voxxa.lastModel", '"Tiny"'); return true`);
+    await load();
+    await look(name);
+    await ev(`__mock.models[0].loaded = true; __mock.st.startDelay = 600; const input = document.getElementById("file-input"), dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify({ setlist: SONGS }))}], "placeholder.json", { type: "application/json" })); input.files = dt.files; input.dispatchEvent(new Event("change")); return true`);
+    await waitFor(`return [...document.querySelectorAll("#fr-extra button")].some((b) => /20-second/.test(b.textContent))`, 4000);
+    await clickButton("#fr-extra", /20-second/);
+    await checkOpen();
+    await click("#h-start");
+    await waitFor(`return document.getElementById("fr-msg").textContent === "Starting…"`, 2000);
+    check(`wave, the test (${name}): none before voxxa listens`, (await seen(BAND)) === null);
+    await waitFor(`return /^Listening/.test(document.getElementById("fr-msg").textContent)`, 4000);
+    const hear = (rms) => ev(`__mock.hear(${rms}); return true`);
+    if (name === "dark") { await hear(0.2); check("wave, the test (dark): none", (await seen(BAND)) === null); await shot("wave-test-dark"); await click("#fr-skip"); continue; }
+    const quiet = await seen(BAND);
+    for (let i = 0; i < 10; i++) { await hear(0.2); await sleep(50); }
+    check("wave, the test: the singing lifts it and moves it", quiet?.height === 56 && (await moves(BAND)), JSON.stringify(quiet));
+    await shot("wave-test-day");
+    for (let i = 0; i < 24; i++) { await hear(0.004); await sleep(50); }
+    check("wave, the test: silence lets it rest", !(await moves(BAND)));
+    await shot("wave-test-day-silence");
+    await waitFor(`return document.getElementById("firstrun").dataset.verdict === "fail"`, 25000);
+    check("wave, the test: gone with the verdict", (await seen(BAND)) === null);
+    await click("#fr-skip");
+  }
+  await look("dark");
+  await ev(`localStorage.clear(); return true`);
+}
+
 // One button stands out in every state of the guide: the one that its sentence names, or Next (on the last step "Finish anyway")
 // when that button is not there. The mock wrote down every state that the rows above went through (mock-tauri.js).
+// The opening: the mark turns its last bit into place once per start, on the guide's first step and on the Off page, and stands still
+// within 1.2 s. Every turn that begins or ends is noted from the page's first moment on.
+export async function opening({ ev, click, waitFor, load, shot, sleep, send, check, visible, look, metrics, motion }) {
+  const { result } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__turns = []; for (const k of ["animationstart", "animationend"])
+    addEventListener(k, (e) => e.animationName === "s-place" && __turns.push([k.slice(9), e.target.closest("#firstrun") ? "guide" : "off page", Math.round(performance.now()), Number(e.elapsedTime.toFixed(2))]), true);` });
+  const turns = () => ev(`return __turns.map(([k, where, , took]) => k + " " + where + (k === "end" ? " " + took : "")).join(", ")`);
+  const pictures = (sel) => ev(`return (await Promise.all([...document.querySelectorAll(${JSON.stringify(sel)})].map(async (e) => { const i = new Image(); i.src = e.getAttribute("href") || e.src; await i.decode(); return i.src.split("/").pop() + " " + i.naturalWidth; }))).join(", ")`);
+  await motion("no-preference");
+  for (const theme of ["dark", "day"]) {
+    await ev(`localStorage.clear(); localStorage.setItem("voxxa.theme", ${JSON.stringify(JSON.stringify(theme))}); return true`);
+    await load();
+    await sleep(100);
+    await shot(`opening-guide-${theme}-turning`);
+    await sleep(1200);
+    const first = (await turns()).split(", ").sort().join(", ");
+    check(`the opening, ${theme}: on a first start the mark turns once in the guide and once behind it, 0.9 s`, first === "end guide 0.9, end off page 0.9, start guide, start off page", first);
+    check(`the opening, ${theme}: nothing moves 1.2 s after it began`, await ev(`return document.getAnimations().filter((a) => a.playState === "running").length === 0 && !document.querySelector(".s-enter") && getComputedStyle(document.querySelector("#fr-lockup .s-in")).transform === "none"`));
+    check(`the opening, ${theme}: the guide shows the mark over the same mark with its word`, (await pictures("#fr-lockup image")) === "voxxa-lockup.png 480, voxxa-mark.png 256", await pictures("#fr-lockup image"));
+    await shot(`opening-guide-${theme}`);
+    await choose({ ev, waitFor }, "fr-device", "Desk USB input");
+    await click("#fr-next");
+    await waitFor(`return document.getElementById("fr-back").checkVisibility()`, 3000);
+    check(`the opening, ${theme}: the second step has no mark`, !(await visible("#fr-lockup")));
+    await click("#fr-back");
+    await waitFor(`return document.getElementById("fr-lockup").checkVisibility()`, 3000);
+    check(`the opening, ${theme}: Back to the first step does not play it again`, (await turns()).split(", ").length === 4, await turns());
+    await ev(`localStorage.setItem("voxxa.firstLaunchDone", "1"); return true`);
+    await load();
+    const over = await ev(`const p = document.getElementById("simple"), turn = document.getAnimations().find((a) => a.animationName === "s-place"); if (!turn) return "no turn";
+      turn.pause(); turn.currentTime = 0; const least = p.scrollHeight - p.clientHeight; turn.play(); return least;`);
+    check(`the opening, ${theme}: the turning mark makes the page no longer, so no scroll bar comes and goes`, over === 0, over);
+    await load();
+    await sleep(1300);
+    check(`the opening, ${theme}: on every other start it plays on the Off page alone`, (await turns()) === "start off page, end off page 0.9" && (await visible(".s-mark")), await turns());
+    check(`the opening, ${theme}: the Off page shows the mark as one picture, for the eye only`, (await pictures(".s-mark image")) === "voxxa-mark.png 256" && (await ev(`return document.querySelector(".s-mark").getAttribute("aria-hidden") === "true"`)), await pictures(".s-mark image"));
+    for (const [w, h, scale] of [[360, 420, 1], [420, 600, 1], [280, 400, 1.5], [420, 600, 2], [900, 700, 1]]) {
+      await metrics(w, h, scale); await sleep(150); await shot(`opening-off-${theme}-${w}x${h}-${scale}`);
+      const high = await ev(`return Math.round(document.querySelector(".s-mark").getBoundingClientRect().height)`);
+      check(`the opening, ${theme}: at ${w} × ${h} the mark is seen whole or not at all`, high === 0 || (high >= 60 && high <= 256), high);
+    }
+    await metrics(420, 600, 1);
+    await ev(`const m = document.querySelector(".s-mark"); m.style.display = "none"; m.offsetWidth; m.style.display = ""; m.offsetWidth; return true`); await sleep(100); // as Songs on, then Off
+    check(`the opening, ${theme}: the page that comes back after Songs shows it standing`, (await turns()).split(", ").length === 2, await turns());
+  }
+  await motion("reduce");
+  await load();
+  await sleep(100);
+  check("the opening with animations off: the mark stands from the start", await ev(`return document.getAnimations().length === 0 && getComputedStyle(document.querySelector(".s-mark .s-in")).transform === "none"`));
+  await motion("no-preference"); // the suite's baseline: "" would take this PC's own setting
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: result.identifier });
+  await ev(`localStorage.clear(); localStorage.setItem("voxxa.firstLaunchDone", "1"); return true`);
+  await load();
+}
+
+// The look a PC gets by itself: light at its first start of all, and from then on. A PC that has used voxxa keeps what it has.
+export async function firstLook({ ev, click, load, shot, check }) {
+  const start = async (kept) => { await ev(`localStorage.clear(); localStorage.setItem("__e2e.anyLook", "1"); for (const [k, v] of Object.entries(${JSON.stringify(kept)})) localStorage.setItem(k, JSON.stringify(v)); return true`); await load(); };
+  const seen = () => ev(`return (document.documentElement.dataset.theme || "dark") + ", choice " + document.getElementById("select-theme").value + ", kept " + localStorage.getItem("voxxa.theme")`);
+  await start({});
+  check("the first start of all is light, and that is kept", (await seen()) === 'day, choice day, kept "day"', await seen());
+  await shot("first-start-light");
+  await click("#fr-skip");
+  await load();
+  check("the start after it is light too", (await seen()) === 'day, choice day, kept "day"', await seen());
+  for (const [who, kept] of [["used voxxa without choosing a look", { "voxxa.firstLaunchDone": 1 }], ["left the guide at its first step", { "voxxa.audioDevice": "Desk USB input" }]]) {
+    await start(kept);
+    check(`a PC that ${who} stays dark, and nothing is written`, (await seen()) === "dark, choice dark, kept null", await seen());
+  }
+  await start({ "voxxa.theme": "dark" });
+  check("a PC that chose dark stays dark", (await seen()) === 'dark, choice dark, kept "dark"', await seen());
+  await ev(`localStorage.clear(); localStorage.setItem("voxxa.firstLaunchDone", "1"); return true`);
+  await load();
+}
+
 export async function oneFilled({ ev, check }) {
   const states = (await ev(`return JSON.parse(sessionStorage.getItem("__mock.filled")) || []`)).map((line) => JSON.parse(line));
   const NAMED = [
@@ -438,10 +605,12 @@ export async function oneFilled({ ev, check }) {
     [/^Looking for /, "Next"], [/^I (still )?can't find /, "Search again"], [/^(I'll press |I found |Found\. |Connected to )/, "Next"],
     [/^(I need FreeShow's own password|That password didn't work)/, "Connect"], [/^FreeShow needs a password/, "Search again"],
     [/^I couldn't connect to FreeShow/, "Connect", "Search again"], [/^I couldn't connect to WorshipTools/, "Search again"], [/^(I couldn't connect to |Stop following first)/, "Next"],
-    [/^(I need one file|The download didn't finish|This PC may be full)/, "Download"], [/^(Tiny .*is on this computer|I couldn't open the file)/, "Use it"],
+    [/^(I need one file|I'm getting my file|The download didn't finish|This PC may be full)/, "Download"], [/^(Tiny .*is on this computer|I couldn't open the file)/, "Use it"],
     [/^(I'm getting ready|I have the file)/, "Next"],
     [/^(I need today's songs first|No songs imported)/, "Choose song files"], [/^I don't have my file yet/, "Back to step 3"],
     [/^(This moves your real slides|I didn't start\.)/, "Start the 20-second test"], [/^(Starting…|Listening…)/, "Finish anyway"],
+    [/^(I run much better with a graphics card\. Let me|Checking graphics drivers|Your graphics card works)/, "Next", "Back"], [/^This PC has a graphics card/, "Get the driver"],
+    [/^(I run much better with a graphics card, and|This PC's graphics card is too slow)/, "Go on without it"], [/^I couldn't finish the check/, "Check again"],
     [/^I heard the song\./, "Finish"], [/press “Try again”/i, "Try again"],
   ];
   const wrong = states.filter(([says, all, filled]) => {

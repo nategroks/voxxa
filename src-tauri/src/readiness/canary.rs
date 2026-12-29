@@ -14,6 +14,8 @@ pub struct Canary {
     pub actions: Vec<(usize, usize)>,
     /// The stop line's pass-time p95 in ms, when the build logs passes.
     pub pass_p95_ms: Option<u32>,
+    /// Where the model ran, from the start line.
+    pub backend: Option<String>,
     pub wall_ms: u64,
 }
 
@@ -82,6 +84,7 @@ pub fn parse(stdout: &str, wall_ms: u64) -> Canary {
                 out.actions.push((song as usize, slide as usize));
             }
         }
+        out.backend = (out.backend).or(line["info"]["backend"].as_str().map(String::from)); // the start line's
         if line["type"] == "status" && line["state"] == "stop" {
             out.pass_p95_ms = line["info"]["passes"]["p95"].as_u64().map(|p| p as u32);
         }

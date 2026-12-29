@@ -85,7 +85,8 @@ impl Pc {
     }
     async fn install(&self, built: BuiltSet, running: bool) {
         let parts = (&self.conductor, &self.sent);
-        install_on(&self.slot, parts, built, SmartConfig::default(), running).await;
+        let cfg = SmartConfig::default();
+        install_on(&self.slot, parts, built, Vec::new(), cfg, running).await;
     }
     /// `connect_presenter`: another PC's FreeShow takes the place of this one's.
     async fn connect(&self, other: &Stub) {

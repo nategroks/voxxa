@@ -1,4 +1,4 @@
-:root {
+:root, #app { /* #app again: Advanced mode keeps these colours while the light look is on (day.css) */
   /* Tokens v2: each colour ships as hex; its OKLCH source is the comment on its line
      (the oldest WebKit the macOS installer allows has no oklch()). Depth is lightness: --bg, then three surfaces. */
   --bg: #080d0e;        /* oklch(0.155 0.008 205): the window */
@@ -23,7 +23,7 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-in: cubic-bezier(0.32, 0, 0.67, 0);
   --font-mono: ui-monospace, Consolas, monospace; /* the console */
   --fs-small: 14px; --fs-body: 16px; --fs-status: 17px; --fs-title: 20px; --fs-state: 26px; /* the state word beside the light */
-  --dur-loop: 1100ms; --ease-calm: cubic-bezier(0.45, 0, 0.55, 1); --stagger: 140ms; --dur-settle: 500ms; /* the working mark's loop and the hero's one settle */
+  --dur-loop: 1100ms; --ease-calm: cubic-bezier(0.45, 0, 0.55, 1); --dur-settle: 900ms; /* the working mark's loop, and the opening: the mark's one turn into place */
   --shadow-overlay: 0 8px 24px rgba(8, 13, 14, 0.5), 0 2px 6px rgba(8, 13, 14, 0.35); /* overlay cards and toasts: two soft layers of --bg's own rgb */
 }
 
@@ -47,6 +47,8 @@ body {
   height: 100vh;
   padding: 16px;
   gap: 8px;
+  background: var(--bg);
+  color: var(--text);
 }
 
 /* Buttons: one base, five looks, one line each. Every hover sits in the one @media (hover: hover)
@@ -812,7 +814,8 @@ body {
 /* Toast notifications — non-blocking error / info messages. */
 #toast-container {
   position: fixed;
-  bottom: calc(var(--group-h, 0px) + 16px); /* above the Simple page's sticky group while it shows (run.js sets --group-h), so a toast never takes STOP's click */
+  --foot: max(var(--group-h, 0px), var(--stop-h, 0px), var(--card-h, 0px));
+  bottom: calc(var(--foot) + 16px); /* above the Simple page's sticky group while it shows, and above STOP on Advanced mode's Slides page (run.js sets both), so a toast never takes STOP's click; and above the rehearsal's buttons (rehearsal.js) */
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -834,10 +837,11 @@ body {
   box-shadow: var(--shadow-overlay);
   cursor: pointer;
   max-width: 480px;
-  max-height: calc(100vh - var(--group-h, 0px) - 24px); overflow-y: auto; /* in the smallest window a long one scrolls: its first words stay in sight */
+  max-height: calc(100vh - var(--foot) - 24px); overflow-y: auto; /* in the smallest window a long one scrolls: its first words stay in sight */
   word-wrap: break-word;
   animation: toast-in var(--dur-base) var(--ease-out);
 }
+@media (max-width: 300px) { #toast-container { max-width: calc(100vw - 16px); } .toast { padding: 8px 10px; } } /* two long ones stand above STOP at 210 × 300 */
 .toast-error { border-color: var(--danger); }
 .toast-info { border-color: var(--accent); }
 .toast.fading { animation: toast-out var(--dur-base) var(--ease-in) forwards; }
@@ -851,5 +855,6 @@ body {
 
 /* Updates: the sentence is the state; full opacity so it reads. */
 #update-text { opacity: 1; margin: 4px 0 8px; }
+#update-actions { flex-wrap: wrap; align-items: center; }
 #update-text.update-ok { color: var(--ok); }
 #update-text.update-error { color: var(--danger); }

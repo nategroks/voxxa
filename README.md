@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/voxxa-logo-on-dark.png" />
-    <img src="docs/brand/voxxa-logo-on-light.png" alt="voxxa" width="320" />
+    <img src="docs/brand/voxxa-logo-on-light.png" alt="voxxa" width="200" />
   </picture>
 </h1>
 
@@ -36,7 +36,7 @@ FreeShow comes first. The developers build and try voxxa with it.
 Also not there yet:
 
 - An installer to download.
-- A setup file that uses the graphics card. The one you make today runs voxxa on the processor.
+- A setup file for churches that uses the graphics card. The one you can make today is [only to try](docs/RELEASING.md#8-the-local-way-a-windows-setup-file-from-your-own-pc).
 - Slides for the teaching, such as Bible verses. voxxa hears the teaching and has no slides for it. It clears the last song's slide when the talk begins, and it can show a song's slide when the speaker quotes that song. The switch shows *Songs + Scripture*, and you cannot choose it.
 - macOS and Linux in a service. The code is written to build there, and nothing is measured.
 

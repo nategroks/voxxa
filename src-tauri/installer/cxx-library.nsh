@@ -2,6 +2,8 @@
 ;
 ; whisper.cpp and ONNX Runtime use msvcp140.dll, and Windows does not bring it: without it voxxa does not start. Tauri puts
 ; this file in front of its pages (bundle.windows.nsis.installerHooks). cxx-library.wxs is the same rule for the MSI.
+; Tauri takes one file there, so this one also brings the setup's look.
+!include "${__FILEDIR__}\look.nsh"
 
 ; The lowest library that is safe for our build, 14.44. Microsoft's rule is that the library is never older than the build
 ; tools that made the program, and ours are 14.44. It is no formality: since 14.40 a std::mutex starts without the library's
@@ -26,10 +28,18 @@ Function VoxxaCxxLibrary
   ${If} $0 <> 1
   ${OrIf} $1 <> 14
   ${OrIf} $2 < ${VOXXA_LOWEST_MINOR}
-    MessageBox MB_OK|MB_ICONINFORMATION "voxxa needs a free part from Microsoft. I'll get it now. Windows will ask if that's OK. Press ${U+201C}Yes${U+201D}." /SD IDOK
-    ; The setup has no window yet, and the download can take minutes.
+    MessageBox MB_OK|MB_ICONINFORMATION "voxxa needs a free helper file from Microsoft. Many programs use it, but this PC doesn't have it yet. I'll get it now. Windows will ask if that's OK. Press ${U+201C}Yes${U+201D}." /SD IDOK
+    ; The setup has no window yet, and the download can take minutes. So our plugin shows one (look/voxxalook.c), and NSIS's own
+    ; small banner takes its place where the plugin does not load.
     ${IfNot} ${Silent}
-      Banner::show /set 76 "Getting the free part from Microsoft..." "voxxa"
+      StrCpy $0 "voxxa Setup"
+      StrCpy $1 "Testing internet connection"
+      StrCpy $2 "Getting the free helper file from Microsoft..."
+      ClearErrors
+      voxxalook::internet
+      ${If} ${Errors}
+        Banner::show /set 76 "Getting the free helper file from Microsoft..." "voxxa"
+      ${EndIf}
     ${EndIf}
 
     ; Windows' own download. NSISdl, which comes with NSIS, speaks plain HTTP only, even when the address says https.
@@ -37,6 +47,14 @@ Function VoxxaCxxLibrary
     InitPluginsDir
     System::Call 'urlmon::URLDownloadToFileW(p 0, w "https://aka.ms/vc14/vc_redist.x64.exe", w "$PLUGINSDIR\vc_redist.x64.exe", i 0, p 0) i .r0'
     StrCmp $0 0 0 voxxa_no_library
+    ; The file is here: from now on the window says nothing about the internet.
+    ${IfNot} ${Silent}
+      ClearErrors
+      voxxalook::came
+      ${If} ${Errors}
+        ClearErrors
+      ${EndIf}
+    ${EndIf}
 
     ; Whole, and signed by Microsoft? A guest network answers with its own page, and that is no error for the download.
     ; The file is named from its own folder, so no letter in the path can end the command early.
@@ -64,16 +82,28 @@ Function VoxxaCxxLibrary
     StrCmp $0 3010 voxxa_has_library
 
     voxxa_no_library:
-      Banner::destroy
+      ${IfNot} ${Silent}
+        ClearErrors
+        voxxalook::lost
+        ${If} ${Errors}
+          Banner::destroy
+        ${EndIf}
+      ${EndIf}
       ; In a silent setup Tauri has made voxxa's folder by now. It goes again, unless an older voxxa is in it.
       SetOutPath $TEMP
       RMDir $INSTDIR
-      MessageBox MB_OK|MB_ICONEXCLAMATION "I couldn't get the part from Microsoft. Check the internet, then open this file again." /SD IDOK
+      MessageBox MB_OK|MB_ICONEXCLAMATION "I couldn't get the helper file from Microsoft. Check the internet, then open this file again." /SD IDOK
       SetErrorLevel 2
       Quit
 
     voxxa_has_library:
-      Banner::destroy
+      ${IfNot} ${Silent}
+        ClearErrors
+        voxxalook::gone
+        ${If} ${Errors}
+          Banner::destroy
+        ${EndIf}
+      ${EndIf}
       ; Out of the setup's own folder, or Windows cannot delete that one at the end.
       SetOutPath $TEMP
   ${EndIf}
@@ -85,4 +115,5 @@ FunctionEnd
     Call VoxxaCxxLibrary
     SetOutPath $INSTDIR
   ${EndIf}
+  !insertmacro VoxxaUninstallerIsFree
 !macroend

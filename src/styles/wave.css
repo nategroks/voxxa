@@ -1,0 +1,9 @@
+/* The moving wave (src/wave.js draws it), in the light look only: the dark look and Advanced mode keep their bar
+   and their line. Its colours are day.css's. `.wave` is a download's bar, `.wave-band` the taller one for the sound. What it takes the
+   place of stays in the page: the real progress bar for a screen reader, the line of the dark look not at all. */
+.wave { display: none; }
+[data-theme="day"] .wave { display: block; flex: none; box-sizing: border-box; width: 100%; height: 28px; border: 1.5px solid var(--text); border-radius: var(--r-pill); color: var(--text); background: var(--wave-paper); }
+[data-theme="day"] .wave-band { height: 56px; border-radius: var(--r-surface); background: var(--wave-air); }
+[data-theme="day"] .wave + progress { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+[data-theme="day"] .wave-band + .s-bar { display: none; }
+@media (max-width: 300px), (max-height: 400px) { [data-theme="day"] .wave { height: 20px; } [data-theme="day"] .wave-band { height: 32px; } }

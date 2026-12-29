@@ -1180,7 +1180,7 @@ async fn the_resume_answer_corrects_the_count_it_asked_about_by_one_and_once() {
     let p = Fake::toggle();
     let mut sent = Sent::default();
     auto(&p, &mut sent, goto(0, 0)).await.unwrap();
-    assert!(!sent.resume(-1), "a certain position takes no answer");
+    assert!(!sent.resume(0, -1), "a certain position takes no answer");
     assert_eq!(sent.global, Some(0));
     p.fail_key(3);
     assert!(auto(&p, &mut sent, goto(1, 0)).await.is_err());
@@ -1188,14 +1188,17 @@ async fn the_resume_answer_corrects_the_count_it_asked_about_by_one_and_once() {
     // Two keys went: voxxa counts slide 2, the screen shows 2, the conductor's target was 4.
     assert_eq!((sent.global, p.screen.lock().unwrap().0), (Some(2), 2));
     assert!(
-        !sent.resume(5) && !sent.resume(-2),
+        !sent.resume(2, 5) && !sent.resume(2, -2),
         "never more than one slide"
     );
     assert!(sent.position_uncertain());
-    assert!(sent.resume(0), "Yes: the screen shows the counted slide");
+    assert!(sent.resume(2, 0), "Yes: the screen shows the counted slide");
     assert_eq!(sent.global, Some(2));
     assert!(!sent.position_uncertain());
-    assert!(!sent.resume(-1), "a late or second answer changes nothing");
+    assert!(
+        !sent.resume(2, -1),
+        "a late or second answer changes nothing"
+    );
     assert_eq!(sent.global, Some(2));
     // The next automatic move steps from the count the minder confirmed.
     auto(&p, &mut sent, goto(1, 1)).await.unwrap();
@@ -1206,7 +1209,7 @@ async fn the_resume_answer_corrects_the_count_it_asked_about_by_one_and_once() {
     p.fail_key(2);
     assert!(auto(&p, &mut sent, goto(2, 0)).await.is_err());
     assert_eq!(sent.global, Some(6));
-    assert!(sent.resume(-1));
+    assert!(sent.resume(6, -1));
     assert_eq!((sent.global, sent.position_uncertain()), (Some(5), false));
 }
 

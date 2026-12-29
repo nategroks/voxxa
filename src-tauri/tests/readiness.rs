@@ -16,17 +16,19 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
+use voxxa_lib::evidence::reader::Order;
 use voxxa_lib::gate::Following;
+use voxxa_lib::input::InputConfig;
 use voxxa_lib::listen::{self, Event, Trace};
 use voxxa_lib::readiness::canary;
-use voxxa_lib::readiness::check::{evaluate, App, CanaryResult, Inputs};
+use voxxa_lib::readiness::check::{evaluate, statuses, App, CanaryResult, Inputs};
 use voxxa_lib::readiness::cli::plan_is_today;
 use voxxa_lib::readiness::heartbeat::{observe, Beat, Heartbeat};
-use voxxa_lib::readiness::manifest::{Diff, Manifest};
+use voxxa_lib::readiness::manifest::{backend_name, Diff, Manifest};
 use voxxa_lib::readiness::watchdog::{self, Change, Watchdog, WatchdogConfig};
 use voxxa_lib::readiness::Shared;
 use voxxa_lib::setsource::SetCheck;
-use voxxa_lib::transcription::{Hypothesis, Recognizer};
+use voxxa_lib::transcription::{fallback, gpu::Backend, Hypothesis, Recognizer};
 use voxxa_lib::{
     Conductor, PresenterKind, Sent, Setlist, SmartConfig, Song, TranscriptionEngine, VadEngine,
     WhisperModel,
@@ -57,13 +59,9 @@ fn hold(code: u8, value: f64) -> Change {
     }
 }
 
-/// Everything green: a pinned device, FreeShow answering on loopback only, five songs promoted,
+/// Everything green: a pinned device, FreeShow answering on loopback only, five songs that voxxa knows,
 /// a fresh manifest, the HOLD test seen, both folders writable, no remote session.
 fn green() -> Inputs {
-    let diff = Diff {
-        songs: vec![0; 5],
-        ..Default::default()
-    };
     Inputs {
         device: Some("Desk USB input".into()),
         devices: vec!["Desk USB input".into(), "Laptop microphone".into()],
@@ -78,7 +76,7 @@ fn green() -> Inputs {
         songs: 5,
         plan_date_ok: Some(true),
         statuses: vec![0; 5],
-        manifest: Some(diff),
+        manifest: Some(Diff::default()),
         manifest_age_days: Some(1.0),
         hold: 0,
         sessions_writable: true,
@@ -99,6 +97,39 @@ fn songs() -> Vec<Song> {
     let setlist: Setlist =
         serde_json::from_str(&std::fs::read_to_string(SETLIST).unwrap()).unwrap();
     setlist.setlist
+}
+
+/// The row "Songs I know" in the app: one entry for each song of the page, from what the memory
+/// says. A song without an answer is new, so a folder that is late never makes the row green. One that
+/// voxxa knows in part is not known either, and the page can tell it from the others.
+#[test]
+fn a_song_without_an_answer_is_new() {
+    let row = |known: &[u8]| {
+        let known = known.iter().map(|&code| (Order::default(), code));
+        let report = evaluate(&Inputs {
+            songs: 3,
+            statuses: statuses(3, Vec::from_iter(known)),
+            manifest: None,
+            manifest_age_days: None,
+            ..green()
+        });
+        let page = report.json();
+        json!([page["rows"][3], page["new"], page["part"]])
+    };
+    let all_new = json!([[1, 3.0, 3.0], [0, 1, 2], []]);
+    assert_eq!(row(&[]), all_new);
+    assert_eq!(row(&[1]), all_new);
+    assert_eq!(row(&[0]), json!([[1, 2.0, 3.0], [1, 2], []]));
+    assert_eq!(row(&[1, 2, 0]), json!([[1, 2.0, 3.0], [0, 1], [1]]));
+    assert_eq!(row(&[0, 0, 0]), json!([[0, null, null], [], []]));
+    // The page's check, which no test can call, asks about the songs that the page holds, beside the
+    // slides app, and before the check of the sound.
+    let page = include_str!("../src/readiness/gui.rs");
+    let (before, _) = page.split_once("spawn_blocking").unwrap();
+    assert!(before.contains("let known = setsource::known_app(&state, &songs);"));
+    assert!(before.contains("tokio::join!(setsource::check_app(&state), known)"));
+    assert!(before.contains("let statuses = check::statuses(songs.len(), known);"));
+    assert!(page.contains("Inputs { set, statuses, ..i }"));
 }
 
 /// The watchdog's hold (codes 5 and 6) is the only hold
@@ -150,7 +181,7 @@ fn watchdog_holds_when_no_window_while_voice_and_self_clears() {
     };
     assert!(
         dog.tick(t0 + ms(8400), &beat, None, false).is_empty(),
-        "7.9 s is not yet a stall"
+        "7.4 s after the voice is not yet a stall"
     );
     let beat = Beat {
         chunk: Some(t0 + ms(9000)),
@@ -158,7 +189,7 @@ fn watchdog_holds_when_no_window_while_voice_and_self_clears() {
     };
     assert_eq!(
         dog.tick(t0 + ms(9000), &beat, None, false),
-        [hold(2, 8500.0)]
+        [hold(2, 8000.0)]
     );
     assert!(dog.holding() && dog.active(2));
     // A decoded window again is healthy; the watchdog clears decoder_stall itself after clear_ms.
@@ -188,7 +219,7 @@ fn watchdog_holds_when_no_window_while_voice_and_self_clears() {
     };
     assert_eq!(
         dog.tick(t0 + ms(30_000), &stall, None, false),
-        [hold(2, 19_000.0)]
+        [hold(2, 10_000.0)]
     );
     // Voice before the last window is silence since: nothing is owed, no stall.
     dog.resume();
@@ -196,6 +227,110 @@ fn watchdog_holds_when_no_window_while_voice_and_self_clears() {
         .tick(t0 + ms(31_000), &healthy(31_000), None, false)
         .is_empty());
     assert!(!dog.holding());
+}
+
+/// Nobody sings for a while: before the service, in a prayer, while the desk is muted. The listener has nothing
+/// to do then, so its last window is old when the next song begins. That is no stall: the slides of the
+/// song's first ten seconds would be held. A listener that then really hangs is still found.
+#[test]
+fn the_first_voice_after_a_silence_is_no_stall() {
+    let t0 = Instant::now();
+    let at = |t: u64| Some(t0 + ms(t));
+    // The last window (none yet, or 300 s before), then a voice from 301.3 s on that no window answers.
+    for window in [None, at(1000)] {
+        let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+        let beat = |t: u64, voice, window| Beat {
+            chunk: at(t),
+            voice,
+            window,
+            ..Default::default()
+        };
+        // It ticks through the silence, as it does in a service. An old voice has its answer.
+        let old = window.and(at(900));
+        for t in (1500..=301_000).step_by(500) {
+            let quiet = dog.tick(t0 + ms(t), &beat(t, old, window), None, false);
+            assert!(quiet.is_empty(), "silence at {t}: {quiet:?}");
+        }
+        let first = dog.tick(
+            t0 + ms(301_300),
+            &beat(301_300, at(301_290), window),
+            None,
+            false,
+        );
+        assert!(first.is_empty() && !dog.holding(), "{first:?}");
+        // The voice goes on and no window comes: held 20 s after that voice, not before.
+        for t in (301_500..321_000).step_by(500) {
+            let on = dog.tick(t0 + ms(t), &beat(t, at(t), window), None, false);
+            assert!(on.is_empty(), "voice at {t}: {on:?}");
+        }
+        assert_eq!(
+            dog.tick(
+                t0 + ms(321_500),
+                &beat(321_500, at(321_500), window),
+                None,
+                false
+            ),
+            [hold(2, 20_210.0)]
+        );
+    }
+}
+
+/// A cough or a hum is a voice for the detector, and the listener finds no word in it, so no window ever answers
+/// it. The real loop listens on for five seconds after a voice. From then on nobody waits for that one any more: else
+/// the slides would be held in the silence, and still when the next song begins. Until then the count goes on, also
+/// over a breath: a singer whose words can't be made out is what this hold tells.
+#[test]
+fn a_voice_without_words_is_waited_for_until_it_is_over() {
+    let shared = Arc::new(Shared::default());
+    let run = Arc::new(AtomicBool::new(true));
+    let (tx, rx) = mpsc::channel();
+    let rx = shared.relay(rx);
+    let loop_thread = std::thread::spawn({
+        let (shared, run) = (shared.clone(), run.clone());
+        move || {
+            let conductor = Conductor::new(songs(), SmartConfig::default());
+            let conductor = tokio::sync::Mutex::new(Some(conductor));
+            let vad = tokio::sync::Mutex::new(VadEngine::new());
+            // The gate on the level makes a voice of a plain tone.
+            let input = Some(InputConfig {
+                band_gate_db: Some(-40.0),
+                ..Default::default()
+            });
+            let (mut ears, sink) = (shared.timed(Sleeper(ms(10))), shared.observe(|_, _| {}));
+            let clock = |_| Instant::now();
+            listen::run(rx, &run, &vad, input, &conductor, &mut ears, clock, sink)
+        }
+    });
+    // `n` pieces of 100 ms each, as fast as a microphone gives them.
+    let sound = |loud: f32, n: usize| {
+        for _ in 0..n {
+            let tone = |i: u16| loud * (std::f32::consts::TAU * f32::from(i) / 16.0).sin();
+            tx.send(Vec::from_iter((0..1600).map(tone))).unwrap();
+            std::thread::sleep(ms(100));
+        }
+    };
+    // Whether the slides would be held if things stayed as they are for 20 s.
+    let waits = || {
+        let (now, beat) = (Instant::now(), shared.heartbeat.beat());
+        let mut dog = Watchdog::new(WatchdogConfig::default(), now);
+        for t in [0, 20_000] {
+            dog.tick(now + ms(t), &beat, None, false);
+        }
+        dog.active(2)
+    };
+    sound(0.0, 5);
+    assert!(!waits(), "no voice yet");
+    sound(0.3, 10);
+    assert!(waits(), "a voice, and no words");
+    sound(0.0, 20);
+    assert!(waits(), "a breath is not the end");
+    let over = (0..100).any(|_| {
+        sound(0.0, 1);
+        !waits()
+    });
+    assert!(over, "12 s of silence, and the voice is still waited for");
+    run.store(false, Ordering::SeqCst);
+    loop_thread.join().unwrap();
 }
 
 /// The defaults fit a 4-core PC: slow at 4 s (4 × HOP),
@@ -465,6 +600,65 @@ fn the_heartbeat_wrapper_passes_the_hop_on() {
     assert_eq!(Shared::default().timed(Sleeper(ms(0))).hop(), ms(500));
 }
 
+/// A recogniser whose second feed ends with another listener: 1 the graphics card failed, 0 it is back.
+struct Failing(u8, u8);
+
+impl Recognizer for Failing {
+    fn feed(&mut self, _: &[f32]) -> Vec<Hypothesis> {
+        self.0 += 1;
+        std::thread::sleep(ms([20, 200][usize::from(self.0 > 1)]));
+        Vec::new()
+    }
+    fn bias(&mut self, _: &str) {}
+    fn hop(&self) -> Duration {
+        ms(500)
+    }
+    fn changed(&self) -> Option<fallback::Change> {
+        (self.0 == 2).then(|| fallback::Change {
+            action: self.1,
+            ..Default::default()
+        })
+    }
+}
+
+/// A pass of 6 s that ended with a fault says nothing of how fast the next listener is, and must not hold the
+/// slide for 30 s.
+#[test]
+fn the_pass_in_which_the_card_failed_is_not_in_the_watchdogs_times() {
+    let shared = Shared::default();
+    let mut timed = shared.timed(Failing(0, 1));
+    let mut slow = || {
+        timed.feed(&[]);
+        let p95 = shared.heartbeat.p95_ms(Instant::now(), ms(30_000));
+        (p95 >= Some(200), timed.changed().is_some())
+    };
+    assert_eq!(slow(), (false, false));
+    assert_eq!(slow(), (false, true));
+    assert_eq!(slow(), (true, false), "as slow, and no fault");
+}
+
+/// The processor was too slow and the slide is held. Once the card listens again its own times count, so the hold
+/// ends after the ten good seconds, and not when the last slow pass is half a minute old. Nothing is forgotten when the
+/// card fails: else one slow pass of the processor would be enough for a hold.
+#[test]
+fn the_slow_passes_of_the_processor_are_forgotten_when_the_card_is_back() {
+    for (action, held) in [(0, false), (1, true)] {
+        let shared = Shared::default();
+        let t0 = Instant::now();
+        (0..3).for_each(|_| shared.heartbeat.pass(t0, 4300));
+        let p95 = |now| shared.heartbeat.p95_ms(now, ms(30_000));
+        let mut dog = Watchdog::new(WatchdogConfig::default(), t0);
+        dog.tick(t0, &Beat::default(), p95(t0), false);
+        assert!(dog.active(3));
+        shared.timed(Failing(1, action)).feed(&[]);
+        for s in [1, 11] {
+            let now = t0 + ms(s * 1000);
+            dog.tick(now, &Beat::default(), p95(now), false);
+        }
+        assert_eq!(dog.active(3), held, "{action}");
+    }
+}
+
 /// The real loop with a recogniser that sleeps 400 ms per chunk: the relay
 /// stamps the eight chunks as they arrive, then nothing arrives while the
 /// loop is inside `feed`, and the watchdog thread holds (`Sent::follow(5)`)
@@ -558,8 +752,8 @@ fn until(ms: u64, mut cond: impl FnMut() -> bool) -> bool {
 
 /// The app keeps one `Shared` for its life, so each session's relay starts the heartbeat afresh:
 /// the last session's close, voice and windows do not carry over (a closed source would turn
-/// `audio_gap` off for the rest of the day; a stale window would trip `decoder_stall` at the first
-/// sung note). A late close from the last session's relay does not reach the new one.
+/// `audio_gap` off for the rest of the day; a stale voice that no window answered would trip
+/// `decoder_stall` at once). A late close from the last session's relay does not reach the new one.
 #[test]
 fn each_session_starts_from_a_fresh_heartbeat() {
     let shared = Shared::default();
@@ -721,171 +915,114 @@ fn the_rearm_after_a_watchdog_hold_clears_it_only_on_ready() {
     }
 }
 
-/// The manifest diff: build, model, backend or FreeShow version differs ->
-/// red; a song differs or is not `promoted` -> that song amber; the file
-/// round-trips and holds hashes and indices only.
+/// The manifest diff: another build, backend or FreeShow version is red. Another voice model alone is a
+/// note: what voxxa learned with the old one counts all the same. The file round-trips and holds hashes
+/// and indices only.
 #[test]
-fn manifest_mismatch_is_red_for_build_or_model_amber_for_song() {
+fn manifest_mismatch_is_red_for_the_build_and_a_note_for_the_model() {
     let songs = songs();
-    let config = SmartConfig::default();
-    let mut old = Manifest::now(
-        "0.1.0",
-        "abc123".into(),
-        &config,
-        &songs,
-        Some("1.6.7".into()),
-        None,
-        1_000,
-    );
+    let now = |version: &str, model: &str, freeshow: &str| {
+        let (config, freeshow) = (SmartConfig::default(), Some(freeshow.into()));
+        let mut m = Manifest::now(
+            version,
+            model.into(),
+            &config,
+            &songs,
+            freeshow,
+            None,
+            1_000,
+        );
+        m.backend = "cpu".into();
+        m
+    };
+    let old = now("0.1.0", "abc123", "1.6.7");
     assert_eq!(old.songs.len(), 3);
-    assert!(old
-        .songs
-        .iter()
-        .all(|s| s.fp.len() == 16 && s.status.is_none()));
-    old.songs[0].status = Some("promoted".into());
-    old.songs[1].status = Some("promoted".into());
-    let now = Manifest::now(
-        "0.1.0",
-        "abc123".into(),
-        &config,
-        &songs,
-        Some("1.6.7".into()),
-        Some(&old),
-        90_000,
-    );
-    let same = old.diff(&now);
-    assert!(!same.red);
-    assert_eq!(same.songs, [0, 0, 2], "two promoted, one not");
-
-    assert_eq!(
-        now.songs[0].status.as_deref(),
-        Some("promoted"),
-        "a known song keeps its fields"
-    );
-    let build = Manifest::now(
-        "0.2.0",
-        "abc123".into(),
-        &config,
-        &songs,
-        Some("1.6.7".into()),
-        Some(&old),
-        90_000,
-    );
-    assert!(old.diff(&build).red && old.diff(&build).build);
-    let model = Manifest::now(
-        "0.1.0",
-        "other".into(),
-        &config,
-        &songs,
-        Some("1.6.7".into()),
-        Some(&old),
-        90_000,
-    );
-    assert!(old.diff(&model).red && old.diff(&model).model && !old.diff(&model).build);
-    let freeshow = Manifest::now(
-        "0.1.0",
-        "abc123".into(),
-        &config,
-        &songs,
-        Some("1.6.8".into()),
-        Some(&old),
-        90_000,
-    );
-    assert!(old.diff(&freeshow).red && old.diff(&freeshow).freeshow);
-    // The check itself: a difference is the red `manifest` row, its number saying which (1 build,
-    // 2 model, 4 backend, 8 FreeShow); the top line goes red; an ordinary Start stays allowed.
-    let checked = |d: Diff| {
-        let manifest = Some(Diff {
-            songs: vec![0; 5],
-            ..d
-        });
-        evaluate(&Inputs {
-            manifest,
+    assert!(old.songs.iter().all(|s| s.fp.len() == 16));
+    // The check itself: the `manifest` row, its number saying which (1 build, 2 model, 4 backend,
+    // 8 FreeShow), and the top line, which is as red as the worst row; an ordinary Start stays allowed.
+    let checked = |now: &Manifest| {
+        let report = evaluate(&Inputs {
+            manifest: Some(old.diff(now)),
             ..green()
-        })
+        });
+        assert!(report.can_start);
+        let lines = report.lines();
+        format!("{}, {}", lines[10], lines[11])
     };
-    let red = checked(old.diff(&model));
-    let row = red.hidden[4];
-    assert_eq!(
-        (row.code, row.value, red.health, red.can_start),
-        (3, Some(2.0), 3, true)
-    );
-    let red = checked(old.diff(&build));
-    assert_eq!((red.hidden[4].code, red.hidden[4].value), (3, Some(1.0)));
-    assert!(red.lines().contains(&"manifest 3 1 red".to_string()));
-    let same = checked(old.diff(&now));
-    assert_eq!(
-        (same.hidden[4].code, same.hidden[4].value, same.health),
-        (0, Some(0.0), 1)
-    );
-    // A song whose text changed is a new fingerprint: amber for that song, nothing red.
-    let mut changed = songs.clone();
-    changed[1].slides[0].text.push_str(" zulu");
-    let edited = Manifest::now(
-        "0.1.0",
-        "abc123".into(),
-        &config,
-        &changed,
-        Some("1.6.7".into()),
-        Some(&old),
-        90_000,
-    );
-    let d = old.diff(&edited);
-    assert!(!d.red);
-    assert_eq!(d.songs, [0, 1, 2]);
-    // The rows: the edited song and the one never rehearsed are new, and Songs only counts.
-    let inputs = Inputs {
-        songs: 3,
-        statuses: d.songs.clone(),
-        manifest: Some(d.clone()),
-        manifest_age_days: Some(21.0),
-        ..green()
-    };
-    let report = evaluate(&inputs);
-    assert_eq!(
+    let mut backend = old.clone();
+    backend.backend = "another".into();
+    for (now, says) in [
+        (old.clone(), "manifest 0 0 green, top 1 1 green"),
         (
-            report.rows[3].code,
-            report.rows[3].value,
-            report.rows[3].extra
+            now("0.2.0", "abc123", "1.6.7"),
+            "manifest 3 1 red, top 3 1 red",
         ),
-        (1, Some(2.0), Some(3.0))
-    );
-    assert_eq!(
         (
-            report.rows[2].code,
-            report.rows[2].value,
-            report.rows[2].extra
+            now("0.1.0", "other", "1.6.7"),
+            "manifest 1 2 amber, top 2 1 amber",
         ),
-        (0, Some(3.0), None)
-    );
-    assert_eq!(report.new, [1, 2], "their places in the list");
-    // No manifest: every song is new.
-    let none = Inputs {
-        manifest: None,
-        statuses: vec![1; 3],
-        songs: 3,
-        ..green()
-    };
-    let none = evaluate(&none);
-    assert_eq!(
-        (none.rows[3].code, none.rows[3].value, none.rows[3].extra),
-        (1, Some(3.0), Some(3.0))
-    );
-    assert_eq!((none.rows[2].code, none.new), (0, vec![0, 1, 2]));
+        (backend, "manifest 3 4 red, top 3 1 red"),
+        (
+            now("0.1.0", "abc123", "1.6.8"),
+            "manifest 3 8 red, top 3 1 red",
+        ),
+        (
+            now("0.2.0", "other", "1.6.7"),
+            "manifest 3 3 red, top 3 1 red",
+        ),
+    ] {
+        assert_eq!(checked(&now), says);
+    }
     // Written and read back; the file holds no title or word.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("m.json");
     old.write(&path).unwrap();
     assert_eq!(Manifest::read(&path).unwrap(), old);
     let text = std::fs::read_to_string(&path).unwrap();
-    let v: Value = serde_json::from_str(&text).unwrap();
+    let mut v: Value = serde_json::from_str(&text).unwrap();
     let mut strings = Vec::new();
     collect_strings(&v, &mut strings);
     for s in &strings {
-        assert!(s.len() <= 16 || s == "promoted", "{s:?}");
+        assert!(s.len() <= 16, "{s:?}");
         assert!(!s.contains(' '), "{s:?}");
     }
     assert!(!songs.iter().any(|s| text.contains(&s.title)));
+    // One from the time when it also said which songs were confirmed: it opens, and says that no more.
+    v["songs"][0]["practice_fp"] = json!("0123456789abcdef");
+    v["songs"][0]["status"] = json!("promoted");
+    std::fs::write(&path, v.to_string()).unwrap();
+    assert_eq!(Manifest::read(&path).unwrap(), old);
+}
+
+/// The manifest names where the model ran: a rehearsal on the graphics card and a service on the processor
+/// differ. A check that loads no model cannot know it, and what nobody knows is no difference.
+#[test]
+fn a_rehearsal_on_the_card_and_a_service_on_the_processor_differ() {
+    let now = |backend: Option<Backend>, old: Option<&Manifest>| {
+        let config = SmartConfig::default();
+        let mut m = Manifest::now("0.1.0", "abc123".into(), &config, &[], None, old, 1_000);
+        m.backend = backend_name(backend, old);
+        m
+    };
+    let rehearsal = now(Some(Backend::Vulkan), None);
+    let service = now(Some(Backend::Cpu), Some(&rehearsal));
+    assert_eq!([&*rehearsal.backend, &*service.backend], ["vulkan", "cpu"]);
+    let diff = rehearsal.diff(&service);
+    assert!(diff.backend && diff.red, "{diff:?}");
+    let unknown = now(None, None);
+    for (then, today) in [
+        (&rehearsal, &now(Some(Backend::Vulkan), Some(&rehearsal))),
+        (&rehearsal, &now(None, Some(&rehearsal))),
+        (&rehearsal, &unknown),
+        (&unknown, &service),
+    ] {
+        assert_eq!(then.diff(today), Diff::default(), "{then:?} {today:?}");
+    }
+    // The trial recording runs through a `voxxad` with a model, whose start line says where.
+    let start = json!({ "type": "status", "state": "start", "info": { "backend": "vulkan" } });
+    let heard = |line: &Value| canary::parse(&line.to_string(), 0).backend;
+    assert_eq!(heard(&start).as_deref(), Some("vulkan"));
+    assert_eq!(heard(&json!({ "type": "status", "state": "stop" })), None);
 }
 
 fn collect_strings(v: &Value, out: &mut Vec<String>) {
@@ -1324,7 +1461,7 @@ fn the_plan_date_and_the_canary_parser() {
 /// FreeShow stub on its own loopback port, temp folders, injected system
 /// values): every item prints a code, a number and a colour, the stub sees
 /// the two getters of a connect and no move, the manifest is written and then
-/// diffed, and `--rdp 1` turns the hidden row red.
+/// diffed, and `--rdp 1` turns the hidden row red. Nothing was ever sung here.
 #[test]
 fn check_ready_dispatches_nothing() {
     let stub = Stub::start(State::with_password(PASSWORD));
@@ -1358,6 +1495,10 @@ fn check_ready_dispatches_nothing() {
             "--report-dir".to_string(),
             dir.path().to_str().unwrap().to_string(),
         ]);
+        args.extend([
+            "--framework".to_string(),
+            dir.path().join("practice").to_str().unwrap().to_string(),
+        ]);
         args.extend(extra.iter().map(|s| s.to_string()));
         let out = Command::new(voxxad_exe())
             .args(&args)
@@ -1372,8 +1513,10 @@ fn check_ready_dispatches_nothing() {
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
     let first = run(&["--write-manifest", manifest.to_str().unwrap()]);
-    let lines: Vec<&str> = first.lines().collect();
-    assert_eq!(lines.len(), 12, "{first}");
+    let mut lines: Vec<&str> = first.lines().collect();
+    assert_eq!(lines.len(), 13, "{first}");
+    // What was read of the memory: the times a song was sung, and the lines that could not be read.
+    assert_eq!(lines.remove(11), "framework 0 0", "{first}");
     for line in &lines {
         let parts: Vec<&str> = line.split(' ').collect();
         assert_eq!(parts.len(), 4, "{line}");
@@ -1394,17 +1537,16 @@ fn check_ready_dispatches_nothing() {
     assert!(lines.contains(&"vram_mib 0 500 green"), "{first}");
     assert!(
         lines.contains(&"practice 1 3 amber") && lines.contains(&"songs 0 3 green"),
-        "no manifest yet, so all three are new: {first}"
+        "nothing was sung yet, so all three are new: {first}"
     );
     assert!(lines.last().unwrap().starts_with("top 3 1 red"), "{first}");
     // The check asked FreeShow the two getters of a connect and moved nothing.
     let actions = stub.actions();
     assert_eq!(actions, ["get_output", "get_shows"], "{actions:?}");
-    // The manifest written holds the songs by fingerprint, no status: nobody has confirmed them, so
-    // the second run diffs it and every song is still new.
+    // The manifest written holds the songs by fingerprint. The second run diffs it; every song is still
+    // new, since no manifest says what voxxa knows.
     let m = Manifest::read(&manifest).unwrap();
     assert_eq!(m.songs.len(), 3);
-    assert!(m.songs.iter().all(|s| s.status.is_none()));
     let second = run(&["--manifest", manifest.to_str().unwrap()]);
     assert!(
         second.contains("practice 1 3 amber") && second.contains("songs 0 3 green"),
@@ -1432,6 +1574,54 @@ fn check_ready_dispatches_nothing() {
         keys.contains("slides_app 3 0 red") || keys.contains("slides_app 1 1 amber"),
         "{keys}"
     );
+}
+
+/// What voxxa knows of a song is what it heard of it: with a folder in which all three were sung the row
+/// is green, though the manifest names none of them. A line that cannot be read is counted, not hidden.
+#[test]
+fn check_ready_knows_the_songs_that_were_sung() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let set: Setlist = serde_json::from_str(&std::fs::read_to_string(SETLIST).unwrap()).unwrap();
+    let mut lines = String::from("not a line of ours\n");
+    for (n, song) in set.setlist.iter().enumerate() {
+        let sung = |slide| json!({ "slide": slide, "first": 9_000 * slide, "last": 9_000 * slide + 8_000, "words": [] });
+        let run = json!({
+            "v": 1, "id": format!("sung-{n}"), "day": "2027-01-03", "kind": "rehearsal",
+            "title": "", "by": "another model",
+            "slides": Vec::from_iter(song.slides.iter().map(|slide| &slide.text)),
+            "sung": Vec::from_iter((0..song.slides.len()).map(sung)),
+        });
+        lines += &format!("{run}\n");
+    }
+    std::fs::create_dir(at("practice")).unwrap();
+    std::fs::write(at("practice/sung-2027-01-03-1000.jsonl"), lines).unwrap();
+    // Of a rehearsal with another voice model, and other songs.
+    let (config, build) = (SmartConfig::default(), env!("CARGO_PKG_VERSION"));
+    let old = Manifest::now(build, "another".into(), &config, &[], None, None, 1_000);
+    old.write(Path::new(&at("manifest.json"))).unwrap();
+    let run = |extra: &[&str]| {
+        let out = Command::new(voxxad_exe())
+            .args(["--check-ready", "--setlist", SETLIST, "--seconds", "0"])
+            .args(["--rdp", "0", "--log-dir", &at(""), "--report-dir", &at("")])
+            .args(["--manifest", &at("manifest.json")])
+            .args(["--framework", &at("practice")])
+            .args(extra)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let text = run(&[]);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[3].starts_with("practice 0 "), "{text}");
+    assert_eq!(
+        lines[10..12],
+        ["manifest 1 2 amber", "framework 3 1"],
+        "{text}"
+    );
+    let page: Value = serde_json::from_str(&run(&["--json"])).unwrap();
+    assert_eq!([&page["new"], &page["part"]], [&json!([]), &json!([])]);
+    assert_eq!(page["framework"], json!([3, 1]));
 }
 
 /// A committed spoken prayer, its lines as the set's slides, through the live
@@ -1478,10 +1668,9 @@ fn the_canary_replays_the_spoken_prayer_within_budget() {
             "--canary".to_string(),
             recording.to_str().unwrap().to_string(),
         ]);
-        args.extend([
-            "--log-dir".to_string(),
-            dir.path().to_str().unwrap().to_string(),
-        ]);
+        for folder in ["--log-dir", "--report-dir", "--framework"] {
+            args.extend([folder.to_string(), dir.path().to_str().unwrap().to_string()]);
+        }
         args.extend(extra.iter().map(|s| s.to_string()));
         let began = Instant::now();
         let out = Command::new(voxxad_exe()).args(&args).output().unwrap();
@@ -1504,6 +1693,7 @@ fn the_canary_replays_the_spoken_prayer_within_budget() {
         "{canary}: {slow}"
     );
     let m = Manifest::read(&manifest).unwrap();
+    assert!(cfg!(feature = "gpu-vulkan") || m.backend == "cpu", "{m:?}");
     assert!(
         !m.canary_actions.is_empty(),
         "the recording moved the follower"

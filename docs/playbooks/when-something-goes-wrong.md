@@ -22,6 +22,7 @@ find the sentence that is on the screen.
 | **The microphone was changed to ….** | Check the cable, then press **Open the check** |
 | **I can't make out the words** | Ask the desk for more of the singers. It clears by itself |
 | **Just music** | Nothing. When they sing again, wait about 10 seconds |
+| **My graphics card stopped** | Nothing. Slides too late for you? **STOP**, go on by hand |
 | **I'm behind** | Close other programs, but not the presentation app |
 | **Please take over** | Answer voxxa if it asks. Get the right slide up |
 
@@ -31,8 +32,7 @@ If voxxa freezes or closes, go on by hand. Open it again between two songs and c
 With WorshipTools Presenter, first put the next song on its blank slide, then open voxxa.
 If voxxa's songs are gone, do step 4 of [Sunday morning](sunday-morning.md) first.
 
-If it is not fixed in one minute, choose **Off** and change the slides by hand to the end. That is
-always right.
+If it is not fixed in one minute, choose **Off** and go on by hand to the end. That is always right.
 
 Afterwards write down the time, the number of the song in the service and the number of the slide.
 Never write the words of the song. Then read [After the service](after-the-service.md).

@@ -2,7 +2,7 @@
   "name": "voxxa",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "version": "0.1.1",
+  "version": "101.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

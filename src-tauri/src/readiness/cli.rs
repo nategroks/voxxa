@@ -1,15 +1,19 @@
 //! `voxxad --check-ready`: the health check from the command line, every item one
-//! line of `name code number colour`, then `top health can_start colour`; `--json` prints the
-//! page's shape. The canary runs voxxad on itself; the manifest is diffed, or written with
-//! `--write-manifest`. Probes only: no key is pressed, no loop starts, nothing is dispatched.
+//! line of `name code number colour`, then `framework runs skipped` (what was read of the songs
+//! sung before, and how many lines or files could not be), then `top health can_start colour`;
+//! `--json` prints the page's shape. The canary runs voxxad on itself; the manifest is diffed, or
+//! written with `--write-manifest`. Probes only: no key is pressed, no loop starts, nothing is
+//! dispatched.
 
 use super::canary;
 use super::check::{self, App, CanaryResult};
 use super::gui::{data_dir, Probe};
 use super::manifest::{sha256_file, Manifest};
 use crate::listen::check_setlist;
+use crate::practice::{carry, store};
 use crate::{make_controller, PresenterConfig, PresenterKind, Setlist, Song};
 use crate::{TranscriptionEngine, WhisperModel};
+use serde_json::json;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -19,6 +23,7 @@ const USAGE: &str = "\
 usage: voxxad --check-ready --setlist <json> [options]
   --manifest <json>         the frozen manifest to diff
   --write-manifest <json>   write what runs now (with the canary's result when it ran)
+  --framework <folder>      what was sung before (default: this PC's folder)
   --device <name>           the input by name (Default is a note); level and floor are sampled
   --seconds <n>             the sample's length (default 10; 0 skips the sample)
   --presenter freeshow|keystroke|none   the slides app (default none)
@@ -38,6 +43,7 @@ struct Args {
     setlist: Option<String>,
     manifest: Option<String>,
     write: Option<String>,
+    framework: Option<String>,
     device: Option<String>,
     seconds: Option<u64>,
     presenter: Option<String>,
@@ -71,6 +77,7 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--setlist" => a.setlist = Some(value()?),
             "--manifest" => a.manifest = Some(value()?),
             "--write-manifest" => a.write = Some(value()?),
+            "--framework" => a.framework = Some(value()?),
             "--device" => a.device = Some(value()?),
             "--seconds" => a.seconds = Some(num(&flag, value()?)?),
             "--presenter" => a.presenter = Some(value()?),
@@ -105,15 +112,25 @@ pub fn main(args: impl Iterator<Item = String>, offset: UtcOffset) -> Result<(),
     }
     let setlist = a.setlist.as_deref().ok_or("--setlist is required")?;
     let songs = load(Path::new(setlist))?;
-    let (inputs, current) = gather(&a, &songs, offset)?;
+    let (mut inputs, current) = gather(&a, &songs, offset)?;
+    // As in the app: a folder that fails means that no song is known. It counts as one thing not read.
+    let folder = (a.framework.as_ref()).map_or_else(store::this_pc, |dir| Ok(dir.into()));
+    let read = folder.map(|dir| store::read(&dir, None));
+    let (runs, skipped) = read.unwrap_or_else(|e| (vec![], vec![e]));
+    inputs.statuses = carry::knows(&runs, &songs);
+    let (runs, skipped) = (runs.len(), skipped.len());
     let report = check::evaluate(&inputs);
     if let Some(path) = &a.write {
         current.write(Path::new(path))?;
     }
     if a.json {
-        println!("{}", report.json());
+        let mut page = report.json();
+        page["framework"] = json!([runs, skipped]);
+        println!("{page}");
     } else {
-        report.lines().iter().for_each(|l| println!("{l}"));
+        let mut lines = report.lines();
+        lines.insert(lines.len() - 1, format!("framework {runs} {skipped}"));
+        lines.iter().for_each(|l| println!("{l}"));
     }
     Ok(())
 }
@@ -224,6 +241,7 @@ fn run_canary(
     let expected = old.map(|m| m.canary_actions.clone()).unwrap_or_default();
     current.canary_actions = c.actions.clone();
     current.canary_pass_ms = c.pass_p95_ms;
+    current.backend = c.backend.unwrap_or_default();
     Ok(CanaryResult {
         pass_ms: c.pass_p95_ms,
         expected_ms: old.and_then(|m| m.canary_pass_ms),
@@ -274,6 +292,7 @@ fn gather(
             .as_deref()
             .and_then(|f| f.strip_prefix("ggml-")?.strip_suffix(".bin"));
         inputs.canary = Some(run_canary(a, wav, model, old.as_ref(), &mut current)?);
+        inputs.manifest = old.map(|m| m.diff(&current)); // only now is it known where the model runs
     }
     Ok((inputs, current))
 }

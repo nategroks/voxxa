@@ -12,6 +12,9 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 use voxxa_lib::help::{self, Storage, WORDS_FILE};
 use voxxa_lib::listen;
+use voxxa_lib::practice::{carry::Last, learn::live};
+use voxxa_lib::session::fingerprint;
+use voxxa_lib::setsource::{BuiltSet, Slot};
 use voxxa_lib::transcription::{Hypothesis, Recognizer};
 use voxxa_lib::{logged, recent_log, Conductor, CtlError, SmartConfig, Song, VadEngine};
 
@@ -157,6 +160,53 @@ fn no_recognised_text_reaches_the_diagnostics_buffer() {
     assert!(log.contains("Heard 4 words"), "{log}");
     for w in words {
         assert!(!log.contains(w), "the buffer holds a heard word");
+    }
+}
+
+/// The help file has the log, and the app learns from the words it hears. The folder cannot be made
+/// here, for a file has its name, so nothing is saved: the log says that, and names neither a word, a
+/// title nor the folder.
+#[test]
+fn what_the_app_learns_is_not_in_the_log() {
+    voxxa_lib::init_logger();
+    let song: Song = serde_json::from_value(json!({
+        "title": "Quebec Hymn",
+        "slides": [
+            { "id": 0, "text": "sierra tango uniform victor" },
+            { "id": 1, "text": "oscar papa romeo november" },
+        ]
+    }))
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("juliet");
+    std::fs::write(&folder, "").unwrap();
+    let built = BuiltSet::plain(vec![song.clone()]);
+    let began = Instant::now();
+    let start = json!({ "mode": "gui", "setlist": fingerprint(&built.songs) });
+    let set = Slot::new(Some(built));
+    let mut learn = live(start, began, move || Ok(folder.clone()), Last::default());
+    for (n, slide) in song.slides.iter().enumerate() {
+        let word = |text: &str| listen::Heard {
+            text: text.into(),
+            at: 0,
+        };
+        let window = listen::Input::Window(slide.text.split(' ').map(word).collect());
+        let now = began + Duration::from_secs(9 * n as u64);
+        learn(now, &listen::Event::Input(window), &set);
+    }
+    drop(learn);
+    let lines = || {
+        let log = recent_log().into_iter();
+        Vec::from_iter(log.filter(|line| line.contains("[PRACTICE]")))
+    };
+    while lines().is_empty() && began.elapsed().as_secs() < 20 {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(lines().len(), 1);
+    let log = recent_log().join("\n").to_lowercase();
+    let words = song.slides.iter().flat_map(|slide| slide.text.split(' '));
+    for word in words.chain(["quebec", "juliet"]) {
+        assert!(!log.contains(word), "the log names what was learned");
     }
 }
 

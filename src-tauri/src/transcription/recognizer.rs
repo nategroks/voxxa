@@ -2,6 +2,7 @@
 //! stream into timed words. Whisper sits behind it as [`Rolling`], a 5 s
 //! window decoded once or twice a second ([`hop_for`]).
 
+use super::fallback::Change;
 use crate::aligner::Heard;
 use anyhow::Result;
 use serde::Serialize;
@@ -196,10 +197,8 @@ pub fn overlap(sent: &[Word], new: &[Word], within: f32) -> usize {
             .flat_map(char::to_lowercase)
             .collect()
     };
-    let (sent_keys, new_keys): (Vec<_>, Vec<_>) = (
-        sent.iter().map(key).collect(),
-        new.iter().map(key).collect(),
-    );
+    let keys = |words: &[Word]| words.iter().map(key).collect::<Vec<_>>();
+    let (sent_keys, new_keys) = (keys(sent), keys(new));
     let mut best = (0, f32::MAX, 0); // words that agree, time gap, overlap
     for (i, at) in sent.iter().enumerate() {
         let len = (sent.len() - i).min(new.len());
@@ -227,16 +226,28 @@ pub trait Recognizer {
     /// the loop closes it on silence and while it is behind.
     /// Engines that cost little may ignore it.
     fn gate(&mut self, _open: bool) {}
+    /// Whether the last [`feed`](Recognizer::feed) ended with another listener: what was heard before
+    /// it says nothing of what comes.
+    fn changed(&self) -> Option<Change> {
+        None
+    }
 }
 
 /// Decodes one window of audio into words timed from the window's start.
 pub trait Decode {
     fn decode(&mut self, window: &[f32], prompt: Option<&str>) -> Result<Vec<Word>>;
+    /// Whether another listener takes over from here on; said once.
+    fn changed(&mut self) -> Option<Change> {
+        None
+    }
 }
 
 impl Decode for super::TranscriptionEngine {
     fn decode(&mut self, window: &[f32], prompt: Option<&str>) -> Result<Vec<Word>> {
         self.words(window, prompt)
+    }
+    fn changed(&mut self) -> Option<Change> {
+        self.changed.take()
     }
 }
 
@@ -245,6 +256,9 @@ impl Decode for super::TranscriptionEngine {
 impl Decode for Arc<Mutex<super::TranscriptionEngine>> {
     fn decode(&mut self, window: &[f32], prompt: Option<&str>) -> Result<Vec<Word>> {
         self.blocking_lock().words(window, prompt)
+    }
+    fn changed(&mut self) -> Option<Change> {
+        self.blocking_lock().changed.take()
     }
 }
 
@@ -263,6 +277,7 @@ pub struct Rolling<D> {
     fed: u64,
     next_hop: u64,
     open: bool,
+    changed: Option<Change>,
     /// Wall-clock ms of every decoder pass so far.
     pub pass_ms: Vec<u32>,
 }
@@ -280,6 +295,7 @@ impl<D: Decode> Rolling<D> {
             fed: 0,
             next_hop: 0,
             open: true,
+            changed: None,
             pass_ms: Vec::new(),
         }
     }
@@ -296,6 +312,7 @@ impl<D: Decode> Rolling<D> {
 
 impl<D: Decode> Recognizer for Rolling<D> {
     fn feed(&mut self, pcm16k: &[f32]) -> Vec<Hypothesis> {
+        self.changed = None;
         let hop = (self.hop_ms * RATE / 1000).max(1);
         let keep = (self.window_ms * RATE / 1000) as usize;
         if self.next_hop == 0 {
@@ -322,6 +339,10 @@ impl<D: Decode> Recognizer for Rolling<D> {
         let ms = began.elapsed().as_millis() as u32;
         log::info!("Pass {ms} ms");
         self.pass_ms.push(ms);
+        self.changed = self.decode.changed();
+        if let Some(change) = &self.changed {
+            self.hop_ms = hop_for(change.pass_ms);
+        }
         let hypothesis = match decoded {
             Ok(words) if words.is_empty() => return Vec::new(),
             Ok(words) => Hypothesis {
@@ -357,5 +378,9 @@ impl<D: Decode> Recognizer for Rolling<D> {
 
     fn gate(&mut self, open: bool) {
         self.open = open;
+    }
+
+    fn changed(&self) -> Option<Change> {
+        self.changed.clone()
     }
 }

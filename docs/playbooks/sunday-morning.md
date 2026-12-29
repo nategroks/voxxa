@@ -7,8 +7,9 @@ Tech lead: ____________________  Phone: ____________________
 1. Turn on the sound desk, then this PC.
 2. Open your presentation app and today's service.
 3. Open voxxa. Keep its window on your own screen, never on the projector or the stream.
-4. Read the line under the switch. If it says **I don't have today's songs yet.**, press **Choose
-   today's songs**, then today's songs under **Recent setlists**. The first page comes back.
+4. Does a card about a rehearsal cover the page? Press **Done**. Then read the line under the
+   switch. If it says **I don't have today's songs yet.**, press **Choose today's songs**, then
+   today's songs under **Recent setlists**. The first page comes back.
 5. While someone sings into a microphone, choose **Songs**. The check opens. It takes up to 20
    seconds.
 6. If you have a pedal or a Stream Deck, press its STOP key (F20) once. The row says **It works.**
@@ -22,8 +23,9 @@ Tech lead: ____________________  Phone: ____________________
    | **Fix the first line if you can. You can still start.** | fix it if you can, then go on |
    | **Not ready yet.** | do what the first lines say, then press **Check again** |
 
-   **… new to me, so I may miss a slide.** Go on. voxxa moves those songs too. Keep an eye on the
-   screen while they sing them. The row says what to do when a slide is missed.
+   **I don't know … well yet, so I may miss a slide.** Go on. voxxa moves those songs too. Keep an
+   eye on the screen while they sing them. The row says what to do when a slide is missed. Leave
+   **Start rehearsal** alone, unless the band is practicing now.
 
 8. Wait until the band is done practicing. Then press **Let voxxa change slides**, once. If the
    check is more than a minute old, voxxa checks again first and then starts by itself. If the

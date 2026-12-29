@@ -1,7 +1,8 @@
 # Runbook: voxxa can't hear the microphone
 
 **For** the volunteer at the slides computer (Windows). It takes about five minutes.
-voxxa only listens while the switch is on **Songs**. It never records audio to a file.
+voxxa listens only while the switch is on **Songs**, in a rehearsal that you started, for a few
+seconds in the check, and in the set-up guide's 20-second test. It never records audio to a file.
 
 ## Symptoms
 
@@ -27,9 +28,9 @@ voxxa only listens while the switch is on **Songs**. It never records audio to a
 5. Press **Simple mode** at the top, then choose **Songs** again. While someone sings, the **Sound**
    row should be green: "I can hear the sound well." Then press **Let voxxa change slides**.
 6. Still not sure voxxa hears the band? Use the set-up guide when nobody is watching, because it
-   moves your real slides: press **Advanced mode > Set-up**, go to step 4 and press **Start the
-   20-second test** while someone sings. "I didn't hear anything." means no sound reaches voxxa: go
-   back to step 1. "I heard sound but no words." means the input is too quiet or too far from the
+   moves your real slides: press **Advanced mode > Set-up**, go to the last step and press **Start
+   the 20-second test** while someone sings. "I didn't hear anything." means no sound reaches voxxa:
+   go back to step 1. "I heard sound but no words." means the input is too quiet or too far from the
    speakers: turn it up at the desk.
 
 While you fix it, change the slides by hand in your presentation app.

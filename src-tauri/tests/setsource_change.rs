@@ -1,18 +1,27 @@
 //! Changing the songs on the set source's parts, against the in-process FreeShow stub: the set put in
 //! last is the one a restart brings back, with FreeShow or without. Made-up words only.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 use tokio::sync::Mutex;
+use voxxa_lib::evidence::reader::ReaderConfig;
+use voxxa_lib::listen::{Heard, Input};
+use voxxa_lib::practice::carry::known;
+use voxxa_lib::practice::store::{Kind, Run, Store, Sung, VERSION};
 use voxxa_lib::setsource::{
-    at_songs, edit_on, install_on, keep, read_set, rebuild_for, rebuild_into, to_json, today_set,
-    BuiltSet, Slot,
+    at_songs, edit_on, install_on, keep, learned_since, read_set, rebuild_for, rebuild_into,
+    to_json, today_set, BuiltSet, Slot,
 };
 use voxxa_lib::{
     make_controller, Action, Conductor, PresentationController, PresenterConfig, PresenterKind,
-    Sent, Slide, SmartConfig, Song,
+    Sent, Sessions, Slide, SmartConfig, Song,
 };
 
+#[path = "common/made_up.rs"]
+mod words;
+use words::made_up as drawn;
 #[allow(dead_code)]
 #[path = "common/freeshow_stub.rs"]
 mod stub;
@@ -178,7 +187,7 @@ impl Booth {
     async fn change(&self, songs: Vec<Song>, running: bool) {
         let parts = (&self.conductor, &self.sent);
         let (built, cfg) = (BuiltSet::plain(songs.clone()), SmartConfig::default());
-        let back = install_on(&self.slot, parts, built, cfg, running).await;
+        let back = install_on(&self.slot, parts, built, Vec::new(), cfg, running).await;
         assert_eq!(back, songs, "the songs for the window");
         assert_eq!(self.slot.lock().unwrap().as_ref().unwrap().songs, songs);
     }
@@ -260,6 +269,229 @@ async fn a_song_that_is_in_the_set_twice_keeps_its_own_turn() {
     );
 }
 
+// What earlier days taught: it goes into the conductor with the songs.
+
+/// The parts of voxxa with the reader on, and the folder with the songs of earlier days.
+struct Church {
+    sessions: Sessions,
+    conductor: Mutex<Option<Conductor>>,
+    sent: Mutex<Sent>,
+    folder: TempDir,
+    /// The second of the session.
+    now: Cell<u64>,
+    began: Instant,
+}
+
+/// A song of six slides with six words each, and one that nobody sang before.
+fn two_long_songs() -> Vec<Song> {
+    let words = drawn(8 * 6);
+    let slides = Vec::from_iter(words.chunks(6).map(|slide| slide.join(" ")));
+    let slides = Vec::from_iter(slides.iter().map(String::as_str));
+    vec![
+        made_up("Long Hymn", &slides[..6]),
+        made_up("New Hymn", &slides[6..]),
+    ]
+}
+
+impl Church {
+    /// Each way through the first song was sung on a day of its own; then today's songs go in.
+    async fn new(ways: &[&[usize]]) -> Church {
+        let church = Church {
+            sessions: Sessions::default(),
+            conductor: Mutex::new(None),
+            sent: Mutex::new(Sent::default()),
+            folder: tempfile::tempdir().unwrap(),
+            now: Cell::new(0),
+            began: Instant::now(),
+        };
+        (ways.iter().enumerate()).for_each(|(day, way)| church.sang(day, way));
+        church.load(two_long_songs()).await;
+        church
+    }
+
+    fn sang(&self, day: usize, way: &[usize]) {
+        let one = |(n, &slide): (usize, &usize)| Sung {
+            slide,
+            first: n as u64 * 9_000,
+            last: n as u64 * 9_000 + 8_000,
+            words: Default::default(),
+        };
+        let slides = two_long_songs().remove(0).slides.into_iter();
+        let run = Run {
+            v: VERSION,
+            id: format!("made-up-{day}"),
+            day: format!("2026-10-{:02}", day + 1),
+            kind: Kind::Service,
+            title: "Long Hymn".into(),
+            by: String::new(),
+            slides: slides.map(|slide| slide.text).collect(),
+            sung: way.iter().enumerate().map(one).collect(),
+        };
+        Store::new(self.folder.path().into()).append(run).unwrap();
+    }
+
+    /// As the app does it for a load, a Refresh and other songs.
+    async fn load(&self, songs: Vec<Song>) {
+        let folder = Ok(self.folder.path().to_path_buf());
+        self.load_with(songs, folder).await;
+    }
+
+    async fn load_with(&self, songs: Vec<Song>, folder: Result<PathBuf, String>) {
+        let known = known(&songs, || folder, &self.sessions.learned, true).await;
+        let known = known.into_iter().map(|song| song.0).collect();
+        let (slot, parts) = (&self.sessions.set, (&self.conductor, &self.sent));
+        let config = SmartConfig {
+            reader: Some(ReaderConfig::default()),
+            ..SmartConfig::default()
+        };
+        install_on(slot, parts, BuiltSet::plain(songs), known, config, false).await;
+    }
+
+    /// As the app does it when a start keeps the songs.
+    async fn start(&self) {
+        let folder = self.folder.path().to_path_buf();
+        learned_since(&self.sessions, &self.conductor, || Ok(folder)).await;
+    }
+
+    /// This slide of the first song comes up and is sung.
+    async fn sings(&self, slide: usize) {
+        let now = self.began + Duration::from_secs(self.now.get());
+        let mut c = self.conductor.lock().await;
+        c.as_mut().unwrap().anchor(0, slide, now, false);
+        drop(c);
+        assert_eq!(self.hears(slide, 6).await, None);
+    }
+
+    /// Nine seconds later the first words of a slide are heard: where voxxa goes on them.
+    async fn hears(&self, slide: usize, words: usize) -> Option<usize> {
+        self.now.set(self.now.get() + 9);
+        let song = two_long_songs().remove(0);
+        let word = |(n, text): (usize, &str)| Heard {
+            text: text.into(),
+            at: self.now.get() * 1_000 - 200 * (words - n) as u64,
+        };
+        let text = song.slides[slide].text.split(' ').take(words);
+        let window = Input::Window(text.enumerate().map(word).collect());
+        let now = self.began + Duration::from_secs(self.now.get());
+        let mut c = self.conductor.lock().await;
+        match c.as_mut().unwrap().apply(&window, now) {
+            Action::Goto { slide_in_song, .. } => Some(slide_in_song),
+            _ => None,
+        }
+    }
+
+    /// Whether two words of slide 3 are enough after slide 0. In print it does not come next.
+    async fn expects_the_learned_step(&self) -> bool {
+        self.sings(0).await;
+        self.hears(3, 2).await == Some(3)
+    }
+}
+
+/// Three words are needed where nothing was learned. What was learned stays when a setting is saved,
+/// when a word is put right and when the same songs or others go in.
+#[tokio::test]
+async fn a_learned_step_moves_on_two_words() {
+    let new = Church::new(&[]).await;
+    assert!(!new.expects_the_learned_step().await);
+    assert_eq!(new.hears(3, 3).await, Some(3));
+
+    let learned: &[&[usize]] = &[&[0, 3, 1]];
+    let church = Church::new(learned).await;
+    assert!(church.expects_the_learned_step().await);
+
+    let church = Church::new(learned).await;
+    let saved = SmartConfig {
+        reader: Some(ReaderConfig::default()),
+        silence_to_blank_secs: 9.0,
+        ..SmartConfig::default()
+    };
+    let mut conductor = church.conductor.lock().await;
+    conductor.as_mut().unwrap().set_config(saved);
+    drop(conductor);
+    assert!(church.expects_the_learned_step().await, "a setting");
+
+    let church = Church::new(learned).await;
+    let parts = (&church.sessions.set, &church.conductor);
+    assert_eq!(edit_on(parts, 5, RIGHT.into(), None).await, Ok(()));
+    assert!(church.expects_the_learned_step().await, "a word put right");
+
+    let church = Church::new(learned).await;
+    church.load(two_long_songs()).await;
+    assert!(church.expects_the_learned_step().await, "a Refresh");
+
+    let church = Church::new(learned).await;
+    let mut more = two_long_songs();
+    more.push(made_up("Charlie Hymn", &["india juliett"]));
+    church.load(more).await;
+    assert!(church.expects_the_learned_step().await, "other songs");
+}
+
+/// The band rehearsed after the songs were loaded. The start keeps the set as it is, and what the
+/// rehearsal taught counts.
+#[tokio::test]
+async fn what_was_learned_since_the_load_counts() {
+    let church = Church::new(&[]).await;
+    church.sang(0, &[0, 3, 1]);
+    assert!(!church.expects_the_learned_step().await);
+    church.start().await;
+    assert!(church.expects_the_learned_step().await);
+}
+
+/// A Refresh makes a new conductor. When the folder does not answer then, the new one knows what the
+/// load before it knew. With no folder from the first load on, voxxa moves as it does without a memory.
+#[tokio::test]
+async fn a_folder_that_fails_takes_nothing_away() {
+    let gone = || Err("made up".into());
+    let church = Church::new(&[&[0, 3, 1]]).await;
+    church.load_with(two_long_songs(), gone()).await;
+    assert!(church.expects_the_learned_step().await);
+
+    let church = Church::new(&[]).await;
+    church.sang(0, &[0, 3, 1]);
+    church.load_with(two_long_songs(), gone()).await;
+    assert!(!church.expects_the_learned_step().await);
+    assert_eq!(church.hears(3, 3).await, Some(3));
+}
+
+/// Slide 5 came after slide 1 where slide 0 was sung before it, and slide 4 where slide 3 was. So what
+/// comes after slide 1 hangs on the way there, and an Off and a start in the song keep that way.
+#[tokio::test]
+async fn an_off_inside_a_song_keeps_the_way_up_to_now() {
+    let ways: &[&[usize]] = &[&[0, 1, 5], &[3, 1, 4]];
+    for (slide, moves) in [(4, None), (5, Some(5))] {
+        let church = Church::new(ways).await;
+        church.sings(0).await;
+        church.sings(1).await;
+        church.start().await;
+        assert_eq!(church.hears(slide, 2).await, moves);
+    }
+}
+
+/// What only the app's commands do, and no test can call: a load, a Refresh and other songs all go
+/// through `install_app`, which reads the folder before it holds anything, and a start that keeps the
+/// songs reads it too, before the microphone opens.
+#[test]
+fn the_app_reads_the_folder_at_a_load_and_at_a_start() {
+    let body = |source: &str, name: &str| {
+        let from = source.split(name).nth(1).unwrap();
+        String::from(from.split("\n}\n").next().unwrap())
+    };
+    let load = body(
+        include_str!("../src/setsource/mod.rs"),
+        "pub async fn install_app",
+    );
+    let (before, _) = load.split_once(".lock()").unwrap();
+    assert!(before.contains("known_app(state, &built.songs).await"));
+    let order = include_str!("../src/position/start.rs");
+    let start = body(order, "pub async fn start<");
+    let (before, _) = start.split_once("mic.open()").unwrap();
+    assert!(before.contains("s.songs().await"));
+    let songs = body(order, "impl Start for tauri::AppHandle");
+    let (_, songs) = songs.split_once("async fn songs(").unwrap();
+    let kept = "setsource::learned_since(&state.sessions, &state.conductor, store::this_pc)";
+    assert!(songs.contains(kept));
+}
+
 const RIGHT: &str = "kilo lima mike november oscar papa quebec romeo sierra tango";
 
 /// The set built from FreeShow with its file in `dir`, in the slot and the conductor, on its first
@@ -273,7 +505,7 @@ async fn put_right(
     let (slot, conductor) = (Slot::new(None), Mutex::new(None));
     let sent = Mutex::new(Sent::default());
     let (parts, cfg) = ((&conductor, &sent), SmartConfig::default());
-    install_on(&slot, parts, built.clone(), cfg, false).await;
+    install_on(&slot, parts, built.clone(), Vec::new(), cfg, false).await;
     let up = conductor.lock().await.as_mut().map(|c: &mut Conductor| {
         c.anchor(0, 0, Instant::now(), false);
     });
@@ -317,7 +549,8 @@ async fn an_edit_of_a_slide_that_is_not_there_is_refused_and_writes_nothing() {
     assert!(edit_on(parts, 0, RIGHT.into(), Some(&dir)).await.is_err());
     let sent = Mutex::new(Sent::default());
     let (built, cfg) = (BuiltSet::plain(two_songs()), SmartConfig::default());
-    install_on(&slot, (&conductor, &sent), built.clone(), cfg, false).await;
+    let both = (&conductor, &sent);
+    install_on(&slot, both, built.clone(), Vec::new(), cfg, false).await;
     assert!(edit_on(parts, 5, RIGHT.into(), Some(&dir)).await.is_err());
     assert_eq!(files(&dir), 0);
     assert_eq!(slot.lock().unwrap().as_ref(), Some(&built));

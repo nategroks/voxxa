@@ -5,8 +5,8 @@
 //! feed the same numbers. Every stamp is the wall clock: the watchdog compares against it.
 
 use super::watchdog::Change;
-use crate::listen::{Event, Input, Trace};
-use crate::transcription::{Hypothesis, Recognizer};
+use crate::listen::{Event, Input, Trace, SPOKE};
+use crate::transcription::{fallback, Hypothesis, Recognizer};
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -23,6 +23,7 @@ const PASSES_KEPT: usize = 200;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Beat {
     pub chunk: Option<Instant>,
+    /// The last decoded window. In a silence the last tick: nobody waits for a window then.
     pub window: Option<Instant>,
     pub voice: Option<Instant>,
     pub words: Option<Instant>,
@@ -63,6 +64,11 @@ impl Heartbeat {
         match event {
             Event::Input(Input::Speech) => b.voice = Some(now),
             Event::Input(Input::Window(_)) => b.window = Some(now),
+            // The loop goes on, so no pass hangs, and so long after a voice none comes that could still answer it. A
+            // pass without a word sends no window: a cough would else be waited for until somebody sings again.
+            Event::Input(Input::Tick) if b.voice.is_some_and(|v| now - v > SPOKE) => {
+                b.window = Some(now)
+            }
             Event::Input(Input::Heard(_)) => b.words = Some(now),
             Event::Trace(Trace::Level(l)) => {
                 (b.rms_db, b.floor_db) = (Some(l.rms_db), Some(l.floor_db))
@@ -146,8 +152,12 @@ impl<R: Recognizer> Recognizer for Timed<R> {
         let began = Instant::now();
         let out = self.inner.feed(pcm16k);
         let took = began.elapsed();
-        if took >= PASS_MIN {
-            self.hb.pass(Instant::now(), took.as_millis() as u32);
+        // One that ended with another listener says nothing of how fast that one is, and with the card
+        // back the times of the processor say nothing any more.
+        match self.changed() {
+            Some(change) if change.action == 0 => lock(&self.hb.passes).clear(),
+            None if took >= PASS_MIN => self.hb.pass(Instant::now(), took.as_millis() as u32),
+            _ => {}
         }
         out
     }
@@ -159,5 +169,8 @@ impl<R: Recognizer> Recognizer for Timed<R> {
     }
     fn gate(&mut self, open: bool) {
         self.inner.gate(open)
+    }
+    fn changed(&self) -> Option<fallback::Change> {
+        self.inner.changed()
     }
 }

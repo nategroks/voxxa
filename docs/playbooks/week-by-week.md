@@ -51,12 +51,15 @@ The check may tell you more about the model:
 - **This PC is slow, so I may change slides late.** One listen takes longer than that. Close other programs, and use the Tiny model.
   See [the hardware page](../hardware.md).
 - **I can't use this PC's graphics card, so I'll be late. Tell the person who looks after this PC.** The graphics card
-  was not used. Update its driver. If the line stays, write it on [the project's issue page](https://github.com/nategroks/voxxa/issues). With the Tiny
-  model it says **about 4 seconds late**.
+  was not used. Press **What can I do?** beside it: voxxa says whether the PC has a card, whether it needs a new driver, and tries the
+  card again when you press **Check again**. Still not used? Write it on
+  [the project's issue page](https://github.com/nategroks/voxxa/issues).
 - **This PC can't run the listening file you chose, so I'm using a smaller one.** voxxa chose a smaller model by
   itself. Leave it.
 
-For both, **For the tech lead** under the check's lines says which model runs.
+For the last two, **For the tech lead** under the check's lines says which model runs, unless it is Tiny on the processor.
+
+If the card stops in the middle of a service, voxxa goes on without it and tries it again by itself. See [the hardware page](../hardware.md).
 
 ## Updates
 
@@ -80,9 +83,11 @@ two folders by hand: `%APPDATA%\voxxa` and `%LOCALAPPDATA%\voxxa-church`. If you
 first one says where: look before you delete ([which file](../signing-policy.md#uninstalling)). If the PC stays, leave that box empty
 and delete nothing.
 
-## What is coming
+## What voxxa learns from week to week
 
-The framework file is coming. voxxa will build one by itself each time it has listened to a set: the order sung, the repeats and the
-timings. It will hold the title and the words of the songs too, so keep it as private as the songs. It will stay on this PC, and it is
-meant to help voxxa follow the same songs better. Today the app does not learn from one week to the next. More:
-[framework files](../framework-files.md).
+voxxa learns your songs while it listens, in a service and at a rehearsal. For each one it writes down the order sung, the repeats and
+the timings, in a framework file. The next time it expects what came next then. You do nothing for it, and when you correct a word or move
+a slide, it keeps what it learned. The file holds the title and the words of the songs too, so keep it as private as the songs. It stays on
+this PC. More: [framework files](../framework-files.md).
+
+New songs next Sunday? Let the singers sing them once for voxxa before the service: see [Rehearsal](rehearsal.md).

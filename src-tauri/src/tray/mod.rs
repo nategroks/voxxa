@@ -1,6 +1,5 @@
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
-    tray::TrayIconBuilder,
     App, AppHandle, Emitter, Manager,
 };
 
@@ -34,35 +33,35 @@ pub fn create_tray(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         &[&listen, &stop, &off, &blank, &stage, &s1, &show, &s2, &quit],
     )?;
 
-    TrayIconBuilder::new()
-        .menu(&menu)
-        .tooltip("voxxa")
-        .on_menu_event(move |app, event| match event.id.as_ref() {
-            // STOP leaves the window as it is, so the slides app keeps the keyboard.
-            "stop" => _ = app.emit("tray-stop", ()),
-            // Turn off voxxa ends the session through the page, without asking.
-            "off" => _ = app.emit("tray-turn-off", ()),
-            "blank" => {
-                tray_blank(app);
+    // The icon that tauri.conf.json names is there already. One made here would be a second, without a picture.
+    let tray = app.tray_by_id("main").ok_or("no tray icon")?;
+    tray.set_menu(Some(menu))?;
+    tray.set_tooltip(Some("voxxa"))?;
+    tray.on_menu_event(move |app, event| match event.id.as_ref() {
+        // STOP leaves the window as it is, so the slides app keeps the keyboard.
+        "stop" => _ = app.emit("tray-stop", ()),
+        // Turn off voxxa ends the session through the page, without asking.
+        "off" => _ = app.emit("tray-turn-off", ()),
+        "blank" => {
+            tray_blank(app);
+        }
+        "stage" => {
+            tray_toggle_stage(app);
+        }
+        // The big button shows the window as "Show voxxa window" does, then the page takes the pill's path.
+        id @ ("listen" | "show") => {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+                let _ = (id == "listen").then(|| window.emit("tray-listen", ()));
             }
-            "stage" => {
-                tray_toggle_stage(app);
-            }
-            // The big button shows the window as "Show voxxa window" does, then the page takes the pill's path.
-            id @ ("listen" | "show") => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.unminimize();
-                    let _ = window.set_focus();
-                    let _ = (id == "listen").then(|| window.emit("tray-listen", ()));
-                }
-            }
-            "quit" => {
-                app.exit(0);
-            }
-            _ => {}
-        })
-        .build(app)?;
+        }
+        "quit" => {
+            app.exit(0);
+        }
+        _ => {}
+    });
 
     Ok(())
 }

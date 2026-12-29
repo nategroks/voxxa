@@ -4,11 +4,14 @@
 //! drawn by a fixed rule. Files are written in a temporary folder only.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 use voxxa_lib::evidence::reader::{Order, ReaderConfig};
-use voxxa_lib::practice::carry::{line_up, place, recall};
-use voxxa_lib::practice::store::{read, Kind, Run, Sung, VERSION};
-use voxxa_lib::{Slide, Song};
+use voxxa_lib::practice::carry::{self, line_up, place, recall, Last};
+use voxxa_lib::practice::store::{read, Kind, Run, Store, Sung, VERSION};
+use voxxa_lib::{init_logger, recent_log, Slide, Song};
 
 #[path = "common/common_words.rs"]
 mod common_words;
@@ -546,6 +549,362 @@ fn in_a_rehearsal_a_pause_breaks_no_step_that_is_printed_or_known() {
     sure_of(&known(&runs, &song), &[3, 2]);
 }
 
+// `known`: the folder of this PC, read for today's songs.
+
+/// A folder with these runs, each in a file of its own.
+fn folder(runs: &[Run]) -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for run in runs {
+        let mut store = Store::new(dir.path().into());
+        store.append(run.clone()).unwrap();
+    }
+    dir
+}
+
+/// What the folder knows of each of these songs: 0 it is known, 1 not heard, 2 in part.
+async fn knows(dir: &TempDir, songs: &[Song]) -> Vec<u8> {
+    let folder = dir.path().to_path_buf();
+    let known = carry::known(songs, || Ok(folder), &Last::default(), true).await;
+    known.into_iter().map(|song| song.1).collect()
+}
+
+/// One set of codes for the check, `voxxad` and the rehearsal: 0 known, 1 not heard, 2 in part. The days
+/// count together.
+#[tokio::test]
+async fn seven_of_ten_slides_make_a_song_known_and_fewer_a_part_of_it() {
+    let all: [String; 14] = slides();
+    let (ours, other) = all.split_at(10);
+    let songs = [song(ours), song(other)];
+    let mut runs = vec![run(4, ours, &[0, 1, 2, 1])];
+    for (more, code) in [(vec![3], 2), (vec![2, 3, 4, 5], 2), (vec![6], 0)] {
+        runs.push(run(7 + runs.len() as u32, ours, &more));
+        assert_eq!(knows(&folder(&runs), &songs).await, [code, 1]);
+        assert_eq!(carry::knows(&runs, &songs), [code, 1]);
+    }
+    assert_eq!(knows(&folder(&[]), &songs).await, [1, 1]);
+}
+
+/// Printed after each verse, the chorus is still one slide to learn: here four in five and not seven
+/// in eight, or three in five and not six in eight.
+#[tokio::test]
+async fn a_chorus_printed_twice_counts_once() {
+    let [a, b, c, d, x] = slides();
+    let printed = [&a, &x, &b, &x, &c, &x, &d, &x].map(String::clone);
+    let today = [song(&printed)];
+    let old = [a, b, c, d, x];
+    let heard = |way: &[usize]| folder(&[run(4, &old, way)]);
+    assert_eq!(knows(&heard(&[0, 4, 1, 4]), &today).await, [2]);
+    assert_eq!(knows(&heard(&[0, 4, 1, 4, 2]), &today).await, [0]);
+}
+
+/// Nobody sings the credits, and the learner hears no slide of one or two words. A song with nothing
+/// else can never be learned, and counts as not heard.
+#[tokio::test]
+async fn credits_and_short_slides_do_not_count() {
+    let [a, b, c, credit] = slides();
+    let mut today = song(&[a.clone(), "jadimub tolem".into(), b.clone(), c, credit]);
+    today.slides[4].kind = Some("credit".into());
+    let mut only_credits = today.clone();
+    only_credits.slides.drain(2..4);
+    only_credits.slides.remove(0);
+    let songs = [today, only_credits];
+    let heard = |way: &[usize]| {
+        let slides = Vec::from_iter(songs[0].slides.iter().map(|slide| slide.text.clone()));
+        folder(&[run(4, &slides, way)])
+    };
+    assert_eq!(knows(&heard(&[0, 2]), &songs).await, [2, 1]);
+    assert_eq!(knows(&heard(&[0, 2, 3]), &songs).await, [0, 1]);
+}
+
+/// A slide that is off today: earlier days sang it, and no step leads there. Of a chorus that is there
+/// twice it is the copy that is on. A song of which the rest was heard is known.
+#[tokio::test]
+async fn no_step_leads_to_a_slide_that_is_off() {
+    let [a, b, c] = slides();
+    let printed = [a.clone(), c.clone(), b.clone(), c.clone()];
+    let mut today = song(&printed);
+    let runs = two_days(&printed, &[0, 1, 2, 3]);
+    let of = |today: &Song| recall(&runs, std::slice::from_ref(today)).remove(0);
+    assert_eq!(after(&of(&today), &[2], None), (vec![3], true));
+    today.slides[3].kind = Some("off".into());
+    assert_eq!(after(&of(&today), &[2], None), (vec![1], true));
+    today.slides[1].kind = Some("off".into());
+    assert_eq!(after(&of(&today), &[2], None), (vec![], false));
+    let mut rest = song(&[a.clone(), b, c]);
+    rest.slides[1..]
+        .iter_mut()
+        .for_each(|x| x.kind = Some("off".into()));
+    let heard = folder(&[run(4, &[a], &[0])]);
+    assert_eq!(knows(&heard, &[rest]).await, [0]);
+}
+
+/// This song with these slides switched off.
+fn off(slides: &[String], off: &[usize]) -> Song {
+    let mut song = song(slides);
+    off.iter()
+        .for_each(|&i| song.slides[i].kind = Some("off".into()));
+    song
+}
+
+/// The code of this song, on which the check, `voxxad` and the rehearsal, which looks only through the
+/// runs of today's songs, agree.
+async fn code(runs: &[Run], today: &Song) -> u8 {
+    let songs = std::slice::from_ref(today);
+    let codes = knows(&folder(runs), songs).await;
+    assert_eq!(carry::knows(runs, songs), codes);
+    assert_eq!(carry::knows(&carry::only(runs, songs), songs), codes);
+    codes[0]
+}
+
+/// Somebody switches slides off in the slides app, or on again. It takes back nothing that was heard:
+/// a song that is known is not asked for again. Of one that is known in part the slides that are on
+/// may be enough, and where nothing is on there is nothing to ask for.
+#[tokio::test]
+async fn a_song_that_is_known_stays_known_when_slides_are_switched_off() {
+    let all: [String; 10] = slides();
+    let every = Vec::from_iter(0..10);
+    let (known, part) = ([run(4, &all, &every[..7])], [run(4, &all, &every[..3])]);
+    for which in [&[][..], &[2], &[7, 8, 9], &[0, 1, 2, 3, 4, 5], &every] {
+        assert_eq!(code(&known, &off(&all, which)).await, 0, "{which:?}");
+    }
+    let says = [
+        (&[][..], 2),
+        (&[2], 2),
+        (&every[..3], 2),
+        (&every[4..], 0),
+        (&every, 0),
+    ];
+    for (which, says) in says {
+        assert_eq!(code(&part, &off(&all, which)).await, says, "{which:?}");
+    }
+    assert_eq!(code(&[], &off(&all, &[2])).await, 1);
+    assert_eq!(code(&[], &off(&all, &every)).await, 0);
+}
+
+/// Rehearsed with a slide off that is on again on Sunday: what was heard counts then too. Only a song
+/// of which too little is left is known in part, until that slide was sung.
+#[tokio::test]
+async fn a_slide_that_is_on_again_is_all_that_is_missing() {
+    let all: [String; 10] = slides();
+    let sung = Vec::from_iter((0..10).filter(|&i| i != 4));
+    let runs = [run(4, &all, &sung)];
+    assert_eq!(code(&runs, &off(&all, &[4])).await, 0);
+    assert_eq!(code(&runs, &song(&all)).await, 0);
+    let mut runs = vec![run(4, &all[..3], &[0, 2])];
+    assert_eq!(code(&runs, &off(&all[..3], &[1])).await, 0);
+    assert_eq!(code(&runs, &song(&all[..3])).await, 2);
+    runs.push(run(5, &all[..3], &[1]));
+    assert_eq!(code(&runs, &song(&all[..3])).await, 0);
+}
+
+/// Whether a run is the song's is told by all the words that are printed, off or on: not by the few that
+/// are left on, which another song may share, nor against them, when the rest of the song is new.
+#[tokio::test]
+async fn a_switch_makes_no_run_another_songs() {
+    let all: [String; 12] = slides();
+    let runs = two_days(&all[..8], &[0, 1, 2, 3, 4, 5, 6, 7]);
+    let today = off(&all, &[0, 1, 2, 3, 4, 5]);
+    assert_eq!(code(&runs, &song(&all)).await, 2);
+    assert_eq!(code(&runs, &today).await, 2);
+    assert_eq!(
+        after(&recall(&runs, &[today]).remove(0), &[6], None),
+        (vec![7], true)
+    );
+    // Another song, with the chorus of this one.
+    let other = [run(4, &[&all[8..], &all[..1]].concat(), &[0, 4, 1, 4])];
+    assert_eq!(code(&other, &song(&all[..4])).await, 1);
+    assert_eq!(code(&other, &off(&all[..4], &[1, 2, 3])).await, 1);
+}
+
+/// Somebody corrects a slide in a copy of it and switches the old one off: what was heard of the old one
+/// was heard of the copy.
+#[tokio::test]
+async fn a_corrected_copy_of_a_slide_that_is_off_is_known() {
+    let printed: [String; 3] = slides();
+    let runs = two_days(&printed, &[0, 1, 2]);
+    let [a, b, c] = printed;
+    let copy = corrected(&corrected(&b, 5), 9);
+    let today = off(&[a, b, copy, c], &[1]);
+    assert_eq!(code(&runs, &today).await, 0);
+    let order = recall(&runs, &[today]).remove(0);
+    assert_eq!(after(&order, &[0], None), (vec![2], true));
+    assert_eq!(after(&order, &[0, 2], None), (vec![3], true));
+}
+
+/// The disk sleeps, or the folder is on a PC that is off. A start waits two seconds and goes on, with
+/// what was read last; the first time that is nothing, and still there is an answer for each song.
+#[tokio::test]
+async fn a_folder_that_hangs_is_left_after_two_seconds() {
+    let all: [String; 6] = slides();
+    let (ours, other) = all.split_at(3);
+    let songs = [song(ours), song(other)];
+    let dir = folder(&[run(4, ours, &[0, 2, 1])]);
+    let last = Last::default();
+    // The folder answers when its sender is gone.
+    let ask = |hangs: Option<mpsc::Receiver<()>>| {
+        let dir = dir.path().to_path_buf();
+        let folder = move || {
+            let _ = hangs.map(|hangs| hangs.recv());
+            Ok(dir)
+        };
+        carry::known(&songs, folder, &last, true)
+    };
+    let [(one, first), (two, second)] = [mpsc::channel(), mpsc::channel()];
+    let began = Instant::now();
+    let nothing = ask(Some(first)).await;
+    let took = began.elapsed().as_millis();
+    assert!((2_000..4_000).contains(&took), "{took} ms");
+    assert_eq!([nothing[0].1, nothing[1].1], [1, 1]);
+    assert!(is_new(&nothing[0].0, 3));
+    let read = ask(None).await;
+    assert_eq!([read[0].1, read[1].1], [0, 1]);
+    let held = ask(Some(second)).await;
+    assert_eq!(format!("{held:?}"), format!("{read:?}"));
+    drop((one, two));
+}
+
+/// `church.json` names a folder that is gone, or the folder cannot be listed: that is not an empty
+/// memory. A folder that is not there yet is one.
+#[tokio::test]
+async fn a_folder_that_cannot_be_read_takes_nothing_away() {
+    let ours: [String; 3] = slides();
+    let songs = [song(&ours)];
+    let (dir, last) = (folder(&[run(4, &ours, &[0, 2, 1])]), Last::default());
+    let ask = |folder: Result<PathBuf, String>| carry::known(&songs, || folder, &last, true);
+    let read = ask(Ok(dir.path().into())).await;
+    assert_eq!(read[0].1, 0);
+    let no_folder = dir.path().join("no-folder");
+    std::fs::write(&no_folder, "").unwrap();
+    for gone in [Err("church.json: made up".into()), Ok(no_folder)] {
+        assert_eq!(format!("{:?}", ask(gone).await), format!("{read:?}"));
+    }
+    let new = ask(Ok(dir.path().join("new"))).await;
+    assert!(new[0].1 == 1 && is_new(&new[0].0, 3));
+}
+
+/// Another program holds one file while voxxa reads, as a backup does: what was read of it before
+/// counts on, beside all that can be read now. A line that is damaged for good holds nothing up.
+#[tokio::test]
+async fn a_file_that_cannot_be_read_takes_nothing_away() {
+    let all: [String; 6] = slides();
+    let (ours, other) = all.split_at(3);
+    let songs = [song(ours), song(other)];
+    let (dir, last) = (tempfile::tempdir().unwrap(), Last::default());
+    let path = |day: u32| {
+        dir.path()
+            .join(format!("sung-2026-10-{day:02}-{day}.jsonl"))
+    };
+    let save =
+        |day, run: Run| std::fs::write(path(day), serde_json::to_vec(&run).unwrap()).unwrap();
+    let ask = || {
+        let folder = dir.path().to_path_buf();
+        carry::known(&songs, || Ok(folder), &last, true)
+    };
+    std::fs::write(path(1), "{\"v\":1,").unwrap();
+    // The same day twice, the second time without its end.
+    let whole = run(4, ours, &[0, 2, 1]);
+    let sung = whole.sung[..1].to_vec();
+    save(
+        5,
+        Run {
+            sung,
+            ..whole.clone()
+        },
+    );
+    save(4, whole);
+    save(11, run(11, ours, &[0]));
+    let read = ask().await;
+    assert_eq!([read[0].1, read[1].1], [0, 1]);
+    // On every system a folder in its place is a file that cannot be read.
+    std::fs::rename(path(4), dir.path().join("held")).unwrap();
+    std::fs::create_dir(path(4)).unwrap();
+    assert_eq!(format!("{:?}", ask().await), format!("{read:?}"));
+    save(18, run(18, other, &[0, 1, 2]));
+    let more = ask().await;
+    assert_eq!(format!("{:?}", more[0]), format!("{:?}", read[0]));
+    assert_eq!(more[1].1, 0, "what was sung since then counts");
+    // When all can be read, the folder alone says it: a day that a person moved out is gone.
+    std::fs::remove_file(path(1)).unwrap();
+    std::fs::remove_dir(path(4)).unwrap();
+    let now = ask().await;
+    assert_eq!([now[0].1, now[1].1], [2, 0]);
+}
+
+/// A power cut left half a line in one file.
+#[tokio::test]
+async fn a_damaged_line_costs_only_itself() {
+    let ours: [String; 3] = slides();
+    let dir = folder(&[run(4, &ours, &[0, 2, 1])]);
+    std::fs::write(dir.path().join("sung-2026-10-11-1000.jsonl"), "{\"v\":1,").unwrap();
+    assert_eq!(knows(&dir, &[song(&ours)]).await, [0]);
+}
+
+/// The help file holds the log. A count or a fixed sentence is all that it says of the folder, however
+/// the reading went: no path, no file, no title and no word.
+#[tokio::test]
+async fn the_log_of_the_reading_names_nothing() {
+    init_logger();
+    let ours: [String; 3] = slides();
+    let dir = folder(&[run(4, &ours, &[0, 2, 1])]);
+    std::fs::write(dir.path().join("sung-2026-10-11-1000.jsonl"), "{\"v\":1,").unwrap();
+    let no_folder = dir.path().join("no-folder");
+    std::fs::write(&no_folder, "").unwrap();
+    for folder in [Ok(dir.path().into()), Ok(no_folder), Err("made up".into())] {
+        carry::known(&[song(&ours)], || folder, &Last::default(), true).await;
+    }
+    let log = recent_log().into_iter();
+    let told = log.filter_map(|line| Some(line.split_once("[PRACTICE] ")?.1.to_string()));
+    let told = BTreeSet::from_iter(told);
+    let failed = "earlier days could not be read: what was read last counts";
+    assert!(told.contains("1 earlier songs read, 1 lines skipped"));
+    assert!(told.contains(failed));
+    let count = |line: &str| {
+        let words = line
+            .split(' ')
+            .map(|word| word.parse::<usize>().map_or(word, |_| "n"));
+        Vec::from_iter(words).join(" ")
+    };
+    let other = |line: &&String| count(line) != "n earlier songs read, n lines skipped";
+    assert!(
+        told.iter().filter(other).all(|line| line == failed),
+        "{told:?}"
+    );
+}
+
+/// The thread that writes the last song after Off holds `last`. A start right after Off waits for it,
+/// for one second at most; in Manual a learner is at work and not at its end, and nobody waits.
+#[tokio::test]
+async fn the_last_song_before_off_counts() {
+    let ours: [String; 3] = slides();
+    let songs = [song(&ours)];
+    // The thread is done before the start reads, or 300 ms after it began to; then in Manual.
+    for (late, idle) in [(0, true), (300, true), (300, false)] {
+        let (dir, last) = (folder(&[]), Last::default());
+        let (path, held, run) = (
+            dir.path().to_path_buf(),
+            last.clone(),
+            run(4, &ours, &[0, 1]),
+        );
+        let writes = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(late));
+            Store::new(path).append(run).unwrap();
+            drop(held);
+        });
+        std::thread::sleep(Duration::from_millis(if late == 0 { 200 } else { 0 }));
+        let path = dir.path().to_path_buf();
+        let known = carry::known(&songs, || Ok(path), &last, idle).await;
+        assert_eq!(is_new(&known[0].0, 3), !idle, "{late} ms, {idle}");
+        writes.join().unwrap();
+    }
+    // A disk that hangs in that thread costs half of the time, and the folder is read all the same.
+    let (dir, last) = (folder(&[run(4, &ours, &[0, 1])]), Last::default());
+    let (_held, path, began) = (last.clone(), dir.path().to_path_buf(), Instant::now());
+    let known = carry::known(&songs, || Ok(path), &last, true).await;
+    let took = began.elapsed().as_millis();
+    assert!((1_000..2_000).contains(&took), "{took} ms");
+    assert!(!is_new(&known[0].0, 3));
+}
+
 /// The slides as a set has them.
 fn text(song: &[Vec<String>]) -> Vec<String> {
     song.iter().map(|words| words.join(" ")).collect()
@@ -568,6 +927,30 @@ fn a_song_nobody_sang_is_new_beside_a_hundred_known_ones() {
     for (n, (order, song)) in recall(&known, &new).iter().zip(&new).enumerate() {
         assert!(is_new(order, song.slides.len()), "new song {n}");
     }
+}
+
+/// The runs that are of none of today's songs may be left out, and every answer stays the same: also of
+/// a song whose slides were changed since.
+#[test]
+fn what_is_known_of_todays_songs_is_in_their_own_runs() {
+    let mut voice = Voice::new(32);
+    let old = Vec::from_iter((0..40).map(|_| {
+        let slides = 4 + voice.below(9);
+        voice.song(slides)
+    }));
+    let days = (1..=3).flat_map(|day| old.iter().map(move |song| (day, text(song))));
+    let runs = days.map(|(day, slides)| run(day, &slides, &Vec::from_iter(0..slides.len() / 2)));
+    let runs = Vec::from_iter(runs);
+    let today = Vec::from_iter(old[..5].iter().map(|old| {
+        let new = changed(&mut voice, old).into_iter();
+        let words = |slide: Vec<Word>| Vec::from_iter(slide.into_iter().map(|word| word.0));
+        song(&text(&Vec::from_iter(new.map(words))))
+    }));
+    let ours = carry::only(&runs, &today);
+    assert!((5..60).contains(&ours.len()), "{} runs", ours.len());
+    assert_eq!(carry::knows(&ours, &today), carry::knows(&runs, &today));
+    let all = |runs: &[Run]| format!("{:?}", recall(runs, &today));
+    assert!(all(&ours) == all(&runs));
 }
 
 /// A word of a changed song, and the old slide it is from.
@@ -619,7 +1002,7 @@ fn m0_three_thousand_songs_changed_at_random() {
             (new.iter()).map(|slide| Vec::from_iter(slide.iter().map(|word| word.0.clone()))),
         );
         let sung = sung(0..old.len());
-        let is = line_up(&text(&old), &today);
+        let is = line_up(&text(&old), &today, &today);
         let placed = is.map_or(Vec::new(), |is| place(&is, &sung));
         for (n, words) in old.iter().enumerate() {
             let from = |slide: &[Word], is: &dyn Fn(usize) -> bool| {

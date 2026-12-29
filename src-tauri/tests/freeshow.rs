@@ -5,7 +5,7 @@
 
 use serde_json::{json, Value};
 use std::time::Duration;
-use voxxa_lib::position::manual::refused;
+use voxxa_lib::position::manual::{probed, refused};
 use voxxa_lib::position::{Answer, PingError, TIMEOUT_MSG};
 use voxxa_lib::session::refusal_code;
 use voxxa_lib::Action::{Blank, Unblank};
@@ -172,22 +172,21 @@ async fn freeshow_goto_verifies_and_flags_uncertain_on_mismatch() {
 }
 
 #[tokio::test]
-async fn freeshow_goto_flags_uncertain_on_timeout_without_retry() {
+async fn freeshow_goto_without_an_answer_claims_no_wrong_slide_and_is_not_sent_again() {
     let mut st = State::with_password(PASSWORD);
     // The song select is move 1 and answers at once; the jump is move 2 and
-    // its read-back is held past the 750 ms verify timeout.
+    // every read from it on is held past the 750 ms verify timeout.
     st.delay = Duration::from_millis(1500);
     st.delay_from_move = 2;
     let stub = Stub::start(st);
     let d = connected(&stub).await;
     let mut sent = Sent::default();
-    let err = auto(d.as_ref(), &mut sent, 0, 3).await.unwrap_err();
-    assert_eq!(err, DIFFERENT_SLIDE);
-    assert!(sent.position_uncertain());
+    auto(d.as_ref(), &mut sent, 0, 3).await.unwrap();
+    assert!(!sent.position_uncertain());
     assert_eq!(stub.selects().len(), 2, "one select, one jump, no retry");
     let err = auto(d.as_ref(), &mut sent, 0, 2).await.unwrap_err();
-    assert!(err.contains("by hand"), "{err}");
-    assert_eq!(stub.selects().len(), 2, "held: nothing sent");
+    assert!(err.contains(TIMEOUT_MSG), "{err}");
+    assert_eq!(stub.selects().len(), 2, "no answer: nothing sent");
 }
 
 #[tokio::test]
@@ -601,6 +600,68 @@ async fn freeshow_goto_beyond_the_shows_slides_is_refused_before_sending() {
     let err = auto(d.as_ref(), &mut sent, 0, 2).await.unwrap_err();
     assert!(err.contains("by hand"), "{err}");
     assert_eq!(stub.selects().len(), 1, "held: nothing sent");
+}
+
+/// FreeShow with these slides of its first show switched off.
+fn with_off(slides: &[usize]) -> Stub {
+    Stub::start(State {
+        off: slides.iter().map(|&i| (SHOW_A, i)).collect(),
+        ..State::with_password(PASSWORD)
+    })
+}
+
+#[tokio::test]
+async fn a_song_opens_on_its_first_slide_that_is_on() {
+    // One request puts the song up, on the first slide that is on: no slide before it is ever there.
+    let stub = with_off(&[0, 1]);
+    let d = connected(&stub).await;
+    assert!(d.select_presentation("Song A", true).await.unwrap());
+    assert_eq!(
+        stub.selects(),
+        [json!({ "action": "index_select_slide", "showId": SHOW_A, "index": 3 })]
+    );
+    // With none that is on, as when a person switched the last one off since the set was built, there
+    // is nothing to put up: no request, and the screen is not cleared for it.
+    let stub = with_off(&[0, 1, 2, 3]);
+    let d = connected(&stub).await;
+    put(&stub, Some((SHOW_B, LAYOUT_B, 2)));
+    let mut sent = Sent::default();
+    let err = auto(d.as_ref(), &mut sent, 0, 0).await.unwrap_err();
+    assert_eq!(err, "FreeShow's show has no such slide.");
+    assert_eq!(count(&stub, "clear_slide"), 0);
+    assert!(stub.selects().is_empty());
+}
+
+#[tokio::test]
+async fn no_request_ever_names_an_off_slide() {
+    // The driver's own bound, whoever asks and whichever of FreeShow's answers told it of the mark.
+    for read_first in [true, false] {
+        let stub = with_off(&[1]);
+        let d = connected(&stub).await;
+        if read_first {
+            d.show_slides("Song A").await.unwrap();
+        }
+        for (by_hand, slide) in (0..8).map(|i| (i > 3, i % 4)) {
+            let mut sent = Sent::default();
+            let to = goto(0, slide);
+            let went = drive(d.as_ref(), &mut sent, &to, false, by_hand, Some(4)).await;
+            assert_eq!(went.is_err(), slide == 1, "slide {slide}, {by_hand}");
+        }
+        let named: Vec<Value> = stub.selects().iter().map(|b| b["index"].clone()).collect();
+        assert!(named.contains(&json!(3)) && !named.contains(&json!(2)));
+        assert_eq!(count(&stub, "get_show_layout"), usize::from(!read_first));
+    }
+}
+
+#[tokio::test]
+async fn unblank_brings_back_the_off_slide_that_a_person_had_up() {
+    let stub = with_off(&[1]);
+    let d = connected(&stub).await;
+    put(&stub, Some((SHOW_A, LAYOUT_A, 1)));
+    d.blank().await.unwrap();
+    assert_eq!(stub.out(), None);
+    d.unblank().await.unwrap();
+    assert_eq!(stub.out().map(|out| out.2), Some(1));
 }
 
 #[tokio::test]
@@ -1062,7 +1123,8 @@ async fn a_conductor_song_change_right_after_a_move_in_freeshow_sends_nothing() 
     let err = auto(d.as_ref(), &mut sent, 1, 0).await.unwrap_err();
     assert_eq!(refusal_code(&err), 4, "{err}");
     assert_eq!(stub.selects().len(), before, "no select");
-    // With no hand move the same song change goes: one read, then the select and its read-back.
+    // With no hand move the same song change goes: one read, then which slide of the song is the
+    // first one on, then the select and its read-back.
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
     let mut sent = Sent::default();
@@ -1070,7 +1132,8 @@ async fn a_conductor_song_change_right_after_a_move_in_freeshow_sends_nothing() 
     let from = stub.requests().len();
     auto(d.as_ref(), &mut sent, 1, 0).await.unwrap();
     let now = actions_since(&stub, from);
-    assert_eq!(now[..2], ["get_output", "index_select_slide"], "{now:?}");
+    let want = ["get_output", "get_show_layout", "index_select_slide"];
+    assert_eq!(now[..3], want, "{now:?}");
     assert_eq!(stub.out(), Some((SHOW_B.into(), LAYOUT_B.into(), 0)));
 }
 
@@ -1219,9 +1282,10 @@ async fn the_next_clean_read_after_a_failed_check_answers_reread_once() {
 
 #[tokio::test]
 async fn after_an_unconfirmed_read_back_no_conductor_blank_lands_until_a_person_moves() {
-    // voxxa's jump whose read-back never came leaves no baseline, so a hand
-    // move after it could not be told; the record is `lost`, and the check refuses every conductor
-    // blank and unblank (5) until a person's move adopts. No clean read lifts that hold.
+    // voxxa's jump whose read-backs showed another slide twice leaves no
+    // baseline, so a hand move after it could not be told; the record is `lost`, and the check
+    // refuses every conductor blank and unblank (5) until a person's move adopts. No clean read
+    // lifts that hold.
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = shared(&stub).await;
     let mut sent = Sent::default();
@@ -1230,11 +1294,12 @@ async fn after_an_unconfirmed_read_back_no_conductor_blank_lands_until_a_person_
     let jumping = d.clone();
     let jump = tokio::spawn(async move { jumping.goto_slide(2).await });
     until_out(&stub, (SHOW_A, LAYOUT_A, 2)).await;
-    silent(&stub, true);
-    stub.state.lock().unwrap().held = false;
+    {
+        let mut st = stub.state.lock().unwrap();
+        (st.reads, st.held) = (vec![before(1), before(1)], false);
+    }
     let unverified = jump.await.unwrap().unwrap_err().to_string();
     assert_eq!(unverified, DIFFERENT_SLIDE);
-    silent(&stub, false);
     put(&stub, Some((SHOW_A, LAYOUT_A, 3)));
     assert_eq!(blank(d.as_ref(), &mut sent, Blank, false).await, Err(5));
     assert_eq!(count(&stub, "clear_slide"), 0, "the operator's slide stays");
@@ -1252,27 +1317,12 @@ async fn after_an_unconfirmed_read_back_no_conductor_blank_lands_until_a_person_
 
 #[tokio::test]
 async fn voxxas_own_selection_whose_read_back_failed_is_no_hand_move() {
-    // A conductor song change whose selection read-back gets no reply in time
-    // (`Ok(false)`) while the output already shows the new show. `drive` blanks and asks as today;
-    // with no baseline left, nothing latches, so the next ask is "not moved" (no false Manual right
-    // after voxxa's own song change), and a later conductor Unblank is refused (5): lost.
-    let stub = Stub::start(State::with_password(PASSWORD));
-    let d = shared(&stub).await;
-    let mut sent = Sent::default();
-    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
-    stub.state.lock().unwrap().held = true;
-    let changing = d.clone();
-    let change = tokio::spawn(async move {
-        let mut sent = sent;
-        let r = auto(changing.as_ref(), &mut sent, 1, 0).await;
-        (r, sent)
-    });
-    until_out(&stub, (SHOW_B, LAYOUT_B, 0)).await;
-    {
-        let mut st = stub.state.lock().unwrap();
-        (st.silent, st.held) = (1, false);
-    }
-    let (r, mut sent) = change.await.unwrap();
+    // A conductor song change whose selection shows the old song twice, while the
+    // output already has the new one. `drive` blanks and asks as today; with no baseline left,
+    // nothing latches, so the next ask is "not moved" (no false Manual right after voxxa's own song
+    // change), and a later conductor Unblank is refused (5): lost.
+    let old = |st: &mut State| st.reads = vec![before(1), before(1)];
+    let (stub, d, r, mut sent) = move_with((1, 0), old).await;
     let asked = r.unwrap_err().starts_with("In FreeShow, open");
     assert!(asked, "blanked and asked");
     assert_eq!(count(&stub, "clear_slide"), 1);
@@ -1280,6 +1330,173 @@ async fn voxxas_own_selection_whose_read_back_failed_is_no_hand_move() {
     let before = stub.selects().len();
     assert_eq!(blank(d.as_ref(), &mut sent, Unblank, false).await, Err(5));
     assert_eq!(stub.selects().len(), before);
+}
+
+/// The first show with its slide `index` up.
+fn before(index: u32) -> Option<(String, String, u32)> {
+    Some((SHOW_A.into(), LAYOUT_A.into(), index))
+}
+
+/// voxxa follows on the first song's second slide and goes to `to` (song, slide). FreeShow is as
+/// `then` makes it from the moment it has the move up, so the first read after the move meets that.
+async fn move_with(
+    to: (usize, usize),
+    then: impl FnOnce(&mut State),
+) -> (
+    Stub,
+    std::sync::Arc<dyn PresentationController>,
+    Result<(), String>,
+    Sent,
+) {
+    let stub = Stub::start(State::with_password(PASSWORD));
+    let d = shared(&stub).await;
+    let mut sent = Sent::default();
+    auto(d.as_ref(), &mut sent, 0, 1).await.unwrap();
+    stub.state.lock().unwrap().held = true;
+    let moving = d.clone();
+    let send = tokio::spawn(async move {
+        let r = auto(moving.as_ref(), &mut sent, to.0, to.1).await;
+        (r, sent)
+    });
+    until(&stub, |out| *out != before(1)).await;
+    {
+        let mut st = stub.state.lock().unwrap();
+        then(&mut st);
+        st.held = false;
+    }
+    let (r, sent) = send.await.unwrap();
+    (stub, d, r, sent)
+}
+
+#[tokio::test]
+async fn one_late_read_after_a_jump_is_no_wrong_slide() {
+    let (stub, d, r, mut sent) = move_with((0, 2), |st| st.silent = 1).await;
+    r.unwrap();
+    assert_eq!((sent.global, sent.position_uncertain()), (Some(2), false));
+    assert_eq!(stub.selects().len(), 3, "the song, its slide, this move");
+    assert_eq!(moved(d.as_ref(), 1).await, [false]);
+    auto(d.as_ref(), &mut sent, 0, 3).await.unwrap();
+}
+
+#[tokio::test]
+async fn one_late_read_after_a_song_change_clears_nothing() {
+    let (stub, d, r, sent) = move_with((1, 2), |st| st.silent = 1).await;
+    r.unwrap();
+    assert_eq!((sent.song, sent.global), (Some(1), Some(6)));
+    assert_eq!(count(&stub, "clear_slide"), 0);
+    assert_eq!(stub.out(), Some((SHOW_B.into(), LAYOUT_B.into(), 2)));
+    assert_eq!(moved(d.as_ref(), 1).await, [false]);
+}
+
+#[tokio::test]
+async fn one_wrong_read_then_the_right_one_is_confirmed() {
+    // A move and a song change; the wrong one alone, and with a late one before it.
+    for (to, late) in [((0, 2), 0), ((1, 0), 0), ((0, 2), 1), ((1, 0), 1)] {
+        let old = |st: &mut State| (st.reads, st.silent) = (vec![before(1)], late);
+        let (stub, _, r, sent) = move_with(to, old).await;
+        r.unwrap();
+        assert!(!sent.position_uncertain(), "{to:?} late {late}");
+        assert_eq!(count(&stub, "clear_slide"), 0, "{to:?} late {late}");
+    }
+}
+
+#[tokio::test]
+async fn two_wrong_reads_hold_and_send_nothing_again() {
+    // A late one between them changes nothing.
+    for late in [0, 1] {
+        let old = |st: &mut State| (st.reads, st.silent) = (vec![before(1); 2], late);
+        let (stub, d, r, mut sent) = move_with((0, 2), old).await;
+        assert_eq!(r.unwrap_err(), DIFFERENT_SLIDE);
+        assert!(sent.position_uncertain());
+        let err = auto(d.as_ref(), &mut sent, 0, 3).await.unwrap_err();
+        assert!(err.contains("by hand"), "{err}");
+        assert_eq!(stub.selects().len(), 3, "the song, its slide, this move");
+    }
+}
+
+#[tokio::test]
+async fn two_missing_reads_send_nothing_more_until_freeshow_answers() {
+    let dead = |st: &mut State| st.silent = usize::MAX;
+    // A slide: the move stands as sent, and the next one reads first.
+    let (stub, d, r, mut sent) = move_with((0, 2), dead).await;
+    r.unwrap();
+    assert_eq!((sent.global, sent.position_uncertain()), (Some(2), false));
+    let err = auto(d.as_ref(), &mut sent, 0, 3).await.unwrap_err();
+    assert!(err.contains(TIMEOUT_MSG), "{err}");
+    assert_eq!(stub.selects().len(), 3);
+    silent(&stub, false);
+    assert_eq!(moved(d.as_ref(), 1).await, [false]);
+    auto(d.as_ref(), &mut sent, 0, 3).await.unwrap();
+    // A song: nothing is cleared, the jump behind the selection waits, and the song is not counted
+    // as up. It goes up again only when words ask for it again.
+    let (stub, d, r, mut sent) = move_with((1, 2), dead).await;
+    let err = r.unwrap_err();
+    assert!(err.contains(TIMEOUT_MSG), "{err}");
+    assert_eq!((stub.selects().len(), count(&stub, "clear_slide")), (3, 0));
+    assert_eq!((sent.song, sent.global), (Some(0), Some(1)));
+    silent(&stub, false);
+    assert_eq!(moved(d.as_ref(), 1).await, [false], "voxxa's own selection");
+    auto(d.as_ref(), &mut sent, 1, 2).await.unwrap();
+    assert_eq!(stub.out(), Some((SHOW_B.into(), LAYOUT_B.into(), 2)));
+}
+
+#[tokio::test]
+async fn a_hand_move_after_two_missing_reads_is_manual() {
+    // The first reading that differs only asks again; the second is the hand move. After a
+    // selection too: voxxa does not put its own slide up again over the person's.
+    let dead = |st: &mut State| st.silent = usize::MAX;
+    for (to, by_hand) in [
+        ((0, 2), (SHOW_A, LAYOUT_A, 3)),
+        ((1, 0), (SHOW_B, LAYOUT_B, 3)),
+        ((1, 0), (SHOW_A, LAYOUT_A, 1)),
+    ] {
+        let (stub, d, _, mut sent) = move_with(to, dead).await;
+        silent(&stub, false);
+        put(&stub, Some(by_hand));
+        let seen = moved(d.as_ref(), 4).await;
+        assert_eq!(seen, [false, true, true, false], "{to:?} {by_hand:?}");
+        put(&stub, Some((SHOW_C, LAYOUT_C, 1)));
+        let selects = stub.selects().len();
+        let err = auto(d.as_ref(), &mut sent, to.0, 1).await.unwrap_err();
+        assert_eq!(refusal_code(&err), 4, "{err}");
+        assert_eq!(stub.selects().len(), selects);
+    }
+}
+
+#[tokio::test]
+async fn an_accepted_slide_that_comes_up_late_is_no_hand_move() {
+    let dead = |st: &mut State| st.silent = usize::MAX;
+    let old = |stub: &Stub| {
+        let mut st = stub.state.lock().unwrap();
+        (st.silent, st.reads) = (0, vec![before(1)]);
+    };
+    // The probe asks first.
+    let (stub, d, _, mut sent) = move_with((0, 2), dead).await;
+    old(&stub);
+    assert_eq!(moved(d.as_ref(), 3).await, [false; 3]);
+    auto(d.as_ref(), &mut sent, 0, 3).await.unwrap();
+    // voxxa's own next move reads first, a slide, a song or a blank: it does not go, no hand move
+    // is latched, and the next clean reading lifts the hold.
+    for next in [Some((0, 3)), Some((1, 0)), None] {
+        let (stub, d, _, mut sent) = move_with((0, 2), dead).await;
+        old(&stub);
+        let code = match next {
+            Some((song, slide)) => {
+                let r = auto(d.as_ref(), &mut sent, song, slide).await;
+                refusal_code(&r.unwrap_err())
+            }
+            None => (blank(d.as_ref(), &mut sent, Blank, false).await).unwrap_err(),
+        };
+        assert_eq!(code, 5, "{next:?}");
+        assert_eq!((stub.selects().len(), count(&stub, "clear_slide")), (3, 0));
+        let answer = ask(d.as_ref()).await.unwrap();
+        assert!(!answer.moved && answer.reread.is_some(), "{next:?}");
+    }
+    // A person's blank clears whatever it reads, and latches nothing.
+    let (stub, d, _, mut sent) = move_with((0, 2), dead).await;
+    old(&stub);
+    assert_eq!(blank(d.as_ref(), &mut sent, Blank, true).await, Ok(()));
+    assert_eq!(moved(d.as_ref(), 2).await, [false; 2]);
 }
 
 #[tokio::test]
@@ -1408,6 +1625,8 @@ async fn a_request_with_no_reply_in_time_says_so_and_a_refused_one_does_not() {
     silent(&stub, true);
     let err = d.goto_slide(1).await.unwrap_err().to_string();
     assert!(err.contains(TIMEOUT_MSG), "{err}");
+    let line = tokio::sync::Mutex::new(d);
+    assert!(probed(&line, &Err(err)).await, "the probe decides");
     let stub = Stub::start(State::with_password(PASSWORD));
     let d = connected(&stub).await;
     stub.close();

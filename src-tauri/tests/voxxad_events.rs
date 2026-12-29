@@ -22,8 +22,9 @@ use tokio::sync::Mutex;
 use voxxa_lib::evidence::reader::{pace::PACE, ReaderConfig, Why, END, FAR, NEXT};
 use voxxa_lib::input::Level;
 use voxxa_lib::listen::{self, Event, Input, Trace};
-use voxxa_lib::practice::{learn::Learner, store::Store};
+use voxxa_lib::practice::{learn::learning, learn::Learner, store::Store};
 use voxxa_lib::session::{windows, Operator};
+use voxxa_lib::transcription::fallback::Change;
 use voxxa_lib::transcription::recognizer::hop_for;
 use voxxa_lib::transcription::{Decode, DecoderSettings, Hypothesis, Recognizer, Rolling, Word};
 use voxxa_lib::{
@@ -1113,6 +1114,123 @@ impl Decode for Early {
     }
 }
 
+/// [`Scripted`], but the graphics card fails in window `fails` (from 0) and is back in window `back`.
+/// Nothing is heard between them, as in a pass that takes seconds and the windows it held up.
+struct Fails {
+    script: Scripted,
+    fails: usize,
+    back: usize,
+    windows: usize,
+}
+
+impl Decode for Fails {
+    fn decode(&mut self, window: &[f32], prompt: Option<&str>) -> anyhow::Result<Vec<Word>> {
+        self.windows += 1;
+        if (self.fails..self.back).contains(&(self.windows - 1)) {
+            return Ok(Vec::new());
+        }
+        self.script.decode(window, prompt)
+    }
+    fn changed(&mut self) -> Option<Change> {
+        let at = self.windows - 1;
+        let gone = (at == self.fails).then_some((1, 1, 6120, 0));
+        let (action, reason_code, value, model) =
+            gone.or((at == self.back).then_some((0, 0, 4450, 1)))?;
+        Some(Change {
+            action,
+            reason_code,
+            value,
+            model,
+            pass_ms: None,
+        })
+    }
+}
+
+/// The shared loop over `audio` with a card that fails.
+fn listen_with_a_fault(audio: &[f32], words: Vec<(String, f32)>, fails: usize, back: usize) -> Run {
+    let fed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let decode = Fails {
+        script: Scripted {
+            words,
+            fed: fed.clone(),
+        },
+        fails,
+        back,
+        windows: 0,
+    };
+    let inner = Rolling::new(decode);
+    let mut recognizer = Clocked { inner, fed };
+    let run = listen_with_recognizer(songs(), audio, &mut recognizer, |_, _| {});
+    // Nothing of the file is passed over, for somebody always listens.
+    let windows = recognizer.inner.decoder().windows;
+    assert_eq!(windows, hops_with_speech(audio, 1000).len());
+    run
+}
+
+/// The line that was sung before the fault is sung again after it. The first windows of the new listener
+/// begin with it, and it is no repeat of what was heard.
+#[test]
+fn a_line_sung_again_after_a_fault_is_heard_again() {
+    let line = "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu mifatot omojopog";
+    let mut words = spread(line, 1.0, 6.0);
+    words.extend(spread(line, 8.0, 13.0));
+    let audio = [quiet(1), speech(14.0)].concat();
+    // At 6 s two words wait for more. The pass at 7 s fails, and the next words come at 12 s.
+    let (events, _, _) = listen_with_a_fault(&audio, words, 5, 10);
+    let after = events.iter().find_map(|(t, event)| match event {
+        Event::Input(Input::Heard(text)) if *t > 6000 => Some((*t, text.as_str())),
+        _ => None,
+    });
+    let again = "iguronu ovivareko fivase jax mimeguyu eseku gefebite ulukodu";
+    assert_eq!(after, Some((12_000, again)), "and no word from before");
+}
+
+/// Somebody talks after the song, and the card fails. The slide is not emptied by what the clocks counted
+/// before; the log has a line for each change, and a replay starts the clocks at the same places.
+#[test]
+fn a_session_with_a_fault_is_logged_in_numbers_and_replays_the_same() {
+    let pray = "Peguda ixe sotamir lufeko ove jadimub. Rekopag, uza mofidel ziz kutabom daroliv \
+                ove tolem hufadi gurobik iji sedo pokil.";
+    let mut words = spread(&verses()[0], 1.5, 9.0);
+    words.extend(spread(pray, 10.0, 14.5));
+    let audio = [quiet(1), speech(20.0), quiet(12)].concat();
+    let plain = Scripted {
+        words: words.clone(),
+        fed: Default::default(),
+    };
+    let mut recognizer = Clocked {
+        fed: plain.fed.clone(),
+        inner: Rolling::new(plain),
+    };
+    let (events, _, _) = listen_with_recognizer(songs(), &audio, &mut recognizer, |_, _| {});
+    let talked = actions_of(&events)[1].clone();
+    assert!(talked.1 == "blank" && talked.0 < 20_000, "{talked:?}");
+
+    let (events, log, _) = listen_with_a_fault(&audio, words, 13, 18);
+    let actions = actions_of(&events);
+    let names: Vec<&str> = actions.iter().map(|(_, a)| a.as_str()).collect();
+    assert_eq!(names, ["goto 0/0", "blank"], "{actions:?}");
+    assert!(actions[1].0 > 21_000, "only the silence: {actions:?}");
+    let lines: Vec<&str> = (log.lines().filter(|l| l.contains("listener"))).collect();
+    let line = |t: u64, rest: &str| {
+        format!(r#"{{"v":1,"t":{t},"type":"trace","kind":"listener",{rest}}}"#)
+    };
+    assert_eq!(
+        lines,
+        [
+            line(
+                15_000,
+                r#""action":1,"reason_code":1,"value":6120,"model":0"#
+            ),
+            line(
+                20_000,
+                r#""action":0,"reason_code":0,"value":4450,"model":1"#
+            ),
+        ]
+    );
+    replay_agrees(&log, songs());
+}
+
 /// Counts the samples fed before handing them on, for [`Scripted`].
 struct Clocked<R> {
     inner: R,
@@ -1123,6 +1241,9 @@ impl<R: Recognizer> Recognizer for Clocked<R> {
     fn feed(&mut self, pcm16k: &[f32]) -> Vec<Hypothesis> {
         self.fed.set(self.fed.get() + pcm16k.len() as u64);
         self.inner.feed(pcm16k)
+    }
+    fn changed(&self) -> Option<Change> {
+        self.inner.changed()
     }
     fn bias(&mut self, text: &str) {
         self.inner.bias(text)
@@ -2670,7 +2791,7 @@ fn a_live_run_and_its_log_teach_the_same() {
     let start = windows(&log, &set).unwrap().0;
     let learner = Learner::new(&set, &start, day, Store::new(live.path().into())).unwrap();
     // Each line as the sink of `voxxad` hands it on.
-    let (heard, learning) = events::learning(learner);
+    let (heard, learning) = learning(|| Ok(Some(learner)), (), |_, _, _| {});
     for line in log.lines() {
         let line: Line = serde_json::from_str(line).unwrap();
         heard.send((line.t, line.window().into())).unwrap();

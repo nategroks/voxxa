@@ -1,6 +1,6 @@
 # voxxa on Linux
 
-There is no download for Linux yet. You can build voxxa from source: the
+There is no release for Linux yet. You can build voxxa from source: the
 [README](../README.md) says how, and `npx tauri build` makes an AppImage and a
 `.deb`. Nobody has measured voxxa on Linux or used it there in a service. This
 page says what we know from the code and from the makers of the other apps.
@@ -30,6 +30,11 @@ from the second song on.
 If you must use the keystroke fallback, log into an X11 session at the display
 manager.
 
+## Pedals and keys
+
+On Linux voxxa takes no pedal or key for Next, Back and STOP: the keys F13, F14 and F20
+have other meanings there. Use the buttons in the window.
+
 ## OpenLP under Wayland
 
 This is a separate problem from voxxa's keystroke story. From OpenLP's
@@ -51,7 +56,10 @@ For voxxa, this means:
 ## Audio capture backends
 
 voxxa records through ALSA (with the `cpal` crate). On a system with PipeWire or
-PulseAudio that goes through their ALSA plugin, which most distributions install.
+PulseAudio that goes through their ALSA plugin, which most distributions install
+(on Debian: `pipewire-alsa`). voxxa then shows one input, `pipewire` or `pulse`: the
+one that you choose in the sound settings of your system. Without that plugin it shows
+every name that ALSA has.
 Nobody has measured the delay on either.
 
 ## mDNS auto-discovery
@@ -76,6 +84,9 @@ nothing's coming through the level meter, check `pavucontrol` or
 ## Packaging
 
 The release workflow can make an `.AppImage` and a `.deb`, but no release has
-them yet. It signs both with GPG only if the project has set a key for that
+them yet. They listen on the processor. To use the graphics card, build with
+`--features gpu-vulkan`: that needs `glslc` and the Vulkan headers
+(`libvulkan-dev`), and `CMAKE_PROJECT_INCLUDE` set to the full path of
+`src-tauri/cmake/gpu-vulkan.cmake`. The workflow signs both with GPG only if the project has set a key for that
 ([SIGNING.md](../SIGNING.md)). The `.deb` comes from no apt repository: install
-it with `sudo dpkg -i voxxa_*.deb`.
+it with `sudo apt install ./voxxa_*.deb`, which brings what it needs.

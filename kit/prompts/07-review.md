@@ -119,10 +119,10 @@ Without a recording and truth, the service is "not scored" and does not count to
 > 4. Ask for the operator's notes: each step-in with song position, slide numbers and what voxxa did (early,
 >    late, wrong slide, hid the lyrics, nothing). Classify each one (voxxa wrong / voxxa late / operator choice,
 >    e.g. spontaneous worship) as context for the numbers; they do not change the bar result.
-> 5. Next week: songs to rehearse again (two or more wrong or late moves); songs not rehearsed this week; the
+> 5. Next week: songs to rehearse again (two or more wrong or late moves); songs the check does not know well; the
 >    report's `demote` list (positions of songs that met a demotion trigger: a spurious press, an early move
 >    past 1.0 s, a watchdog hold inside the song, two or more overrides, two `lost`), noted
->    for the voxxa team: nothing applies it yet, and the voxxa app learns nothing from a service yet.
+>    for the voxxa team: nothing applies it yet. The voxxa app learns each song's order by itself while it listens.
 > 6. If the numbers or the step-ins show a pattern (same song, same part), or any early fire, draft a numbers-only
 >    note for the voxxa team: song position, slide numbers, times, what happened. The tech lead decides whether to
 >    send it.

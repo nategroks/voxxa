@@ -74,6 +74,11 @@ export const STATES = [
   ["got-it", (s) => s.manual > 0, () => ["green", "I'm changing slides", GOT_IT]],
   // Only in FreeShow voxxa puts a song up itself.
   ["wait", (s) => !singing(s), (s) => ["amber", "I'm ready", s.presenter.kind === "free_show" ? "When they sing one of today's songs, I'll change the slides." : "Put the first song up. When they sing it, I'll change the slides."]],
+  // The processor listens instead, and that is slower.
+  ["card-gone", (s) => s.cardFailed, () => ["amber", "I'm changing slides", "My graphics card stopped, so I'm going on without it. Slides may change later as a result."]],
+  // Green too: voxxa changes the slides of that song as well, and an amber light for every song of a church's first Sunday would teach
+  // people to look past it. `unsure` comes from the last check (health.js).
+  ["work-new", (s) => s.unsure, () => ["green", "I'm changing slides", "I don't know this song well yet, so keep an eye on the screen."]],
   ["work", () => true, ({ song }) => ["green", "I'm changing slides", !song ? "" : song.slides ? `${song.title}, slide ${song.slide} of ${song.slides}` : song.title]],
 ];
 // The state that speaks: its id, then what it says.

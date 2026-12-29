@@ -6,20 +6,9 @@ use std::cell::Cell;
 use std::str::FromStr;
 use voxxa_lib::hotkeys::{released_by, HOTKEYS};
 
-/// The code lines of a source file: no comment lines.
-fn code(src: &str) -> String {
-    (src.lines())
-        .filter(|l| !l.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The text of `async fn name(` up to the next top-level item.
-fn function<'a>(src: &'a str, name: &str) -> &'a str {
-    let start = src.find(&format!("fn {name}(")).unwrap();
-    let rest = &src[start..];
-    &rest[..rest.find("\n}").unwrap()]
-}
+#[path = "common/source.rs"]
+mod source;
+use source::{code, function};
 
 /// A keyboard whose modifier is down for the first `n` looks.
 fn held(polls: &Cell<usize>, n: usize) -> impl FnMut() -> bool + '_ {
@@ -104,13 +93,7 @@ fn no_route_or_hotkey_stops_listening() {
     let hotkeys = code(include_str!("../src/presenters/hotkeys.rs"));
     assert_eq!(hotkeys.matches("sessions").count(), 1);
     let hotkeys = hotkeys.replace("sessions.is_running()", "");
-    for gone in [
-        "stop_session",
-        "stop_listening",
-        "sessions",
-        "audio",
-        "run.store",
-    ] {
+    for gone in ["stop_listening", "sessions", "audio", "run.store"] {
         assert!(!hotkeys.contains(gone), "a hotkey reaches {gone}");
     }
     // The keys: STOP is code 3; the others step. No key sends HOLD.

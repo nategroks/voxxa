@@ -256,6 +256,20 @@ export default async function songsRows({ ev, click, waitFor, load, shot, send, 
   check("songs: Enter on the same words sends them again", (await ev(`return __mock.st.songs[0].slides[0].text`)) === "typed and refused");
   await type("words put right");
 
+  // A slide that is switched off in FreeShow never comes up, so the card of the next slide shows the one behind it, and an edit there is that one's.
+  await click("#change-songs-btn");
+  await pick({ setlist: [{ title: "Lima Hymn", slides: ["on one", "off two", "on three", "off four"].map((text, id) => ({ id, text, ...(id % 2 ? { kind: "off" } : {}) })) }] });
+  await ev(`__mock.goto(0); return true`);
+  check("songs: the next slide is the next one that is on", await placeIs("on one | on three | 1 / 4 | 0"), await place());
+  await ev(`const s = document.getElementById("next-slide-text"); s.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); s.textContent = "put right"; s.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true`);
+  check("songs: an edit of the next slide goes to the slide that the card shows", await waitFor(`return __mock.st.songs[0].slides.map((s) => s.text).join(" | ") === "on one | off two | put right | off four"`, 2000), await ev(`return __mock.st.songs[0].slides.map((s) => s.text).join(" | ")`));
+  await ev(`__mock.goto(2); return true`);
+  check("songs: with only an off slide behind it the set is at its end", await placeIs("put right | (End of setlist) | 3 / 4 | 0"), await place());
+  await click("#change-songs-btn");
+  await pick(setlist);
+  await waitFor(`return document.querySelectorAll("#song-strip .song-chip").length === 3`, 3000);
+  await type("words put right"); // the set of before is loaded anew, without its edit
+
   // An edit and a slide that moves under it: only typed words are saved, and only on the slide they were typed on.
   const words = () => ev(`return JSON.stringify(__mock.st.songs.flatMap((s) => s.slides).map((s) => s.text))`);
   const open = (id) => ev(`document.getElementById("${id}").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); return document.getElementById("${id}").isContentEditable`);

@@ -11,11 +11,11 @@ pub use voxxa_lib::session::{
 };
 
 use serde_json::{json, Value};
+use std::path::Path;
 use std::time::{Duration, Instant};
-use std::{io, path::Path, sync::mpsc, thread};
 use voxxa_lib::evidence::reader::Order;
-use voxxa_lib::listen::{Heard, Input};
-use voxxa_lib::practice::{carry::recall, learn::Learner, store};
+use voxxa_lib::listen::{Heard, Input, Trace};
+use voxxa_lib::practice::{carry::recall, store};
 use voxxa_lib::readiness::manifest::fnv1a_json;
 use voxxa_lib::{Conductor, MachineState, SmartConfig, Song};
 
@@ -56,20 +56,6 @@ pub fn memory(
     (recall(&runs, songs), mark, skipped.first().map(bad))
 }
 
-type Words = mpsc::Sender<(u64, String)>;
-type Saved = thread::JoinHandle<io::Result<()>>;
-
-/// Learn on a thread of its own, so that no move waits for it or for the disk. It gets the time and
-/// the words of each window, and ends when the sender goes.
-pub fn learning(mut learner: Learner) -> (Words, Saved) {
-    let (heard, windows) = mpsc::channel::<(u64, String)>();
-    let thread = thread::spawn(move || {
-        (windows.iter()).for_each(|(t, text)| learner.window(t, &text));
-        learner.end()
-    });
-    (heard, thread)
-}
-
 /// The conductor of a live run and of its replay, so neither can leave the memory out.
 pub fn conductor(songs: Vec<Song>, config: SmartConfig, known: Vec<Order>) -> Conductor {
     let mut conductor = Conductor::new(songs, config);
@@ -107,6 +93,9 @@ pub fn replay(log: &str, songs: Vec<Song>, folder: Option<&str>) -> Result<Vec<L
     let mut out = Vec::new();
     for line in lines {
         let (line, input) = line?;
+        if matches!(line.kind, Kind::Trace(Trace::Listener(_))) {
+            conductor.hears_anew(base + Duration::from_millis(line.t));
+        }
         let Some(input) = input else { continue };
         if matches!(line.kind, Kind::Hypothesis { .. }) {
             out.push(line.clone());

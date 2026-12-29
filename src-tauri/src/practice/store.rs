@@ -82,10 +82,8 @@ pub fn folder(local: &Path, roaming: &Path) -> Result<PathBuf, String> {
 /// made before its log, in ms since 1970. Beside them the lines that could not be read, by file and
 /// number: they are skipped and stay where they are. Every slide that `sung` names is there.
 pub fn read(folder: &Path, before: Option<u64>) -> (Vec<Run>, Vec<String>) {
-    let (mut files, entries) = (Vec::new(), fs::read_dir(folder));
-    // Before the first song there is no folder. One that cannot be listed is not an empty memory.
-    let bad = matches!(&entries, Err(e) if e.kind() != io::ErrorKind::NotFound);
-    for entry in entries.into_iter().flatten().flatten() {
+    let (mut files, (entries, all)) = (Vec::new(), listed(fs::read_dir(folder)));
+    for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
         if let Some(made) = made(&name).filter(|&ms| before.is_none_or(|log| ms < log)) {
             // A file that cannot be read is one line that cannot be read.
@@ -95,7 +93,7 @@ pub fn read(folder: &Path, before: Option<u64>) -> (Vec<Run>, Vec<String>) {
     }
     // The oldest first.
     files.sort();
-    let mut skipped = Vec::from_iter(bad.then(|| folder.display().to_string()));
+    let mut skipped = Vec::from_iter((!all).then(|| folder.display().to_string()));
     let mut runs = Vec::new();
     for (_, name, text) in &files {
         for (line, n) in text.split_inclusive(|&byte| byte == b'\n').zip(1..) {
@@ -107,11 +105,24 @@ pub fn read(folder: &Path, before: Option<u64>) -> (Vec<Run>, Vec<String>) {
             }
         }
     }
-    // Of the lines with one `id` the last one counts that was heard longest. A session that is still
-    // going on, a log that lacks its end and a copy that was cut hold the beginning of a run only.
-    runs.sort_by_key(|run: &Run| run.sung.last().map(|sung| sung.last));
+    (once(runs), skipped)
+}
+
+/// What stands in a folder, and whether that is all: the disk may drop out in the middle. Before the
+/// first song there is no folder. One that cannot be listed is not an empty memory.
+pub fn listed<T>(folder: io::Result<impl Iterator<Item = io::Result<T>>>) -> (Vec<T>, bool) {
+    let mut all = !matches!(&folder, Err(e) if e.kind() != io::ErrorKind::NotFound);
+    let entry = |entry: io::Result<T>| entry.map_err(|_| all = false).ok();
+    (folder.into_iter().flatten().map_while(entry).collect(), all)
+}
+
+/// Each run once, in the order of the `id`s. Of those with one `id` the last one counts that was heard
+/// longest: a session that is still going on, a log that lacks its end and a copy that was cut hold the
+/// beginning of a run only.
+pub fn once(mut runs: Vec<Run>) -> Vec<Run> {
+    runs.sort_by_key(|run| run.sung.last().map(|sung| sung.last));
     let runs = BTreeMap::from_iter(runs.into_iter().map(|run| (run.id.clone(), run)));
-    (runs.into_values().collect(), skipped)
+    runs.into_values().collect()
 }
 
 /// The time in the name `sung-2027-01-03-<ms>.jsonl`, or a copy's `sung-2027-01-03-<ms> (2).jsonl`.
@@ -160,6 +171,11 @@ impl Store {
             self.unsaved.remove(0);
         }
         Ok(())
+    }
+
+    /// Whether every run that it was given is in a file.
+    pub fn saved(&self) -> bool {
+        self.unsaved.is_empty()
     }
 }
 

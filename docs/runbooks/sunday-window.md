@@ -32,7 +32,7 @@ when a line turns amber or red. Numbers and slide positions only: never a song's
 | 3 | The feed is too quiet | Sound amber: "The sound is very quiet…" | may hold after 30 s of sound with no words | raise the desk output or the PC input level |
 | 4 | FreeShow closed or its port shut | on the check, Slides app red: "I can't find FreeShow, your slides app…"; in a song, a message: "FreeShow seems to have closed, so I've stopped." | moves nothing | open FreeShow and today's project; on the check press Check again, in a song press Let voxxa change slides |
 | 5 | FreeShow's password changed | "FreeShow won't take my password, so I've stopped." | moves nothing | type the new one in Advanced mode → Settings → API password; press Connect |
-| 6 | A song is new to voxxa | Songs I know amber: "… new to me, so I may miss a slide…", with their titles | follows it like the others; may miss a slide | watch that song; press Next, then Let voxxa change slides, when a slide is missed |
+| 6 | voxxa does not know a song well yet | Songs I know amber: "I don't know … well yet, so I may miss a slide…", with their titles | follows it like the others; may miss a slide | watch that song; press Next, then Let voxxa change slides, when a slide is missed |
 | 7 | Presenter still open with FreeShow live | nothing: the check is green | goes on; FreeShow needs no window in front | close Presenter, so that nobody clicks in the wrong app |
 | 8 | Somebody connected to this PC with Windows Remote Desktop | "I'm behind"; on the check, a red tech-lead line | holds; goes on 10 s after they are gone | nobody connects remotely; end the connection |
 | 9 | The PC is too slow | "I'm behind" | holds; clears itself after 10 s healthy | change slides by hand meanwhile; if it keeps coming back, press STOP |
@@ -44,6 +44,7 @@ when a line turns amber or red. Numbers and slide positions only: never a song's
 | 15 | Power cut or a Windows restart | the Stream Deck button is dark | nothing | start voxxa, run the check, or run the service by hand |
 | 16 | Both apps open, the graphics memory full | on the check, a red tech-lead line (VRAM) | nothing by itself; slow decoding is row 9 | close the app that is not live |
 | 17 | Another program took the audio device | Sound red | holds | close that program; press Check again |
+| 18 | The graphics card had too much to do and stopped | "I'm changing slides" in amber: "My graphics card stopped, so I'm going on without it…" | goes on; tries the card again by itself | nothing; if the slides come too late for you, press STOP and change them yourself |
 
 Rows 8, 9 and 10 are the watchdog: see [voxxa is holding on its own](watchdog-tripped.md). STOP: see
 [STOP was pressed](panic-pressed.md).

@@ -215,6 +215,8 @@ pub enum Trace {
     },
     /// One move of the reader: the rule, the right words, the score.
     Reader(crate::aligner::evidence::reader::Why),
+    /// The graphics card failed, or is back.
+    Listener(crate::transcription::fallback::Change),
 }
 
 /// The operator's HOLD, STOP FOLLOWING, re-arm, move or confirm as a `trace`
@@ -547,6 +549,11 @@ pub type Slot = std::sync::Mutex<Option<Session>>;
 fn lock(slot: &Slot) -> std::sync::MutexGuard<'_, Option<Session>> {
     slot.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The log of the session that begins, in its slot.
+pub fn put(slot: &Slot, log: Option<Session>) {
+    *lock(slot) = log;
 }
 
 impl Session {

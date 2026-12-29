@@ -1,23 +1,29 @@
-//! The start gate's races, on the real `Gate`, `Sent` and `Sessions`. The app's
-//! `start_listening_with_state` needs a tauri `State`, so `Booth::start` runs its order on
-//! the same parts: `admit`, the STOP count noted, the Manual branch (in place, or the hand-back
-//! after a mic change), the re-slice, the counted op 4, `Sessions::begin`. What needs the app (the
-//! re-anchor read, the re-slice, the mic open, the loop) is a fake. A press from task B lands at a
-//! named step of A's start, applied as `enter_manual` applies it on the same `Sent`.
+//! The start gate's races, on the real `Gate`, `Sent` and `Sessions`, in the app's
+//! own order (`position::start`, § 3.7). What needs the app (the re-anchor read, the re-slice, the
+//! mic open, the loop) is a fake. A press from task B lands at a named step of A's start, applied as
+//! `enter_manual` applies it on the same `Sent`.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, Mutex as StdMutex, PoisonError};
+use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 use time::UtcOffset;
-use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::sync::{Mutex, Notify, OwnedMutexGuard};
+use voxxa_lib::evidence::reader::ReaderConfig;
 use voxxa_lib::flags::ManualBy;
-use voxxa_lib::gate::{http, Following, Gate, FOLLOWING_MSG, NO_READY_MSG};
+use voxxa_lib::gate::{following_on, http, Following, Gate, FOLLOWING_MSG, NO_READY_MSG};
+use voxxa_lib::listen::{self, Heard, Input};
 use voxxa_lib::position::manual::enter_manual;
+use voxxa_lib::position::start::{self, start, Start};
 use voxxa_lib::position::STOP_FIRST;
 use voxxa_lib::session::{self, Session};
 use voxxa_lib::transcription::recognizer::PassTimes;
-use voxxa_lib::{hotkeys, PresenterKind, Sent, Sessions};
+use voxxa_lib::transcription::{Hypothesis, Recognizer};
+use voxxa_lib::{
+    hotkeys, rehearsal, Action, Conductor, PresenterKind, Sent, Sessions, SmartConfig, Song,
+    VadEngine,
+};
 
 /// A stub of the global key registry: the plugin needs a running app. It records every
 /// register and unregister in order; `bind` registers only when F20 is not registered, as the
@@ -47,13 +53,15 @@ impl Keys {
 }
 
 /// Where task B's press lands in task A's start: right after the keys are bound, during the
-/// re-anchor read (Manual), the re-slice, or the mic open; or nowhere.
+/// re-anchor read (Manual), the re-slice, or the mic open; or nowhere. `Rearm` is right after op 4:
+/// there the start waits until a task that waited for `Booth::rearmed` has had its turn.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum At {
     Never,
     Keys,
     Read,
     Reslice,
+    Rearm,
     Mic,
 }
 
@@ -77,7 +85,9 @@ struct Booth {
     keys: Option<Arc<Keys>>,
     logs: Option<PathBuf>,
     reslice: Duration,
+    rearmed: Notify,
     events: Arc<StdMutex<Vec<String>>>,
+    conductor: Mutex<Option<Conductor>>,
 }
 
 /// What A's start did, besides its answer.
@@ -89,6 +99,144 @@ struct Did {
     read_saw_old_run: Option<bool>,
     registered_once_held: Option<bool>,
     idle: Option<OwnedMutexGuard<()>>,
+    run: Option<Arc<AtomicBool>>,
+}
+
+/// One start of A on the booth: where B's press lands, whether the re-anchor reads a slide, the
+/// microphone, and what the start did.
+struct Run<'a> {
+    b: &'a Booth,
+    at: At,
+    p: Press,
+    read_ok: bool,
+    mic: Mutex<Mic<'a>>,
+    did: StdMutex<Did>,
+}
+
+/// The microphone of one start: B's press can land while it opens.
+struct Mic<'a> {
+    b: &'a Booth,
+    press: Option<Press>,
+    open: bool,
+    opened: bool,
+}
+
+impl start::Mic for Mic<'_> {
+    type Sound = ();
+    fn open(&mut self) -> Result<(), String> {
+        if let Some(p) = self.press {
+            self.b.press(p);
+        }
+        (self.open, self.opened) = (true, true);
+        self.b.event("begin");
+        Ok(())
+    }
+    fn close(&mut self) {
+        self.open = false;
+    }
+}
+
+impl<'a> Run<'a> {
+    fn new(b: &'a Booth, read_ok: bool, at: At, p: Press) -> Run<'a> {
+        let mic = Mic {
+            b,
+            press: (at == At::Mic).then_some(p),
+            open: false,
+            opened: false,
+        };
+        Run {
+            b,
+            at,
+            p,
+            read_ok,
+            mic: Mutex::new(mic),
+            did: StdMutex::default(),
+        }
+    }
+    fn press(&self, here: At) {
+        if self.at == here {
+            self.b.press(self.p);
+        }
+    }
+    /// The start, and what the app does with a session that has begun: its log open, its loop spawned.
+    async fn go(&self) -> Result<(), String> {
+        let at = start::Press::now(&self.b.sent, &self.b.sessions).await;
+        let begun = start(self, at).await;
+        self.did.lock().unwrap().mic_opened = self.mic.lock().await.opened;
+        if let Some(begun) = begun? {
+            session::put(&self.b.sessions.log, self.b.logs.as_deref().map(open_log));
+            let mut did = self.did.lock().unwrap();
+            (did.idle, did.spawned, did.run) = (Some(begun.idle), true, Some(begun.run));
+        }
+        Ok(())
+    }
+}
+
+impl<'a> Start for Run<'a> {
+    type Mic = Mic<'a>;
+    type Keys = Option<hotkeys::Keep>;
+    fn parts(&self) -> (&Gate, &Mutex<Sent>, &Sessions, &Mutex<Mic<'a>>) {
+        (&self.b.gate, &self.b.sent, &self.b.sessions, &self.mic)
+    }
+    async fn loaded(&self) -> bool {
+        true
+    }
+    fn keys(&self) -> Option<hotkeys::Keep> {
+        let keys = self.b.keys.as_ref();
+        let kept = keys.map(|k| hotkeys::hold(|| k.bind()));
+        self.press(At::Keys);
+        self.did.lock().unwrap().registered_once_held = keys.map(|k| k.registered());
+        kept
+    }
+    /// The read runs with the old session still on; then the anchor's count test and, after a mic
+    /// change, the old run's end.
+    async fn reanchor(&self, noted: u32) -> Result<(), String> {
+        self.did.lock().unwrap().read_saw_old_run = self.b.old.as_ref().map(|r| r.load(SeqCst));
+        self.press(At::Read);
+        if !self.read_ok {
+            return Err("Not ready".into());
+        }
+        let sent = self.b.sent.lock().await;
+        sent.unstopped(noted)?;
+        if self.b.gate.new_mic().is_some() {
+            self.b.sessions.stop();
+        }
+        Ok(())
+    }
+    async fn arm(&self) -> Result<(), String> {
+        Ok(())
+    }
+    async fn end_old(&self) {
+        self.b.sessions.close(&self.mic).await;
+    }
+    async fn songs(&self) {
+        self.press(At::Reslice);
+        tokio::time::sleep(self.b.reslice).await;
+    }
+    /// The counted op 4 and the gate's note, as the app applies them.
+    async fn rearm(&self, noted: u32) -> Result<(), String> {
+        let op = self.b.sent.lock().await.rearm(noted)?;
+        self.b.gate.operator(op, self.b.sessions.is_running());
+        self.did.lock().unwrap().op4 = true;
+        if self.at == At::Rearm {
+            self.b.rearmed.notify_one();
+            tokio::time::sleep(ms(20)).await;
+        }
+        Ok(())
+    }
+    fn mend(&self) {
+        if let Some(c) = self.b.conductor.blocking_lock().as_mut() {
+            c.set_config(whole(ReaderConfig::default()));
+        }
+    }
+}
+
+/// The settings with the reader that looks at whole windows.
+fn whole(reader: ReaderConfig) -> SmartConfig {
+    SmartConfig {
+        reader: Some(reader),
+        ..SmartConfig::default()
+    }
 }
 
 impl Booth {
@@ -123,17 +271,7 @@ impl Booth {
             self.gate.operator(op, running);
         }
     }
-    /// The counted op 4 and the gate's note, as the app applies them.
-    async fn op4(&self, noted: u32, did: &mut Did) -> Result<(), String> {
-        let op = self.sent.lock().await.rearm(noted)?;
-        self.gate.operator(op, self.sessions.is_running());
-        did.op4 = true;
-        Ok(())
-    }
-    /// The order. The Manual branch re-arms in place while the mic is the session's own; after
-    /// a mic change it runs the hand-back: the re-anchor read with the old session still running,
-    /// its anchor's count test and the old run's end, `stop_session`'s
-    /// `Sessions::stop`, then the start from Off's steps.
+    /// A's start with voxxa in `mode`.
     async fn start(
         &self,
         mode: Following,
@@ -141,56 +279,10 @@ impl Booth {
         at: At,
         p: Press,
     ) -> (Result<(), String>, Did) {
-        let mut did = Did::default();
-        let answer = self.run(mode, read_ok, (at, p), &mut did).await;
-        (answer, did)
-    }
-    async fn run(
-        &self,
-        mode: Following,
-        read_ok: bool,
-        (at, p): (At, Press),
-        did: &mut Did,
-    ) -> Result<(), String> {
-        self.gate.admit(Instant::now(), mode)?;
-        let press = |here: At| {
-            if at == here {
-                self.press(p);
-            }
-        };
-        let noted = self.sent.lock().await.stops();
-        let _keys = (self.keys.as_ref()).map(|k| hotkeys::hold(|| k.bind()));
-        press(At::Keys);
-        did.registered_once_held = self.keys.as_ref().map(|k| k.registered());
-        if mode == Following::Manual {
-            did.read_saw_old_run = self.old.as_ref().map(|r| r.load(SeqCst));
-            press(At::Read);
-            if !read_ok {
-                return Err("Not ready".into());
-            }
-            if self.gate.new_mic().is_none() {
-                return self.op4(noted, did).await;
-            }
-            {
-                let sent = self.sent.lock().await;
-                sent.unstopped(noted)?;
-                self.sessions.stop();
-            }
-            self.sessions.stop();
-        }
-        did.idle = Some(self.sessions.idle.clone().lock_owned().await);
-        press(At::Reslice);
-        tokio::time::sleep(self.reslice).await;
-        self.op4(noted, did).await?;
-        self.sessions.begin(|| {
-            press(At::Mic);
-            did.mic_opened = true;
-            self.event("begin");
-            Ok(())
-        })?;
-        *self.sessions.log.lock().unwrap() = self.logs.as_deref().map(open_log);
-        did.spawned = true;
-        Ok(())
+        assert_eq!(self.mode().await, mode);
+        let run = Run::new(self, read_ok, at, p);
+        let answer = run.go().await;
+        (answer, run.did.into_inner().unwrap())
     }
     fn event(&self, e: &str) {
         self.events.lock().unwrap().push(e.into());
@@ -257,14 +349,11 @@ fn session(dir: &std::path::Path, handback: bool) -> Booth {
     b
 }
 
-/// The log `Sessions.log` holds now, if any.
+/// The log `Sessions.log` holds now, if any, also after a crash that held it.
 fn log_path(b: &Booth) -> Option<PathBuf> {
-    b.sessions
-        .log
-        .lock()
-        .unwrap()
-        .as_ref()
-        .map(|s| s.path.clone())
+    let log = b.sessions.log.lock();
+    let log = log.unwrap_or_else(PoisonError::into_inner);
+    log.as_ref().map(|s| s.path.clone())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -438,7 +527,97 @@ async fn a_stop_or_a_hand_move_after_the_noted_count_wins_over_the_rearm_in_plac
 }
 
 #[tokio::test]
-async fn a_start_from_off_refuses_before_begin_or_runs_whole_in_manual() {
+async fn a_stop_or_off_after_the_press_ends_a_start_that_waits_its_turn() {
+    // The press counts, not the moment the start gets its turn. Songs that are read again hold the
+    // start up and void its Ready too: the answer is the STOP all the same, for a second press as well.
+    for off in [false, true] {
+        let b = Booth::default();
+        b.ready();
+        let change = b.gate.changing().await;
+        let run = || Run::new(&b, true, At::Never, Press::F20);
+        let (one, two) = (run(), run());
+        let person = async {
+            tokio::time::sleep(ms(20)).await;
+            match off {
+                true => b.sessions.off(&one.mic).await,
+                false => b.press(Press::F20),
+            }
+            drop(change);
+        };
+        let (first, second, ()) = tokio::join!(one.go(), two.go(), person);
+        let stop_first = Err(STOP_FIRST.into());
+        assert_eq!((&first, &second), (&stop_first, &stop_first), "off {off}");
+        for run in [one, two] {
+            let did = run.did.into_inner().unwrap();
+            assert!(!did.op4 && !did.mic_opened, "off {off}: {did:?}");
+        }
+        assert!(!b.sessions.is_running(), "off {off}");
+    }
+}
+
+/// STOP in a rehearsal, as `manual::follow` applies it with no session running. It ends the rehearsal and
+/// every start that was pressed before it. It is over with that: the next start that a person presses goes.
+#[tokio::test]
+async fn a_stop_in_a_rehearsal_ends_what_was_pressed_before_it_and_nothing_after() {
+    let b = Booth::default();
+    let rehearsal = rehearsal::begin(1).await;
+    let pressed = start::Press::now(&b.sent, &b.sessions).await;
+    rehearsal::stop();
+    b.press(Press::F20);
+    assert!(!rehearsal.run.on.load(SeqCst));
+    drop(rehearsal);
+    rehearsal::over().await;
+    b.ready();
+    let run = Run::new(&b, true, At::Never, Press::F20);
+    let begun = start(&run, pressed).await;
+    assert_eq!(begun.map(|_| ()), Err(STOP_FIRST.into()));
+    assert!(!b.sessions.is_running() && !run.did.lock().unwrap().op4);
+    b.ready();
+    let (answer, did) = b.start(Following::Off, true, At::Never, Press::F20).await;
+    assert_eq!(answer, Ok(()));
+    assert!(did.spawned && b.sessions.is_running(), "{did:?}");
+    assert_eq!(b.sent.lock().await.following(), 0, "it changes slides");
+}
+
+#[tokio::test]
+async fn an_off_between_the_rearm_and_the_mic_leaves_no_session() {
+    let b = Booth::default();
+    b.ready();
+    let run = Run::new(&b, true, At::Rearm, Press::F20);
+    let person = async {
+        b.rearmed.notified().await;
+        b.sessions.off(&run.mic).await;
+    };
+    let (answer, ()) = tokio::join!(run.go(), person);
+    assert_eq!(answer, Err(STOP_FIRST.into()));
+    assert!(!b.sessions.is_running());
+    assert!(!run.mic.lock().await.open, "the microphone is closed");
+}
+
+#[tokio::test]
+async fn a_stop_while_the_mic_opens_ends_the_session() {
+    let b = Booth::default();
+    b.ready();
+    let run = Run::new(&b, true, At::Mic, Press::F20);
+    assert_eq!(run.go().await, Err(STOP_FIRST.into()));
+    assert!(!b.sessions.is_running());
+    assert!(!run.mic.lock().await.open, "the microphone is closed");
+    assert_eq!(b.sent.lock().await.following(), 2, "the STOP stands");
+}
+
+#[tokio::test]
+async fn a_hand_move_while_the_mic_opens_leaves_a_session_in_manual() {
+    // Only a STOP ends the start then: a person who presses Next drives, and voxxa listens on.
+    let b = Booth::default();
+    b.ready();
+    let (answer, did) = b.start(Following::Off, true, At::Mic, Press::Moved).await;
+    assert_eq!(answer, Ok(()));
+    assert!(did.spawned && b.sessions.is_running(), "{did:?}");
+    assert_eq!(b.mode().await, Following::Manual);
+}
+
+#[tokio::test]
+async fn a_start_from_off_refuses_before_begin_or_goes_on_past_a_hand_move() {
     // Runs 3 and 4: from Off with STOP clear. F20 during the re-slice, after the
     // noted count: op 4 refuses before `begin`, so no mic, no session, voxxa Off with STOP set.
     let b = Booth::default();
@@ -448,18 +627,6 @@ async fn a_start_from_off_refuses_before_begin_or_runs_whole_in_manual() {
     assert!(!did.op4 && !did.mic_opened && !did.spawned, "{did:?}");
     assert!(!b.sessions.is_running(), "nothing has started");
     assert_eq!(b.sent.lock().await.following(), 2, "B's STOP stands");
-    // F20 during the mic open: op 4 ran first, so the session begins and runs whole, in Manual.
-    let b = Booth::default();
-    b.ready();
-    let (answer, did) = b.start(Following::Off, true, At::Mic, Press::F20).await;
-    assert_eq!(answer, Ok(()));
-    assert!(did.op4 && did.mic_opened && did.spawned, "{did:?}");
-    assert!(b.sessions.is_running());
-    assert_eq!(
-        b.sent.lock().await.following(),
-        2,
-        "the session runs in Manual"
-    );
     // A hand move during the re-slice while Off is the move only: the start goes on.
     let b = Booth::default();
     b.ready();
@@ -525,14 +692,8 @@ fn ms(n: u64) -> Duration {
 }
 
 impl Booth {
-    /// Where voxxa stands, as `gate::following` reads it in the app.
     async fn mode(&self) -> Following {
-        let stopped = self.sent.lock().await.following() == 2;
-        match (self.sessions.is_running(), stopped) {
-            (false, _) => Following::Off,
-            (true, false) => Following::On,
-            (true, true) => Following::Manual,
-        }
+        following_on(&self.sent, &self.sessions).await
     }
     /// A start from the window, short: `ARMING` held to the end, `admit`, a mic open that takes
     /// `mic`, `begin`.
@@ -554,7 +715,10 @@ impl http::Booth for Companion {
     async fn following(&self) -> Following {
         self.0.mode().await
     }
-    async fn start(&self) -> Result<(), String> {
+    async fn press(&self) -> start::Press {
+        start::Press::now(&self.0.sent, &self.0.sessions).await
+    }
+    async fn start(&self, _: start::Press) -> Result<(), String> {
         self.0.window_start(ms(50)).await
     }
     fn ask(&self, _: u64) {}
@@ -628,4 +792,176 @@ async fn a_start_during_a_reconnect_waits_for_it_and_is_refused_against_every_re
     let ((), (), started) = tokio::join!(reconnect, check, start);
     assert_eq!(started, Err(NO_READY_MSG.into()));
     assert!(!b.sessions.is_running());
+}
+
+/// What the log got in this test binary, and from which test's thread.
+struct Said(StdMutex<Vec<(ThreadId, String)>>);
+static SAID: Said = Said(StdMutex::new(Vec::new()));
+
+impl log::Log for Said {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        let line = (thread::current().id(), record.args().to_string());
+        self.0.lock().unwrap().push(line);
+    }
+    fn flush(&self) {}
+}
+
+/// Crashes in its first pass, on a word that was heard; with `off`, a person turned voxxa off in it.
+struct Crashes<'a> {
+    b: &'a Booth,
+    off: bool,
+}
+
+impl Recognizer for Crashes<'_> {
+    fn feed(&mut self, _: &[f32]) -> Vec<Hypothesis> {
+        if self.off {
+            self.b.sessions.stop();
+        }
+        panic!("no letter at 3 of zephyrquill");
+    }
+    fn bias(&mut self, _: &str) {}
+    fn hop(&self) -> Duration {
+        Duration::from_secs(1)
+    }
+}
+
+/// A runtime for the start; the loop and its end run outside it, as on the app's own thread.
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn a_loop_that_crashes_ends_as_a_lost_device_unless_voxxa_was_off_by_then() {
+    let _ = log::set_logger(&SAID);
+    log::set_max_level(log::LevelFilter::Info);
+    let dir = tempfile::tempdir().unwrap();
+    for (off, reason) in [(false, "device_lost"), (true, "stopped")] {
+        let b = Booth {
+            logs: Some(dir.path().to_path_buf()),
+            ..Booth::default()
+        };
+        // Twice: what one crash leaves behind is in the way of no later start.
+        for round in 1..=2 {
+            let at = format!("off {off}, round {round}");
+            b.ready();
+            let run = Run::new(&b, true, At::Never, Press::F20);
+            assert_eq!(runtime().block_on(run.go()), Ok(()), "{at}");
+            let (flag, idle) = {
+                let mut did = run.did.lock().unwrap();
+                (did.run.take().unwrap(), did.idle.take())
+            };
+            let log = log_path(&b);
+            // The loop as the app runs it, with a sound that goes on; the crash comes while it holds
+            // the log and the set, as when an event is written down.
+            let (tx, rx) = std::sync::mpsc::channel();
+            tx.send(vec![0.0f32; 32000]).unwrap();
+            let vad = Mutex::new(VadEngine::new());
+            let mut says = Crashes { b: &b, off };
+            let ended = listen::caught(&flag, || {
+                let _held = (b.sessions.log.lock(), b.sessions.set.lock());
+                let clock = |_| Instant::now();
+                listen::run(
+                    rx,
+                    &flag,
+                    &vad,
+                    None,
+                    &b.conductor,
+                    &mut says,
+                    clock,
+                    |_, _| {},
+                )
+            });
+            assert_eq!(ended, (!off, true), "{at}: lost, crashed");
+            assert!(b.sessions.log.is_poisoned(), "{at}");
+            assert!(
+                start::end(&run, &flag, ended, PassTimes::of(&mut [])),
+                "{at}"
+            );
+            assert!(!b.sessions.is_running(), "{at}: it counts as off");
+            assert!(
+                !run.mic.blocking_lock().open,
+                "{at}: the microphone is closed"
+            );
+            let lines = std::fs::read_to_string(log.unwrap()).unwrap();
+            let last: serde_json::Value =
+                serde_json::from_str(lines.lines().last().unwrap()).unwrap();
+            let ends = (&last["state"], &last["info"]["reason"]);
+            assert_eq!(ends, (&"stop".into(), &reason.into()), "{at}");
+            drop(idle);
+        }
+    }
+    let said = SAID.0.lock().unwrap();
+    let here = thread::current().id();
+    let ours = |(from, line): &&(ThreadId, String)| *from == here && line.contains("by itself");
+    assert_eq!(said.iter().filter(ours).count(), 4, "a line for each crash");
+    let heard = said.iter().any(|(_, line)| line.contains("zephyrquill"));
+    assert!(!heard, "a heard word is in the log");
+}
+
+#[test]
+fn after_a_crash_the_next_session_still_reads_whole_windows() {
+    // The reader is out of the conductor while it works. Without it the conductor would go on by the old
+    // rule, which hears no windows, and nobody would know.
+    let song: Song = serde_json::from_value(serde_json::json!({ "title": "Alpha Hymn", "slides": [
+        { "id": 0, "text": "alpha bravo charlie delta echo foxtrot" },
+        { "id": 1, "text": "golf hotel india juliet kilo lima" },
+    ]}))
+    .unwrap();
+    let sung = |text: &str, from: u64| {
+        let word = |(i, w): (u64, &str)| Heard {
+            text: w.into(),
+            at: from + 200 * i,
+        };
+        Input::Window((0..).zip(text.split(' ')).map(word).collect())
+    };
+    let zero = Instant::now();
+    // Settings that nobody can choose: a sum runs over at the second word, in a build with checks.
+    let broken = ReaderConfig {
+        end: usize::MAX,
+        ..ReaderConfig::default()
+    };
+    let mut c = Conductor::new(vec![song], whole(broken));
+    c.anchor(0, 0, zero, false);
+    let b = Booth {
+        conductor: Mutex::new(Some(c)),
+        ..Booth::default()
+    };
+    let run = Run::new(&b, true, At::Never, Press::F20);
+    let (_, flag) = b.sessions.begin(|| Ok(())).unwrap();
+    let hear = |input: &Input, ms_after: u64| {
+        let mut c = b.conductor.blocking_lock();
+        c.as_mut().unwrap().apply(input, zero + ms(ms_after))
+    };
+    let first = sung("alpha bravo charlie delta echo foxtrot", 0);
+    let ended = listen::caught(&flag, || {
+        hear(&first, 1200);
+        false
+    });
+    assert_eq!(ended, (true, true));
+    assert!(start::end(&run, &flag, ended, PassTimes::of(&mut [])));
+    let place = b
+        .conductor
+        .blocking_lock()
+        .as_ref()
+        .unwrap()
+        .current_index();
+    assert_eq!(place, 0, "it keeps its place");
+    // A new session, whose stream counts from 0 again.
+    let next = hear(&sung("golf hotel india juliet kilo lima", 9000), 10_200);
+    assert!(
+        matches!(
+            next,
+            Action::Goto {
+                global_index: 1,
+                ..
+            }
+        ),
+        "the reader is gone"
+    );
 }

@@ -792,7 +792,7 @@ fn from_a_slide_to_its_copy_there_is_no_pace() {
 #[test]
 fn what_the_operator_does_ends_a_move_that_is_due() {
     type Does = fn(&mut Room);
-    let cases: [(&str, bool, Does); 8] = [
+    let cases: [(&str, bool, Does); 9] = [
         ("nothing", true, |_| {}),
         ("Next", false, |r| {
             r.c.manual_step(1, r.t0 + Duration::from_millis(LOST + r.now));
@@ -813,6 +813,11 @@ fn what_the_operator_does_ends_a_move_that_is_due() {
             r.said.clear();
             r.t0 += Duration::from_secs(600);
             r.c.resume(r.t0 + Duration::from_millis(LOST + r.now));
+        }),
+        // What it hears itself may make a move due again; what the other one heard does not.
+        ("another listener", false, |r| {
+            r.said.clear();
+            (r.c).hears_anew(r.t0 + Duration::from_millis(LOST + r.now));
         }),
         ("the pace off", false, |r| {
             let reader = Some(ReaderConfig {

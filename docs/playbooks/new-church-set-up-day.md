@@ -6,7 +6,7 @@ For the tech lead. Do this on a weekday, with one singer. You need no command li
 
 - A Windows PC that passes [the hardware page](../hardware.md), with its screen and the projector connected.
 - The voxxa installer. Keep a copy of it; you need it if you ever [go back](go-back-to-the-last-version.md).
-- The name and the password of an administrator of this PC. Windows may ask for them once, for a free part from Microsoft.
+- The name and the password of an administrator of this PC. Windows may ask for them once, for a free helper file from Microsoft.
 - The internet, for the installation and once to download the voice model (75 MB).
 - The songs for one service, in your presentation app and as [song files](../SETLIST_FORMATS.md) or a Planning Center plan.
 
@@ -58,7 +58,8 @@ service, and have a pedal or a Stream Deck: the **Next** and **Back one** button
    it has none, choose it there by name, and voxxa presses its keys. Then press **Next**. Is your app on another computer, and the guide
    does not find it? Choose nothing, press **Next** and do part 5.
 3. **Download one file**: this is the voice model. Press **Download** and wait, then press **Next**. If the download stops, check the
-   internet and press **Download** again. If the guide says that this PC may be full, make room first.
+   internet and press **Download** again. If the guide says that this PC may be full, make room first. A step about the
+   graphics card may come too: press **Next**, or **Go on without it**.
 4. **Try it with a song**: press **Finish anyway**. You run this test in part 6, when your songs are loaded.
 
 ## 5. Connect your presentation app
@@ -124,6 +125,7 @@ Do you sing songs in two languages? That is not measured. Leave **Transcription 
 2. Show voxxa to two volunteers. Print the three cards and write your phone number on them.
 3. Go on with [Before the first Sunday](before-the-first-sunday.md).
 
-You bring the words. Later voxxa also builds a framework file for each set by listening to it: the order sung, the repeats and
-the timings. That is coming and is not in the app yet. Such a file holds the title and the words of the songs too. It stays on this
-PC; keep it as private as the songs. More: [framework files](../framework-files.md).
+You bring the words. How your church sings them voxxa learns by itself: while it listens, it writes the order sung, the repeats and
+the timings in a framework file. Such a file holds the title and the words of the songs too. It stays on this
+PC; keep it as private as the songs. More: [framework files](../framework-files.md). It can learn them before the first service too: see
+[Rehearsal](rehearsal.md).

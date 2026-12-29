@@ -9,7 +9,8 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
-use voxxa_lib::{download_and_load, download_file, TranscriptionEngine, WhisperModel};
+use voxxa_lib::{download_and_load, download_file, gate::Gate, Sessions};
+use voxxa_lib::{TranscriptionEngine, WhisperModel};
 
 /// Serve one canned response per connection: `status`, a Content-Length of
 /// `length`, then `body`, sent in 10 pieces `gap` apart.
@@ -111,7 +112,8 @@ async fn a_download_does_not_hold_the_transcription_lock() {
     let task = {
         let engine = engine.clone();
         tokio::spawn(async move {
-            download_and_load(&engine, &WhisperModel::Tiny, &url, |_, _| {}).await
+            let parts = (&*engine, &Gate::default(), &Sessions::default());
+            download_and_load(parts, &WhisperModel::Tiny, &url, |_, _| {}).await
         })
     };
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -127,7 +129,8 @@ async fn a_download_does_not_hold_the_transcription_lock() {
 #[tokio::test]
 async fn two_downloads_of_one_model_never_mix_their_bytes() {
     // The operator clicks Download twice. Both must finish, and the file must
-    // be exactly the body, not a mix of two writers on one .part file.
+    // be exactly the body, not a mix of two writers on one .part file. By its
+    // turn the second finds the file there, and fetches nothing.
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("ggml-tiny.bin");
     let body: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
@@ -139,7 +142,7 @@ async fn two_downloads_of_one_model_never_mix_their_bytes() {
         tokio::spawn(async move { download_file(&slow, &dest, &sum, |_, _| {}).await })
     };
     tokio::time::sleep(Duration::from_millis(250)).await;
-    let second = download_file(&fast, &dest, &sum, |_, _| {}).await;
+    let second = download_file(&fast, &dest, &sum, |_, _| panic!("fetched twice")).await;
     let first = first.await.unwrap();
     assert!(first.is_ok(), "first download: {first:?}");
     assert!(second.is_ok(), "second download: {second:?}");

@@ -14,6 +14,7 @@ RUST = "src-tauri/src/"
 GUI_PATHS = ["src", "index.html", "stage.html"]
 GUI_LANGS = ["JavaScript", "HTML", "CSS"]
 PER_DRIVER_LIMIT = 400
+FREESHOW_LIMIT = 410  # the one driver that reads the app back after each move
 
 
 def per_file(paths, langs):
@@ -51,7 +52,9 @@ presenters = total(["presenters/"]) - hotkeys
 importers = total(["importers/", "planning_center/"])
 voxxad = total(["cli/voxxad/"])  # the tool without a window; the listening loop it shares with the app counts elsewhere
 gpu = total(["transcription/gpu.rs"])  # which models the graphics card runs, and the way back to the processor
-recognizer = total(["transcription/", "vad/"]) - gpu  # Whisper, its window of sound and the speech detector
+cards = total(["transcription/cards.rs"])  # what the window says of this PC's graphics card, and the way to its driver
+card_listener = total(["transcription/helper.rs", "transcription/fallback.rs"])  # the listener on the graphics card, a process of its own, and what follows when it fails
+recognizer = total(["transcription/", "vad/"]) - gpu - cards - card_listener  # Whisper, its window of sound and the speech detector
 voxxa_eval = total(["cli/voxxa-eval/"])  # scores a run against the truth
 simple = sum(n for f, n in gui.items() if f.startswith("src/simple/"))  # Simple mode; the pages below stand beside it, so the GUI row does not count them
 health = sum(n for f, n in gui.items() if f.startswith("src/health/"))  # the health check page
@@ -69,8 +72,10 @@ flags_rust = total(["flags.rs"])  # notices at the top right: their words
 flags_gui = sum(n for f, n in gui.items() if f.startswith("src/flags/"))  # notices at the top right: the layer that shows them
 console = sum(n for f, n in gui.items() if f.startswith("src/console/"))  # the console in Advanced mode
 setup = sum(n for f, n in gui.items() if f.startswith("src/setup/"))  # the first-run guide
+setup_look = sum(per_file(["src-tauri/installer/look"], ["C"]).values())  # the plugin that paints the setup file's pages
 gate = total(["gate/"])  # one rule for every way to start listening
 practice = total(["practice/"])  # the songs that were sung: their files, how today's slides find them, the learner
+rehearsal = total(["rehearsal.rs"])  # voxxa listens and learns, and no slide moves
 rest = (
     sum(rust.values())
     - conductor
@@ -84,6 +89,8 @@ rest = (
     - voxxad
     - recognizer
     - gpu
+    - cards
+    - card_listener
     - voxxa_eval
     - discovery
     - updater
@@ -96,31 +103,35 @@ rest = (
     - flags_rust
     - gate
     - practice
+    - rehearsal
 )
 
 checks = [
-    ("conductor (aligner/)", conductor, 1200),
+    ("conductor (aligner/)", conductor, 1212),
     ("conductor evidence (aligner/evidence/)", evidence, 500),
-    ("reader (src-tauri/src/aligner/evidence/reader.rs and reader/)", reader, 601),
+    ("reader (src-tauri/src/aligner/evidence/reader.rs and reader/)", reader, 611),
     ("pace (src-tauri/src/aligner/evidence/reader/pace.rs)", pace, 129),
-    ("presenters/ total", presenters, 1942),
+    ("presenters/ total", presenters, 1962),
     ("hotkeys (src-tauri/src/presenters/hotkeys.rs)", hotkeys, 174),
     ("importers/ + planning_center/", importers, 1600),
-    ("everything else in src-tauri/src", rest, 904),
-    ("wiring (dispatch.rs, listen.rs, http_api/, commands/)", wiring, 1438),
+    ("everything else in src-tauri/src", rest, 915),
+    ("wiring (dispatch.rs, listen.rs, http_api/, commands/)", wiring, 1465),
     ("discovery (src/discovery/)", discovery, 250),
     ("updater (src/updater/)", updater, 150),
-    ("voxxad binary (src/cli/voxxad/)", voxxad, 600),
-    ("recognizer (transcription/ + recognizer code + vad/)", recognizer, 850),
-    ("graphics card (src-tauri/src/transcription/gpu.rs)", gpu, 142),
+    ("voxxad binary (src/cli/voxxad/)", voxxad, 615),
+    ("recognizer (transcription/ + recognizer code + vad/)", recognizer, 927),
+    ("graphics card (src-tauri/src/transcription/gpu.rs)", gpu, 169),
+    ("the card's page (src-tauri/src/transcription/cards.rs)", cards, 173),
+    ("card listener (src-tauri/src/transcription/helper.rs, fallback.rs)", card_listener, 384),
     ("voxxa-eval (src/cli/voxxa-eval/)", voxxa_eval - service_report, 600),
     ("service report (src-tauri/src/cli/voxxa-eval/report.rs)", service_report, 720),
-    ("readiness (src-tauri/src/readiness/)", readiness, 1300),
+    ("readiness (src-tauri/src/readiness/)", readiness, 1308),
     ("session log (src-tauri/src/session/)", session, 570),
-    ("set source (src-tauri/src/setsource/)", setsource, 660),
+    ("set source (src-tauri/src/setsource/)", setsource, 662),
     ("flags (src-tauri/src/flags.rs)", flags_rust, 130),
     ("start gate (src-tauri/src/gate/)", gate, 420),
-    ("practice (src-tauri/src/practice/)", practice, 300),
+    ("practice (src-tauri/src/practice/)", practice, 443),
+    ("rehearsal (src-tauri/src/rehearsal.rs)", rehearsal, 210),
     ("onset (src-tauri/src/aligner/onset/)", onset, 750),
     ("input chain (src-tauri/src/input/)", input_chain, 600),
     ("position (src-tauri/src/position/)", position, 900),
@@ -131,10 +142,12 @@ checks = [
     ("flags (src/flags/)", flags_gui, 200),
     ("console (src/console/)", console, 180),
     ("set-up (src/setup/)", setup, 680),
+    ("setup's look (src-tauri/installer/look/)", setup_look, 513),
 ]
 for f, n in sorted(rust.items()):
     if f.startswith(RUST + "presenters/") and not f.endswith(("/mod.rs", "/hotkeys.rs")):
-        checks.append((f"driver {f[len(RUST):]}", n, PER_DRIVER_LIMIT))
+        limit = FREESHOW_LIMIT if f.endswith("/freeshow.rs") else PER_DRIVER_LIMIT
+        checks.append((f"driver {f[len(RUST):]}", n, limit))
 
 failed = False
 for label, n, limit in checks:

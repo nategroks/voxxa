@@ -10,7 +10,6 @@ export const STRIP = { following: "▶ voxxa changes slides", holding: "‖ voxx
 // 3 you pressed Next, 4 you pressed Back one.
 export const WHY = { 1: "I heard the words", 2: "kept pace (words unclear)", 3: "you pressed “Next”", 4: "you pressed “Back one”" };
 export const reasonLine = (why, agoMs) => `Last change: ${WHY[why]}, ${(Math.max(0, agoMs) / 1000).toFixed(1)} seconds ago.`;
-export const newSong = (keys) => `This song is new to me. If I miss a slide, ${keys ? "use your pedal, then press" : "press Next, then"} “Let voxxa change slides”.`;
 export const keysNote = (app) => `“Next” here doesn't work with ${app}. Use your pedal. After any click here, click the top of its window.`;
 export const RESUME_Q = "Is this line on the screen right now?";
 export const suggestionLine = (next) => `${next.title} is next. Show it now?`;
@@ -18,6 +17,8 @@ export const GOT_IT = "Got it. I'll go on from here.";
 // The control that is STOP or the big button, on either page: a press this soon after the flip to the big button was meant
 // for STOP (a second press, a held Enter, a hand move under the finger), so it never re-arms.
 export const FACE_HOLD_MS = 1000;
+// So begins what the window says of every refused start, before the reason.
+export const NOT_STARTED = "I couldn't start. ";
 // The Off confirm while singing was heard in the last 5 minutes.
 export const OFF_CONFIRM = "I heard singing a few minutes ago. Turn me off anyway?";
 export const SANG_WINDOW_MS = 5 * 60 * 1000;
@@ -38,9 +39,8 @@ export function partLabel(song, slideInSong) {
 // (get_status, as Sent::follow keeps it); `watchdog` the watchdog's hold, the only hold there
 // is; `uncertain` position_uncertain; `certainty` the follower's 0 lost, 1 not sure, 2 sure (2 until
 // something sends it); `manual` windows left on the "Got it" sentence; `why` and `movedAt` the last move; `keysOnly` a
-// keystroke driver (Tier B); `rehearsed` whether voxxa knows the song (true until the window has a song memory, so
-// newSong does not show yet); `at` the last trace's time.
-export const initial = () => ({ following: 0, watchdog: false, holdReason: 0, uncertain: false, certainty: 2, wanted: null, manual: 0, why: 1, movedAt: null, keysOnly: false, rehearsed: true, at: 0 });
+// keystroke driver (Tier B); `at` the last trace's time.
+export const initial = () => ({ following: 0, watchdog: false, holdReason: 0, uncertain: false, certainty: 2, wanted: null, manual: 0, why: 1, movedAt: null, keysOnly: false, at: 0 });
 // The watchdog trace's internal reason_code (1 audio_gap, 2 decoder_stall, 3 slow, 4 sound_no_words, 5 remote)
 // mapped to the get_status hold_reason scale: 3..6; a remote hold shows no named chip (0, falls back to slow).
 const WATCHDOG_CODE = { 1: 3, 2: 4, 3: 5, 4: 6 };
@@ -97,5 +97,5 @@ export function syncStatus(s, st, now) {
 export function runState(s) {
   const badge = s.following === 2 || s.uncertain ? "you" : "moves", hold = s.watchdog || s.certainty < 2;
   if (badge === "you") return { badge, chip: CHIP.you, strip: s.following === 2 ? "manual" : "driving", next: "?" };
-  return { badge, chip: hold ? "amber" : CHIP.moves, strip: hold ? "holding" : "following", next: !hold && s.predicted && s.rehearsed ? "likely" : "?" };
+  return { badge, chip: hold ? "amber" : CHIP.moves, strip: hold ? "holding" : "following", next: !hold && s.predicted ? "likely" : "?" };
 }

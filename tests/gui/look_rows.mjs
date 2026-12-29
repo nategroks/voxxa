@@ -38,7 +38,7 @@ const FLAWS = (sel, most) => `const root = document.querySelector(${JSON.stringi
   if (main.length > 1) bad.push("more than one main button: " + main.join(" and "));
   return [...new Set(bad)]`;
 
-export default async function lookRows({ ev, click, clickButton, waitFor, load, shot, sleep, send, check, metrics }) {
+export default async function lookRows({ ev, click, clickButton, waitFor, load, shot, sleep, send, check, metrics, look: theirs }) {
   // `tall`: the page's height in the picture at 420 px, so that a page that scrolls is seen whole; at 200 % every page is as tall as
   // what is in it (the window itself is 210 × 300 there, and those pictures are in e2e.mjs: fits-210-…).
   const look = async (name, sel, words, tall = 600) => {
@@ -69,7 +69,7 @@ export default async function lookRows({ ev, click, clickButton, waitFor, load, 
   const onCheck = async (name, words, { rows, before = "", then = null, ...result }) => {
     if (await ev(`return !!document.getElementById("health")?.checkVisibility()`)) await click("#h-close");
     await ev(`Object.assign(__mock.st.health, { error: null, delay: 50 }); for (const k of ["can_start", "ears", "missing"]) delete __mock.st.health.result[k];
-      Object.assign(__mock.st.health.result, ${JSON.stringify({ rows: rows || row([0], [0], [0, 3], [0]), new: [], pass_p95: null, ...result })}); ${before}; return true`);
+      Object.assign(__mock.st.health.result, ${JSON.stringify({ rows: rows || row([0], [0], [0, 3], [0]), new: [], part: [], pass_p95: null, ...result })}); ${before}; return true`);
     await click('[data-mode="songs"]');
     await waitFor(`return document.getElementById("h-again")?.getAttribute("aria-disabled") === "false"`, 3000);
     if (then) await ev(`${then}; return true`);
@@ -79,8 +79,8 @@ export default async function lookRows({ ev, click, clickButton, waitFor, load, 
   await onCheck("key-ask", "Read these lines first. Then you're ready.", {});
   await onCheck("key-works", "It works. Press it any time to stop me.", { then: `__mock.hold(3)` });
   await onCheck("ready", "Everything's ready.", { pass_p95: 600, then: `document.getElementById("h-stop").click()` });
-  await onCheck("notes", "This PC is slow", { rows: row([1], [2], [8, 4], [1, 2, 3]), new: [0, 1], pass_p95: 2300 });
-  await onCheck("hum-one-new", "1 song is new to me", { rows: row([2], [0], [0, 3], [1, 1, 3]), new: [2] });
+  await onCheck("notes", "This PC is slow", { rows: row([1], [2], [8, 4], [1, 2, 3]), new: [0, 1], part: [1], pass_p95: 2300 });
+  await onCheck("hum-one-new", "I don't know 1 song well yet", { rows: row([2], [0], [0, 3], [1, 1, 3]), new: [2] });
   await onCheck("microphone-not-chosen", "Then press “Open Settings” and choose it.", { rows: row([5], [0], [0, 3], [0]), ears: { model: "Tiny", backend: "cpu" } });
   await onCheck("three-red", "Not ready yet. Fix the first 2 lines, then press “Check again”.", { rows: row([3], [3], [3], [2], [3]) });
   await onCheck("songs-missing", "I can't find the words to 2 songs in FreeShow.", { rows: row([0], [0], [6, 2], [0]), missing: [0, 1] });
@@ -106,6 +106,12 @@ export default async function lookRows({ ev, click, clickButton, waitFor, load, 
   await fresh();
   await onCheck("no-file", "I need one file first. Press “Not now”, then “Advanced mode”, then “Set-up”, and do step 3.", { ears: false });
   await onCheck("processor", "I can't use this PC's graphics card, so I'll be late. Tell the person who looks after this PC.", { ears: { model: "Small", backend: "cpu" }, then: `document.getElementById("h-tech").open = true` });
+  // The window's own size has no room to spare. A larger one has, and there the longest name and its sentence are not one run of words.
+  await metrics(600, 700, 1); await sleep(150);
+  const clear = await ev(`const li = [...document.querySelectorAll("#h-rows > li")].find((e) => e.querySelector(".h-name").textContent === "Understanding"), r = document.createRange();
+    r.selectNodeContents(li.querySelector(".h-name")); return Math.round(10 * (li.querySelector(".h-text").getBoundingClientRect().left - r.getBoundingClientRect().right)) / 10`);
+  check("look: in a larger window the longest name stands clear of its sentence", clear >= 12, `${clear} px`);
+  await shot("look-check-processor-600"); await metrics(420, 600, 1);
   await ev(`localStorage.setItem("voxxa.lastModel", '"Small"'); localStorage.setItem("voxxa.tooBig", '{"model":"Small","fits":"Base"}'); return true`);
   await onCheck("smaller-file", "This PC can't run the listening file you chose, so I'm using a smaller one. I may miss more words.", { ears: { model: "Base", backend: "vulkan" } });
   await onCheck("no-songs", "I'll look when I have today's songs.", { rows: row([0], [0], [3], [2]) });
@@ -136,6 +142,8 @@ export default async function lookRows({ ev, click, clickButton, waitFor, load, 
   await main("no-sound-yet", runs(`__mock.st.heardVoice = false; __mock.machine("blank_hold", true)`), "No sound yet That's fine until they sing.");
   await main("talk", runs(`__mock.machine("blank_hold", true)`), "No song right now The big screen stays empty");
   await main("working", runs(`__mock.goto(4)`), "I'm changing slides Bravo Hymn, slide 2 of 3");
+  await main("card-gone", `__mock.st.cardFailed = true`, "I'm changing slides My graphics card stopped, so I'm going on without it. Slides may change later as a result.");
+  await ev(`__mock.st.cardFailed = false; return true`);
   await main("got-it", `document.getElementById("run-next-btn").click()`, "Got it. I'll go on from here.");
   await main("empty-screen", runs(`__mock.machine("singing", true)`), "I'm waiting The big screen is empty.");
   await main("app-refused", runs(`__mock.goto(4); __mock.presenterError("refused")`), "Please take over FreeShow didn't change the slide.");
@@ -172,6 +180,11 @@ export default async function lookRows({ ev, click, clickButton, waitFor, load, 
   await main("keys-ready", runs(), "“Next” here doesn't work with WorshipTools Presenter.");
   await main("keys-talk", runs(`__mock.machine("blank_hold", false)`), "I can't empty the screen in WorshipTools Presenter, so the last slide stays up.");
   await main("keys-working", runs(`__mock.goto(4)`), "I'm changing slides Bravo Hymn, slide 2 of 3");
+  for (const theme of ["day", "dark"]) {
+    await theirs(theme); await sleep(150);
+    const at = await ev(`const e = document.getElementById("s-word"), r = document.createRange(); r.selectNodeContents(e); return e.textContent + " | " + new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size`);
+    check(`look: the usual state stands on one line, ${theme}`, at === "I'm changing slides | 1", at);
+  }
   await main("keys-refused", runs(`__mock.goto(4); __mock.presenterError("refused")`), "Please take over WorshipTools Presenter didn't change the slide.");
   await main("keys-no-sound", runs(`__mock.goto(4); __mock.st.holdReason = 3; __mock.watchdog(1, 1)`), "take over with your pedal and tell your sound person.");
   await main("keys-no-words", runs(`__mock.st.holdReason = 4; __mock.watchdog(1, 2)`), "If the slide is wrong, take over with your pedal.");
@@ -189,6 +202,33 @@ export default async function lookRows({ ev, click, clickButton, waitFor, load, 
   check("look: a long notice starts inside the smallest window, above STOP", notice[0] >= 0 && notice[1] <= notice[2], notice.join(" "));
   await shot("look-keys-window-in-front-210x300");
   await metrics(420, 600, 1);
+
+  // --- the rehearsal's card, in each of its states ---
+  const card = async (name, words, { songs = [0, 2, 1], event = {}, end = null, refused = null, ask = false } = {}) => {
+    await fresh({ songs: SONGS.slice(0, songs.length) });
+    await ev(`__mock.st.rehearsalError = ${JSON.stringify(refused)}; Object.assign(__mock.st.health.result, { rows: ${JSON.stringify(row([0], [0], [0, songs.length], [1, 1, songs.length]))}, new: [0], part: [] }); return true`);
+    await click('[data-mode="songs"]');
+    await waitFor(`return !!document.getElementById("h-rehearse")`, 3000);
+    await click("#h-rehearse");
+    const tell = (e) => ev(`__mock.emit("rehearsal", { n: __mock.st.rehearsal, ...${JSON.stringify(e)} }); return true`);
+    if (!refused && name !== "starting") { await tell({ end: 0, songs, singing: false, silent: false, saved: true, ...event }); await ev(`__mock.emit("rehearsal-level", { peak: 0.3, rms: 0.12 }); return true`); }
+    if (end) await tell({ end, saved: event.saved ?? true });
+    if (ask) { await sleep(1100); await click("#rh-done"); }
+    await look(`rehearsal-${name}`, "#rehearsal", words);
+  };
+  await card("starting", "I'm getting ready. One moment.");
+  await card("listening", "Have the singers sing today's songs, in any order. I'll learn them. Your slides won't move.");
+  await card("silent", "I can't hear any singing. If they're singing, ask your sound person to check the microphones.", { event: { silent: true } });
+  await card("some", "I know 1 of 3 songs. Sing the other 2, or press “Done”.", { ask: true });
+  await card("none", "I don't know today's songs well yet. Sing them, or press “Done”.", { songs: [1, 2, 1], ask: true });
+  await card("one-song", "I don't know today's song well yet. Sing it, or press “Done”.", { songs: [2], ask: true });
+  await card("one-song-known", "All done. I know all of today's songs.", { songs: [0] });
+  await card("all-known", "All done. I know all 3 songs.", { songs: [0, 0, 0] });
+  await card("not-saved-yet", "This PC may be full, so I can't save what I learned. You can still start the service.", { event: { saved: false } });
+  await card("over-not-saved", "This PC may be full, so I can't save what I learned. You can still start the service.", { event: { saved: false }, end: 2 });
+  await card("over-quiet", "I didn't hear today's songs for 20 minutes, so I stopped. Everything I learned is saved.", { end: 2 });
+  await card("over-no-sound", "I've lost the sound. Ask your sound person to check the cable. Then press “Start rehearsal” again.", { end: 3 });
+  await card("refused", `I couldn't start. ${MIC}`, { refused: MIC });
 
   // --- the messages: flags.rs has the sentences, tests/flags.rs holds them ---
   const flag = async (name, kind, text, detail, action = null, cause = null) => {

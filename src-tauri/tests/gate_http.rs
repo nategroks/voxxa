@@ -15,7 +15,8 @@ use voxxa_lib::gate::http::{http_start, reply, router, Act, Answer, Api, Booth, 
 use voxxa_lib::gate::{Following, Gate, FOLLOWING_MSG, NO_READY_MSG, REPLY_CAP};
 use voxxa_lib::position::anchor::{CANT_READ, NO_SLIDE_KNOWN, OUTSIDE_SET};
 use voxxa_lib::position::manual::enter_manual;
-use voxxa_lib::{PresenterKind, Sent};
+use voxxa_lib::position::{start::Press, STOP_FIRST};
+use voxxa_lib::{PresenterKind, Sent, Sessions};
 
 /// What the fake window does with `gate-check`: nothing (it never begins a check), begin a check
 /// and never answer, or run a check that ends `ready` after `secs` and answer it so.
@@ -24,6 +25,8 @@ enum Window {
     #[default]
     Never,
     Hangs,
+    /// A rehearsal runs: its last pass takes so many seconds, then the check is Ready.
+    After(u64),
     Answers {
         ready: bool,
         secs: u64,
@@ -48,6 +51,8 @@ fn answers(ready: bool, secs: u64) -> Window {
 #[derive(Default)]
 struct Fake {
     gate: Arc<Gate>,
+    sent: tokio::sync::Mutex<Sent>,
+    sessions: Sessions,
     mode: Mutex<Option<Following>>,
     window: Mutex<Window>,
     asked: Mutex<Vec<u64>>,
@@ -64,7 +69,11 @@ impl Booth for Fake {
     async fn following(&self) -> Following {
         self.mode.lock().unwrap().unwrap_or(Following::Off)
     }
-    async fn start(&self) -> Result<(), String> {
+    async fn press(&self) -> Press {
+        Press::now(&self.sent, &self.sessions).await
+    }
+    async fn start(&self, at: Press) -> Result<(), String> {
+        at.stands(&self.sent, &self.sessions).await?;
         if let Some(e) = self.fails.lock().unwrap().clone() {
             return Err(e);
         }
@@ -84,6 +93,18 @@ impl Booth for Fake {
                 tokio::spawn(async move {
                     let _check = gate.checking();
                     tokio::time::sleep(Duration::from_secs(3_600)).await;
+                });
+            }
+            Window::After(secs) => {
+                tokio::spawn(async move {
+                    let over = tokio::time::sleep(Duration::from_secs(secs));
+                    let check = gate.checking_after(over).await.unwrap();
+                    let ready = check.done(true, PresenterKind::Keystroke, None);
+                    gate.answer(Answer {
+                        ticket,
+                        ready,
+                        ..Answer::default()
+                    });
                 });
             }
             Window::Answers {
@@ -175,7 +196,7 @@ async fn a_fresh_ready_starts_at_once_and_following_is_refused() {
 async fn a_companion_that_hangs_up_mid_start_loses_only_the_reply() {
     // Hyper drops a handler whose client closed its socket
     // mid-request. A fast-path start dropped there would stop at its await point: in the app, after
-    // the hand-back's `stop_session` (voxxa Off), or after `begin` with no loop. The start runs on
+    // the hand-back's end of the old session (voxxa Off), or after `begin` with no loop. The start runs on
     // a task of its own, as the waiter's does, so it runs to its end and raises `ready`.
     let f = Fake::with(Window::Never);
     f.gate.checking().done(true, PresenterKind::Keystroke, None);
@@ -293,6 +314,14 @@ async fn a_window_that_never_begins_the_check_answers_503_and_nothing_starts_lat
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_companion_start_during_a_rehearsal_waits_for_its_end_and_then_starts() {
+    // The window opened the check in time, though the check itself still waits.
+    let f = Fake::with(Window::After(8));
+    assert_eq!(press(&f).await, (StatusCode::NO_CONTENT, None));
+    assert_eq!((f.started.load(SeqCst), f.causes()), (1, vec!["ready"]));
+}
+
+#[tokio::test(start_paused = true)]
 async fn past_the_20_s_cap_the_reply_is_202_and_the_waiter_still_starts_on_ready() {
     // The check runs past `REPLY_CAP`, so the caller gets 202; the
     // waiter goes on, starts on the window's Ready and raises `ready` then.
@@ -331,6 +360,66 @@ async fn a_second_companion_start_during_the_first_check_answers_202_and_one_ses
     // be the gate's `Following` in the app; here, a start, and no second check.
     assert_eq!(press(&f).await.0, StatusCode::NO_CONTENT);
     assert_eq!(f.asked.lock().unwrap().len(), 1);
+}
+
+/// What a person does at the PC while the window runs the check of a Companion's start.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Person {
+    Stop,
+    Off,
+    Next,
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_or_off_during_the_check_of_a_companion_start_answers_409() {
+    // The request is the press: what a person stops from then on ends it, wherever voxxa stood. Else
+    // voxxa would open the microphone right after somebody had turned it off. A hand Next stops nothing.
+    use Person::{Next, Off, Stop};
+    let cases: [(Following, &[Person], u16); 6] = [
+        (Following::Off, &[Stop], 409),
+        (Following::Off, &[Off], 409),
+        (Following::Manual, &[Stop], 409),
+        (Following::Manual, &[Off], 409),
+        (Following::Manual, &[Off, Stop], 409),
+        (Following::Manual, &[Next], 204),
+    ];
+    for (mode, does, code) in cases {
+        let f = Fake::with(answers(true, 3));
+        *f.mode.lock().unwrap() = Some(mode);
+        let mic = tokio::sync::Mutex::new(Silent);
+        let person = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            for it in does {
+                let running = *f.mode.lock().unwrap() == Some(Following::Manual);
+                let mut sent = f.sent.lock().await;
+                match it {
+                    Stop => drop(enter_manual(&mut sent, 3, 2, running, ManualBy::Stop)),
+                    Next => drop(enter_manual(&mut sent, 3, 2, running, ManualBy::Moved)),
+                    Off => {
+                        f.sessions.off(&mic).await;
+                        *f.mode.lock().unwrap() = Some(Following::Off);
+                    }
+                }
+            }
+        };
+        let (answer, ()) = tokio::join!(press(&f), person);
+        let why = (code == 409).then(|| String::from(STOP_FIRST));
+        let want = (StatusCode::from_u16(code).unwrap(), why);
+        assert_eq!(answer, want, "{mode:?}, {does:?}");
+        let started = u32::from(code == 204);
+        assert_eq!(f.started.load(SeqCst), started, "{mode:?}, {does:?}");
+    }
+}
+
+/// A microphone nobody opens.
+struct Silent;
+
+impl voxxa_lib::position::start::Mic for Silent {
+    type Sound = ();
+    fn open(&mut self) -> Result<(), String> {
+        panic!("no start here reaches the microphone")
+    }
+    fn close(&mut self) {}
 }
 
 #[tokio::test(start_paused = true)]

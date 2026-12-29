@@ -2,6 +2,7 @@
 
 // What the set-up guide (firstrun.js) says, in one place.
 export const SAYS = {
+  getting: "I'm getting my file. This can take a few minutes.",
   micPick: "Choose your sound board in this list. Not sure which one it is? Ask your sound person. No sound board? Choose a microphone.",
   micNone: "I can't find a sound board or microphone. Ask your sound person to plug one into this PC. Then press “Search again”.",
   appPick: "I can't find your slides app. Open it and press “Search again”, or choose it here.",
@@ -19,6 +20,23 @@ export const SAYS = {
   noRoom: "This PC may be full, so I couldn't save the file. Make some room, then press “Download” again.",
   test: "This moves your real slides, so do it when nobody is watching. Play one of today's songs out loud. When the singing starts, press this button, then “Let voxxa change slides”.",
 };
+
+// The step about the graphics card, by what the backend found: the sentence; whether the card's `name` and the two bars of `speed` stand
+// under it; what stands under those (`more`); and whether there are the buttons "Get the driver" and "Check again".
+export const CARD = {
+  works: { says: "Your graphics card works. I'll use it, so I can keep up with the singers.", name: true },
+  driver: {
+    says: "This PC has a graphics card, but I can't use it yet. It probably needs a new driver. Press “Get the driver”, install it and restart this PC. Then open me again.",
+    name: true, speed: true, more: "Still not working after that? Then the card is too old for me.", driver: true, again: true,
+  },
+  none: {
+    says: "I run much better with a graphics card, and this PC doesn't have one I can use. I still work without it, but slides will change late.",
+    speed: true, more: "Thinking of getting one? I was tested on an NVIDIA GeForce GTX 960 with 2 GB. Ask the person who looks after your PCs.",
+  },
+  slow: { says: "This PC's graphics card is too slow for me. I still work without it, but slides will change late.", name: true, speed: true },
+  busy: { says: "I couldn't finish the check. Close your other programs, then press “Check again”.", again: true },
+};
+export const cardLooking = (ms) => ms < 10000 ? "I run much better with a graphics card. Let me see if this PC has one I can use." : "Checking graphics drivers... This takes about 30 seconds, only once.";
 
 // The input that stands chosen when step 1 opens; null: the person has to choose. A saved "" was the Default nobody had chosen.
 export function inputChoice(devices, saved) {

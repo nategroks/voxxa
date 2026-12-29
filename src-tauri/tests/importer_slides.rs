@@ -49,6 +49,11 @@ fn pdf_pages_become_slides_in_order() {
 }
 
 fn pptx(slides: &[&str]) -> Vec<u8> {
+    pptx_with(slides, |_| "")
+}
+
+/// The same, with what `attributes` gives in the first tag of slide `i`.
+fn pptx_with(slides: &[&str], attributes: impl Fn(usize) -> &'static str) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
     for (i, text) in slides.iter().enumerate() {
@@ -59,8 +64,9 @@ fn pptx(slides: &[&str]) -> Vec<u8> {
         };
         zip.start_file(format!("ppt/slides/slide{}.xml", i + 1), options)
             .unwrap();
+        let more = attributes(i);
         let xml = format!(
-            r#"<?xml version="1.0"?><p:sld xmlns:a="a" xmlns:p="p"><p:txBody>{body}</p:txBody></p:sld>"#
+            r#"<?xml version="1.0"?><p:sld xmlns:a="a" xmlns:p="p"{more}><p:txBody>{body}</p:txBody></p:sld>"#
         );
         zip.write_all(xml.as_bytes()).unwrap();
     }
@@ -84,6 +90,24 @@ fn pptx_keeps_a_blank_middle_slide() {
         ]
     );
     assert!(voxxa_lib::pptx_parse(&pptx(&["", ""]), "t").is_err());
+}
+
+/// PowerPoint steps over a hidden slide, so one key less leads to the slides behind it.
+#[test]
+fn a_hidden_powerpoint_slide_is_not_counted() {
+    let slides = [
+        "Iguronu ovivareko fivase jax",
+        "mimeguyu eseku",
+        "Akoyi belileno ketez uza",
+        "bidir",
+    ];
+    let marked = |i| ["", r#" show="0""#, r#" show="1""#, r#" show="false""#][i];
+    let song = voxxa_lib::pptx_parse(&pptx_with(&slides, marked), "t").unwrap();
+    let counted = ["Iguronu ovivareko fivase jax", "Akoyi belileno ketez uza"];
+    assert_eq!(texts(&song), counted);
+    assert_eq!(song.slides[1].id, 1, "the numbers run on");
+    let hidden = pptx_with(&slides, |_| r#" show="0""#);
+    assert!(voxxa_lib::pptx_parse(&hidden, "t").is_err());
 }
 
 #[test]
