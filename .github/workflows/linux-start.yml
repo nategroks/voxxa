@@ -27,7 +27,9 @@ jobs:
       matrix:
         name: [ubuntu-22.04, debian-13]
     runs-on: ubuntu-22.04
-    container: 'debian:13'
+    container:
+      image: 'debian:13'
+      options: --cap-add=SYS_PTRACE
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -40,8 +42,8 @@ jobs:
         shell: bash
         run: |
           apt-get update -q
-          apt-get install -yq --no-install-recommends xvfb xauth dbus dbus-x11 x11-utils wmctrl xdotool openbox imagemagick libgpg-error0 mesa-vulkan-drivers libvulkan1 \
-            libgl1 libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgtk-3-0t64 libasound2t64 fonts-dejavu-core curl ca-certificates procps
+          apt-get install -yq --no-install-recommends xvfb xauth dbus dbus-x11 x11-utils wmctrl openbox imagemagick libgpg-error0 mesa-vulkan-drivers libvulkan1 \
+            libgl1 libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgtk-3-0t64 libasound2t64 fonts-dejavu-core curl ca-certificates procps gdb
           useradd -m person; chmod -R a+rX in; chmod a+x in/*.AppImage; mkdir -p pictures; chmod a+rwx pictures
           dpkg -l | grep -c '^ii'; ls -l in
       - name: Missing libraries
@@ -70,17 +72,23 @@ jobs:
           for n in 1 2 3; do sleep 10; import -window root $W/$1-\$n.png; done
           $4
           xwininfo -root -tree | grep -i voxxa; pgrep -a voxxa | cut -c1-160
-          echo "windows by name:"; wmctrl -l; wmctrl -c voxxa || xdotool search --name '^voxxa$' windowclose; sleep 6
-          if pgrep -x voxxa >/dev/null; then echo "after the X it STILL RUNS"; pkill -x voxxa; sleep 2; pkill -9 -x voxxa; else echo "after the X it has ended"; fi
+          echo "windows by name:"; wmctrl -l; wmctrl -c voxxa; sleep 6
+          import -window root $W/$1-after-x.png; pgrep -x voxxa > /tmp/left.txt && echo "after the X it STILL RUNS" || echo "after the X it has ended"
+          touch /tmp/look.asks; for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do [ -e /tmp/look.asks ] && sleep 1; done
+          pkill -x voxxa; sleep 2; pkill -9 -x voxxa
           END
             sed -i 's/^          //' /tmp/look.sh; chmod a+rx /tmp/look.sh
-            su person -c "xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash /tmp/look.sh"; tail -n 15 /tmp/$1.log | cut -c1-300
+            rm -f /tmp/look.asks /tmp/left.txt
+            ( until [ -e /tmp/look.asks ]; do sleep 1; done # where it stands after the X: only root may ask
+              for p in $(cat /tmp/left.txt); do ps -o pid,ppid,stat,wchan:24,args -p $p | cut -c1-200; timeout 20 gdb -p $p -batch -ex "thread apply all bt 14" 2>/dev/null | grep -a "^Thread\|^#" | cut -c1-170; done > /tmp/stands.txt 2>&1
+              rm -f /tmp/look.asks ) &
+            su person -c "xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash /tmp/look.sh"; tail -n 15 /tmp/$1.log | cut -c1-300; touch /tmp/look.asks; wait; echo "-- where it stands"; head -n 150 /tmp/stands.txt
           }
           look appimage "/tmp/a.AppImage --appimage-extract-and-run"
-          apt-get install -yq ./in/*.deb > /tmp/deb.txt 2>&1; tail -n 2 /tmp/deb.txt
+          apt-get install -yq ./in/*.deb > /tmp/deb.txt 2>&1; tail -n 2 /tmp/deb.txt; ldd /usr/bin/voxxa | grep -i "not found" || echo "none is missing after the .deb"
           look deb "voxxa"
           # A sound system with a microphone made of software: which inputs does the first step show?
-          apt-get install -yq --no-install-recommends pipewire pipewire-alsa pipewire-bin wireplumber alsa-utils > /dev/null 2>&1
+          apt-get install -yq --no-install-recommends pipewire pipewire-alsa pipewire-bin wireplumber alsa-utils xdotool > /dev/null 2>&1
           MIC="pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=mic node.description=Mic media.class=Audio/Source/Virtual object.linger=true audio.position=[MONO] }'"
           look sound "/tmp/a.AppImage --appimage-extract-and-run" "pipewire & sleep 1; wireplumber & sleep 3; $MIC > /dev/null; sleep 1; arecord -L | grep -v '^ '" \
             "xdotool mousemove 640 589 click 1; sleep 2; import -window root $W/sound-4.png; xdotool key Down Return; sleep 3; import -window root $W/sound-5.png; xdotool mousemove 775 698 click 1; sleep 4; import -window root $W/sound-6.png"
