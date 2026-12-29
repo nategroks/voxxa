@@ -5,6 +5,7 @@ name: Linux try build
 on:
   push:
     branches: [linux-try]
+    paths-ignore: ['.github/workflows/linux-start.yml']
   workflow_dispatch:
 
 permissions:
@@ -109,63 +110,10 @@ jobs:
           retention-days: 14
 
   start:
-    name: Start on Debian 13 (${{ matrix.name }})
     needs: build
-    if: ${{ !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        name: [ubuntu-22.04, debian-13]
-    runs-on: ubuntu-22.04
-    container: 'debian:13'
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: linux-${{ matrix.name }}
-          path: in
-      # What a Debian desktop has anyway. mesa-vulkan-drivers brings a card made of software, so the card's way can be tried here too.
-      - name: A small Debian desktop
-        shell: bash
-        run: |
-          apt-get update -q
-          apt-get install -yq --no-install-recommends xvfb xauth dbus dbus-x11 x11-utils imagemagick mesa-vulkan-drivers libvulkan1 \
-            libgl1 libgl1-mesa-dri libegl1 libegl-mesa0 libgtk-3-0t64 libasound2t64 fonts-dejavu-core curl ca-certificates procps
-          useradd -m person; chmod -R a+rX in; chmod a+x in/*.AppImage; mkdir -p pictures; chmod a+rwx pictures
-          dpkg -l | grep -c '^ii'; ls -l in
-      - name: Missing libraries
-        shell: bash
-        run: |
-          cp in/*.AppImage /tmp/a.AppImage; cd /tmp; ./a.AppImage --appimage-extract >/dev/null; chmod -R a+rX squashfs-root
-          ldd squashfs-root/usr/bin/voxxa | grep -i "not found" || echo "none is missing for the program"
-          ldd squashfs-root/usr/bin/voxxa | grep -i "vulkan\|webkit\|wayland\|asound" || true
-      - name: The model on the card, in the helper
-        shell: bash
-        run: |
-          mkdir -p /tmp/m; curl -fsSL --retry 3 -o /tmp/m/ggml-tiny.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin
-          echo "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21  /tmp/m/ggml-tiny.bin" | sha256sum -c -; chmod -R a+rX /tmp/m
-          for way in "/tmp/a.AppImage --appimage-extract-and-run" "/tmp/squashfs-root/AppRun"; do
-            echo "== $way"; (sleep 100) | su person -c "timeout 95 $way --gpu-listen /tmp/m ggml-tiny.bin" > /tmp/said.txt 2> /tmp/err.txt; echo "ended with $?"
-            grep -a "voxxa-listener" /tmp/said.txt | cut -c1-200 || echo "no answer"; tail -n 6 /tmp/err.txt | cut -c1-300
-          done
-      - name: The window
-        shell: bash
-        run: |
-          W=$PWD/pictures
-          look() { # name, command
-            echo "== $1"; cat > /tmp/look.sh <<END
-          export HOME=/home/person; cd /home/person; $2 > /tmp/$1.log 2>&1 & 
-          for n in 1 2 3; do sleep 10; import -window root $W/$1-\$n.png; done
-          xwininfo -root -tree | grep -i voxxa; pgrep -fa voxxa | cut -c1-160; pkill -f voxxa; sleep 2
-          END
-            sed -i 's/^          //' /tmp/look.sh; chmod a+rx /tmp/look.sh
-            su person -c "xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash /tmp/look.sh"; tail -n 15 /tmp/$1.log | cut -c1-300
-          }
-          look appimage "/tmp/a.AppImage --appimage-extract-and-run"
-          apt-get install -yq ./in/*.deb > /tmp/deb.txt 2>&1; tail -n 2 /tmp/deb.txt
-          look deb "voxxa"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: ${{ !cancelled() }}
-        with:
-          name: pictures-${{ matrix.name }}
-          path: pictures/
-          retention-days: 14
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/linux-start.yml
+    with:
+      run: ${{ github.run_id }}
